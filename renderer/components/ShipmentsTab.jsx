@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
-
-function formatCurrency(n) {
-  return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-}
+import ShipmentCard from './ShipmentCard';
+import ShipmentDetailModal from './ShipmentDetailModal';
 
 export default function ShipmentsTab({ contractId, items, onDataChange }) {
   const [shipments, setShipments] = useState([]);
   const [shipmentItems, setShipmentItems] = useState({});
   const [attachmentsMap, setAttachments] = useState({});
+  const [detailId, setDetailId] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [showSelectItems, setShowSelectItems] = useState(false);
   const [availableItems, setAvailableItems] = useState([]);
@@ -66,7 +65,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     );
     const shipmentId = result.lastInsertRowid;
 
-    // for...of with await — waits for ALL inserts to complete before reloading
     for (const line of validLines) {
       await window.api.db.run(
         'INSERT INTO shipment_items (shipment_id, item_id, quantity) VALUES (?, ?, ?)',
@@ -76,8 +74,13 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
 
     setShowModal(false);
     resetForm();
-    await loadData();
-    if (onDataChange) onDataChange();
+
+    // Bug 2 修复：并发刷新本地与父组件
+    try {
+      await Promise.all([loadData(), onDataChange?.()]);
+    } catch (e) {
+      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+    }
   };
 
   const resetForm = () => {
@@ -108,7 +111,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       );
       loadData();
     } catch (e) {
-      // Cleanup on failure to avoid orphan files / partial state
       if (dest) {
         try { await window.api.file.deleteFile(dest); } catch {}
       }
@@ -123,9 +125,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
   };
 
   const handleDelete = async (shipmentId) => {
-    if (!window.confirm('确定删除此发货记录？已上传的客户确认单 PDF 将一并删除。')) return;
+    if (!window.confirm('确定删除此发货记录？所有附件（PDF 和图片）将一并删除。')) return;
 
-    // 1. Query attachments for this shipment, delete file + record
     const atts = await window.api.db.query(
       `SELECT * FROM attachments WHERE source_type = 'shipment' AND source_id = ?`,
       [shipmentId]
@@ -135,11 +136,76 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       await window.api.db.run('DELETE FROM attachments WHERE id = ?', [att.id]);
     }
 
-    // 2. Delete shipment (FK cascade removes shipment_items)
     await window.api.db.run('DELETE FROM shipments WHERE id = ?', [shipmentId]);
 
-    loadData();
-    if (onDataChange) onDataChange();
+    setDetailId(null);
+    try {
+      await Promise.all([loadData(), onDataChange?.()]);
+    } catch (e) {
+      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+    }
+  };
+
+  const handleDeleteAttachment = async (attachment) => {
+    if (!window.confirm(`确定删除 ${attachment.original_name}？`)) return;
+
+    try {
+      await window.api.file.deleteFile(attachment.file_path);
+    } catch {}
+
+    await window.api.db.run('DELETE FROM attachments WHERE id = ?', [attachment.id]);
+
+    if (attachment.file_type === 'pdf') {
+      await window.api.db.run(
+        'UPDATE shipments SET customer_confirmed = 0 WHERE id = ?',
+        [attachment.source_id]
+      );
+      const data = await window.api.db.query(
+        'SELECT * FROM shipments WHERE contract_id = ? ORDER BY record_date DESC, created_at DESC',
+        [contractId]
+      );
+      setShipments(data);
+    }
+
+    setAttachments(prev => ({
+      ...prev,
+      [attachment.source_id]: (prev[attachment.source_id] || []).filter(a => a.id !== attachment.id),
+    }));
+  };
+
+  const handleUploadImages = async (shipmentId, items) => {
+    const newAttachments = [];
+    for (const item of items) {
+      try {
+        const dest = await window.api.file.saveFile(item.path);
+        const result = await window.api.db.run(
+          `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
+           VALUES (?, ?, 'image', ?, ?)`,
+          ['shipment', shipmentId, dest, item.name]
+        );
+        newAttachments.push({
+          id: result.lastInsertRowid,
+          source_type: 'shipment',
+          source_id: shipmentId,
+          file_type: 'image',
+          file_path: dest,
+          original_name: item.name,
+        });
+      } catch (e) {
+        alert(`上传 ${item.name} 失败: ${e.message || e}`);
+      }
+    }
+    if (newAttachments.length > 0) {
+      setAttachments(prev => ({
+        ...prev,
+        [shipmentId]: [...(prev[shipmentId] || []), ...newAttachments],
+      }));
+    }
+  };
+
+  const handleOpenFile = async (path) => {
+    const err = await window.api.shell.openPath(path);
+    if (err) alert('打开失败: ' + err);
   };
 
   const openSelectItems = async () => {
@@ -190,70 +256,41 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
 
       {shipments.map(s => {
         const sItems = shipmentItems[s.id] || [];
+        const summary = {
+          itemCount: sItems.length,
+          totalQty: sItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
+        };
         return (
-          <div key={s.id} className="card" style={{ position: 'relative' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                  {s.record_date}
-                  {s.doc_no && <span style={{ color: '#888', fontWeight: 400, marginLeft: 8 }}>{s.doc_no}</span>}
-                </div>
-                {sItems.length > 0 && (
-                  <table style={{ fontSize: 12, width: '100%', marginTop: 6, marginBottom: 4 }}>
-                    <thead>
-                      <tr style={{ background: '#f5f5f5' }}>
-                        <th style={{ textAlign: 'left', padding: '2px 4px' }}>设备</th>
-                        <th style={{ padding: '2px 4px' }}>规格</th>
-                        <th style={{ textAlign: 'right', padding: '2px 4px' }}>合同量</th>
-                        <th style={{ textAlign: 'right', padding: '2px 4px' }}>累计已发</th>
-                        <th style={{ textAlign: 'right', padding: '2px 4px' }}>本次</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sItems.map(si => (
-                        <tr key={si.id}>
-                          <td style={{ padding: '2px 4px' }}>{si.name}</td>
-                          <td style={{ color: '#888', padding: '2px 4px' }}>{si.spec}</td>
-                          <td style={{ textAlign: 'right', padding: '2px 4px' }}>{si.contract_qty ?? '-'}</td>
-                          <td style={{ textAlign: 'right', padding: '2px 4px' }}>{si.cumulative ?? '-'}</td>
-                          <td style={{ textAlign: 'right', padding: '2px 4px', fontWeight: 600 }}>{si.quantity}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, marginLeft: 8 }}>
-                {s.customer_confirmed ? (
-                  <span className="tag tag-green">已确认</span>
-                ) : (
-                  <span className="tag tag-yellow">待确认</span>
-                )}
-              </div>
-            </div>
-            <div style={{ marginTop: 8, display: 'flex', gap: 8, alignItems: 'center' }}>
-              {!s.customer_confirmed && (
-                <button className="btn btn-sm" style={{ background: '#fff3e0', borderColor: '#ff9800', color: '#e65100' }}
-                  onClick={() => handleConfirm(s.id)}>
-                  📋 客户确认并上传PDF
-                </button>
-              )}
-              {s.customer_confirmed && attachmentsMap[s.id]?.length > 0 && (
-                <button className="btn btn-sm" onClick={async () => {
-                  const err = await window.api.shell.openPath(attachmentsMap[s.id][0].file_path);
-                  if (err) alert('打开失败: ' + err);
-                }}>
-                  📎 查看确认单 ({attachmentsMap[s.id][0].original_name})
-                </button>
-              )}
-              <button className="btn btn-sm" onClick={() => handleDelete(s.id)}>删除</button>
-            </div>
-          </div>
+          <ShipmentCard
+            key={s.id}
+            shipment={s}
+            summary={summary}
+            onClick={setDetailId}
+          />
         );
       })}
 
       {showModal && renderModal()}
       {showSelectItems && renderItemSelector()}
+
+      {detailId !== null && (() => {
+        const detailShipment = shipments.find(s => s.id === detailId);
+        if (!detailShipment) return null;
+        return (
+          <ShipmentDetailModal
+            shipment={detailShipment}
+            items={shipmentItems[detailId] || []}
+            attachments={attachmentsMap[detailId] || []}
+            onClose={() => setDetailId(null)}
+            onDelete={handleDelete}
+            onUploadPdf={handleConfirm}
+            onDeletePdf={handleDeleteAttachment}
+            onUploadImages={(items) => handleUploadImages(detailId, items)}
+            onDeleteImage={handleDeleteAttachment}
+            onOpenFile={handleOpenFile}
+          />
+        );
+      })()}
     </div>
   );
 
@@ -348,7 +385,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     };
 
     const handleConfirm = () => {
-      // Copy checked items from availableItems to formLines (preserve existing)
       const newLines = availableItems
         .filter(a => selectedMap[a.item_id])
         .map(a => ({

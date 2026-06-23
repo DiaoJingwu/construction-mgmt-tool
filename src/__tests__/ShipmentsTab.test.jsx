@@ -55,20 +55,27 @@ describe('ShipmentsTab - with shipments', () => {
 
   // Bug D regression: 卡片正文必须渲染发货明细。
   // loadData 用 data.forEach(async ...) 是 fire-and-forget，导致 itemsMap 永远空
-  // 现在卡片改为表格，包含「设备」「规格」「合同量」「累计已发」「本次」列。
+  // 现在卡片改为 ShipmentCard + ShipmentDetailModal，明细在 modal 内表格展示「设备」「规格」「合同量」「累计已发」「本次」列。
   test('cards render item lines in a table with cumulative column (Bug D regression)', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 等待卡片出现
     await screen.findByText('2026-01-15');
-    // 等待异步填充 shipmentItems 完成
+    // 点击第一个卡片打开 detail modal
+    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    // 等待异步填充 shipmentItems 完成（modal 内表格出现）
     await waitFor(() => {
       expect(screen.getAllByText('累计已发').length).toBeGreaterThan(0);
     });
     expect(screen.getAllByText('合同量').length).toBeGreaterThan(0);
     expect(screen.getAllByText('本次').length).toBeGreaterThan(0);
-    // Verify item rows: 枪机 should be rendered in table
+    // Verify item rows: 枪机 in first modal — close modal, open second to verify 支架
     expect(screen.getByText('枪机')).toBeInTheDocument();
-    expect(screen.getByText('支架')).toBeInTheDocument();
+    // Close modal and open second shipment's modal
+    fireEvent.click(screen.getByRole('button', { name: /✕/ }));
+    fireEvent.click(screen.getByRole('button', { name: /2026-03-15/ }));
+    await waitFor(() => {
+      expect(screen.getByText('支架')).toBeInTheDocument();
+    });
   });
 
   test('发货卡片以表格展示明细，包含合同量、累计已发、本次 3 列', async () => {
@@ -87,6 +94,9 @@ describe('ShipmentsTab - with shipments', () => {
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-01-15');
+
+    // 点击已确认的卡片打开 detail modal
+    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
 
     await waitFor(() => {
       expect(screen.getByText('累计已发')).toBeInTheDocument();
@@ -107,7 +117,12 @@ describe('ShipmentsTab - with shipments', () => {
 
   test('shows confirm button for unconfirmed shipments', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    const confirmBtns = await screen.findAllByText(/客户确认并上传PDF/);
+    // 等待卡片出现
+    await screen.findByText('2026-03-15');
+    // 点击未确认卡片打开 modal（2026-03-15 是 customer_confirmed=0）
+    fireEvent.click(screen.getByRole('button', { name: /2026-03-15/ }));
+    // modal 内显示「上传 PDF 确认」按钮
+    const confirmBtns = await screen.findAllByText(/上传 PDF 确认/);
     expect(confirmBtns.length).toBe(1);
   });
 
@@ -219,9 +234,13 @@ describe('ShipmentsTab - handleConfirm PDF upload', () => {
     window.api.file.saveFile.mockResolvedValue('C:\\Users\\Test\\AppData\\files\\uuid.pdf');
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText(/客户确认并上传PDF/);
+    // 等待卡片出现
+    await screen.findByText('2026-01-15');
+    // 点击未确认卡片打开 detail modal
+    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    await screen.findByText(/上传 PDF 确认/);
 
-    fireEvent.click(screen.getByText(/客户确认并上传PDF/));
+    fireEvent.click(screen.getByText(/上传 PDF 确认/));
 
     await waitFor(() => {
       expect(window.api.file.selectFiles).toHaveBeenCalledWith('pdf');
@@ -250,9 +269,13 @@ describe('ShipmentsTab - handleConfirm PDF upload', () => {
     window.api.file.selectFiles.mockResolvedValue([]);
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText(/客户确认并上传PDF/);
+    // 等待卡片出现
+    await screen.findByText('2026-01-15');
+    // 点击未确认卡片打开 detail modal
+    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    await screen.findByText(/上传 PDF 确认/);
 
-    fireEvent.click(screen.getByText(/客户确认并上传PDF/));
+    fireEvent.click(screen.getByText(/上传 PDF 确认/));
 
     await waitFor(() => {
       expect(window.api.file.selectFiles).toHaveBeenCalled();
@@ -272,7 +295,11 @@ describe('ShipmentsTab - handleConfirm PDF upload', () => {
 });
 
 describe('ShipmentsTab - attachment link', () => {
-  test('已确认且有附件的发货卡片显示「📎 查看确认单」按钮', async () => {
+  beforeEach(() => {
+    window.api.db.query.mockReset();
+  });
+
+  test('已确认且有附件的发货卡片打开 detail modal 后显示 PDF 附件', async () => {
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM shipments WHERE')) {
         return [{ id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: '', customer_confirmed: 1 }];
@@ -285,12 +312,15 @@ describe('ShipmentsTab - attachment link', () => {
     });
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-
-    const link = await screen.findByText(/查看确认单/);
+    // 等待卡片出现
+    await screen.findByText('2026-01-15');
+    // 点击卡片打开 detail modal
+    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    const link = await screen.findByText(/confirm\.pdf/);
     expect(link).toBeInTheDocument();
   });
 
-  test('点击「查看确认单」调用 shell.openPath', async () => {
+  test('点击「查看」调用 shell.openPath', async () => {
     window.api.shell.openPath.mockResolvedValue('');
     window.api.db.query.mockImplementation((sql) => {
       if (sql.includes('SELECT * FROM shipments WHERE')) {
@@ -304,8 +334,12 @@ describe('ShipmentsTab - attachment link', () => {
     });
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    const link = await screen.findByText(/查看确认单/);
-    fireEvent.click(link);
+    // 等待卡片出现
+    await screen.findByText('2026-01-15');
+    // 点击卡片打开 detail modal
+    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    const viewBtn = await screen.findByRole('button', { name: '查看' });
+    fireEvent.click(viewBtn);
 
     await waitFor(() => {
       expect(window.api.shell.openPath).toHaveBeenCalledWith('C:\\fake\\uuid.pdf');
@@ -342,9 +376,13 @@ describe('ShipmentsTab - handleDelete attachment cleanup', () => {
     });
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText(/删除/);
+    // 等待卡片出现
+    await screen.findByText('2026-01-15');
+    // 点击卡片打开 detail modal
+    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    const deleteBtn = await screen.findByRole('button', { name: /删除发货记录/ });
 
-    fireEvent.click(screen.getByText(/删除/));
+    fireEvent.click(deleteBtn);
 
     await waitFor(() => {
       expect(window.api.file.deleteFile).toHaveBeenCalledWith('C:\\fake\\uuid1.pdf');
@@ -414,5 +452,45 @@ describe('ShipmentsTab - selector', () => {
     const qtyInputs = document.querySelectorAll('.modal-content input[type="number"]');
     expect(qtyInputs.length).toBe(2);
     qtyInputs.forEach(input => expect(input.value).toBe(''));
+  });
+});
+
+describe('ShipmentCard integration', () => {
+  it('shows summary line "1 项 · 共 5 件" on card', async () => {
+    window.api.db.query.mockImplementation(async (sql) => {
+      if (sql.startsWith('SELECT * FROM shipments')) {
+        return [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }];
+      }
+      if (sql.includes('SUM(si2.quantity) FROM shipment_items si2')) {
+        return [{ id: 1, item_id: 1, name: '设备A', spec: 'X', unit: '台', contract_qty: 10, quantity: 5, cumulative: 5 }];
+      }
+      if (sql.includes('SELECT * FROM attachments')) return [];
+      return [];
+    });
+
+    render(<ShipmentsTab contractId={1} items={[{ id: 1, name: '设备A' }]} onDataChange={jest.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText(/1 项 · 共 5 件/)).toBeInTheDocument();
+    });
+  });
+
+  it('opens detail modal when card is clicked', async () => {
+    window.api.db.query.mockImplementation(async (sql) => {
+      if (sql.startsWith('SELECT * FROM shipments')) {
+        return [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }];
+      }
+      if (sql.includes('SUM(si2.quantity) FROM shipment_items si2')) {
+        return [{ id: 1, item_id: 1, name: '设备A', spec: 'X', unit: '台', contract_qty: 10, quantity: 5, cumulative: 5 }];
+      }
+      if (sql.includes('SELECT * FROM attachments')) return [];
+      return [];
+    });
+
+    render(<ShipmentsTab contractId={1} items={[{ id: 1, name: '设备A' }]} onDataChange={jest.fn()} />);
+    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
+    fireEvent.click(screen.getByRole('button', { name: /2026-06-20/ }));
+    await waitFor(() => {
+      expect(screen.getByText('发货详情 · 2026-06-20 · SH-001')).toBeInTheDocument();
+    });
   });
 });
