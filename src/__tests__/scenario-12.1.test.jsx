@@ -428,8 +428,8 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
       expect(allPending.length).toBeGreaterThanOrEqual(1);
     });
 
-    // InstallationsTab 仍是旧卡片样式：检查卡片本身是否有 PDF 按钮
-    // （任务范围只覆盖 ShipmentsTab；InstallationsTab 保持原行为）
+    // InstallationsTab 现已对齐 ShipmentsTab：卡片只显示摘要+tag，操作按钮在详情弹窗
+    // 卡片上不再有「客户确认并上传PDF」按钮
     const allConfirmed = screen.getAllByText('已确认');
     let foundConfirmedCard = false;
     allConfirmed.forEach((tag) => {
@@ -443,16 +443,23 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     expect(foundConfirmedCard).toBe(true);
 
     const allPending = screen.getAllByText('待确认');
-    let foundPendingCard = false;
+    let pendingCardEl = null;
     allPending.forEach((tag) => {
       const card = tag.closest('.card');
       if (card) {
-        if (within(card).queryByText(/客户确认并上传PDF/)) {
-          foundPendingCard = true;
+        if (!within(card).queryByText(/客户确认并上传PDF/)) {
+          pendingCardEl = card;
         }
       }
     });
-    expect(foundPendingCard).toBe(true);
+    expect(pendingCardEl).toBeTruthy();
+
+    // 点击待确认卡片 → 打开详情弹窗 → 弹窗内应有「📋 上传 PDF 确认」按钮
+    fireEvent.click(pendingCardEl);
+    await screen.findByText(/安装详情/);
+    const instModalContent = document.querySelector('.modal-content');
+    expect(instModalContent).toBeTruthy();
+    expect(within(instModalContent).getByText(/上传 PDF 确认/)).toBeInTheDocument();
 
     unmount2();
   });

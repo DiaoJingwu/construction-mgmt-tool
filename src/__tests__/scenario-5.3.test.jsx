@@ -19,7 +19,7 @@
  *   - 预期：状态变「已确认」；DB 中 customer_confirmed 从 0 变 1 (M-7)
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 
 const mockItems = [
@@ -48,7 +48,7 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
       if (sql.includes('SELECT ii.item_id, SUM(ii.quantity) as total FROM installation_items ii')) {
         return [];
       }
-      if (sql.includes('installation_items ii JOIN')) return [];
+      if (sql.includes('FROM installation_items ii')) return [];
       return [];
     });
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 999 });
@@ -77,6 +77,11 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
       // The selector overlay shows the header "选择合同清单项（仅显示已发货设备）"
       expect(screen.getByText(/仅显示已发货设备/)).toBeInTheDocument();
     });
+    // Check the checkbox for 枪机 before confirming
+    const selModalsA = document.querySelectorAll('.modal-content');
+    const selModalA = selModalsA[selModalsA.length - 1];
+    const selCbA = selModalA.querySelector('input[type="checkbox"]');
+    if (selCbA) fireEvent.click(selCbA);
     fireEvent.click(screen.getByText('确定'));
 
     // Back in main modal: find the row for item 1 (枪机) and set quantity to 10
@@ -179,7 +184,7 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
       if (sql.includes('SELECT ii.item_id, SUM(ii.quantity) as total FROM installation_items ii')) {
         return [{ item_id: 1, total: 25 }];
       }
-      if (sql.includes('installation_items ii JOIN')) return [];
+      if (sql.includes('FROM installation_items ii')) return [];
       return [];
     });
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 1234 });
@@ -200,7 +205,11 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     await waitFor(() => {
       expect(screen.getByText(/仅显示已发货设备/)).toBeInTheDocument();
     });
-    // Confirm selection (item 1 already pre-checked)
+    // Check the checkbox for 枪机 before confirming
+    const selModalsB = document.querySelectorAll('.modal-content');
+    const selModalB = selModalsB[selModalsB.length - 1];
+    const selCbB = selModalB.querySelector('input[type="checkbox"]');
+    if (selCbB) fireEvent.click(selCbB);
     fireEvent.click(screen.getByText('确定'));
 
     // Wait for the row in the main modal
@@ -273,9 +282,10 @@ describe('场景 5.5 - 客户确认', () => {
         }
         return mockInstallations;
       }
-      if (sql.includes('installation_items ii JOIN')) {
+      if (sql.includes('FROM installation_items ii')) {
         return mockInstallItems[params?.[0]] || [];
       }
+      if (sql.includes('attachments')) return [];
       return [];
     });
     window.api.db.run.mockImplementation((sql, params) => {
@@ -286,17 +296,30 @@ describe('场景 5.5 - 客户确认', () => {
       }
       return { changes: 0, lastInsertRowid: 0 };
     });
+    // Mock file API for PDF upload
+    window.api.file.selectFiles.mockResolvedValue(['test/confirm.pdf']);
+    window.api.file.saveFile.mockResolvedValue('dest/confirm.pdf');
 
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
 
-    // Initially shows the "待确认" tag and the "客户确认并上传PDF" button
+    // 卡片上显示「待确认」tag，但操作按钮已移至详情弹窗
     const pendingTag = await screen.findByText('待确认');
     expect(pendingTag).toBeInTheDocument();
-    const confirmBtn = screen.getByText(/客户确认并上传PDF/);
-    expect(confirmBtn).toBeInTheDocument();
+    // 卡片上不再有「客户确认并上传PDF」按钮
+    expect(screen.queryByText(/客户确认并上传PDF/)).toBeNull();
 
-    // Click the confirm button
-    fireEvent.click(confirmBtn);
+    // 点击卡片打开详情弹窗
+    const card = pendingTag.closest('.card');
+    fireEvent.click(card);
+    await screen.findByText(/安装详情/);
+    const modal = document.querySelector('.modal-content');
+
+    // 弹窗内有「📋 上传 PDF 确认」按钮
+    const uploadBtn = within(modal).getByText(/上传 PDF 确认/);
+    expect(uploadBtn).toBeInTheDocument();
+
+    // 点击上传按钮 → 触发 PDF 上传流程
+    fireEvent.click(uploadBtn);
 
     // Verify db.run was called with UPDATE installations SET customer_confirmed = 1
     await waitFor(() => {
@@ -310,11 +333,10 @@ describe('场景 5.5 - 客户确认', () => {
     );
     expect(updateCall[1][0]).toBe(1); // record id
 
-    // After loadData reload, the row should now show "已确认" tag and confirm button should be gone
+    // After loadData reload, the card should now show "已确认" tag
     await waitFor(() => {
       expect(screen.getByText('已确认')).toBeInTheDocument();
     });
-    expect(screen.queryByText(/客户确认并上传PDF/)).toBeNull();
     expect(screen.queryByText('待确认')).toBeNull();
   });
 });

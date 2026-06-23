@@ -77,7 +77,11 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     // 选择器弹窗文案「选择合同清单项（仅显示已发货设备）」
     expect(screen.getByText(/选择合同清单项/)).toBeInTheDocument();
 
-    // 5) 点「确定」回到录入弹窗，渲染 formLines 行
+    // 5) 勾选 checkbox，然后点「确定」
+    const selModals1 = document.querySelectorAll('.modal-content');
+    const selModal1 = selModals1[selModals1.length - 1];
+    const selCb1 = selModal1.querySelector('input[type="checkbox"]');
+    if (selCb1) fireEvent.click(selCb1);
     fireEvent.click(confirmButtons[0]);
 
     // 6) 找到「本次安装」输入框（type=number），输入 100
@@ -113,6 +117,10 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     fireEvent.click(screen.getByText(/从合同清单选择/));
     const confirmButtons = await screen.findAllByText('确定');
     expect(confirmButtons.length).toBeGreaterThan(0);
+    const selModals2 = document.querySelectorAll('.modal-content');
+    const selModal2 = selModals2[selModals2.length - 1];
+    const selCb2 = selModal2.querySelector('input[type="checkbox"]');
+    if (selCb2) fireEvent.click(selCb2);
     fireEvent.click(confirmButtons[0]);
 
     const numberInputs = document.querySelectorAll('input[type="number"]');
@@ -130,6 +138,10 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
 
     fireEvent.click(screen.getByText(/从合同清单选择/));
     const confirmButtons2 = await screen.findAllByText('确定');
+    const selModals3 = document.querySelectorAll('.modal-content');
+    const selModal3 = selModals3[selModals3.length - 1];
+    const selCb3 = selModal3.querySelector('input[type="checkbox"]');
+    if (selCb3) fireEvent.click(selCb3);
     fireEvent.click(confirmButtons2[0]);
 
     const numberInputs = document.querySelectorAll('input[type="number"]');
@@ -156,6 +168,10 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
 
     fireEvent.click(screen.getByText(/从合同清单选择/));
     const confirmButtons3 = await screen.findAllByText('确定');
+    const selModals4 = document.querySelectorAll('.modal-content');
+    const selModal4 = selModals4[selModals4.length - 1];
+    const selCb4 = selModal4.querySelector('input[type="checkbox"]');
+    if (selCb4) fireEvent.click(selCb4);
     fireEvent.click(confirmButtons3[0]);
 
     const numberInputs = document.querySelectorAll('input[type="number"]');

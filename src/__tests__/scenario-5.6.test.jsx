@@ -6,7 +6,7 @@
  * - 子步骤 B：点删除 → 在 confirm 弹窗点「取消」→ 卡片保留
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 
 const mockItems = [
@@ -55,11 +55,11 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
       if (sql.includes('SELECT * FROM installations WHERE')) {
         return installationsToReturn;
       }
-      if (sql.includes('installation_items ii JOIN contract_items')) {
+      if (sql.includes('FROM installation_items ii') && sql.includes('ci.name')) {
         // 单条安装的子项查询
         return initialInstallItems[params?.[0]] || afterDeleteInstallItems[params?.[0]] || [];
       }
-      if (sql.includes('installation_items ii JOIN installations i')) {
+      if (sql.includes('FROM installation_items ii') && sql.includes('GROUP BY')) {
         // 「已安装」聚合（SUM by item_id）
         // 根据当前 installationsToReturn 重新计算 item_id=2 的总量
         const stillThere = installationsToReturn.find(r => r.id === 2);
@@ -91,17 +91,19 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
     await screen.findByText('2026-02-20');
     expect(screen.getByText('2026-04-10')).toBeInTheDocument();
 
-    // 找到 id=2 的卡片（2026-04-10 那一行）的删除按钮
-    const deleteButtons = screen.getAllByText('删除');
-    // 安装 id=1 已确认，id=2 未确认，但两个都显示「删除」按钮（共享）
-    expect(deleteButtons.length).toBe(2);
+    // 找到 id=2 的卡片（2026-04-10 那一行），点击打开详情弹窗
+    const card2 = screen.getByText('2026-04-10').closest('.card');
+    fireEvent.click(card2);
+    await screen.findByText(/安装详情/);
 
-    // 点击 id=2 卡片对应的删除按钮
-    fireEvent.click(deleteButtons[1]);
+    // 在详情弹窗中找到「删除安装记录」按钮
+    const modal = document.querySelector('.modal-content');
+    const deleteBtn = within(modal).getByText(/删除安装记录/);
+    fireEvent.click(deleteBtn);
 
     // confirm 弹窗点了「确定」
     expect(window.confirm).toHaveBeenCalledTimes(1);
-    expect(window.confirm).toHaveBeenCalledWith('确定删除此安装记录？');
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('确定删除此安装记录'));
 
     // 等待 DELETE 与 loadData 完成
     await waitFor(() => {
@@ -135,9 +137,12 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
 
     await screen.findByText('2026-02-20');
 
-    // 找到 id=2 卡片对应的删除按钮
-    const deleteButtons = screen.getAllByText('删除');
-    fireEvent.click(deleteButtons[1]);
+    // 找到 id=2 卡片，点击打开详情弹窗 → 点「删除安装记录」
+    const card2b = screen.getByText('2026-04-10').closest('.card');
+    fireEvent.click(card2b);
+    await screen.findByText(/安装详情/);
+    const modalB = document.querySelector('.modal-content');
+    fireEvent.click(within(modalB).getByText(/删除安装记录/));
 
     // 等 DELETE 触发 loadData 完成
     await waitFor(() => {
@@ -180,10 +185,10 @@ describe('场景 5.6: 删除安装单 - 子步骤 B (取消删除)', () => {
       if (sql.includes('SELECT * FROM installations WHERE')) {
         return initialInstallations;
       }
-      if (sql.includes('installation_items ii JOIN contract_items')) {
+      if (sql.includes('FROM installation_items ii') && sql.includes('ci.name')) {
         return initialInstallItems[params?.[0]] || [];
       }
-      if (sql.includes('installation_items ii JOIN installations i')) {
+      if (sql.includes('FROM installation_items ii') && sql.includes('GROUP BY')) {
         return [
           { item_id: 1, total: installedTotalsByItemId[1] },
           { item_id: 2, total: installedTotalsByItemId[2] },
@@ -202,14 +207,16 @@ describe('场景 5.6: 删除安装单 - 子步骤 B (取消删除)', () => {
     await screen.findByText('2026-02-20');
     expect(screen.getByText('2026-04-10')).toBeInTheDocument();
 
-    const deleteButtons = screen.getAllByText('删除');
-    expect(deleteButtons.length).toBe(2);
-
-    fireEvent.click(deleteButtons[1]);
+    // 点击 id=2 卡片 → 打开详情弹窗 → 点「删除安装记录」
+    const card2c = screen.getByText('2026-04-10').closest('.card');
+    fireEvent.click(card2c);
+    await screen.findByText(/安装详情/);
+    const modalC = document.querySelector('.modal-content');
+    fireEvent.click(within(modalC).getByText(/删除安装记录/));
 
     // confirm 弹窗被弹出
     expect(window.confirm).toHaveBeenCalledTimes(1);
-    expect(window.confirm).toHaveBeenCalledWith('确定删除此安装记录？');
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('确定删除此安装记录'));
 
     // 用户点取消 → handleDelete 在 await confirm() 后直接 return
     // 不会调用 DELETE，也不会触发 onDataChange

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 
 const mockItems = [
@@ -37,7 +37,7 @@ describe('InstallationsTab - with records', () => {
     window.api.db.query.mockReset();
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM installations WHERE')) return mockInstallations;
-      if (sql.includes('installation_items ii JOIN')) {
+      if (sql.includes('FROM installation_items ii')) {
         return mockInstallItems[params?.[0]] || [];
       }
       if (sql.includes('attachments')) return [];
@@ -53,7 +53,11 @@ describe('InstallationsTab - with records', () => {
 
   test('shows confirm button for unconfirmed', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    const btns = await screen.findAllByText(/客户确认并上传PDF/);
-    expect(btns.length).toBe(1);
+    // 卡片上无操作按钮，需先点击待确认卡片打开详情弹窗
+    const pendingCard = (await screen.findByText('2026-04-10')).closest('.card');
+    fireEvent.click(pendingCard);
+    await screen.findByText(/安装详情/);
+    const modal = document.querySelector('.modal-content');
+    expect(within(modal).getByText(/上传 PDF 确认/)).toBeInTheDocument();
   });
 });

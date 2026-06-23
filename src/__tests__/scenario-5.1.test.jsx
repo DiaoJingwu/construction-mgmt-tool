@@ -15,7 +15,7 @@
  *   - 成功判据：未发货项不出现
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 
 // 清单 A、B 两项
@@ -53,7 +53,7 @@ describe('场景 5.1 - 进入安装 Tab', () => {
           { id: 100, contract_id: 1, record_date: '2026-06-15', customer_confirmed: 0, remark: '', created_at: '2026-06-15 10:00' },
         ];
       }
-      if (sql.includes('installation_items ii JOIN')) {
+      if (sql.includes('FROM installation_items ii')) {
         return [
           { id: 1, installation_id: 100, item_id: 1, quantity: 5, remark: '1号楼', name: 'A设备', spec: 'A-spec', unit: '台' },
         ];
@@ -73,10 +73,19 @@ describe('场景 5.1 - 进入安装 Tab', () => {
     const cards = document.querySelectorAll('.card');
     expect(cards.length).toBeGreaterThan(0);
 
-    // 未确认的记录有「待确认」tag 和「客户确认并上传PDF」按钮
+    // 卡片显示「待确认」tag，但操作按钮已移至详情弹窗
     expect(screen.getByText('待确认')).toBeInTheDocument();
-    expect(screen.getByText(/客户确认并上传PDF/)).toBeInTheDocument();
-    expect(screen.getByText('删除')).toBeInTheDocument();
+    expect(screen.queryByText(/客户确认并上传PDF/)).toBeNull();
+    expect(screen.queryByText('删除')).toBeNull();
+
+    // 点击卡片打开详情弹窗，弹窗内应有操作按钮
+    const card = screen.getByText('2026-06-15').closest('.card');
+    fireEvent.click(card);
+    await screen.findByText(/安装详情/);
+    const modal = document.querySelector('.modal-content');
+    expect(modal).toBeTruthy();
+    expect(within(modal).getByText(/上传 PDF 确认/)).toBeInTheDocument();
+    expect(within(modal).getByText(/删除安装记录/)).toBeInTheDocument();
   });
 
   // Bug E: loadData() 时序问题 — forEach(async ...) 不等待内部 await
@@ -106,11 +115,22 @@ describe('场景 5.1 - 进入安装 Tab', () => {
     // 等待日期出现
     await screen.findByText('2026-06-15');
 
-    // 关键：明细行必须显示在卡片内
-    // 由于时序 bug，此断言会失败：A设备 × 5 不会渲染
+    // 卡片只显示摘要（项数+件数），明细在详情弹窗中
+    // 点击卡片打开详情弹窗
+    const card = screen.getByText('2026-06-15').closest('.card');
+    fireEvent.click(card);
+    await screen.findByText(/安装详情/);
+
+    // 详情弹窗的明细表中应显示 A设备 和数量 5
+    const modal = document.querySelector('.modal-content');
+    expect(modal).toBeTruthy();
     await waitFor(() => {
-      expect(screen.getByText(/A设备\s*×\s*5/)).toBeInTheDocument();
+      expect(within(modal).getByText('A设备')).toBeInTheDocument();
     });
+    // 本次安装数量 5
+    const qtyCells = modal.querySelectorAll('td');
+    const hasQty5 = Array.from(qtyCells).some(td => td.textContent.trim() === '5');
+    expect(hasQty5).toBe(true);
   });
 });
 
@@ -123,7 +143,7 @@ describe('场景 5.2 - 清单选择器仅显示已发货项', () => {
       // 1) 初始 installations 列表查询
       if (sql.includes('SELECT * FROM installations WHERE')) return [];
       // 2) installation_items（这里不会进入，因为 records 为空）
-      if (sql.includes('installation_items ii JOIN')) return [];
+      if (sql.includes('FROM installation_items ii')) return [];
       // 3) openSelectItems 中：shipment_items 求和（按 item_id GROUP）
       if (sql.includes('shipment_items si') && sql.includes('SUM')) {
         // A 已发货 30，B 未发货
