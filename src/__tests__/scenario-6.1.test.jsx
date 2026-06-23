@@ -211,12 +211,13 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     order_date: '2026-06-18',
     remark: '',
     total_amount: 1300,
+    is_settled: 0,
     created_at: '2026-06-18 10:00:00',
   };
   const savedItems = {
     100: [
-      { id: 1, order_id: 100, category: '设备安装费', name: '枪机安装', spec: '', unit: '台', quantity: 5, unit_price: 200, total_price: 1000 },
-      { id: 2, order_id: 100, category: '安装耗材费', name: '线材', spec: '', unit: '批', quantity: 1, unit_price: 300, total_price: 300 },
+      { id: 1, order_id: 100, category: '设备安装费', name: '枪机安装', spec: '', unit: '台', quantity: 5, unit_price: 200, total_price: 1000, remark: '' },
+      { id: 2, order_id: 100, category: '安装辅材费', name: '线材', spec: '', unit: '批', quantity: 1, unit_price: 300, total_price: 300, remark: '' },
     ],
   };
 
@@ -299,17 +300,17 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     // 6) 添加一行：安装耗材费 1×300=300
     fireEvent.click(screen.getByText(/\+ 添加一行/));
 
-    // 7) 切换第二行的类别为「安装耗材费」（默认就是「设备安装费」）
+    // 7) 切换第二行的类别为「安装辅材费」（默认就是「设备安装费」）
     const selects = document.querySelectorAll('.modal-content select');
     // 第一行 + 第二行 两个 select
-    fireEvent.change(selects[1], { target: { value: '安装耗材费' } });
+    fireEvent.change(selects[1], { target: { value: '安装辅材费' } });
 
     // 8) 填写第二行
-    // 重新查询 inputs（DOM 已变化）
+    // 重新查询 inputs（DOM 已变化）- 每行 4 个 text inputs: 项目名称, 规格, 单位, 备注
     const textInputs2 = document.querySelectorAll('.modal-content input[type="text"]');
-    // 第二行的项目名称在索引 3
-    fireEvent.change(textInputs2[3], { target: { value: '线材' } });
-    fireEvent.change(textInputs2[5], { target: { value: '批' } });
+    // 第二行的项目名称在索引 4
+    fireEvent.change(textInputs2[4], { target: { value: '线材' } });
+    fireEvent.change(textInputs2[6], { target: { value: '批' } });
     const numberInputs2 = document.querySelectorAll('.modal-content input[type="number"]');
     // 第二行数量在索引 2, 单价在索引 3
     fireEvent.change(numberInputs2[2], { target: { value: '1' } });
@@ -329,14 +330,14 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
         [1, 'XX 安装公司', '2026-06-18', '', 1300]
       );
     });
-    // 两条 INSERT INTO outsource_items
+    // 两条 INSERT INTO outsource_items (now with remark column)
     expect(window.api.db.run).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO outsource_items'),
       expect.arrayContaining([100, '设备安装费', '枪机安装', '', '台', 5, 200, 1000])
     );
     expect(window.api.db.run).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO outsource_items'),
-      expect.arrayContaining([100, '安装耗材费', '线材', '', '批', 1, 300, 300])
+      expect.arrayContaining([100, '安装辅材费', '线材', '', '批', 1, 300, 300])
     );
 
     // 12) 弹窗关闭，外协卡片显示总额 1,300
@@ -374,12 +375,17 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     await screen.findByText('XX 安装公司');
     // 顶部「外协总成本: 1,300」
     expect(screen.getByText('1,300')).toBeInTheDocument();
-    // 卡片右上角金额也是 ¥1,300（被渲染为 ¥1,300）
+    // 卡片显示金额
+    expect(screen.getByText(/¥1,300/)).toBeInTheDocument();
     // 外协单位在卡片中显示
     expect(screen.getByText('XX 安装公司')).toBeInTheDocument();
-    // 卡片中有类别 tag
+    // 卡片显示 2 项
+    expect(screen.getByText(/2 项/)).toBeInTheDocument();
+    // 点击卡片打开详情，验证明细
+    fireEvent.click(screen.getByText('XX 安装公司'));
+    await screen.findByText(/外协详情/);
     expect(screen.getByText('设备安装费')).toBeInTheDocument();
-    expect(screen.getByText('安装耗材费')).toBeInTheDocument();
+    expect(screen.getByText('安装辅材费')).toBeInTheDocument();
   });
 
   test('M-2：点击外协弹窗的遮罩可关闭弹窗', async () => {

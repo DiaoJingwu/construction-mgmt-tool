@@ -48,9 +48,38 @@ async function initDatabase() {
     const initSql = fs.readFileSync(path.join(__dirname, 'init.sql'), 'utf-8');
     db.run(initSql);
     saveDb();
+  } else {
+    runMigrations();
+    saveDb();
   }
 
   return db;
+}
+
+function columnExists(tableName, columnName) {
+  const rows = query(`PRAGMA table_info(${tableName})`);
+  return rows.some(r => r.name === columnName);
+}
+
+function runMigrations() {
+  // Ensure db_version table exists (might be missing on very old DBs)
+  db.run(`CREATE TABLE IF NOT EXISTS db_version (
+    version INTEGER PRIMARY KEY,
+    applied_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+  )`);
+
+  const versions = query('SELECT MAX(version) as max_ver FROM db_version');
+  const currentVersion = versions[0]?.max_ver || 0;
+
+  if (currentVersion < 2) {
+    if (!columnExists('outsource_items', 'remark')) {
+      db.run('ALTER TABLE outsource_items ADD COLUMN remark TEXT');
+    }
+    if (!columnExists('outsource_orders', 'is_settled')) {
+      db.run('ALTER TABLE outsource_orders ADD COLUMN is_settled INTEGER NOT NULL DEFAULT 0');
+    }
+    db.run('INSERT INTO db_version (version) VALUES (2)');
+  }
 }
 
 function saveDb() {

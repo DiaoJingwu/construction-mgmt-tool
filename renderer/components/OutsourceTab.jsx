@@ -1,18 +1,22 @@
 import React, { useState, useEffect } from 'react';
+import OutsourceCard from './OutsourceCard';
+import OutsourceDetailModal from './OutsourceDetailModal';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
-const CATEGORIES = ['设备安装费', '安装耗材费'];
+const CATEGORIES = ['设备安装费', '安装辅材费'];
 
 function emptyLine() {
-  return { category: '设备安装费', name: '', spec: '', unit: '', quantity: 0, unit_price: 0, total_price: 0 };
+  return { category: '设备安装费', name: '', spec: '', unit: '', quantity: 0, unit_price: 0, total_price: 0, remark: '' };
 }
 
 export default function OutsourceTab({ contractId, onDataChange }) {
   const [orders, setOrders] = useState([]);
   const [orderItems, setOrderItems] = useState({});
+  const [attachmentsMap, setAttachments] = useState({});
+  const [detailId, setDetailId] = useState(null);
   const [showModal, setShowModal] = useState(false);
 
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
@@ -28,13 +32,23 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     setOrders(data);
 
     const itemsMap = {};
-    await Promise.all(data.map(async (o) => {
+    for (const o of data) {
       const rows = await window.api.db.query(
         'SELECT * FROM outsource_items WHERE order_id = ?', [o.id]
       );
       itemsMap[o.id] = rows;
-    }));
+    }
     setOrderItems(itemsMap);
+
+    const attMap = {};
+    for (const o of data) {
+      const atts = await window.api.db.query(
+        `SELECT * FROM attachments WHERE source_type = 'outsource' AND source_id = ?`,
+        [o.id]
+      );
+      attMap[o.id] = atts;
+    }
+    setAttachments(attMap);
   };
 
   useEffect(() => { loadData(); }, [contractId]);
@@ -52,18 +66,22 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     );
     const orderId = result.lastInsertRowid;
 
-    validLines.forEach(async (line) => {
+    for (const line of validLines) {
       const tp = line.quantity * line.unit_price;
       await window.api.db.run(
-        'INSERT INTO outsource_items (order_id, category, name, spec, unit, quantity, unit_price, total_price) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        [orderId, line.category, line.name, line.spec || '', line.unit || '', line.quantity, line.unit_price, tp]
+        'INSERT INTO outsource_items (order_id, category, name, spec, unit, quantity, unit_price, total_price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [orderId, line.category, line.name, line.spec || '', line.unit || '', line.quantity, line.unit_price, tp, line.remark || '']
       );
-    });
+    }
 
     setShowModal(false);
     resetForm();
-    loadData();
-    if (onDataChange) onDataChange();
+
+    try {
+      await Promise.all([loadData(), onDataChange?.()]);
+    } catch (e) {
+      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+    }
   };
 
   const resetForm = () => {
@@ -73,15 +91,197 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     setFormLines([emptyLine()]);
   };
 
-  const handleDelete = async (orderId) => {
-    if (!window.confirm('确定删除此外协记录？')) return;
-    await window.api.db.run('DELETE FROM outsource_orders WHERE id = ?', [orderId]);
-    loadData();
-    if (onDataChange) onDataChange();
-  };
-
   const addLine = () => setFormLines(prev => [...prev, emptyLine()]);
   const removeLine = (idx) => setFormLines(prev => prev.filter((_, i) => i !== idx));
+
+  // Excel import into entry modal
+  const handleImportExcel = async () => {
+    try {
+      const filePath = await window.api.dialog.selectExcel();
+      if (!filePath) return;
+
+      const rows = await window.api.excel.parseWorkbook(filePath);
+
+      if (rows.length < 2) {
+        alert('Excel文件为空或格式不正确');
+        return;
+      }
+
+      const toInsert = [];
+      for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || !row[1]) continue;
+        const name = String(row[1] || '').trim();
+        if (!name) continue;
+        toInsert.push({
+          category: String(row[0] || '').trim() || '设备安装费',
+          name,
+          spec: String(row[2] || ''),
+          unit: String(row[3] || ''),
+          quantity: Number(row[4]) || 0,
+          unit_price: Number(row[5]) || 0,
+          remark: String(row[7] || ''),
+        });
+      }
+
+      if (toInsert.length === 0) {
+        alert('没有找到有效数据');
+        return;
+      }
+
+      setFormLines(prev => [...prev, ...toInsert]);
+      alert(`成功导入 ${toInsert.length} 行数据`);
+    } catch (e) {
+      alert('导入失败: ' + (e.message || e));
+    }
+  };
+
+  // Excel export from detail modal
+  const handleExportItems = async (orderId) => {
+    try {
+      const items = orderItems[orderId] || [];
+      const order = orders.find(o => o.id === orderId);
+      if (!order) return;
+
+      const rows = [
+        ['类别', '项目名称', '规格型号', '单位', '数量', '单价', '金额', '备注'],
+        ...items.map((it) => [
+          it.category,
+          it.name, it.spec || '', it.unit || '',
+          it.quantity, it.unit_price, it.total_price,
+          it.remark || '',
+        ]),
+      ];
+      const savedPath = await window.api.excel.generateWorkbook({
+        sheets: [{ name: '外协明细', rows, widths: [
+          { wch: 12 }, { wch: 18 }, { wch: 14 }, { wch: 6 },
+          { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }
+        ] }],
+        defaultName: `${order.outsourcer}_${order.order_date}_外协明细.xlsx`,
+      });
+      if (savedPath) alert('已导出: ' + savedPath);
+    } catch (e) {
+      alert('导出失败: ' + (e.message || e));
+    }
+  };
+
+  // Attachment handlers
+  const handleUploadPdf = async (orderId) => {
+    const files = await window.api.file.selectFiles('pdf');
+    if (!files || files.length === 0) return;
+
+    const src = files[0];
+    const originalName = src.split(/[\\/]/).pop();
+
+    let dest = null;
+    try {
+      dest = await window.api.file.saveFile(src);
+      await window.api.db.run(
+        `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
+         VALUES (?, ?, 'pdf', ?, ?)`,
+        ['outsource', orderId, dest, originalName]
+      );
+      try {
+        await Promise.all([loadData(), onDataChange?.()]);
+      } catch (e) {
+        alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+      }
+    } catch (e) {
+      if (dest) {
+        try { await window.api.file.deleteFile(dest); } catch {}
+      }
+      try {
+        await window.api.db.run(
+          `DELETE FROM attachments WHERE source_type = 'outsource' AND source_id = ? AND file_path = ?`,
+          [orderId, dest]
+        );
+      } catch {}
+      alert('上传失败: ' + (e.message || e));
+    }
+  };
+
+  const handleUploadImages = async (orderId, items) => {
+    const newAttachments = [];
+    for (const item of items) {
+      try {
+        const dest = await window.api.file.saveFile(item.path);
+        const result = await window.api.db.run(
+          `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
+           VALUES (?, ?, 'image', ?, ?)`,
+          ['outsource', orderId, dest, item.name]
+        );
+        newAttachments.push({
+          id: result.lastInsertRowid,
+          source_type: 'outsource',
+          source_id: orderId,
+          file_type: 'image',
+          file_path: dest,
+          original_name: item.name,
+        });
+      } catch (e) {
+        alert(`上传 ${item.name} 失败: ${e.message || e}`);
+      }
+    }
+    if (newAttachments.length > 0) {
+      setAttachments(prev => ({
+        ...prev,
+        [orderId]: [...(prev[orderId] || []), ...newAttachments],
+      }));
+    }
+  };
+
+  const handleDeleteAttachment = async (attachment) => {
+    if (!window.confirm(`确定删除 ${attachment.original_name}？`)) return;
+
+    try {
+      await window.api.file.deleteFile(attachment.file_path);
+    } catch {}
+
+    await window.api.db.run('DELETE FROM attachments WHERE id = ?', [attachment.id]);
+
+    setAttachments(prev => ({
+      ...prev,
+      [attachment.source_id]: (prev[attachment.source_id] || []).filter(a => a.id !== attachment.id),
+    }));
+  };
+
+  const handleOpenFile = async (path) => {
+    const err = await window.api.shell.openPath(path);
+    if (err) alert('打开失败: ' + err);
+  };
+
+  // Settlement toggle
+  const handleToggleSettlement = async (orderId, current) => {
+    const newVal = current ? 0 : 1;
+    await window.api.db.run(
+      `UPDATE outsource_orders SET is_settled = ?, updated_at = datetime('now','localtime') WHERE id = ?`,
+      [newVal, orderId]
+    );
+    loadData();
+  };
+
+  // Delete with attachment cleanup
+  const handleDelete = async (orderId) => {
+    if (!window.confirm('确定删除此外协记录？所有附件（PDF 和图片）将一并删除。')) return;
+
+    const atts = await window.api.db.query(
+      `SELECT * FROM attachments WHERE source_type = 'outsource' AND source_id = ?`,
+      [orderId]
+    );
+    for (const att of atts) {
+      await window.api.file.deleteFile(att.file_path);
+      await window.api.db.run('DELETE FROM attachments WHERE id = ?', [att.id]);
+    }
+
+    await window.api.db.run('DELETE FROM outsource_orders WHERE id = ?', [orderId]);
+
+    setDetailId(null);
+    try {
+      await Promise.all([loadData(), onDataChange?.()]);
+    } catch (e) {
+      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+    }
+  };
 
   if (orders.length === 0 && !showModal) {
     return (
@@ -113,39 +313,44 @@ export default function OutsourceTab({ contractId, onDataChange }) {
       {orders.map(o => {
         const oItems = orderItems[o.id] || [];
         return (
-          <div key={o.id} className="card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontWeight: 600, marginBottom: 4 }}>{o.outsourcer}</div>
-                <div style={{ fontSize: 12, color: '#888', marginBottom: 4 }}>{o.order_date}</div>
-                <div style={{ fontSize: 13, color: '#555' }}>
-                  {oItems.map((oi, i) => (
-                    <span key={oi.id || i}>
-                      <span className="tag tag-gray" style={{ marginRight: 4 }}>{oi.category}</span>
-                      {oi.name} × {oi.quantity}{oi.unit}{i < oItems.length - 1 ? '、' : ''}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#e65100' }}>
-                ¥{formatCurrency(o.total_amount)}
-              </div>
-            </div>
-            <div style={{ marginTop: 8, display: 'flex', gap: 8 }}>
-              <button className="btn btn-sm" onClick={() => handleDelete(o.id)}>删除</button>
-            </div>
-          </div>
+          <OutsourceCard
+            key={o.id}
+            order={o}
+            summary={{ itemCount: oItems.length }}
+            onClick={setDetailId}
+          />
         );
       })}
 
       {showModal && renderModal()}
+
+      {detailId !== null && (() => {
+        const detailOrder = orders.find(o => o.id === detailId);
+        if (!detailOrder) return null;
+        return (
+          <OutsourceDetailModal
+            order={detailOrder}
+            items={orderItems[detailId] || []}
+            attachments={attachmentsMap[detailId] || []}
+            onClose={() => setDetailId(null)}
+            onDelete={handleDelete}
+            onUploadPdf={handleUploadPdf}
+            onDeletePdf={handleDeleteAttachment}
+            onUploadImages={(items) => handleUploadImages(detailId, items)}
+            onDeleteImage={handleDeleteAttachment}
+            onOpenFile={handleOpenFile}
+            onToggleSettlement={handleToggleSettlement}
+            onExportItems={() => handleExportItems(detailId)}
+          />
+        );
+      })()}
     </div>
   );
 
   function renderModal() {
     return (
       <div className="modal-overlay" onClick={() => setShowModal(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 800 }}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 900 }}>
           <div className="modal-header">
             <span>外协录入</span>
             <button className="btn btn-sm" onClick={() => setShowModal(false)}>✕</button>
@@ -166,18 +371,22 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             <textarea value={formRemark} onChange={e => setFormRemark(e.target.value)} />
           </div>
 
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>费用明细</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <h3 style={{ fontSize: 14, margin: 0 }}>费用明细</h3>
+            <button className="btn btn-sm" onClick={handleImportExcel}>从Excel导入</button>
+          </div>
           <div style={{ overflowX: 'auto', marginBottom: 8 }}>
             <table style={{ fontSize: 12 }}>
               <thead>
                 <tr>
-                  <th style={{ width: 100 }}>类别</th>
+                  <th style={{ width: 110 }}>类别</th>
                   <th>项目名称</th>
                   <th>规格型号</th>
                   <th style={{ width: 50 }}>单位</th>
                   <th style={{ width: 60, textAlign: 'right' }}>数量</th>
                   <th style={{ width: 70, textAlign: 'right' }}>单价</th>
-                  <th style={{ width: 80, textAlign: 'right' }}>总价</th>
+                  <th style={{ width: 80, textAlign: 'right' }}>金额</th>
+                  <th style={{ width: 100 }}>备注</th>
                   <th style={{ width: 30 }}></th>
                 </tr>
               </thead>
@@ -209,6 +418,9 @@ export default function OutsourceTab({ contractId, onDataChange }) {
                       setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, unit_price: p } : l));
                     }} style={{ width: 65, textAlign: 'right' }} min={0} /></td>
                     <td style={{ textAlign: 'right' }}>{formatCurrency(line.quantity * line.unit_price)}</td>
+                    <td><input type="text" value={line.remark || ''} onChange={e => {
+                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, remark: e.target.value } : l));
+                    }} placeholder="备注" style={{ width: 90 }} /></td>
                     <td>
                       <button className="btn btn-sm" onClick={() => removeLine(i)}
                         disabled={formLines.length <= 1}>✕</button>
@@ -220,7 +432,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
                 <tr style={{ fontWeight: 600, background: '#fff8e1' }}>
                   <td colSpan={6} style={{ textAlign: 'right' }}>合计</td>
                   <td style={{ textAlign: 'right', color: '#e65100' }}>{formatCurrency(totalAmount)}</td>
-                  <td></td>
+                  <td colSpan={2}></td>
                 </tr>
               </tfoot>
             </table>

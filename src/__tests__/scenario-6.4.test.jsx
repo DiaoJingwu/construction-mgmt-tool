@@ -33,11 +33,11 @@ describe('场景 6.4 - 类别下拉固定值', () => {
     categorySelects.forEach((sel) => {
       const options = within(sel).getAllByRole('option');
       const optionTexts = options.map(o => o.textContent);
-      expect(optionTexts).toEqual(['设备安装费', '安装耗材费']);
+      expect(optionTexts).toEqual(['设备安装费', '安装辅材费']);
     });
   });
 
-  test('添加多行后, 每行的类别下拉选项仍然只有「设备安装费」「安装耗材费」', () => {
+  test('添加多行后, 每行的类别下拉选项仍然只有「设备安装费」「安装辅材费」', () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
 
     fireEvent.click(screen.getByText(/记录外协/));
@@ -53,24 +53,24 @@ describe('场景 6.4 - 类别下拉固定值', () => {
       const options = within(sel).getAllByRole('option');
       expect(options).toHaveLength(2);
       expect(options[0].textContent).toBe('设备安装费');
-      expect(options[1].textContent).toBe('安装耗材费');
+      expect(options[1].textContent).toBe('安装辅材费');
     });
   });
 });
 
 describe('场景 6.5 - 删除外协单', () => {
   const mockOrders = [
-    { id: 1, contract_id: 1, outsourcer: '华润安装', order_date: '2026-03-01', remark: '', total_amount: 8500, created_at: '' },
-    { id: 2, contract_id: 1, outsourcer: '宏达施工', order_date: '2026-03-05', remark: '', total_amount: 3000, created_at: '' },
+    { id: 1, contract_id: 1, outsourcer: '华润安装', order_date: '2026-03-01', remark: '', total_amount: 8500, is_settled: 0, created_at: '' },
+    { id: 2, contract_id: 1, outsourcer: '宏达施工', order_date: '2026-03-05', remark: '', total_amount: 3000, is_settled: 0, created_at: '' },
   ];
 
   const mockItems = {
     1: [
-      { id: 1, order_id: 1, category: '设备安装费', name: '枪机安装调试', spec: '', unit: '台', quantity: 10, unit_price: 500, total_price: 5000 },
-      { id: 2, order_id: 1, category: '安装耗材费', name: '电源线', spec: 'RVV2*1.5', unit: '米', quantity: 500, unit_price: 2.9, total_price: 1450 },
+      { id: 1, order_id: 1, category: '设备安装费', name: '枪机安装调试', spec: '', unit: '台', quantity: 10, unit_price: 500, total_price: 5000, remark: '' },
+      { id: 2, order_id: 1, category: '安装辅材费', name: '电源线', spec: 'RVV2*1.5', unit: '米', quantity: 500, unit_price: 2.9, total_price: 1450, remark: '' },
     ],
     2: [
-      { id: 3, order_id: 2, category: '设备安装费', name: '支架安装', spec: '', unit: '套', quantity: 6, unit_price: 500, total_price: 3000 },
+      { id: 3, order_id: 2, category: '设备安装费', name: '支架安装', spec: '', unit: '套', quantity: 6, unit_price: 500, total_price: 3000, remark: '' },
     ],
   };
 
@@ -87,17 +87,20 @@ describe('场景 6.5 - 删除外协单', () => {
     const ordersAfterDelete = mockOrders.filter(o => o.id !== 1);
     let orderQueryCount = 0;
     window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT * FROM outsource_orders')) {
+      if (sql.startsWith('SELECT * FROM outsource_orders')) {
         orderQueryCount += 1;
         return orderQueryCount === 1 ? mockOrders : ordersAfterDelete;
       }
       if (sql.includes('outsource_items WHERE')) return mockItems[params?.[0]] || [];
+      if (sql.includes('SELECT * FROM attachments')) return [];
       return [];
     });
     // run 返回模拟 lastInsertRowid
     window.api.db.run.mockResolvedValue({ changes: 1, lastInsertRowid: 99 });
     // 用户点击「确定」按钮
     window.confirm.mockReturnValue(true);
+    window.api.file.deleteFile.mockResolvedValue(true);
+    window.api.shell.openPath.mockResolvedValue('');
 
     const onDataChange = jest.fn();
     render(<OutsourceTab contractId={1} onDataChange={onDataChange} />);
@@ -109,14 +112,18 @@ describe('场景 6.5 - 删除外协单', () => {
     // 验证初始总成本 = 8500 + 3000 = 11500
     expect(screen.getByText('11,500')).toBeInTheDocument();
 
-    // 找到华润安装卡片的「删除」按钮 (同卡片内的按钮)
-    const card = screen.getByText('华润安装').closest('.card');
-    expect(card).toBeInTheDocument();
-    const deleteBtn = within(card).getByText('删除');
+    // 点击华润安装卡片打开详情模态框
+    fireEvent.click(screen.getByText('华润安装'));
+    await screen.findByText(/外协详情/);
+
+    // 在详情模态框中点击「删除外协记录」
+    const deleteBtn = screen.getByText('删除外协记录');
     fireEvent.click(deleteBtn);
 
     // 确认 window.confirm 被调用
-    expect(window.confirm).toHaveBeenCalledWith('确定删除此外协记录？');
+    expect(window.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('确定删除此外协记录')
+    );
 
     // 等待 DELETE SQL 执行
     await waitFor(() => {
@@ -147,13 +154,16 @@ describe('场景 6.5 - 删除外协单', () => {
   // 子步骤 B: 点删除 -> 取消 -> 卡片保留
   test('6.5 B: 在 confirm 弹窗点「取消」后, 卡片保留且不调用 DELETE', async () => {
     window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT * FROM outsource_orders')) return mockOrders;
+      if (sql.startsWith('SELECT * FROM outsource_orders')) return mockOrders;
       if (sql.includes('outsource_items WHERE')) return mockItems[params?.[0]] || [];
+      if (sql.includes('SELECT * FROM attachments')) return [];
       return [];
     });
     window.api.db.run.mockResolvedValue({ changes: 1, lastInsertRowid: 99 });
     // 用户点击「取消」
     window.confirm.mockReturnValue(false);
+    window.api.file.deleteFile.mockResolvedValue(true);
+    window.api.shell.openPath.mockResolvedValue('');
 
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
 
@@ -163,14 +173,18 @@ describe('场景 6.5 - 删除外协单', () => {
     // 验证总成本初始 = 11500
     expect(screen.getByText('11,500')).toBeInTheDocument();
 
-    // 找到宏达施工的删除按钮
-    const card = screen.getByText('宏达施工').closest('.card');
-    expect(card).toBeInTheDocument();
-    const deleteBtn = within(card).getByText('删除');
+    // 点击宏达施工卡片打开详情弹窗
+    fireEvent.click(screen.getByText('宏达施工'));
+    await screen.findByText(/外协详情/);
+
+    // 在详情模态框中点击「删除外协记录」
+    const deleteBtn = screen.getByText('删除外协记录');
     fireEvent.click(deleteBtn);
 
     // 确认 window.confirm 被调用
-    expect(window.confirm).toHaveBeenCalledWith('确定删除此外协记录？');
+    expect(window.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('确定删除此外协记录')
+    );
 
     // 因为返回 false, 不应该执行任何 DELETE
     // 给一点时间让任何可能异步操作执行
@@ -189,53 +203,59 @@ describe('场景 6.5 - 删除外协单', () => {
 });
 
 // =====================================================================
-// Bug F 回归测试: loadData 中 data.forEach(async) 模式
-// 根因: forEach(async) 不 await 内部回调, setOrderItems(itemsMap) 在所有
-//      子查询完成前就同步执行, 导致 itemsMap 为空, 卡片明细不渲染。
-// 期望: 修复后 (改用 await Promise.all(data.map(async ...))),
-//      loadData 必须等待所有子项查询完成再设置 orderItems, 卡片明细应正常显示。
+// Bug F 回归测试: loadData 中 for...of 模式
+// 根因: 原代码使用 forEach(async) 不 await 内部回调, itemsMap 在子查询完成前就设置
+// 期望: 修复后 (改用 for...of), loadData 等待所有子项查询完成再设置 orderItems
 // =====================================================================
 describe('Bug F 回归 - loadData 必须等待所有子项查询完成', () => {
   const mockOrders = [
-    { id: 1, contract_id: 1, outsourcer: '华润安装', order_date: '2026-03-01', remark: '', total_amount: 8500, created_at: '' },
-    { id: 2, contract_id: 1, outsourcer: '宏达施工', order_date: '2026-03-05', remark: '', total_amount: 3000, created_at: '' },
+    { id: 1, contract_id: 1, outsourcer: '华润安装', order_date: '2026-03-01', remark: '', total_amount: 8500, is_settled: 0, created_at: '' },
+    { id: 2, contract_id: 1, outsourcer: '宏达施工', order_date: '2026-03-05', remark: '', total_amount: 3000, is_settled: 0, created_at: '' },
   ];
   const mockItems = {
     1: [
-      { id: 1, order_id: 1, category: '设备安装费', name: '枪机安装调试', spec: '', unit: '台', quantity: 10, unit_price: 500, total_price: 5000 },
+      { id: 1, order_id: 1, category: '设备安装费', name: '枪机安装调试', spec: '', unit: '台', quantity: 10, unit_price: 500, total_price: 5000, remark: '' },
     ],
     2: [
-      { id: 2, order_id: 2, category: '设备安装费', name: '支架安装', spec: '', unit: '套', quantity: 6, unit_price: 500, total_price: 3000 },
+      { id: 2, order_id: 2, category: '设备安装费', name: '支架安装', spec: '', unit: '套', quantity: 6, unit_price: 500, total_price: 3000, remark: '' },
     ],
   };
 
   // 用真正的 microtask 延迟, 模拟真实异步行为, 暴露 forEach(async) 的 race condition
-  // 修复前: itemsMap[o.id] 在 await 之后才赋值, 但 setOrderItems(itemsMap) 同步先跑, itemsMap 为空
-  // 修复后 (Promise.all): 全部 await 完成再 setOrderItems, itemsMap 完整
   const asyncDelay = (value) => new Promise(resolve => setTimeout(() => resolve(value), 5));
 
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT * FROM outsource_orders')) return asyncDelay(mockOrders);
+      if (sql.startsWith('SELECT * FROM outsource_orders')) return asyncDelay(mockOrders);
       if (sql.includes('outsource_items WHERE')) return asyncDelay(mockItems[params?.[0]] || []);
+      if (sql.includes('SELECT * FROM attachments')) return asyncDelay([]);
       return asyncDelay([]);
     });
   });
 
-  test('F.1 loadData 必须等待所有子项查询完成, 卡片明细应正常显示', async () => {
+  test('F.1 loadData 必须等待所有子项查询完成, 点击卡片可看到明细', async () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
 
     // 等待两个外协单都加载完
     await screen.findByText('华润安装');
     await screen.findByText('宏达施工');
 
-    // 验证每张卡片都有明细渲染 (即 itemsMap 包含两者的 key)
-    // 华润安装 卡片中应能看到 "枪机安装调试"
-    // 宏达施工 卡片中应能看到 "支架安装"
-    const card1 = screen.getByText('华润安装').closest('.card');
-    const card2 = screen.getByText('宏达施工').closest('.card');
-    expect(within(card1).getByText(/枪机安装调试/)).toBeInTheDocument();
-    expect(within(card2).getByText(/支架安装/)).toBeInTheDocument();
+    // 点击华润安装卡片打开详情弹窗
+    fireEvent.click(screen.getByText('华润安装'));
+    await screen.findByText(/外协详情/);
+
+    // 在详情模态框中验证明细项显示（证明 loadData 正确等待了子项查询）
+    expect(screen.getByText('枪机安装调试')).toBeInTheDocument();
+
+    // 关闭弹窗
+    fireEvent.click(screen.getByText('关闭'));
+
+    // 点击宏达施工卡片
+    fireEvent.click(screen.getByText('宏达施工'));
+    await screen.findByText(/外协详情/);
+
+    // 验证明细项
+    expect(screen.getByText('支架安装')).toBeInTheDocument();
   });
 });

@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS outsource_orders (
   order_date TEXT NOT NULL,
   remark TEXT,
   total_amount REAL NOT NULL DEFAULT 0,
+  is_settled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
@@ -82,7 +83,8 @@ CREATE TABLE IF NOT EXISTS outsource_items (
   unit TEXT,
   quantity REAL NOT NULL DEFAULT 0,
   unit_price REAL NOT NULL DEFAULT 0,
-  total_price REAL NOT NULL DEFAULT 0
+  total_price REAL NOT NULL DEFAULT 0,
+  remark TEXT
 );
 
 CREATE TABLE IF NOT EXISTS attachments (
