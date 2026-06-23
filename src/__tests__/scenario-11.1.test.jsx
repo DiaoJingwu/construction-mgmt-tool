@@ -581,16 +581,31 @@ describe('场景 11.4：列表内部切换联动', () => {
     let rowX = Array.from(document.querySelectorAll('tbody tr')).find(r => r.textContent.includes('枪机X'));
     expect(rowX.querySelectorAll('td')[8].textContent.trim()).toBe('5');
 
-    // 3) 切回发货 Tab → 发货卡片渲染表格：包含 累计已发 列表头 + 枪机X 行 + 5
+    // 3) 切回发货 Tab → 摘要卡片渲染，显示 "N 项 · 共 M 件"
     fireEvent.click(screen.getByText('发货记录'));
     await waitFor(() => {
       // 卡片内容里含"枪机X"和"5"（以表格形式展示）
       const card = document.querySelector('.card');
       expect(card).toBeTruthy();
-      expect(card.textContent).toContain('枪机X');
-      expect(card.textContent).toContain('累计已发');
-      expect(card.textContent).toContain('5');
+      // Task 7 后：卡片显示摘要 "1 项 · 共 5 件" 而非内联 5 列表格
+      expect(card.textContent).toMatch(/1\s*项/);
+      expect(card.textContent).toMatch(/共\s*5\s*件/);
     });
+
+    // 验证：点击卡片可打开模态框，内嵌 5 列表格显示发货明细
+    const card = document.querySelector('.card');
+    fireEvent.click(card);
+    await screen.findByText(/发货详情/);
+    // 模态框内的明细表包含"枪机X"和"5"
+    await waitFor(() => {
+      const modalContent = document.querySelector('.modal-content');
+      expect(modalContent).toBeTruthy();
+      expect(modalContent.textContent).toContain('枪机X');
+      expect(modalContent.textContent).toContain('累计已发');
+      expect(modalContent.textContent).toContain('5');
+    });
+    // 关闭模态框以避免影响后续断言
+    fireEvent.click(document.querySelector('.modal-overlay'));
 
     // 4) 再切回清单 Tab → 仍显示 5
     fireEvent.click(screen.getByText('合同清单'));

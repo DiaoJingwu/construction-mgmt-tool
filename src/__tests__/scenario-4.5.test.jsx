@@ -153,6 +153,15 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     delete window.confirm;
   });
 
+  // Task 7 改造后：删除按钮移到了 ShipmentDetailModal 内的「删除发货记录」
+  // 打开模态框的方式：点击摘要卡片（role=button）
+  async function openDetailModalForShipment() {
+    const card = screen.getByText('2026-06-15').closest('.card');
+    expect(card).toBeTruthy();
+    fireEvent.click(card);
+    await screen.findByText(/发货详情/);
+  }
+
   test('A.1 切换到发货 Tab：渲染发货卡片（含子项数量）', async () => {
     renderContractDetail();
     // 切换到发货 Tab
@@ -189,10 +198,13 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
+    // Task 7：点击卡片 → 打开模态框 → 点「删除发货记录」
+    await openDetailModalForShipment();
+
     const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
 
-    const deleteBtns = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteBtns[0]);
+    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    fireEvent.click(deleteBtn);
 
     expect(confirmSpy).toHaveBeenCalled();
     const msg = confirmSpy.mock.calls[0][0];
@@ -208,8 +220,10 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtns = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteBtns[0]);
+    await openDetailModalForShipment();
+
+    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    fireEvent.click(deleteBtn);
 
     await waitFor(() => {
       const calls = window.api.db.run.mock.calls;
@@ -227,8 +241,10 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtns = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteBtns[0]);
+    await openDetailModalForShipment();
+
+    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    fireEvent.click(deleteBtn);
 
     // 等待卡片消失
     await waitFor(() => {
@@ -245,8 +261,10 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtns = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteBtns[0]);
+    await openDetailModalForShipment();
+
+    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    fireEvent.click(deleteBtn);
 
     // 等待发货记录清空
     await waitFor(() => {
@@ -277,8 +295,10 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtns = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteBtns[0]);
+    await openDetailModalForShipment();
+
+    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    fireEvent.click(deleteBtn);
 
     // onDataChange -> ContractDetail.loadData -> 再次查询 SUM(si.quantity) ...
     await waitFor(() => {
@@ -331,10 +351,16 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
+    // Task 7：点击卡片 → 打开模态框 → 点「删除发货记录」
+    const card = screen.getByText('2026-06-15').closest('.card');
+    expect(card).toBeTruthy();
+    fireEvent.click(card);
+    await screen.findByText(/发货详情/);
+
     const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
 
-    const deleteBtns = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteBtns[0]);
+    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    fireEvent.click(deleteBtn);
 
     expect(confirmSpy).toHaveBeenCalled();
     confirmSpy.mockRestore();
@@ -346,8 +372,12 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtns = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteBtns[0]);
+    const card = screen.getByText('2026-06-15').closest('.card');
+    fireEvent.click(card);
+    await screen.findByText(/发货详情/);
+
+    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    fireEvent.click(deleteBtn);
 
     await new Promise((r) => setTimeout(r, 50));
 
@@ -363,13 +393,26 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtns = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteBtns[0]);
+    const card = screen.getByText('2026-06-15').closest('.card');
+    fireEvent.click(card);
+    await screen.findByText(/发货详情/);
+
+    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    fireEvent.click(deleteBtn);
 
     await new Promise((r) => setTimeout(r, 50));
 
+    // 关闭模态框（点击关闭按钮或遮罩）以便重新查找卡片
+    const closeBtns = screen.getAllByRole('button', { name: '关闭' });
+    if (closeBtns.length > 0) fireEvent.click(closeBtns[0]);
+    // 或者点击遮罩关闭
+    const overlay = document.querySelector('.modal-overlay');
+    if (overlay) fireEvent.click(overlay);
+
     // 卡片仍然存在
-    expect(screen.getByText('2026-06-15')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('2026-06-15')).toBeInTheDocument();
+    });
     // 不显示「暂无发货记录」
     expect(screen.queryByText(/暂无发货记录/)).not.toBeInTheDocument();
     // 数据层验证：DELETE 没有被调用
@@ -388,10 +431,18 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtns = screen.getAllByRole('button', { name: '删除' });
-    fireEvent.click(deleteBtns[0]);
+    const card = screen.getByText('2026-06-15').closest('.card');
+    fireEvent.click(card);
+    await screen.findByText(/发货详情/);
+
+    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    fireEvent.click(deleteBtn);
 
     await new Promise((r) => setTimeout(r, 50));
+
+    // 关闭模态框
+    const overlay = document.querySelector('.modal-overlay');
+    if (overlay) fireEvent.click(overlay);
 
     const itemsTab = await screen.findByText(/^合同清单$/);
     fireEvent.click(itemsTab);

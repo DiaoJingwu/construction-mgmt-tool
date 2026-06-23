@@ -32,7 +32,7 @@
 import React from 'react';
 import path from 'path';
 import fs from 'fs';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
@@ -377,20 +377,41 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     await screen.findByText('SH-001');
     await screen.findByText('SH-002');
 
-    // 找到 sConfirmed=1 的卡（doc_no=SH-001），其内必须显示「已确认」
+    // Task 7 后：卡片为摘要样式，PDF 上传按钮已移到 ShipmentDetailModal
+    // 卡片本身只显示「已确认 / 待确认」tag
     const card1 = screen.getByText('SH-001').closest('.card');
     expect(card1).toBeTruthy();
     expect(within(card1).getByText('已确认')).toBeInTheDocument();
     expect(within(card1).queryByText('待确认')).toBeNull();
-    // 已确认的卡不应再有「客户确认并上传PDF」按钮
-    expect(within(card1).queryByText(/客户确认并上传PDF/)).toBeNull();
+    // 卡片内不再有「上传 PDF 确认」按钮（移到模态框）
+    expect(within(card1).queryByText(/上传 PDF 确认/)).toBeNull();
 
-    // 找到 sPending 的卡（doc_no=SH-002），其内必须显示「待确认」
     const card2 = screen.getByText('SH-002').closest('.card');
     expect(card2).toBeTruthy();
     expect(within(card2).getByText('待确认')).toBeInTheDocument();
-    // 待确认的卡仍应有「客户确认并上传PDF」按钮
-    expect(within(card2).getByText(/客户确认并上传PDF/)).toBeInTheDocument();
+    // 卡片内也不再有按钮（移到模态框）
+    expect(within(card2).queryByText(/上传 PDF 确认/)).toBeNull();
+
+    // 点击待确认卡片 → 打开模态框 → 模态框内仍有「📋 上传 PDF 确认」按钮
+    fireEvent.click(card2);
+    await screen.findByText(/发货详情/);
+    const modalContent = document.querySelector('.modal-content');
+    expect(modalContent).toBeTruthy();
+    expect(within(modalContent).getByText(/上传 PDF 确认/)).toBeInTheDocument();
+    // 关闭模态框（点关闭按钮或遮罩）
+    fireEvent.click(within(modalContent).getByRole('button', { name: '关闭' }));
+
+    // 点击已确认卡片 → 打开模态框 → 模态框内同样有「📋 上传 PDF 确认」按钮
+    // （此测试数据中已确认的 shipment 没有任何 attachment 记录，
+    //  所以模态框 PDF 段仍显示「📋 上传 PDF 确认」按钮。
+    //  关键断言：模态框能正常打开，「已确认」标签仍存在 —— 由前面 card1 断言保证）
+    fireEvent.click(card1);
+    await screen.findByText(/发货详情/);
+    const modalContent1 = document.querySelector('.modal-content');
+    expect(modalContent1).toBeTruthy();
+    // 模态框标题含有正确的日期+单号
+    expect(modalContent1.textContent).toContain('SH-001');
+    fireEvent.click(within(modalContent1).getByRole('button', { name: '关闭' }));
 
     unmount();
 
@@ -407,7 +428,8 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
       expect(allPending.length).toBeGreaterThanOrEqual(1);
     });
 
-    // 在已确认的卡里没有「客户确认并上传PDF」按钮
+    // InstallationsTab 仍是旧卡片样式：检查卡片本身是否有 PDF 按钮
+    // （任务范围只覆盖 ShipmentsTab；InstallationsTab 保持原行为）
     const allConfirmed = screen.getAllByText('已确认');
     let foundConfirmedCard = false;
     allConfirmed.forEach((tag) => {
@@ -420,7 +442,6 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     });
     expect(foundConfirmedCard).toBe(true);
 
-    // 在待确认的卡里仍有「客户确认并上传PDF」按钮
     const allPending = screen.getAllByText('待确认');
     let foundPendingCard = false;
     allPending.forEach((tag) => {

@@ -524,7 +524,7 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
   });
   afterEach(() => cleanup());
 
-  test('点「📋 客户确认并上传PDF」按钮，状态从「待确认」变为「已确认」', async () => {
+  test('点「📋 上传 PDF 确认」按钮，状态从「待确认」变为「已确认」', async () => {
     renderContractDetail();
     await screen.findByText('海怡英济项目');
 
@@ -538,14 +538,22 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
     // 验证初始 DB 中 customer_confirmed = 0
     expect(mockShipments[0].customer_confirmed).toBe(0);
 
-    // 找到「📋 客户确认并上传PDF」按钮
-    const confirmBtn = screen.getByText(/客户确认并上传PDF/);
+    // Task 7 后：点击摘要卡片打开 ShipmentDetailModal
+    const card = screen.getByText('2026-06-10').closest('.card');
+    expect(card).toBeTruthy();
+    fireEvent.click(card);
+
+    // 模态框标题应出现
+    await screen.findByText(/发货详情/);
+
+    // 找到「📋 上传 PDF 确认」按钮（在模态框 PDF 段）
+    const confirmBtn = await screen.findByText(/上传 PDF 确认/);
     expect(confirmBtn).toBeInTheDocument();
 
     // 点确认按钮
     fireEvent.click(confirmBtn);
 
-    // 等待异步更新完成
+    // 等待异步更新完成（modal 自动刷新数据 → 关闭模态框后已确认 tag 出现）
     await waitFor(() => {
       expect(screen.getByText(/^已确认$/)).toBeInTheDocument();
     });
@@ -574,8 +582,13 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
     );
     expect(beforeUpdateCalls.length).toBe(0);
 
-    // 点击确认按钮
-    fireEvent.click(screen.getByText(/客户确认并上传PDF/));
+    // Task 7 后：点击摘要卡片打开模态框，在模态框内点确认按钮
+    const card = screen.getByText('2026-06-10').closest('.card');
+    expect(card).toBeTruthy();
+    fireEvent.click(card);
+    await screen.findByText(/发货详情/);
+    const confirmBtn = await screen.findByText(/上传 PDF 确认/);
+    fireEvent.click(confirmBtn);
 
     // 等待 db.run 被调用
     await waitFor(() => {
