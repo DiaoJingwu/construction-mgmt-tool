@@ -1,0 +1,32 @@
+// Polyfill TextEncoder/TextDecoder for jsdom
+if (typeof TextEncoder === 'undefined') {
+  const { TextEncoder, TextDecoder } = require('util');
+  global.TextEncoder = TextEncoder;
+  global.TextDecoder = TextDecoder;
+}
+
+// Mock the Electron IPC bridge that preload.js normally provides
+global.window = global.window || {};
+window.api = {
+  db: {
+    query: jest.fn(),
+    run: jest.fn(),
+  },
+  file: {
+    selectFiles: jest.fn(),
+    saveFile: jest.fn(),
+    readFile: jest.fn(),
+    deleteFile: jest.fn(),
+  },
+  dialog: {
+    selectExcel: jest.fn(),
+    saveFile: jest.fn().mockResolvedValue('C:\\test\\export.xlsx'),
+  },
+  excel: {
+    generateWorkbook: jest.fn().mockResolvedValue('C:\\test\\export.xlsx'),
+    parseWorkbook: jest.fn().mockResolvedValue([]),
+  },
+  shell: {
+    openPath: jest.fn(),
+  },
+};

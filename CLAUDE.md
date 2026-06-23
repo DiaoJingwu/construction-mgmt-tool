@@ -1,0 +1,136 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+智慧工地项目管理工具 — a local desktop Electron + React app for managing construction contracts, tracking shipment/installation progress, and recording outsourced labor costs. All data is stored locally in SQLite with no cloud dependency.
+
+## Commands
+
+```bash
+# Build all targets (main process, preload, renderer)
+npm run build
+
+# Start the app (builds then launches Electron)
+npm run start
+
+# Development mode (sets NODE_ENV=development, opens DevTools)
+npm run dev
+
+# Run all tests
+npm test
+
+# Run tests in watch mode
+npm run test:watch
+
+# Package for distribution
+npm run pack
+npm run dist
+```
+
+To run a single test file: `npx jest src/__tests__/database.test.js`
+
+## Architecture
+
+### Process Model
+
+```
+┌──────────────────────────────────────────────────────┐
+│ Main Process (src/main/)                             │
+│  main.js        → Electron app lifecycle, window mgmt│
+│  preload.js     → contextBridge API (window.api)     │
+│  ipc-handlers.js → IPC handler registration          │
+│  database.js    → SQLite via sql.js (not native)     │
+│  init.sql       → Schema DDL                         │
+├──────────────────────────────────────────────────────┤
+│ Renderer Process (renderer/)                         │
+│  index.js       → React entry point                  │
+│  App.jsx        → HashRouter, 2 routes               │
+│  pages/          → Dashboard, ContractDetail         │
+│  components/    → Tabs & reports                     │
+│  styles/global.css → All UI styles (single CSS file) │
+└──────────────────────────────────────────────────────┘
+```
+
+**Security**: `contextIsolation: true`, `nodeIntegration: false`. The renderer can only access `window.api.{db, file, dialog}` exposed via preload.
+
+### Routes
+
+| Path | Component | Description |
+|------|-----------|-------------|
+| `#/` | Dashboard | Project overview with stats, progress bars, recent activity |
+| `#/contract/:id` | ContractDetail | 6-tab contract detail page |
+
+### Database (sql.js — NOT better-sqlite3)
+
+The design doc references `better-sqlite3`, but the implementation uses **sql.js** (pure JS SQLite via Emscripten). This means:
+- No native module rebuilding needed — `sql.js` is declared as `externals` in webpack main config
+- The DB file lives at `%APPDATA%/construction-mgmt-tool/db/construction.db`
+- WAL mode enabled; PRAGMA foreign_keys = ON
+- Tests use `initInMemory()` to avoid touching disk
+
+### Data Model (9 tables)
+
+```
+contracts ──→ contract_items
+contracts ──→ shipments ──→ shipment_items ──→ contract_items
+contracts ──→ installations ──→ installation_items ──→ contract_items
+contracts ──→ outsource_orders ──→ outsource_items
+attachments (polymorphic: source_type + source_id)
+db_version (migration tracking)
+```
+
+Key invariants:
+- **Install ≤ Ship**: Installation quantity cannot exceed shipped quantity (warning on violation)
+- **Cascade delete**: Deleting a contract cascades to all child records via FK
+- **contract_amount** is auto-calculated as Σ(contract_items.total_price)
+- **Supplement items** (is_supplement=1) rendered with yellow background and "补:" prefix
+
+### Preload API (`window.api`)
+
+```js
+window.api.db.query(sql, params)      // SELECT → rows array
+window.api.db.run(sql, params)        // INSERT/UPDATE/DELETE → { changes, lastInsertRowid }
+window.api.file.selectFiles(type)     // 'image' | 'pdf' | 'all' → file paths
+window.api.file.saveFile(src)         // copy to app data → dest path
+window.api.file.readFile(path)        // → { data: base64, ext }
+window.api.file.deleteFile(path)
+window.api.dialog.selectExcel()       // → file path or null
+```
+
+### Webpack Config
+
+Single `webpack.config.js` exports an array of **3 configs**:
+1. **mainConfig** — target `electron-main`, entry `src/main/main.js`
+2. **preloadConfig** — target `electron-preload`, entry `src/main/preload.js`
+3. **rendererConfig** — target `web`, entry `renderer/index.js`, outputs to `dist/renderer/`
+
+### Testing
+
+- Jest with `testEnvironment: 'node'`
+- `jest-setup.js` mocks the entire `window.api` bridge with Jest fns
+- `@testing-library/jest-dom` set up in `setupFilesAfterEnv`
+- CSS imports mapped via `identity-obj-proxy`
+- Test files live in `src/__tests__/` (NOT colocated)
+
+### State Management
+
+No Redux or external state library. Each component manages its own state via `useState`/`useCallback`. Parent-child communication uses prop callbacks (`onDataChange`) to trigger parent reloads.
+
+### Feature Implementation Status
+
+Working:
+- Contract item list — Excel import (scenario 3.7) and Excel export (scenario 3.8)
+
+Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单" B1-B5):
+- ShipmentsTab / InstallationsTab "导出Excel" buttons
+- OutsourceTab "导出汇总" button
+- ShipmentReport / InstallReport "导出Excel" buttons
+- Attachment photo/PDF upload UI (`attachments` table exists, frontend never calls it — B8)
+- Customer confirmation "PDF upload" — toggle flips `customer_confirmed` only; no file picker (B6)
+- Date range filtering on records (B9)
+- Contract status switching (进行中/已完成) — UI entirely missing (B7)
+
+Design choice (not a bug):
+- Installation > Shipped quantity: shows red "超出!" label but does **not** block save (B10 — needs product confirmation)

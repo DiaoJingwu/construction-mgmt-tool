@@ -1,0 +1,76 @@
+# 智慧工地项目管理工具
+
+本地桌面端 Electron + React 应用，用于管理施工合同、跟踪发货/安装进度、记录外协人工成本。数据全部存储在本地 SQLite，无需联网。
+
+## 快速开始
+
+```bash
+# 首次安装
+npm install
+
+# 启动应用（开发模式会自动打开 DevTools）
+npm run dev
+
+# 或生产模式启动
+npm run start
+
+# 打包为可分发的桌面应用
+npm run dist
+```
+
+> 根目录的 `启动.bat` 用国内镜像源（`ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`）启动 Electron，适合国内网络环境。修改源码后需先 `npm run build` 再用 `启动.bat`。
+
+## 数据存储位置
+
+应用数据存于系统用户目录：
+
+```
+%APPDATA%/construction-mgmt-tool/db/construction.db
+```
+
+删除此文件可重置全部数据（首次启动时会自动重建）。
+
+## 核心功能
+
+- **合同管理** — 新建/编辑/删除合同，导入 Excel 清单（带补件识别），导出清单
+- **发货跟踪** — 录入发货单、关联合同清单项、客户确认状态
+- **安装跟踪** — 录入安装记录、自动过滤已发货清单项、超额提示
+- **外协成本** — 记录外协订单、计算总成本
+- **报表** — 发货/安装交叉表（按设备 × 日期维度）
+- **Dashboard** — 合同金额、发货产值、安装产值、外协成本、进度条、最近动态
+
+## 文档导航
+
+| 文件 | 受众 | 内容 |
+|---|---|---|
+| [CLAUDE.md](CLAUDE.md) | AI 助手 | 项目结构、命令速查、`window.api` 接口、stub 功能清单 |
+| [docs/测试场景与成功标准.md](docs/测试场景与成功标准.md) | 测试人员 / QA | 12 模块 / 69 个测试场景 + 已知未实现清单 (B1-B10) |
+| [docs/FINAL-SUMMARY-REPORT.md](docs/FINAL-SUMMARY-REPORT.md) | 项目管理者 | 2026-06-22 完整测试与修复总结（313 用例 / 7 bug 全修） |
+| [docs/fix-reports/](docs/fix-reports/) | 开发者 | 7 个 bug 的根因分析与修复记录 |
+| [docs/test-reports/](docs/test-reports/) | 开发者 / QA | 39 个测试场景的逐项报告 |
+
+## 技术栈
+
+- **主进程**: Electron + sql.js（纯 JS SQLite，**非** better-sqlite3）
+- **渲染进程**: React + HashRouter（2 个路由）
+- **构建**: Webpack（3 个独立 config：main / preload / renderer）
+- **测试**: Jest + @testing-library/jest-dom
+
+## 已知限制
+
+应用的 UI 设计本身故意保留了一些"未实现"功能（按钮可见但点击无反应），详见 `docs/测试场景与成功标准.md` 末尾 B1-B10。这些是产品待排期项，不是 bug。
+
+## 测试
+
+```bash
+# 跑全部测试
+npm test
+
+# 单测某个文件
+npx jest src/__tests__/database.test.js
+
+# watch 模式
+npm run test:watch
+```
+
+测试覆盖：48 套件 / 313 用例（截止 2026-06-22 全部通过）。

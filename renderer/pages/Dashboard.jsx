@@ -1,0 +1,310 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+function formatCurrency(n) {
+  return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+
+export default function Dashboard() {
+  const navigate = useNavigate();
+  const [contracts, setContracts] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [stats, setStats] = useState({ shipmentValue: 0, installValue: 0, outsourceCost: 0 });
+  const [recentActivity, setRecentActivity] = useState([]);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [showNewModal, setShowNewModal] = useState(false);
+  const [newName, setNewName] = useState('');
+
+  const loadData = useCallback(async () => {
+    try {
+      setError(null);
+      setLoading(true);
+
+      const contractsData = await window.api.db.query('SELECT * FROM contracts ORDER BY created_at DESC');
+      setContracts(contractsData);
+
+      if (contractsData.length > 0 && !selectedId) {
+        setSelectedId(contractsData[0].id);
+      }
+
+      const cid = selectedId || (contractsData[0]?.id);
+      if (cid) {
+        const [shipment, install, outsource, activity] = await Promise.all([
+          window.api.db.query(
+            `SELECT COALESCE(SUM(si.quantity * ci.unit_price), 0) as total
+             FROM shipment_items si JOIN contract_items ci ON si.item_id = ci.id
+             JOIN shipments s ON si.shipment_id = s.id WHERE s.contract_id = ?`, [cid]
+          ),
+          window.api.db.query(
+            `SELECT COALESCE(SUM(ii.quantity * ci.unit_price), 0) as total
+             FROM installation_items ii JOIN contract_items ci ON ii.item_id = ci.id
+             JOIN installations i ON ii.installation_id = i.id WHERE i.contract_id = ?`, [cid]
+          ),
+          window.api.db.query(
+            `SELECT COALESCE(SUM(total_amount), 0) as total FROM outsource_orders WHERE contract_id = ?`, [cid]
+          ),
+          window.api.db.query(
+            `SELECT 'shipment' as type, record_date as date, doc_no as ref, created_at FROM shipments WHERE contract_id = ?
+             UNION ALL SELECT 'installation' as type, record_date as date, '' as ref, created_at FROM installations WHERE contract_id = ?
+             UNION ALL SELECT 'outsource' as type, order_date as date, outsourcer as ref, created_at FROM outsource_orders WHERE contract_id = ?
+             ORDER BY created_at DESC LIMIT 10`, [cid, cid, cid]
+          ),
+        ]);
+
+        setStats({
+          shipmentValue: shipment[0]?.total || 0,
+          installValue: install[0]?.total || 0,
+          outsourceCost: outsource[0]?.total || 0,
+        });
+        setRecentActivity(activity);
+      }
+
+      setLoading(false);
+    } catch (e) {
+      setError(e.message || '数据库连接失败');
+      setLoading(false);
+    }
+  }, [selectedId]);
+
+  useEffect(() => { loadData(); }, []);
+  useEffect(() => { if (selectedId) loadData(); }, [selectedId]);
+
+  const handleCreateContract = async () => {
+    if (!newName.trim()) return;
+    try {
+      const result = await window.api.db.run('INSERT INTO contracts (name) VALUES (?)', [newName.trim()]);
+      setShowNewModal(false);
+      setNewName('');
+      setSelectedId(result.lastInsertRowid);
+      loadData();
+    } catch (e) {
+      alert('新建项目失败: ' + (e.message || e));
+    }
+  };
+
+  const handleExportReport = async () => {
+    if (!selectedId) return;
+    try {
+      const [contractData, itemsData, shipmentsData, installsData, outsourcesData] = await Promise.all([
+        window.api.db.query('SELECT * FROM contracts WHERE id = ?', [selectedId]),
+        window.api.db.query('SELECT * FROM contract_items WHERE contract_id = ? ORDER BY sort_order', [selectedId]),
+        window.api.db.query(
+          `SELECT s.record_date, s.doc_no, si.item_id, si.quantity, ci.name, ci.spec, ci.unit, ci.unit_price
+           FROM shipments s JOIN shipment_items si ON s.id = si.shipment_id
+           JOIN contract_items ci ON si.item_id = ci.id WHERE s.contract_id = ? ORDER BY s.record_date, s.id`, [selectedId]
+        ),
+        window.api.db.query(
+          `SELECT i.record_date, ii.item_id, ii.quantity, ii.remark as position, ci.name, ci.spec, ci.unit, ci.unit_price
+           FROM installations i JOIN installation_items ii ON i.id = ii.installation_id
+           JOIN contract_items ci ON ii.item_id = ci.id WHERE i.contract_id = ? ORDER BY i.record_date, i.id`, [selectedId]
+        ),
+        window.api.db.query(
+          `SELECT o.order_date, o.outsourcer, o.total_amount, oi.category, oi.name, oi.spec, oi.unit, oi.quantity, oi.unit_price
+           FROM outsource_orders o JOIN outsource_items oi ON o.id = oi.order_id
+           WHERE o.contract_id = ? ORDER BY o.order_date, o.id`, [selectedId]
+        ),
+      ]);
+
+      const contract = contractData[0];
+      if (!contract) return;
+
+      const wbSheets = [];
+      const totalItems = itemsData.length;
+      const totalQty = itemsData.reduce((s, i) => s + i.quantity, 0);
+      const overview = [
+        ['项目名称', contract.name],
+        ['合同金额', contract.contract_amount || 0],
+        ['发货产值', stats.shipmentValue],
+        ['安装产值', stats.installValue],
+        ['外协成本', stats.outsourceCost],
+        ['状态', contract.status || '进行中'],
+        ['清单项数', totalItems],
+        ['设备总数量', totalQty],
+      ];
+      const itemRows = [
+        ['序号', '系统分类', '设备名称', '规格型号', '单位', '合同数量', '单价', '总价', '备注'],
+        ...itemsData.map((item, idx) => [
+          item.sort_order || idx + 1,
+          item.is_supplement ? '补:' + (item.category || '') : (item.category || ''),
+          item.name, item.spec || '', item.unit || '',
+          item.quantity, item.unit_price, item.total_price, item.remark || '',
+        ]),
+      ];
+
+      wbSheets.push({
+        name: '项目概览',
+        rows: overview,
+        widths: [{ wch: 12 }, { wch: 16 }],
+      });
+
+      wbSheets.push({
+        name: '合同清单',
+        rows: itemRows,
+        widths: [{ wch: 6 }, { wch: 10 }, { wch: 18 }, { wch: 14 }, { wch: 6 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }],
+      });
+
+      const shipRows = shipmentsData.length > 0
+        ? [['日期', '单据号', '设备名称', '规格', '单位', '数量', '单价', '小计'],
+           ...shipmentsData.map(r => [
+             r.record_date, r.doc_no || '', r.name, r.spec || '', r.unit || '',
+             r.quantity, r.unit_price, r.quantity * r.unit_price,
+           ])]
+        : [['暂无发货记录']];
+      wbSheets.push({
+        name: '发货记录',
+        rows: shipRows,
+        widths: [{ wch: 12 }, { wch: 14 }, { wch: 18 }, { wch: 12 }, { wch: 6 }, { wch: 8 }, { wch: 10 }, { wch: 12 }],
+      });
+
+      const installRows = installsData.length > 0
+        ? [['日期', '设备名称', '规格', '单位', '数量', '位置', '单价', '小计'],
+           ...installsData.map(r => [
+             r.record_date, r.name, r.spec || '', r.unit || '',
+             r.quantity, r.position || '', r.unit_price, r.quantity * r.unit_price,
+           ])]
+        : [['暂无安装记录']];
+      wbSheets.push({
+        name: '安装记录',
+        rows: installRows,
+        widths: [{ wch: 12 }, { wch: 18 }, { wch: 12 }, { wch: 6 }, { wch: 8 }, { wch: 14 }, { wch: 10 }, { wch: 12 }],
+      });
+
+      const outRows = outsourcesData.length > 0
+        ? [['日期', '外协单位', '类别', '设备名称', '规格', '单位', '数量', '单价', '小计'],
+           ...outsourcesData.map(r => [
+             r.order_date, r.outsourcer, r.category || '', r.name || '', r.spec || '', r.unit || '',
+             r.quantity || 0, r.unit_price || 0, (r.quantity || 0) * (r.unit_price || 0),
+           ])]
+        : [['暂无外协记录']];
+      wbSheets.push({
+        name: '外协记录',
+        rows: outRows,
+        widths: [{ wch: 12 }, { wch: 14 }, { wch: 10 }, { wch: 18 }, { wch: 12 }, { wch: 6 }, { wch: 8 }, { wch: 10 }, { wch: 12 }],
+      });
+
+      const savedPath = await window.api.excel.generateWorkbook({
+        sheets: wbSheets,
+        defaultName: `${contract.name}_项目报表.xlsx`,
+      });
+      if (savedPath) alert('报表已导出: ' + savedPath);
+    } catch (e) {
+      alert('导出失败: ' + (e.message || e));
+    }
+  };
+
+  const selectedContract = contracts.find(c => c.id === selectedId);
+
+  if (error) {
+    return (
+      <div className="card" style={{ borderLeft: '4px solid #c62828' }}>
+        <p style={{ color: '#c62828' }}>数据库异常: {error}</p>
+        <button className="btn btn-primary mt-8" onClick={loadData}>重试</button>
+      </div>
+    );
+  }
+
+  if (contracts.length === 0) {
+    return (
+      <div>
+        <div className="empty-state" style={{ marginTop: 60 }}>
+          <p>暂无项目，点击新建</p>
+          <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>新建项目</button>
+        </div>
+        {renderNewModal()}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="flex" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div className="flex gap-8" style={{ alignItems: 'center' }}>
+          <select value={selectedId || ''} onChange={e => setSelectedId(Number(e.target.value))}
+            style={{ padding: '6px 10px', border: '1px solid #d9d9d9', borderRadius: 4, fontSize: 14 }}>
+            {contracts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <button className="btn btn-primary" onClick={() => navigate(`/contract/${selectedId}`)}>查看合同详情</button>
+        </div>
+        <div className="flex gap-8">
+          <button className="btn" onClick={handleExportReport}>导出项目报表</button>
+          <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>新建项目</button>
+        </div>
+      </div>
+
+      <div className="stat-cards">
+        <div className="stat-card">
+          <div className="label">合同金额</div>
+          <div className="value blue">{formatCurrency(selectedContract?.contract_amount || 0)}</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">发货产值</div>
+          <div className="value green">{formatCurrency(stats.shipmentValue)}</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">安装产值</div>
+          <div className="value orange">{formatCurrency(stats.installValue)}</div>
+        </div>
+        <div className="stat-card">
+          <div className="label">外协成本</div>
+          <div className="value red">{formatCurrency(stats.outsourceCost)}</div>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 style={{ fontSize: 14, marginBottom: 8 }}>进度概览</h3>
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>发货进度: {formatCurrency(stats.shipmentValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}</div>
+          <div style={{ background: '#e0e0e0', borderRadius: 4, height: 8, overflow: 'hidden' }}>
+            <div style={{ background: '#2e7d32', height: '100%', borderRadius: 4, width: `${Math.min(100, (stats.shipmentValue / (selectedContract?.contract_amount || 1)) * 100)}%` }} />
+          </div>
+        </div>
+        <div>
+          <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>安装进度: {formatCurrency(stats.installValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}</div>
+          <div style={{ background: '#e0e0e0', borderRadius: 4, height: 8, overflow: 'hidden' }}>
+            <div style={{ background: '#e65100', height: '100%', borderRadius: 4, width: `${Math.min(100, (stats.installValue / (selectedContract?.contract_amount || 1)) * 100)}%` }} />
+          </div>
+        </div>
+      </div>
+
+      {recentActivity.length > 0 && (
+        <div className="card">
+          <h3 style={{ fontSize: 14, marginBottom: 8 }}>最近动态</h3>
+          {recentActivity.map((a, i) => (
+            <div key={i} style={{ padding: '4px 0', fontSize: 13, borderBottom: i < recentActivity.length - 1 ? '1px solid #f0f0f0' : 'none' }}>
+              <span className={`tag ${a.type === 'shipment' ? 'tag-green' : a.type === 'installation' ? 'tag-orange' : 'tag-gray'}`} style={{ marginRight: 8 }}>
+                {a.type === 'shipment' ? '发货' : a.type === 'installation' ? '安装' : '外协'}
+              </span>
+              {a.date}{a.ref && <span style={{ color: '#888', marginLeft: 8 }}>{a.ref}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {renderNewModal()}
+    </div>
+  );
+
+  function renderNewModal() {
+    if (!showNewModal) return null;
+    return (
+      <div className="modal-overlay" onClick={() => setShowNewModal(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()}>
+          <div className="modal-header">
+            <span>新建项目</span>
+            <button className="btn btn-sm" onClick={() => setShowNewModal(false)}>✕</button>
+          </div>
+          <div className="form-group">
+            <label>请输入合同名称</label>
+            <input placeholder="合同名称" value={newName} onChange={e => setNewName(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && handleCreateContract()} autoFocus />
+          </div>
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => setShowNewModal(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleCreateContract} disabled={!newName.trim()}>确定</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}

@@ -1,0 +1,494 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import ShipmentsTab from '../components/ShipmentsTab';
+import InstallationsTab from '../components/InstallationsTab';
+import OutsourceTab from '../components/OutsourceTab';
+import ShipmentReport from '../components/ShipmentReport';
+import InstallReport from '../components/InstallReport';
+
+const TABS = [
+  { key: 'items', label: '合同清单' },
+  { key: 'shipments', label: '发货记录' },
+  { key: 'installations', label: '安装记录' },
+  { key: 'outsource', label: '外协记录' },
+  { key: 'shipment-report', label: '发货报表' },
+  { key: 'install-report', label: '安装报表' },
+];
+
+function formatCurrency(n) {
+  return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+
+export default function ContractDetail() {
+  const { id } = useParams();
+  const contractId = Number(id);
+  const [contract, setContract] = useState(null);
+  const [items, setItems] = useState([]);
+  const [shippedMap, setShippedMap] = useState({});
+  const [installedMap, setInstalledMap] = useState({});
+  const [activeTab, setActiveTab] = useState('items');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [showItemModal, setShowItemModal] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+
+  // Item form state
+  const [itemForm, setItemForm] = useState({
+    category: '', name: '', spec: '', unit: '', quantity: 0,
+    unit_price: 0, total_price: 0, remark: '', is_supplement: 0,
+  });
+
+  const loadData = useCallback(async () => {
+    try {
+      setError(null);
+      setLoading(true);
+
+      const contractData = await window.api.db.query('SELECT * FROM contracts WHERE id = ?', [contractId]);
+      if (contractData.length === 0) {
+        setError('合同不存在');
+        setLoading(false);
+        return;
+      }
+      setContract(contractData[0]);
+
+      const itemsData = await window.api.db.query(
+        'SELECT * FROM contract_items WHERE contract_id = ? ORDER BY sort_order, id',
+        [contractId]
+      );
+      setItems(itemsData);
+
+      // Load shipped quantities
+      const shipped = await window.api.db.query(
+        `SELECT si.item_id, SUM(si.quantity) as total
+         FROM shipment_items si JOIN shipments s ON si.shipment_id = s.id
+         WHERE s.contract_id = ? GROUP BY si.item_id`, [contractId]
+      );
+      const sMap = {};
+      shipped.forEach(r => { sMap[r.item_id] = r.total; });
+      setShippedMap(sMap);
+
+      // Load installed quantities
+      const installed = await window.api.db.query(
+        `SELECT ii.item_id, SUM(ii.quantity) as total
+         FROM installation_items ii JOIN installations i ON ii.installation_id = i.id
+         WHERE i.contract_id = ? GROUP BY ii.item_id`, [contractId]
+      );
+      const iMap = {};
+      installed.forEach(r => { iMap[r.item_id] = r.total; });
+      setInstalledMap(iMap);
+
+      setLoading(false);
+    } catch (e) {
+      setError(e.message);
+      setLoading(false);
+    }
+  }, [contractId]);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const recalcContractAmount = async () => {
+    const result = await window.api.db.query(
+      'SELECT SUM(total_price) as total FROM contract_items WHERE contract_id = ?',
+      [contractId]
+    );
+    const total = result[0]?.total || 0;
+    await window.api.db.run('UPDATE contracts SET contract_amount = ? WHERE id = ?', [total, contractId]);
+  };
+
+  const handleSaveItem = async () => {
+    const f = itemForm;
+    // Bug B 修复：负数输入校验（防御层 3 — 保存时拦截）
+    if (!Number.isFinite(f.quantity) || f.quantity < 0) {
+      alert('数量不能为负数');
+      return;
+    }
+    if (!Number.isFinite(f.unit_price) || f.unit_price < 0) {
+      alert('单价不能为负数');
+      return;
+    }
+    const total_price = f.quantity * f.unit_price;
+
+    if (editingItem) {
+      await window.api.db.run(
+        `UPDATE contract_items SET category=?, name=?, spec=?, unit=?, quantity=?, unit_price=?, total_price=?, remark=?, is_supplement=?
+         WHERE id=?`,
+        [f.category, f.name, f.spec, f.unit, f.quantity, f.unit_price, total_price, f.remark, f.is_supplement, editingItem.id]
+      );
+    } else {
+      await window.api.db.run(
+        `INSERT INTO contract_items (contract_id, sort_order, category, name, spec, unit, quantity, unit_price, total_price, is_supplement, remark)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [contractId, items.length + 1, f.category, f.name, f.spec, f.unit, f.quantity, f.unit_price, total_price, f.is_supplement, f.remark]
+      );
+    }
+
+    await recalcContractAmount();
+    setShowItemModal(false);
+    setEditingItem(null);
+    resetItemForm();
+    loadData();
+  };
+
+  const handleEditItem = (item) => {
+    setEditingItem(item);
+    setItemForm({
+      category: item.category || '',
+      name: item.name,
+      spec: item.spec || '',
+      unit: item.unit || '',
+      quantity: item.quantity,
+      unit_price: item.unit_price,
+      total_price: item.total_price,
+      remark: item.remark || '',
+      is_supplement: item.is_supplement,
+    });
+    setShowItemModal(true);
+  };
+
+  const handleDeleteItem = async (item) => {
+    if (shippedMap[item.id]) {
+      alert('该设备已有发货记录，不能删除');
+      return;
+    }
+    if (!window.confirm(`确定删除「${item.name}」？`)) return;
+    const deletedSortOrder = item.sort_order;
+    await window.api.db.run('DELETE FROM contract_items WHERE id = ?', [item.id]);
+    // Bug A 修复：删除后重排 sort_order，使剩余项连续 1..N-1
+    await window.api.db.run(
+      'UPDATE contract_items SET sort_order = sort_order - 1 WHERE contract_id = ? AND sort_order > ?',
+      [contractId, deletedSortOrder]
+    );
+    await recalcContractAmount();
+    loadData();
+  };
+
+  const openNewItemModal = (isSupplement = false) => {
+    setEditingItem(null);
+    resetItemForm();
+    setItemForm(prev => ({ ...prev, is_supplement: isSupplement ? 1 : 0 }));
+    setShowItemModal(true);
+  };
+
+  const resetItemForm = () => {
+    setItemForm({
+      category: '', name: '', spec: '', unit: '', quantity: 0,
+      unit_price: 0, total_price: 0, remark: '', is_supplement: 0,
+    });
+  };
+
+  const handleExportItems = async () => {
+    try {
+      const rows = [
+        ['序号', '系统分类', '设备名称', '规格型号', '单位', '合同数量', '单价', '总价', '已发货', '已安装', '增补', '备注'],
+        ...items.map((item, idx) => [
+          item.sort_order || idx + 1,
+          item.category || '',
+          item.name, item.spec || '', item.unit || '',
+          item.quantity, item.unit_price, item.total_price,
+          shippedMap[item.id] || 0, installedMap[item.id] || 0,
+          item.is_supplement ? '是' : '',
+          item.remark || '',
+        ]),
+      ];
+      const savedPath = await window.api.excel.generateWorkbook({
+        sheets: [{ name: '合同清单', rows, widths: [
+          { wch: 6 }, { wch: 10 }, { wch: 18 }, { wch: 14 }, { wch: 6 },
+          { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 8 }, { wch: 8 },
+          { wch: 8 }, { wch: 20 }
+        ] }],
+        defaultName: `${contract.name}_合同清单.xlsx`,
+      });
+      if (savedPath) alert('已导出: ' + savedPath);
+    } catch (e) {
+      alert('导出失败: ' + (e.message || e));
+    }
+  };
+
+  const handleImportItems = async () => {
+    try {
+      const filePath = await window.api.dialog.selectExcel();
+      if (!filePath) return;
+
+      const rows = await window.api.excel.parseWorkbook(filePath);
+
+      if (rows.length < 2) {
+        alert('Excel文件为空或格式不正确');
+        return;
+      }
+
+      const toInsert = [];
+      for (let i = 1; i < rows.length; i++) {
+        const row = rows[i];
+        if (!row || !row[2]) continue;
+        const name = String(row[2] || '').trim();
+        if (!name) continue;
+        const supplementRaw = String(row[10] || '').trim().toLowerCase();
+        toInsert.push({
+          category: String(row[1] || '').trim(),
+          name,
+          spec: String(row[3] || ''),
+          unit: String(row[4] || ''),
+          quantity: Number(row[5]) || 0,
+          unit_price: Number(row[6]) || 0,
+          remark: String(row[11] || ''),
+          isSupplement: /^(是|yes|1|true)$/i.test(supplementRaw) ? 1 : 0,
+        });
+      }
+
+      if (toInsert.length === 0) {
+        alert('没有找到有效数据');
+        return;
+      }
+
+      for (let i = 0; i < toInsert.length; i++) {
+        const item = toInsert[i];
+        await window.api.db.run(
+          `INSERT INTO contract_items (contract_id, sort_order, category, name, spec, unit, quantity, unit_price, total_price, is_supplement, remark)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [contractId, items.length + i + 1, item.category, item.name, item.spec, item.unit,
+           item.quantity, item.unit_price, item.quantity * item.unit_price, item.isSupplement, item.remark]
+        );
+      }
+
+      await recalcContractAmount();
+      loadData();
+      alert(`成功导入 ${toInsert.length} 项设备`);
+    } catch (e) {
+      alert('导入失败: ' + (e.message || e));
+    }
+  };
+
+  if (error) {
+    return (
+      <div>
+        <Link to="/" style={{ color: '#1a237e', fontSize: 13 }}>← 返回总览</Link>
+        <div className="card mt-8" style={{ borderLeft: '4px solid #c62828' }}>
+          <p style={{ color: '#c62828' }}>{error}</p>
+          <button className="btn btn-primary mt-8" onClick={loadData}>重试</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading || !contract) {
+    return <div className="card"><p>加载中...</p></div>;
+  }
+
+  const totalShippedValue = items.reduce((sum, item) => sum + (shippedMap[item.id] || 0) * item.unit_price, 0);
+  const totalInstalledValue = items.reduce((sum, item) => sum + (installedMap[item.id] || 0) * item.unit_price, 0);
+
+  return (
+    <div>
+      <Link to="/" style={{ color: '#1a237e', fontSize: 13 }}>← 返回总览</Link>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '8px 0 16px' }}>
+        <h2 style={{ fontSize: 18 }}>{contract.name}</h2>
+        <div className="flex gap-8">
+          <button className="btn btn-danger btn-sm" onClick={async () => {
+            if (window.confirm('确定删除整个合同？此操作不可恢复。')) {
+              await window.api.db.run('DELETE FROM contracts WHERE id = ?', [contractId]);
+              window.location.hash = '#/';
+            }
+          }}>删除合同</button>
+        </div>
+      </div>
+
+      <div className="tab-bar">
+        {TABS.map(tab => (
+          <div
+            key={tab.key}
+            className={`tab-item ${activeTab === tab.key ? 'active' : ''}`}
+            onClick={() => setActiveTab(tab.key)}
+          >
+            {tab.label}
+          </div>
+        ))}
+      </div>
+
+      {activeTab === 'items' && renderItemsTab()}
+      {activeTab === 'shipments' && (
+        <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} />
+      )}
+      {activeTab === 'installations' && (
+        <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} />
+      )}
+      {activeTab === 'outsource' && (
+        <OutsourceTab contractId={contractId} onDataChange={loadData} />
+      )}
+      {activeTab === 'shipment-report' && (
+        <ShipmentReport contractId={contractId} items={items} />
+      )}
+      {activeTab === 'install-report' && (
+        <InstallReport contractId={contractId} items={items} />
+      )}
+      {activeTab !== 'items' && activeTab !== 'shipments' && activeTab !== 'installations' && activeTab !== 'outsource' && activeTab !== 'shipment-report' && activeTab !== 'install-report' && (
+        <div className="card" style={{ textAlign: 'center', padding: 40, color: '#999' }}>
+          功能开发中...
+        </div>
+      )}
+
+      {renderItemModal()}
+    </div>
+  );
+
+  function renderItemsTab() {
+    const hasItems = items.length > 0;
+
+    return (
+      <div>
+        <div className="toolbar">
+          <div className="toolbar-left">
+            <button className="btn btn-primary" onClick={() => openNewItemModal(false)}>新增清单项</button>
+            <button className="btn" onClick={handleImportItems}>导入Excel</button>
+            <button className="btn" onClick={handleExportItems}>导出Excel</button>
+          </div>
+          <div className="toolbar-right">
+            <button className="btn btn-success" onClick={() => setActiveTab('shipments')}>记录发货</button>
+            <button className="btn btn-success" onClick={() => setActiveTab('installations')}>记录安装</button>
+            <button className="btn btn-success" onClick={() => setActiveTab('outsource')}>记录外协</button>
+          </div>
+        </div>
+
+        {!hasItems ? (
+          <div className="empty-state">
+            <p>暂无清单项，点击导入Excel或手动添加</p>
+          </div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>序号</th>
+                  <th>系统分类</th>
+                  <th>设备名称</th>
+                  <th>规格型号</th>
+                  <th>单位</th>
+                  <th style={{ textAlign: 'right' }}>合同数量</th>
+                  <th style={{ textAlign: 'right' }}>单价</th>
+                  <th style={{ textAlign: 'right' }}>总价</th>
+                  <th style={{ textAlign: 'center' }}>已发货</th>
+                  <th style={{ textAlign: 'center' }}>已安装</th>
+                  <th style={{ width: 100 }}>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item, idx) => {
+                  const shipped = shippedMap[item.id] || 0;
+                  const installed = installedMap[item.id] || 0;
+                  return (
+                    <tr key={item.id} style={item.is_supplement ? { background: '#fffde7' } : undefined}>
+                      <td style={{ textAlign: 'center' }}>{item.sort_order || idx + 1}</td>
+                      <td>{item.is_supplement ? <span style={{ color: '#f57f17' }}>补:</span> : ''}{item.category}</td>
+                      <td>{item.name}</td>
+                      <td style={{ color: '#888' }}>{item.spec}</td>
+                      <td style={{ textAlign: 'center' }}>{item.unit}</td>
+                      <td style={{ textAlign: 'right' }}>{item.quantity}</td>
+                      <td style={{ textAlign: 'right' }}>{formatCurrency(item.unit_price)}</td>
+                      <td style={{ textAlign: 'right' }}>{formatCurrency(item.total_price)}</td>
+                      <td style={{ textAlign: 'center' }}>{shipped || '-'}</td>
+                      <td style={{ textAlign: 'center' }}>{installed || '-'}</td>
+                      <td>
+                        <button className="btn btn-sm" onClick={() => handleEditItem(item)}>编辑</button>
+                        <button className="btn btn-sm btn-danger" style={{ marginLeft: 4 }} onClick={() => handleDeleteItem(item)}>删除</button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr style={{ background: '#fff8e1', fontWeight: 600 }}>
+                  <td colSpan={5} style={{ textAlign: 'right' }}>合计</td>
+                  <td style={{ textAlign: 'right' }}>{items.reduce((s, i) => s + i.quantity, 0)}</td>
+                  <td></td>
+                  <td style={{ textAlign: 'right' }}>{formatCurrency(contract.contract_amount)}</td>
+                  <td style={{ textAlign: 'right', color: '#2e7d32' }}>{formatCurrency(totalShippedValue)}</td>
+                  <td style={{ textAlign: 'right', color: '#e65100' }}>{formatCurrency(totalInstalledValue)}</td>
+                  <td></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderItemModal() {
+    if (!showItemModal) return null;
+    const isEdit = !!editingItem;
+    const title = editingItem ? '编辑清单项' : itemForm.is_supplement ? '增补设备' : '新增清单项';
+
+    return (
+      <div className="modal-overlay" onClick={() => setShowItemModal(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()}>
+          <div className="modal-header">
+            <span>{title}</span>
+            <button className="btn btn-sm" onClick={() => setShowItemModal(false)}>✕</button>
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label>系统分类</label>
+              <input value={itemForm.category} onChange={e => setItemForm(p => ({ ...p, category: e.target.value }))} placeholder="如：监控" />
+            </div>
+            <div className="form-group">
+              <label>单位</label>
+              <input value={itemForm.unit} onChange={e => setItemForm(p => ({ ...p, unit: e.target.value }))} placeholder="如：台" />
+            </div>
+          </div>
+          <div className="form-group">
+            <label>设备名称 *</label>
+            <input value={itemForm.name} onChange={e => setItemForm(p => ({ ...p, name: e.target.value }))} placeholder="请输入设备名称" autoFocus />
+          </div>
+          <div className="form-group">
+            <label>规格型号</label>
+            <input value={itemForm.spec} onChange={e => setItemForm(p => ({ ...p, spec: e.target.value }))} placeholder="如：DS-2CD2T47" />
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label>数量</label>
+              <input
+                type="number"
+                min="0"
+                step="0.0001"
+                value={itemForm.quantity}
+                onChange={e => setItemForm(p => ({ ...p, quantity: Math.max(0, Number(e.target.value) || 0) }))}
+              />
+            </div>
+            <div className="form-group">
+              <label>单价</label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={itemForm.unit_price}
+                onChange={e => setItemForm(p => ({ ...p, unit_price: Math.max(0, Number(e.target.value) || 0) }))}
+              />
+            </div>
+            <div className="form-group">
+              <label>总价</label>
+              <input type="number" value={itemForm.quantity * itemForm.unit_price} disabled style={{ background: '#f5f5f5' }} />
+            </div>
+          </div>
+          <div className="form-group">
+            <label>备注</label>
+            <textarea value={itemForm.remark} onChange={e => setItemForm(p => ({ ...p, remark: e.target.value }))} />
+          </div>
+          {!isEdit && (
+            <div className="form-group">
+              <label>
+                <input type="checkbox" checked={!!itemForm.is_supplement}
+                  onChange={e => setItemForm(p => ({ ...p, is_supplement: e.target.checked ? 1 : 0 }))}
+                  style={{ width: 'auto', marginRight: 6 }}
+                />
+                标记为增补设备
+              </label>
+            </div>
+          )}
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => setShowItemModal(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleSaveItem} disabled={!itemForm.name.trim()}>保存</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}

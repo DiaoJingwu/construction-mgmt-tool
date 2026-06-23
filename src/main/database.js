@@ -1,0 +1,113 @@
+const initSqlJs = require('sql.js');
+const fs = require('fs');
+const path = require('path');
+
+let db = null;
+let inMemory = false;
+let initSqlPath = path.join(__dirname, 'init.sql');
+
+function setInitSqlPath(p) { initSqlPath = p; }
+
+function getDbPath() {
+  const userDataDir = process.env.APPDATA
+    ? path.join(process.env.APPDATA, 'construction-mgmt-tool', 'db')
+    : path.join(__dirname, '..', '..', 'data');
+  return path.join(userDataDir, 'construction.db');
+}
+
+async function initInMemory() {
+  inMemory = true;
+  const SQL = await initSqlJs();
+  db = new SQL.Database();
+  db.run('PRAGMA foreign_keys = ON');
+  const initSql = fs.readFileSync(initSqlPath, 'utf-8');
+  db.run(initSql);
+  return db;
+}
+
+async function initDatabase() {
+  inMemory = false;
+  const dbPath = getDbPath();
+  const dir = path.dirname(dbPath);
+
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+
+  const SQL = await initSqlJs();
+
+  const isNew = !fs.existsSync(dbPath);
+  const buffer = isNew ? null : fs.readFileSync(dbPath);
+
+  db = new SQL.Database(buffer);
+
+  db.run('PRAGMA foreign_keys = ON');
+  db.run('PRAGMA journal_mode = WAL');
+
+  if (isNew) {
+    const initSql = fs.readFileSync(path.join(__dirname, 'init.sql'), 'utf-8');
+    db.run(initSql);
+    saveDb();
+  }
+
+  return db;
+}
+
+function saveDb() {
+  if (!db || inMemory) return;
+  const data = db.export();
+  const buffer = Buffer.from(data);
+  const dbPath = getDbPath();
+  fs.writeFileSync(dbPath, buffer);
+}
+
+function query(sql, params = []) {
+  if (!db) throw new Error('Database not initialized');
+
+  const stmt = db.prepare(sql);
+  if (params.length > 0) stmt.bind(params);
+
+  const rows = [];
+  while (stmt.step()) {
+    rows.push(stmt.getAsObject());
+  }
+  stmt.free();
+  return rows;
+}
+
+function run(sql, params = []) {
+  if (!db) throw new Error('Database not initialized');
+
+  db.run(sql, params);
+  saveDb();
+  return { changes: db.getRowsModified(), lastInsertRowid: exportLastInsertId() };
+}
+
+function exportLastInsertId() {
+  const rows = query('SELECT last_insert_rowid() as id');
+  return rows[0]?.id ?? null;
+}
+
+function transaction(fn) {
+  try {
+    db.exec('BEGIN');
+    const result = fn();
+    db.exec('COMMIT');
+    saveDb();
+    return result;
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch (_) { /* no active transaction */ }
+    throw e;
+  }
+}
+
+function close() {
+  if (db) {
+    saveDb();
+    db.close();
+    db = null;
+    inMemory = false;
+  }
+}
+
+module.exports = { initDatabase, initInMemory, query, run, transaction, close, saveDb, setInitSqlPath };
