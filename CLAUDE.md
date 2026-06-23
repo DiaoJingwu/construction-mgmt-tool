@@ -78,8 +78,8 @@ The design doc references `better-sqlite3`, but the implementation uses **sql.js
 contracts ──→ contract_items
 contracts ──→ shipments ──→ shipment_items ──→ contract_items
 contracts ──→ installations ──→ installation_items ──→ contract_items
-contracts ──→ outsource_orders ──→ outsource_items
-attachments (polymorphic: source_type + source_id)
+contracts ──→ outsource_orders (is_settled) ──→ outsource_items (remark)
+attachments (polymorphic: source_type + source_id, used by shipments/installations/outsource)
 db_version (migration tracking)
 ```
 
@@ -89,16 +89,23 @@ Key invariants:
 - **contract_amount** is auto-calculated as Σ(contract_items.total_price)
 - **Supplement items** (is_supplement=1) rendered with yellow background and "补:" prefix
 
+### Database Migrations
+
+`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 2 (adds `outsource_items.remark`, `outsource_orders.is_settled`).
+
 ### Preload API (`window.api`)
 
 ```js
-window.api.db.query(sql, params)      // SELECT → rows array
-window.api.db.run(sql, params)        // INSERT/UPDATE/DELETE → { changes, lastInsertRowid }
-window.api.file.selectFiles(type)     // 'image' | 'pdf' | 'all' → file paths
-window.api.file.saveFile(src)         // copy to app data → dest path
-window.api.file.readFile(path)        // → { data: base64, ext }
+window.api.db.query(sql, params)          // SELECT → rows array
+window.api.db.run(sql, params)            // INSERT/UPDATE/DELETE → { changes, lastInsertRowid }
+window.api.file.selectFiles(type)         // 'image' | 'pdf' | 'all' → file paths
+window.api.file.saveFile(src)             // copy to app data → dest path
+window.api.file.readFile(path)            // → { data: base64, ext }
 window.api.file.deleteFile(path)
-window.api.dialog.selectExcel()       // → file path or null
+window.api.dialog.selectExcel()           // → file path or null
+window.api.excel.generateWorkbook(opts)   // { sheets, defaultName } → saved path
+window.api.excel.parseWorkbook(filePath)  // → 2D array
+window.api.shell.openPath(filePath)       // open file with OS default app
 ```
 
 ### Webpack Config
@@ -124,13 +131,15 @@ No Redux or external state library. Each component manages its own state via `us
 
 Working:
 - Contract item list — Excel import (scenario 3.7) and Excel export (scenario 3.8)
+- ShipmentsTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, customer confirmation
+- InstallationsTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, customer confirmation
+- OutsourceTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, settlement toggle, Excel import/export from detail modal
+- Database migrations — `runMigrations()` in database.js handles schema evolution
 
-Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单" B1-B5):
-- ShipmentsTab / InstallationsTab "导出Excel" buttons
-- OutsourceTab "导出汇总" button
-- ShipmentReport / InstallReport "导出Excel" buttons
-- Attachment photo/PDF upload UI (`attachments` table exists, frontend never calls it — B8)
-- Customer confirmation "PDF upload" — toggle flips `customer_confirmed` only; no file picker (B6)
+Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
+- ShipmentsTab / InstallationsTab "导出Excel" buttons (B1, B2)
+- OutsourceTab toolbar "导出汇总" button (B3)
+- ShipmentReport / InstallReport "导出Excel" buttons (B4, B5)
 - Date range filtering on records (B9)
 - Contract status switching (进行中/已完成) — UI entirely missing (B7)
 
