@@ -6,6 +6,7 @@ export default function InstallationDetailModal({
   attachments,
   onClose,
   onDelete,
+  onEdit,
   onUploadPdf,
   onDeletePdf,
   onUploadImages,
@@ -178,7 +179,10 @@ export default function InstallationDetailModal({
 
         <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
           <button className="btn" onClick={onClose}>关闭</button>
-          <button className="btn btn-danger" onClick={() => onDelete(installation.id)}>删除安装记录</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-primary" onClick={() => onEdit?.(installation.id)}>编辑</button>
+            <button className="btn btn-danger" onClick={() => onDelete(installation.id)}>删除安装记录</button>
+          </div>
         </div>
       </div>
     </div>

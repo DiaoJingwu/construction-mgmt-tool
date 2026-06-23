@@ -6,6 +6,7 @@ export default function ShipmentDetailModal({
   attachments,
   onClose,
   onDelete,
+  onEdit,
   onUploadPdf,
   onDeletePdf,
   onUploadImages,
@@ -176,7 +177,10 @@ export default function ShipmentDetailModal({
 
         <div className="modal-footer" style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
           <button className="btn" onClick={onClose}>关闭</button>
-          <button className="btn btn-danger" onClick={() => onDelete(shipment.id)}>删除发货记录</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-primary" onClick={() => onEdit?.(shipment.id)}>编辑</button>
+            <button className="btn btn-danger" onClick={() => onDelete(shipment.id)}>删除发货记录</button>
+          </div>
         </div>
       </div>
     </div>

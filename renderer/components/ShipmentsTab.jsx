@@ -11,12 +11,14 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
   const [showSelectItems, setShowSelectItems] = useState(false);
   const [availableItems, setAvailableItems] = useState([]);
   const [selectedMap, setSelectedMap] = useState({});
+  const [itemSearchTerm, setItemSearchTerm] = useState('');
 
   // Form state
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
   const [formDocNo, setFormDocNo] = useState('');
   const [formConfirmed, setFormConfirmed] = useState(false);
   const [formLines, setFormLines] = useState([]);
+  const [editingId, setEditingId] = useState(null);
 
   const loadData = async () => {
     const data = await window.api.db.query(
@@ -59,23 +61,44 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     const validLines = formLines.filter(l => l.item_id && l.quantity > 0);
     if (validLines.length === 0) return;
 
-    const result = await window.api.db.run(
-      'INSERT INTO shipments (contract_id, record_date, doc_no, customer_confirmed) VALUES (?, ?, ?, ?)',
-      [contractId, formDate, formDocNo, formConfirmed ? 1 : 0]
-    );
-    const shipmentId = result.lastInsertRowid;
-
-    for (const line of validLines) {
+    if (editingId) {
+      // UPDATE existing record
       await window.api.db.run(
-        'INSERT INTO shipment_items (shipment_id, item_id, quantity) VALUES (?, ?, ?)',
-        [shipmentId, line.item_id, line.quantity]
+        `UPDATE shipments SET record_date = ?, doc_no = ?, customer_confirmed = ?,
+         updated_at = datetime('now','localtime') WHERE id = ?`,
+        [formDate, formDocNo, formConfirmed ? 1 : 0, editingId]
       );
+
+      // Replace child items: DELETE old, INSERT new
+      await window.api.db.run(
+        'DELETE FROM shipment_items WHERE shipment_id = ?', [editingId]
+      );
+
+      for (const line of validLines) {
+        await window.api.db.run(
+          'INSERT INTO shipment_items (shipment_id, item_id, quantity) VALUES (?, ?, ?)',
+          [editingId, line.item_id, line.quantity]
+        );
+      }
+    } else {
+      // INSERT new record
+      const result = await window.api.db.run(
+        'INSERT INTO shipments (contract_id, record_date, doc_no, customer_confirmed) VALUES (?, ?, ?, ?)',
+        [contractId, formDate, formDocNo, formConfirmed ? 1 : 0]
+      );
+      const shipmentId = result.lastInsertRowid;
+
+      for (const line of validLines) {
+        await window.api.db.run(
+          'INSERT INTO shipment_items (shipment_id, item_id, quantity) VALUES (?, ?, ?)',
+          [shipmentId, line.item_id, line.quantity]
+        );
+      }
     }
 
     setShowModal(false);
     resetForm();
 
-    // Bug 2 修复：并发刷新本地与父组件
     try {
       await Promise.all([loadData(), onDataChange?.()]);
     } catch (e) {
@@ -88,6 +111,49 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     setFormDocNo('');
     setFormConfirmed(false);
     setFormLines([]);
+    setEditingId(null);
+  };
+
+  const handleEdit = async (shipmentId) => {
+    const shipment = shipments.find(s => s.id === shipmentId);
+    if (!shipment) return;
+
+    const sItems = shipmentItems[shipmentId] || [];
+
+    // Pre-fill form state
+    setFormDate(shipment.record_date);
+    setFormDocNo(shipment.doc_no || '');
+    setFormConfirmed(!!shipment.customer_confirmed);
+
+    // Build formLines with cumulative shipped excluding current record
+    const lines = [];
+    for (const si of sItems) {
+      const [contractItem] = await window.api.db.query(
+        'SELECT * FROM contract_items WHERE id = ?', [si.item_id]
+      );
+      const [cumResult] = await window.api.db.query(
+        `SELECT COALESCE(SUM(si2.quantity), 0) as total FROM shipment_items si2
+         JOIN shipments s2 ON si2.shipment_id = s2.id
+         WHERE s2.contract_id = ? AND si2.item_id = ? AND s2.id != ?`,
+        [contractId, si.item_id, shipmentId]
+      );
+      if (contractItem) {
+        lines.push({
+          item_id: si.item_id,
+          name: contractItem.name,
+          spec: contractItem.spec || '',
+          unit: contractItem.unit || '',
+          contract_qty: contractItem.quantity || 0,
+          shipped: cumResult?.total || 0,
+          quantity: si.quantity,
+        });
+      }
+    }
+
+    setFormLines(lines);
+    setEditingId(shipmentId);
+    setDetailId(null);
+    setShowModal(true);
   };
 
   const handleConfirm = async (shipmentId) => {
@@ -227,6 +293,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       unit: item.unit,
       contract_qty: item.quantity,
       shipped: shippedMap[item.id] || 0,
+      is_supplement: item.is_supplement,
     }));
 
     setAvailableItems(available);
@@ -287,6 +354,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             attachments={attachmentsMap[detailId] || []}
             onClose={() => setDetailId(null)}
             onDelete={handleDelete}
+            onEdit={handleEdit}
             onUploadPdf={handleConfirm}
             onDeletePdf={handleDeleteAttachment}
             onUploadImages={(items) => handleUploadImages(detailId, items)}
@@ -303,7 +371,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       <div className="modal-overlay" onClick={() => setShowModal(false)}>
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 750 }}>
           <div className="modal-header">
-            <span>发货录入</span>
+            <span>{editingId ? '编辑发货' : '发货录入'}</span>
             <button className="btn btn-sm" onClick={() => setShowModal(false)}>✕</button>
           </div>
 
@@ -375,7 +443,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             <button className="btn" onClick={() => setShowModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSave}
               disabled={!formDate || formLines.filter(l => l.item_id && l.quantity > 0).length === 0}>
-              保存
+              {editingId ? '更新' : '保存'}
             </button>
           </div>
         </div>
@@ -412,13 +480,26 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       setShowSelectItems(false);
     };
 
+    const filteredItems = availableItems.filter(item => {
+      if (!itemSearchTerm.trim()) return true;
+      const kw = itemSearchTerm.trim().toLowerCase();
+      return item.name.toLowerCase().includes(kw) || (item.spec || '').toLowerCase().includes(kw);
+    });
+
     return (
-      <div className="modal-overlay" onClick={() => { setSelectedMap({}); setShowSelectItems(false); }}>
+      <div className="modal-overlay" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
           <div className="modal-header">
             <span>选择合同清单项</span>
-            <button className="btn btn-sm" onClick={() => { setSelectedMap({}); setShowSelectItems(false); }}>✕</button>
+            <button className="btn btn-sm" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
           </div>
+          <input
+            type="text"
+            placeholder="搜索设备名称或规格..."
+            value={itemSearchTerm}
+            onChange={e => setItemSearchTerm(e.target.value)}
+            style={{ width: '100%', marginBottom: 10, padding: '6px 10px', fontSize: 13, border: '1px solid #e0e0e0', borderRadius: 4, boxSizing: 'border-box' }}
+          />
           <table style={{ fontSize: 12 }}>
             <thead>
               <tr>
@@ -431,14 +512,17 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
               </tr>
             </thead>
             <tbody>
-              {availableItems.map(item => (
-                <tr key={item.item_id}>
+              {filteredItems.map(item => (
+                <tr key={item.item_id} style={item.is_supplement ? { background: '#fffde7' } : undefined}>
                   <td style={{ textAlign: 'center' }}>
                     <input type="checkbox" checked={!!selectedMap[item.item_id]}
                       style={{ width: 'auto' }}
                       onChange={e => handleCheck(item.item_id, e.target.checked)} />
                   </td>
-                  <td>{item.name}</td>
+                  <td>
+                    {item.is_supplement ? <span style={{ color: '#f57f17' }}>补:</span> : null}
+                    {item.name}
+                  </td>
                   <td style={{ color: '#888' }}>{item.spec}</td>
                   <td>{item.unit}</td>
                   <td style={{ textAlign: 'right' }}>{item.contract_qty}</td>

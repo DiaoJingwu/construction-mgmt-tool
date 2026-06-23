@@ -23,6 +23,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
   const [formOutsourcer, setFormOutsourcer] = useState('');
   const [formRemark, setFormRemark] = useState('');
   const [formLines, setFormLines] = useState([emptyLine()]);
+  const [editingId, setEditingId] = useState(null);
 
   const loadData = async () => {
     const data = await window.api.db.query(
@@ -60,18 +61,41 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     const validLines = formLines.filter(l => l.name.trim() && l.quantity > 0);
     if (validLines.length === 0) return;
 
-    const result = await window.api.db.run(
-      'INSERT INTO outsource_orders (contract_id, outsourcer, order_date, remark, total_amount) VALUES (?, ?, ?, ?, ?)',
-      [contractId, formOutsourcer.trim(), formDate, formRemark, totalAmount]
-    );
-    const orderId = result.lastInsertRowid;
-
-    for (const line of validLines) {
-      const tp = line.quantity * line.unit_price;
+    if (editingId) {
+      // UPDATE existing record (do NOT touch is_settled)
       await window.api.db.run(
-        'INSERT INTO outsource_items (order_id, category, name, spec, unit, quantity, unit_price, total_price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [orderId, line.category, line.name, line.spec || '', line.unit || '', line.quantity, line.unit_price, tp, line.remark || '']
+        `UPDATE outsource_orders SET outsourcer = ?, order_date = ?, remark = ?, total_amount = ?,
+         updated_at = datetime('now','localtime') WHERE id = ?`,
+        [formOutsourcer.trim(), formDate, formRemark, totalAmount, editingId]
       );
+
+      // Replace child items: DELETE old, INSERT new
+      await window.api.db.run(
+        'DELETE FROM outsource_items WHERE order_id = ?', [editingId]
+      );
+
+      for (const line of validLines) {
+        const tp = line.quantity * line.unit_price;
+        await window.api.db.run(
+          'INSERT INTO outsource_items (order_id, category, name, spec, unit, quantity, unit_price, total_price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [editingId, line.category, line.name, line.spec || '', line.unit || '', line.quantity, line.unit_price, tp, line.remark || '']
+        );
+      }
+    } else {
+      // INSERT new record
+      const result = await window.api.db.run(
+        'INSERT INTO outsource_orders (contract_id, outsourcer, order_date, remark, total_amount) VALUES (?, ?, ?, ?, ?)',
+        [contractId, formOutsourcer.trim(), formDate, formRemark, totalAmount]
+      );
+      const orderId = result.lastInsertRowid;
+
+      for (const line of validLines) {
+        const tp = line.quantity * line.unit_price;
+        await window.api.db.run(
+          'INSERT INTO outsource_items (order_id, category, name, spec, unit, quantity, unit_price, total_price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [orderId, line.category, line.name, line.spec || '', line.unit || '', line.quantity, line.unit_price, tp, line.remark || '']
+        );
+      }
     }
 
     setShowModal(false);
@@ -89,10 +113,39 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     setFormOutsourcer('');
     setFormRemark('');
     setFormLines([emptyLine()]);
+    setEditingId(null);
   };
 
   const addLine = () => setFormLines(prev => [...prev, emptyLine()]);
   const removeLine = (idx) => setFormLines(prev => prev.filter((_, i) => i !== idx));
+
+  const handleEdit = async (orderId) => {
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return;
+
+    const oItems = orderItems[orderId] || [];
+
+    // Pre-fill form state
+    setFormDate(order.order_date);
+    setFormOutsourcer(order.outsourcer || '');
+    setFormRemark(order.remark || '');
+
+    // Map outsource_items directly to formLines (free-form, no contract_item link)
+    const lines = oItems.map(it => ({
+      category: it.category || '设备安装费',
+      name: it.name || '',
+      spec: it.spec || '',
+      unit: it.unit || '',
+      quantity: it.quantity || 0,
+      unit_price: it.unit_price || 0,
+      remark: it.remark || '',
+    }));
+
+    setFormLines(lines.length > 0 ? lines : [emptyLine()]);
+    setEditingId(orderId);
+    setDetailId(null);
+    setShowModal(true);
+  };
 
   // Download Excel template
   const handleDownloadTemplate = async () => {
@@ -354,6 +407,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             attachments={attachmentsMap[detailId] || []}
             onClose={() => setDetailId(null)}
             onDelete={handleDelete}
+            onEdit={handleEdit}
             onUploadPdf={handleUploadPdf}
             onDeletePdf={handleDeleteAttachment}
             onUploadImages={(items) => handleUploadImages(detailId, items)}
@@ -372,7 +426,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
       <div className="modal-overlay" onClick={() => setShowModal(false)}>
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 900 }}>
           <div className="modal-header">
-            <span>外协录入</span>
+            <span>{editingId ? '编辑外协' : '外协录入'}</span>
             <button className="btn btn-sm" onClick={() => setShowModal(false)}>✕</button>
           </div>
 
@@ -467,7 +521,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             <button className="btn" onClick={() => setShowModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSave}
               disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && l.quantity > 0).length === 0}>
-              保存
+              {editingId ? '更新' : '保存'}
             </button>
           </div>
         </div>

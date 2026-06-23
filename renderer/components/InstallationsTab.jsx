@@ -11,12 +11,14 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
   const [showSelectItems, setShowSelectItems] = useState(false);
   const [availableItems, setAvailableItems] = useState([]);
   const [selectedMap, setSelectedMap] = useState({});
+  const [itemSearchTerm, setItemSearchTerm] = useState('');
 
   // Form state
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
   const [formRemark, setFormRemark] = useState('');
   const [formConfirmed, setFormConfirmed] = useState(false);
   const [formLines, setFormLines] = useState([]);
+  const [editingId, setEditingId] = useState(null);
 
   const loadData = async () => {
     const data = await window.api.db.query(
@@ -62,17 +64,39 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     const validLines = formLines.filter(l => l.item_id && l.quantity > 0);
     if (validLines.length === 0) return;
 
-    const result = await window.api.db.run(
-      'INSERT INTO installations (contract_id, record_date, customer_confirmed, remark) VALUES (?, ?, ?, ?)',
-      [contractId, formDate, formConfirmed ? 1 : 0, formRemark]
-    );
-    const recordId = result.lastInsertRowid;
-
-    for (const line of validLines) {
+    if (editingId) {
+      // UPDATE existing record
       await window.api.db.run(
-        'INSERT INTO installation_items (installation_id, item_id, quantity, remark) VALUES (?, ?, ?, ?)',
-        [recordId, line.item_id, line.quantity, line.position || '']
+        `UPDATE installations SET record_date = ?, customer_confirmed = ?, remark = ?,
+         updated_at = datetime('now','localtime') WHERE id = ?`,
+        [formDate, formConfirmed ? 1 : 0, formRemark, editingId]
       );
+
+      // Replace child items: DELETE old, INSERT new
+      await window.api.db.run(
+        'DELETE FROM installation_items WHERE installation_id = ?', [editingId]
+      );
+
+      for (const line of validLines) {
+        await window.api.db.run(
+          'INSERT INTO installation_items (installation_id, item_id, quantity, remark) VALUES (?, ?, ?, ?)',
+          [editingId, line.item_id, line.quantity, line.position || '']
+        );
+      }
+    } else {
+      // INSERT new record
+      const result = await window.api.db.run(
+        'INSERT INTO installations (contract_id, record_date, customer_confirmed, remark) VALUES (?, ?, ?, ?)',
+        [contractId, formDate, formConfirmed ? 1 : 0, formRemark]
+      );
+      const recordId = result.lastInsertRowid;
+
+      for (const line of validLines) {
+        await window.api.db.run(
+          'INSERT INTO installation_items (installation_id, item_id, quantity, remark) VALUES (?, ?, ?, ?)',
+          [recordId, line.item_id, line.quantity, line.position || '']
+        );
+      }
     }
 
     setShowModal(false);
@@ -90,6 +114,60 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     setFormRemark('');
     setFormConfirmed(false);
     setFormLines([]);
+    setEditingId(null);
+  };
+
+  const handleEdit = async (recordId) => {
+    const record = records.find(r => r.id === recordId);
+    if (!record) return;
+
+    const rItems = recordItems[recordId] || [];
+
+    // Pre-fill form state
+    setFormDate(record.record_date);
+    setFormRemark(record.remark || '');
+    setFormConfirmed(!!record.customer_confirmed);
+
+    // Build formLines with shipped & cumulative installed excluding current record
+    const lines = [];
+    for (const ri of rItems) {
+      const [contractItem] = await window.api.db.query(
+        'SELECT * FROM contract_items WHERE id = ?', [ri.item_id]
+      );
+      if (!contractItem) continue;
+
+      // Shipped quantity
+      const [shipResult] = await window.api.db.query(
+        `SELECT COALESCE(SUM(si2.quantity), 0) as total FROM shipment_items si2
+         JOIN shipments s2 ON si2.shipment_id = s2.id
+         WHERE s2.contract_id = ? AND si2.item_id = ?`,
+        [contractId, ri.item_id]
+      );
+
+      // Cumulative installed EXCLUDING current record
+      const [instResult] = await window.api.db.query(
+        `SELECT COALESCE(SUM(ii2.quantity), 0) as total FROM installation_items ii2
+         JOIN installations i2 ON ii2.installation_id = i2.id
+         WHERE i2.contract_id = ? AND ii2.item_id = ? AND i2.id != ?`,
+        [contractId, ri.item_id, recordId]
+      );
+
+      lines.push({
+        item_id: ri.item_id,
+        name: contractItem.name,
+        spec: contractItem.spec || '',
+        unit: contractItem.unit || '',
+        shipped: shipResult?.total || 0,
+        installed: instResult?.total || 0,
+        quantity: ri.quantity,
+        position: ri.remark || '',
+      });
+    }
+
+    setFormLines(lines);
+    setEditingId(recordId);
+    setDetailId(null);
+    setShowModal(true);
   };
 
   const handleConfirm = async (recordId) => {
@@ -238,6 +316,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
         unit: item.unit,
         shipped: shippedMap[item.id] || 0,
         installed: installedMap[item.id] || 0,
+        is_supplement: item.is_supplement,
       }));
 
     setAvailableItems(available);
@@ -298,6 +377,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
             attachments={attachmentsMap[detailId] || []}
             onClose={() => setDetailId(null)}
             onDelete={handleDelete}
+            onEdit={handleEdit}
             onUploadPdf={handleConfirm}
             onDeletePdf={handleDeleteAttachment}
             onUploadImages={(items) => handleUploadImages(detailId, items)}
@@ -314,7 +394,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       <div className="modal-overlay" onClick={() => setShowModal(false)}>
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 750 }}>
           <div className="modal-header">
-            <span>安装录入</span>
+            <span>{editingId ? '编辑安装' : '安装录入'}</span>
             <button className="btn btn-sm" onClick={() => setShowModal(false)}>✕</button>
           </div>
 
@@ -397,7 +477,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
             <button className="btn" onClick={() => setShowModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSave}
               disabled={!formDate || formLines.filter(l => l.item_id && l.quantity > 0).length === 0}>
-              保存
+              {editingId ? '更新' : '保存'}
             </button>
           </div>
         </div>
@@ -435,13 +515,26 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       setShowSelectItems(false);
     };
 
+    const filteredItems = availableItems.filter(item => {
+      if (!itemSearchTerm.trim()) return true;
+      const kw = itemSearchTerm.trim().toLowerCase();
+      return item.name.toLowerCase().includes(kw) || (item.spec || '').toLowerCase().includes(kw);
+    });
+
     return (
-      <div className="modal-overlay" onClick={() => { setSelectedMap({}); setShowSelectItems(false); }}>
+      <div className="modal-overlay" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
           <div className="modal-header">
             <span>选择合同清单项（仅显示已发货设备）</span>
-            <button className="btn btn-sm" onClick={() => { setSelectedMap({}); setShowSelectItems(false); }}>✕</button>
+            <button className="btn btn-sm" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
           </div>
+          <input
+            type="text"
+            placeholder="搜索设备名称或规格..."
+            value={itemSearchTerm}
+            onChange={e => setItemSearchTerm(e.target.value)}
+            style={{ width: '100%', marginBottom: 10, padding: '6px 10px', fontSize: 13, border: '1px solid #e0e0e0', borderRadius: 4, boxSizing: 'border-box' }}
+          />
           <table style={{ fontSize: 12 }}>
             <thead>
               <tr>
@@ -454,14 +547,17 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
               </tr>
             </thead>
             <tbody>
-              {availableItems.map(item => (
-                <tr key={item.item_id}>
+              {filteredItems.map(item => (
+                <tr key={item.item_id} style={item.is_supplement ? { background: '#fffde7' } : undefined}>
                   <td style={{ textAlign: 'center' }}>
                     <input type="checkbox" checked={!!selectedMap[item.item_id]}
                       style={{ width: 'auto' }}
                       onChange={e => handleCheck(item.item_id, e.target.checked)} />
                   </td>
-                  <td>{item.name}</td>
+                  <td>
+                    {item.is_supplement ? <span style={{ color: '#f57f17' }}>补:</span> : null}
+                    {item.name}
+                  </td>
                   <td style={{ color: '#888' }}>{item.spec}</td>
                   <td>{item.unit}</td>
                   <td style={{ textAlign: 'right' }}>{item.shipped}</td>
