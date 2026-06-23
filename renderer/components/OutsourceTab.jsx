@@ -94,6 +94,25 @@ export default function OutsourceTab({ contractId, onDataChange }) {
   const addLine = () => setFormLines(prev => [...prev, emptyLine()]);
   const removeLine = (idx) => setFormLines(prev => prev.filter((_, i) => i !== idx));
 
+  // Download Excel template
+  const handleDownloadTemplate = async () => {
+    try {
+      const rows = [
+        ['类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '备注'],
+      ];
+      const savedPath = await window.api.excel.generateWorkbook({
+        sheets: [{ name: '外协明细', rows, widths: [
+          { wch: 12 }, { wch: 18 }, { wch: 10 }, { wch: 10 },
+          { wch: 12 }, { wch: 14 }, { wch: 6 }, { wch: 20 }
+        ] }],
+        defaultName: '外协费用明细模板.xlsx',
+      });
+      if (savedPath) alert('模板已下载: ' + savedPath);
+    } catch (e) {
+      alert('下载模板失败: ' + (e.message || e));
+    }
+  };
+
   // Excel import into entry modal
   const handleImportExcel = async () => {
     try {
@@ -116,10 +135,10 @@ export default function OutsourceTab({ contractId, onDataChange }) {
         toInsert.push({
           category: String(row[0] || '').trim() || '设备安装费',
           name,
-          spec: String(row[2] || ''),
-          unit: String(row[3] || ''),
-          quantity: Number(row[4]) || 0,
-          unit_price: Number(row[5]) || 0,
+          quantity: Number(row[2]) || 0,
+          unit_price: Number(row[3]) || 0,
+          spec: String(row[5] || ''),
+          unit: String(row[6] || ''),
           remark: String(row[7] || ''),
         });
       }
@@ -144,18 +163,19 @@ export default function OutsourceTab({ contractId, onDataChange }) {
       if (!order) return;
 
       const rows = [
-        ['类别', '项目名称', '规格型号', '单位', '数量', '单价', '金额', '备注'],
+        ['类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '备注'],
         ...items.map((it) => [
           it.category,
-          it.name, it.spec || '', it.unit || '',
+          it.name,
           it.quantity, it.unit_price, it.total_price,
+          it.spec || '', it.unit || '',
           it.remark || '',
         ]),
       ];
       const savedPath = await window.api.excel.generateWorkbook({
         sheets: [{ name: '外协明细', rows, widths: [
-          { wch: 12 }, { wch: 18 }, { wch: 14 }, { wch: 6 },
-          { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 20 }
+          { wch: 12 }, { wch: 18 }, { wch: 10 }, { wch: 10 },
+          { wch: 12 }, { wch: 14 }, { wch: 6 }, { wch: 20 }
         ] }],
         defaultName: `${order.outsourcer}_${order.order_date}_外协明细.xlsx`,
       });
@@ -373,7 +393,10 @@ export default function OutsourceTab({ contractId, onDataChange }) {
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <h3 style={{ fontSize: 14, margin: 0 }}>费用明细</h3>
-            <button className="btn btn-sm" onClick={handleImportExcel}>从Excel导入</button>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button className="btn btn-sm" onClick={handleDownloadTemplate}>下载模板</button>
+              <button className="btn btn-sm" onClick={handleImportExcel}>从Excel导入</button>
+            </div>
           </div>
           <div style={{ overflowX: 'auto', marginBottom: 8 }}>
             <table style={{ fontSize: 12 }}>
@@ -381,11 +404,11 @@ export default function OutsourceTab({ contractId, onDataChange }) {
                 <tr>
                   <th style={{ width: 110 }}>类别</th>
                   <th>项目名称</th>
-                  <th>规格型号</th>
-                  <th style={{ width: 50 }}>单位</th>
                   <th style={{ width: 60, textAlign: 'right' }}>数量</th>
                   <th style={{ width: 70, textAlign: 'right' }}>单价</th>
                   <th style={{ width: 80, textAlign: 'right' }}>金额</th>
+                  <th>规格型号</th>
+                  <th style={{ width: 50 }}>单位</th>
                   <th style={{ width: 100 }}>备注</th>
                   <th style={{ width: 30 }}></th>
                 </tr>
@@ -403,12 +426,6 @@ export default function OutsourceTab({ contractId, onDataChange }) {
                     <td><input type="text" value={line.name} onChange={e => {
                       setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, name: e.target.value } : l));
                     }} placeholder="项目名称" /></td>
-                    <td><input type="text" value={line.spec} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, spec: e.target.value } : l));
-                    }} placeholder="规格" /></td>
-                    <td><input type="text" value={line.unit} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, unit: e.target.value } : l));
-                    }} placeholder="单位" /></td>
                     <td><input type="number" value={line.quantity || ''} onChange={e => {
                       const q = Number(e.target.value);
                       setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: q } : l));
@@ -418,6 +435,12 @@ export default function OutsourceTab({ contractId, onDataChange }) {
                       setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, unit_price: p } : l));
                     }} style={{ width: 65, textAlign: 'right' }} min={0} /></td>
                     <td style={{ textAlign: 'right' }}>{formatCurrency(line.quantity * line.unit_price)}</td>
+                    <td><input type="text" value={line.spec} onChange={e => {
+                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, spec: e.target.value } : l));
+                    }} placeholder="规格" /></td>
+                    <td><input type="text" value={line.unit} onChange={e => {
+                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, unit: e.target.value } : l));
+                    }} placeholder="单位" /></td>
                     <td><input type="text" value={line.remark || ''} onChange={e => {
                       setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, remark: e.target.value } : l));
                     }} placeholder="备注" style={{ width: 90 }} /></td>
@@ -430,9 +453,9 @@ export default function OutsourceTab({ contractId, onDataChange }) {
               </tbody>
               <tfoot>
                 <tr style={{ fontWeight: 600, background: '#fff8e1' }}>
-                  <td colSpan={6} style={{ textAlign: 'right' }}>合计</td>
+                  <td colSpan={4} style={{ textAlign: 'right' }}>合计</td>
                   <td style={{ textAlign: 'right', color: '#e65100' }}>{formatCurrency(totalAmount)}</td>
-                  <td colSpan={2}></td>
+                  <td colSpan={4}></td>
                 </tr>
               </tfoot>
             </table>

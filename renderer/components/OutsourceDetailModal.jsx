@@ -89,11 +89,11 @@ export default function OutsourceDetailModal({
                 <tr style={{ background: '#f5f5f5' }}>
                   <th style={{ padding: '4px 6px' }}>类别</th>
                   <th style={{ textAlign: 'left', padding: '4px 6px' }}>项目名称</th>
-                  <th style={{ padding: '4px 6px' }}>规格型号</th>
-                  <th style={{ padding: '4px 6px' }}>单位</th>
                   <th style={{ textAlign: 'right', padding: '4px 6px' }}>数量</th>
                   <th style={{ textAlign: 'right', padding: '4px 6px' }}>单价</th>
                   <th style={{ textAlign: 'right', padding: '4px 6px' }}>金额</th>
+                  <th style={{ padding: '4px 6px' }}>规格型号</th>
+                  <th style={{ padding: '4px 6px' }}>单位</th>
                   <th style={{ padding: '4px 6px' }}>备注</th>
                 </tr>
               </thead>
@@ -104,22 +104,22 @@ export default function OutsourceDetailModal({
                       <span className="tag tag-gray">{it.category}</span>
                     </td>
                     <td style={{ padding: '4px 6px' }}>{it.name}</td>
-                    <td style={{ padding: '4px 6px', color: '#888' }}>{it.spec || '-'}</td>
-                    <td style={{ padding: '4px 6px' }}>{it.unit || '-'}</td>
                     <td style={{ padding: '4px 6px', textAlign: 'right' }}>{it.quantity}</td>
                     <td style={{ padding: '4px 6px', textAlign: 'right' }}>{formatCurrency(it.unit_price)}</td>
                     <td style={{ padding: '4px 6px', textAlign: 'right', fontWeight: 600 }}>{formatCurrency(it.total_price)}</td>
+                    <td style={{ padding: '4px 6px', color: '#888' }}>{it.spec || '-'}</td>
+                    <td style={{ padding: '4px 6px' }}>{it.unit || '-'}</td>
                     <td style={{ padding: '4px 6px', fontSize: 11, color: '#555' }}>{it.remark || '-'}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr style={{ fontWeight: 600, background: '#fff8e1' }}>
-                  <td colSpan={6} style={{ textAlign: 'right', padding: '4px 6px' }}>合计</td>
+                  <td colSpan={4} style={{ textAlign: 'right', padding: '4px 6px' }}>合计</td>
                   <td style={{ textAlign: 'right', padding: '4px 6px', color: '#e65100' }}>
                     {formatCurrency(items.reduce((s, it) => s + (it.total_price || 0), 0))}
                   </td>
-                  <td></td>
+                  <td colSpan={3}></td>
                 </tr>
               </tfoot>
             </table>

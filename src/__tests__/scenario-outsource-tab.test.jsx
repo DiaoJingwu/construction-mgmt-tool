@@ -80,12 +80,28 @@ describe('Scenario: 外协记录tab页', () => {
     expect(screen.getAllByText('备注')[0]).toBeInTheDocument();
   });
 
-  it('录入弹窗包含从Excel导入按钮', async () => {
+  it('录入弹窗包含下载模板和从Excel导入按钮', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('记录外协'));
     fireEvent.click(screen.getByText('记录外协'));
     await waitFor(() => screen.getByText('外协录入'));
+    expect(screen.getByText('下载模板')).toBeInTheDocument();
     expect(screen.getByText('从Excel导入')).toBeInTheDocument();
+  });
+
+  it('点击下载模板调用generateWorkbook', async () => {
+    render(<OutsourceTab contractId={contractId} />);
+    await waitFor(() => screen.getByText('记录外协'));
+    fireEvent.click(screen.getByText('记录外协'));
+    await waitFor(() => screen.getByText('外协录入'));
+
+    fireEvent.click(screen.getByText('下载模板'));
+    await waitFor(() => {
+      expect(window.api.excel.generateWorkbook).toHaveBeenCalled();
+      const callArg = window.api.excel.generateWorkbook.mock.calls[0][0];
+      expect(callArg.sheets[0].rows[0]).toEqual(['类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '备注']);
+      expect(callArg.defaultName).toContain('模板');
+    });
   });
 
   it('点击添加一行增加空行', async () => {
@@ -407,7 +423,7 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => {
       expect(window.api.excel.generateWorkbook).toHaveBeenCalled();
       const callArg = window.api.excel.generateWorkbook.mock.calls[0][0];
-      expect(callArg.sheets[0].rows[0]).toEqual(['类别', '项目名称', '规格型号', '单位', '数量', '单价', '金额', '备注']);
+      expect(callArg.sheets[0].rows[0]).toEqual(['类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '备注']);
       expect(callArg.defaultName).toContain('施工单位A');
     });
   });
