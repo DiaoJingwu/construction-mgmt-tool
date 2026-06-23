@@ -70,6 +70,8 @@ The design doc references `better-sqlite3`, but the implementation uses **sql.js
 - WAL mode enabled; PRAGMA foreign_keys = ON
 - Tests use `initInMemory()` to avoid touching disk
 
+⚠️ **sql.js gotcha**: `db.export()` resets **both** `last_insert_rowid()` and `getRowsModified()` to 0. In `run()`, capture these values **before** calling `saveDb()`. InMemory tests never catch this because `saveDb()` is a no-op — write tests against `initDatabase()` with a temp APPDATA dir to exercise the real saveDb path.
+
 ### Data Model (9 tables)
 
 ```
