@@ -179,7 +179,7 @@ describe('场景 7.4 - 报表无日期列（无数据场景）', () => {
       expect(() => render(<ShipmentReport contractId={1} items={mockItems} />)).not.toThrow();
     });
 
-    test('基础列渲染正常（序号、设备名称、规格型号、单位、合同量、单价、总价、已发合计、已发产值、剩余、备注）', async () => {
+    test('基础列渲染正常（序号、设备名称、规格型号、单位、合同量、单价、总价、已发合计、已发产值、剩余）', async () => {
       render(<ShipmentReport contractId={1} items={mockItems} />);
 
       // 等待表头渲染
@@ -196,7 +196,6 @@ describe('场景 7.4 - 报表无日期列（无数据场景）', () => {
       expect(screen.getByText('已发合计')).toBeInTheDocument();
       expect(screen.getByText('已发产值')).toBeInTheDocument();
       expect(screen.getByText('剩余')).toBeInTheDocument();
-      expect(screen.getByText('备注')).toBeInTheDocument();
     });
 
     test('不出现任何日期列（无 2026-01-15 等日期表头）', async () => {
@@ -213,7 +212,7 @@ describe('场景 7.4 - 报表无日期列（无数据场景）', () => {
 
       // 期望的列
       const expected = ['序号', '设备名称', '规格型号', '单位', '合同量', '单价', '总价',
-        '已发合计', '已发产值', '剩余', '备注'];
+        '已发合计', '已发产值', '剩余'];
 
       // 实际不应出现任何形如 2026-XX-XX 的日期列
       const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -257,7 +256,7 @@ describe('场景 7.4 - 报表无日期列（无数据场景）', () => {
       expect(() => render(<InstallReport contractId={1} items={mockInstallItems} />)).not.toThrow();
     });
 
-    test('基础列渲染正常（序号、设备名称、规格型号、单位、合同量、已装合计、已装产值、安装位置、备注）', async () => {
+    test('基础列渲染正常（序号、设备名称、规格型号、单位、合同量、单价、总价、已装合计、已装产值）', async () => {
       render(<InstallReport contractId={1} items={mockInstallItems} />);
 
       await waitFor(() => {
@@ -268,10 +267,10 @@ describe('场景 7.4 - 报表无日期列（无数据场景）', () => {
       expect(screen.getByText('规格型号')).toBeInTheDocument();
       expect(screen.getByText('单位')).toBeInTheDocument();
       expect(screen.getByText('合同量')).toBeInTheDocument();
+      expect(screen.getByText('单价')).toBeInTheDocument();
+      expect(screen.getByText('总价')).toBeInTheDocument();
       expect(screen.getByText('已装合计')).toBeInTheDocument();
       expect(screen.getByText('已装产值')).toBeInTheDocument();
-      expect(screen.getByText(/安装位置/)).toBeInTheDocument();
-      expect(screen.getByText('备注')).toBeInTheDocument();
     });
 
     test('不出现任何日期列', async () => {

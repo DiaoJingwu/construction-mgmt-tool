@@ -88,7 +88,7 @@ export default function Dashboard() {
     try {
       const [contractData, itemsData, shipmentsData, installsData, outsourcesData] = await Promise.all([
         window.api.db.query('SELECT * FROM contracts WHERE id = ?', [selectedId]),
-        window.api.db.query('SELECT * FROM contract_items WHERE contract_id = ? ORDER BY sort_order', [selectedId]),
+        window.api.db.query('SELECT * FROM contract_items WHERE contract_id = ? ORDER BY is_supplement, sort_order', [selectedId]),
         window.api.db.query(
           `SELECT s.record_date, s.doc_no, si.item_id, si.quantity, ci.name, ci.spec, ci.unit, ci.unit_price
            FROM shipments s JOIN shipment_items si ON s.id = si.shipment_id
@@ -125,7 +125,7 @@ export default function Dashboard() {
       const itemRows = [
         ['序号', '系统分类', '设备名称', '规格型号', '单位', '合同数量', '单价', '总价', '备注'],
         ...itemsData.map((item, idx) => [
-          item.sort_order || idx + 1,
+          idx + 1,
           item.is_supplement ? '补:' + (item.category || '') : (item.category || ''),
           item.name, item.spec || '', item.unit || '',
           item.quantity, item.unit_price, item.total_price, item.remark || '',

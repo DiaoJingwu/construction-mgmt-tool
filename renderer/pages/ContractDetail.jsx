@@ -52,7 +52,7 @@ export default function ContractDetail() {
       setContract(contractData[0]);
 
       const itemsData = await window.api.db.query(
-        'SELECT * FROM contract_items WHERE contract_id = ? ORDER BY sort_order, id',
+        'SELECT * FROM contract_items WHERE contract_id = ? ORDER BY is_supplement, sort_order, id',
         [contractId]
       );
       setItems(itemsData);
@@ -115,10 +115,14 @@ export default function ContractDetail() {
         [f.category, f.name, f.spec, f.unit, f.quantity, f.unit_price, total_price, f.remark, f.is_supplement, editingItem.id]
       );
     } else {
+      // 按 is_supplement 分组计算 sort_order，增补项排在普通项之后
+      const sameGroup = items.filter(it => it.is_supplement === f.is_supplement);
+      const maxOrder = sameGroup.length > 0 ? Math.max(...sameGroup.map(it => it.sort_order || 0)) : 0;
+      const newSortOrder = maxOrder + 1;
       await window.api.db.run(
         `INSERT INTO contract_items (contract_id, sort_order, category, name, spec, unit, quantity, unit_price, total_price, is_supplement, remark)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [contractId, items.length + 1, f.category, f.name, f.spec, f.unit, f.quantity, f.unit_price, total_price, f.is_supplement, f.remark]
+        [contractId, newSortOrder, f.category, f.name, f.spec, f.unit, f.quantity, f.unit_price, total_price, f.is_supplement, f.remark]
       );
     }
 
@@ -153,10 +157,10 @@ export default function ContractDetail() {
     if (!window.confirm(`确定删除「${item.name}」？`)) return;
     const deletedSortOrder = item.sort_order;
     await window.api.db.run('DELETE FROM contract_items WHERE id = ?', [item.id]);
-    // Bug A 修复：删除后重排 sort_order，使剩余项连续 1..N-1
+    // Bug A 修复：删除后重排 sort_order，仅在同一个 is_supplement 分组内递减
     await window.api.db.run(
-      'UPDATE contract_items SET sort_order = sort_order - 1 WHERE contract_id = ? AND sort_order > ?',
-      [contractId, deletedSortOrder]
+      'UPDATE contract_items SET sort_order = sort_order - 1 WHERE contract_id = ? AND is_supplement = ? AND sort_order > ?',
+      [contractId, item.is_supplement, deletedSortOrder]
     );
     await recalcContractAmount();
     loadData();
@@ -181,7 +185,7 @@ export default function ContractDetail() {
       const rows = [
         ['序号', '系统分类', '设备名称', '规格型号', '单位', '合同数量', '单价', '总价', '已发货', '已安装', '增补', '备注'],
         ...items.map((item, idx) => [
-          item.sort_order || idx + 1,
+          idx + 1,
           item.category || '',
           item.name, item.spec || '', item.unit || '',
           item.quantity, item.unit_price, item.total_price,
@@ -240,12 +244,19 @@ export default function ContractDetail() {
         return;
       }
 
+      // 按 is_supplement 分组计算起始 sort_order
+      const regularItems = items.filter(it => !it.is_supplement);
+      let regularOrder = (regularItems.length > 0 ? Math.max(...regularItems.map(it => it.sort_order || 0)) : 0) + 1;
+      const suppItems = items.filter(it => it.is_supplement);
+      let supplementOrder = (suppItems.length > 0 ? Math.max(...suppItems.map(it => it.sort_order || 0)) : 0) + 1;
+
       for (let i = 0; i < toInsert.length; i++) {
         const item = toInsert[i];
+        const sortOrder = item.isSupplement ? supplementOrder++ : regularOrder++;
         await window.api.db.run(
           `INSERT INTO contract_items (contract_id, sort_order, category, name, spec, unit, quantity, unit_price, total_price, is_supplement, remark)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [contractId, items.length + i + 1, item.category, item.name, item.spec, item.unit,
+          [contractId, sortOrder, item.category, item.name, item.spec, item.unit,
            item.quantity, item.unit_price, item.quantity * item.unit_price, item.isSupplement, item.remark]
         );
       }
@@ -376,7 +387,7 @@ export default function ContractDetail() {
                   const installed = installedMap[item.id] || 0;
                   return (
                     <tr key={item.id} style={item.is_supplement ? { background: '#fffde7' } : undefined}>
-                      <td style={{ textAlign: 'center' }}>{item.sort_order || idx + 1}</td>
+                      <td style={{ textAlign: 'center' }}>{idx + 1}</td>
                       <td>{item.is_supplement ? <span style={{ color: '#f57f17' }}>补:</span> : ''}{item.category}</td>
                       <td>{item.name}</td>
                       <td style={{ color: '#888' }}>{item.spec}</td>

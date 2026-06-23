@@ -58,7 +58,6 @@ export default function ShipmentReport({ contractId, items }) {
               <th style={{ textAlign: 'center', width: 50 }}>已发合计</th>
               <th style={{ textAlign: 'center', width: 55 }}>已发产值</th>
               <th style={{ textAlign: 'center', width: 42 }}>剩余</th>
-              <th style={{ width: 70 }}>备注</th>
             </tr>
           </thead>
           <tbody>
@@ -66,7 +65,7 @@ export default function ShipmentReport({ contractId, items }) {
               let totalShipped = 0;
               return (
                 <tr key={item.id} style={idx % 2 === 0 ? { background: '#f9f9f9' } : undefined}>
-                  <td style={{ textAlign: 'center' }}>{item.sort_order || idx + 1}</td>
+                  <td style={{ textAlign: 'center' }}>{idx + 1}</td>
                   <td>{item.name}</td>
                   <td style={{ color: '#888' }}>{item.spec}</td>
                   <td style={{ textAlign: 'center' }}>{item.unit}</td>
@@ -87,7 +86,6 @@ export default function ShipmentReport({ contractId, items }) {
                   <td style={{ textAlign: 'center', color: totalShipped >= item.quantity ? '#888' : '#1565c0' }}>
                     {Math.max(0, item.quantity - totalShipped) || 0}
                   </td>
-                  <td>{item.remark}</td>
                 </tr>
               );
             })}
@@ -119,7 +117,6 @@ export default function ShipmentReport({ contractId, items }) {
                     <td style={{ textAlign: 'center' }}>{grandTotal}</td>
                     <td style={{ textAlign: 'center' }}>{formatCurrency(grandValue)}</td>
                     <td style={{ textAlign: 'center' }}>{remaining}</td>
-                    <td></td>
                   </>
                 );
               })()}

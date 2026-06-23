@@ -154,8 +154,8 @@ describe('场景 3.9: 序号与排序', () => {
     expect(resequenceCall).toBeDefined();
     if (resequenceCall) {
       const [, params] = resequenceCall;
-      // params 形如 [contractId, deleted.sort_order]
-      expect(params).toEqual([1, 3]);
+      // params 形如 [contractId, is_supplement, deleted.sort_order]
+      expect(params).toEqual([1, 0, 3]);
     }
 
     // 同时也要有 DELETE 调用

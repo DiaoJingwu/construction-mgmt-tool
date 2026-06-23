@@ -69,7 +69,7 @@ describe('场景 7.1 ShipmentReport 交叉表渲染', () => {
     });
   });
 
-  test('渲染完整的表头：序号/设备名称/规格/单位/合同量/单价/总价 + 日期列 + 已发合计/已发产值/剩余/备注', async () => {
+  test('渲染完整的表头：序号/设备名称/规格/单位/合同量/单价/总价 + 日期列 + 已发合计/已发产值/剩余', async () => {
     render(<ShipmentReport contractId={1} items={shipmentItems} />);
     // 等异步数据加载
     await screen.findByText('2026-01-15');
@@ -92,7 +92,6 @@ describe('场景 7.1 ShipmentReport 交叉表渲染', () => {
     expect(screen.getByText('已发合计')).toBeInTheDocument();
     expect(screen.getByText('已发产值')).toBeInTheDocument();
     expect(screen.getByText('剩余')).toBeInTheDocument();
-    expect(screen.getByText('备注')).toBeInTheDocument();
   });
 
   test('每个单元格显示当天发货数量（设备 1 枪机：1/15=4, 2/20=0, 3/10=3）', async () => {
@@ -106,7 +105,7 @@ describe('场景 7.1 ShipmentReport 交叉表渲染', () => {
     const cells = gunRow.querySelectorAll('td');
 
     // 单元格布局：序号(0) 名称(1) 规格(2) 单位(3) 合同量(4) 单价(5) 总价(6)
-    //            日期1(7) 日期2(8) 日期3(9) 已发合计(10) 已发产值(11) 剩余(12) 备注(13)
+    //            日期1(7) 日期2(8) 日期3(9) 已发合计(10) 已发产值(11) 剩余(12)
     expect(cells[4].textContent).toBe('10');   // 合同量
     expect(cells[7].textContent).toBe('4');    // 2026-01-15 = 4
     expect(cells[8].textContent).toBe('');     // 2026-02-20 = 0 (空字符串)
@@ -158,7 +157,7 @@ describe('场景 7.1 ShipmentReport 交叉表渲染', () => {
     const footRow = container.querySelector('tfoot tr');
     const cells = footRow.querySelectorAll('td');
     // 合计行布局：合计(0 colSpan=4) 合同量(1) 空(2 单价) 总价(3)
-    //             日期1 日期2 日期3 已发总合计 已发总产值 总剩余 空备注
+    //             日期1 日期2 日期3 已发总合计 已发总产值 总剩余
     expect(cells[0].textContent).toBe('合计');
     // 合同量合计 = 10 + 20 + 5 = 35
     expect(cells[1].textContent).toBe('35');
@@ -190,86 +189,10 @@ describe('场景 7.1 ShipmentReport 交叉表渲染', () => {
 });
 
 // ====================================================================
-// 场景 7.2：安装报表 - 安装位置拼接
+// 场景 7.2：安装报表
 // ====================================================================
-describe('场景 7.2 InstallReport 安装位置拼接', () => {
-  test('跨日期的多个位置用「; 」分隔（positions.join("; ")）', async () => {
-    window.api.db.query.mockReset();
-    window.api.db.query.mockImplementation((sql) => {
-      if (sql.includes('DISTINCT record_date')) {
-        return installDates.map(d => ({ record_date: d }));
-      }
-      if (sql.includes('installation_items ii')) {
-        return installRows;
-      }
-      return [];
-    });
-
-    const { container } = render(<InstallReport contractId={1} items={installItems} />);
-    await screen.findByText('已装合计');
-
-    // 位置列：单组（2/20）= "A栋, B栋"；单组（4/10）= "C栋"
-    // JS 层跨日期拼接后应为 "A栋, B栋; C栋"
-    const rows = container.querySelectorAll('tbody tr');
-    expect(rows.length).toBe(1);
-
-    // 设备名称(1) 规格(2) 单位(3) 合同量(4) 日期1(5) 日期2(6) 已装合计(7) 已装产值(8) 安装位置(9) 备注(10)
-    const cells = rows[0].querySelectorAll('td');
-    const posCell = cells[9];
-
-    // 单组内多位置仍以逗号分隔（SQL 层 GROUP_CONCAT 默认逗号）
-    // 跨日期分组用「; 」连接（JS 层 positions.join('; ')）
-    expect(posCell.textContent).toBe('A栋, B栋; C栋');
-    // 不应出现两个分号
-    expect((posCell.textContent.match(/; /g) || []).length).toBe(1);
-  });
-
-  test('单组内多位置仍以逗号分隔（SQL GROUP_CONCAT 默认逗号，不被 JS 层改写）', async () => {
-    window.api.db.query.mockReset();
-    window.api.db.query.mockImplementation((sql) => {
-      if (sql.includes('DISTINCT record_date')) {
-        return ['2026-02-20'].map(d => ({ record_date: d }));
-      }
-      if (sql.includes('installation_items ii')) {
-        return installRowsMultiInGroup;
-      }
-      return [];
-    });
-
-    const { container } = render(<InstallReport contractId={1} items={installItems} />);
-    await screen.findByText('已装合计');
-
-    const rows = container.querySelectorAll('tbody tr');
-    const cells = rows[0].querySelectorAll('td');
-    const posCell = cells[8]; // 没有多日期时：已装合计(6) 已装产值(7) 安装位置(8)
-    // 单组内多位置 → 仍是 SQL 的逗号拼接结果
-    expect(posCell.textContent).toBe('A栋, B栋');
-    expect((posCell.textContent.match(/;/g) || []).length).toBe(0);
-  });
-
-  test('单组单位置：无「; 」连接（只有一项时不产生分号空格）', async () => {
-    window.api.db.query.mockReset();
-    window.api.db.query.mockImplementation((sql) => {
-      if (sql.includes('DISTINCT record_date')) {
-        return ['2026-02-20'].map(d => ({ record_date: d }));
-      }
-      if (sql.includes('installation_items ii')) {
-        return [{ item_id: 1, record_date: '2026-02-20', quantity: 4, positions: 'A栋' }];
-      }
-      return [];
-    });
-
-    const { container } = render(<InstallReport contractId={1} items={installItems} />);
-    await screen.findByText('已装合计');
-
-    const rows = container.querySelectorAll('tbody tr');
-    const cells = rows[0].querySelectorAll('td');
-    const posCell = cells[8];
-    expect(posCell.textContent).toBe('A栋');
-    expect(posCell.textContent.includes(';')).toBe(false);
-  });
-
-  test('安装报表表头：序号/设备名称/规格/单位/合同量 + 日期列 + 已装合计/已装产值/安装位置/备注', async () => {
+describe('场景 7.2 InstallReport', () => {
+  test('安装报表表头：序号/设备名称/规格/单位/合同量/单价/总价 + 日期列 + 已装合计/已装产值', async () => {
     window.api.db.query.mockReset();
     window.api.db.query.mockImplementation((sql) => {
       if (sql.includes('DISTINCT record_date')) {
@@ -289,11 +212,11 @@ describe('场景 7.2 InstallReport 安装位置拼接', () => {
     expect(screen.getByText('规格型号')).toBeInTheDocument();
     expect(screen.getByText('单位')).toBeInTheDocument();
     expect(screen.getByText('合同量')).toBeInTheDocument();
+    expect(screen.getByText('单价')).toBeInTheDocument();
+    expect(screen.getByText('总价')).toBeInTheDocument();
     expect(screen.getByText('2026-02-20')).toBeInTheDocument();
     expect(screen.getByText('2026-04-10')).toBeInTheDocument();
     expect(screen.getByText('已装合计')).toBeInTheDocument();
     expect(screen.getByText('已装产值')).toBeInTheDocument();
-    expect(screen.getByText('安装位置')).toBeInTheDocument();
-    expect(screen.getByText('备注')).toBeInTheDocument();
   });
 });

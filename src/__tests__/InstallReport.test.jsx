@@ -12,8 +12,8 @@ const mockItems = [
 const mockInstallData = {
   dates: ['2026-02-20', '2026-04-10'],
   items: [
-    { item_id: 1, record_date: '2026-02-20', quantity: 4, remark: 'A栋' },
-    { item_id: 1, record_date: '2026-04-10', quantity: 4, remark: 'B栋' },
+    { item_id: 1, record_date: '2026-02-20', quantity: 4 },
+    { item_id: 1, record_date: '2026-04-10', quantity: 4 },
   ],
 };
 
@@ -38,6 +38,7 @@ describe('InstallReport', () => {
     render(<InstallReport contractId={1} items={mockItems} />);
     await screen.findByText('已装合计');
     expect(screen.getByText('已装产值')).toBeInTheDocument();
-    expect(screen.getByText(/安装位置/)).toBeInTheDocument();
+    expect(screen.getByText('单价')).toBeInTheDocument();
+    expect(screen.getByText('总价')).toBeInTheDocument();
   });
 });
