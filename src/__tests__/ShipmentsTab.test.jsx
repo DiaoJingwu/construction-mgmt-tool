@@ -455,6 +455,83 @@ describe('ShipmentsTab - selector', () => {
   });
 });
 
+describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
+  beforeEach(() => {
+    window.api.db.query.mockReset();
+    window.api.db.run.mockReset();
+  });
+
+  test('保存发货时同时调用本地 loadData 和父组件 onDataChange', async () => {
+    const onDataChange = jest.fn().mockResolvedValue();
+    window.api.db.query.mockImplementation((sql) => {
+      // 初始 loadData: 无发货
+      if (sql.includes('SELECT * FROM shipments WHERE')) return [];
+      return [];
+    });
+    window.api.db.run.mockImplementation((sql, params) => {
+      if (sql.includes('INSERT INTO shipments')) return { changes: 1, lastInsertRowid: 99 };
+      if (sql.includes('INSERT INTO shipment_items')) return { changes: 1, lastInsertRowid: 100 };
+      return { changes: 1, lastInsertRowid: 1 };
+    });
+
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
+    await screen.findByText('记录发货');
+
+    // 重置计数（mount 阶段 loadData 已跑过一次）
+    onDataChange.mockClear();
+    window.api.db.run.mockClear();
+    window.api.db.query.mockClear();
+
+    // 模拟点击「记录发货」按钮
+    fireEvent.click(screen.getByText('记录发货'));
+    await waitFor(() => screen.getByText('发货录入'));
+
+    // 点击「从合同清单选择」
+    fireEvent.click(screen.getByText('从合同清单选择'));
+    await waitFor(() => screen.getByText('选择合同清单项'));
+
+    // 勾选第一个清单项（selector modal 内的 checkbox）
+    const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
+    const checkboxes = selectorModal.querySelectorAll('input[type="checkbox"]');
+    fireEvent.click(checkboxes[0]);
+
+    // 点击 selector modal 的「确定」
+    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+
+    // 等待 selector modal 关闭，回到发货录入
+    await waitFor(() => {
+      expect(screen.queryByText('选择合同清单项')).toBeNull();
+    });
+
+    // 修改数量
+    const qtyInputs = document.querySelectorAll('.modal-content input[type="number"]');
+    expect(qtyInputs.length).toBeGreaterThan(0);
+    fireEvent.change(qtyInputs[0], { target: { value: '5' } });
+
+    // 点击「保存」
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+
+    // 等待保存完成 + Promise.all 触发
+    await waitFor(() => {
+      // INSERT INTO shipments 应被调用
+      expect(window.api.db.run).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO shipments'),
+        expect.any(Array)
+      );
+      // 关键断言：onDataChange 在 save 后被调用（Bug 2 修复）
+      expect(onDataChange).toHaveBeenCalled();
+    });
+
+    // 额外校验：loadData 触发 SELECT（在 INSERT shipments 之后）
+    await waitFor(() => {
+      const selectCalls = window.api.db.query.mock.calls.filter(([sql]) =>
+        sql.includes('SELECT * FROM shipments WHERE')
+      );
+      expect(selectCalls.length).toBeGreaterThan(0);
+    });
+  });
+});
+
 describe('ShipmentCard integration', () => {
   it('shows summary line "1 项 · 共 5 件" on card', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
