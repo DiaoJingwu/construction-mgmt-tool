@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   db: {
@@ -21,5 +21,8 @@ contextBridge.exposeInMainWorld('api', {
   },
   shell: {
     openPath: (filePath) => ipcRenderer.invoke('shell:openPath', filePath),
+  },
+  webUtils: {
+    getPathForFile: (file) => webUtils.getPathForFile(file),
   },
 });

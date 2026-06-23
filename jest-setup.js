@@ -29,4 +29,7 @@ window.api = {
   shell: {
     openPath: jest.fn(),
   },
+  webUtils: {
+    getPathForFile: jest.fn((file) => file?.path || ''),
+  },
 };
