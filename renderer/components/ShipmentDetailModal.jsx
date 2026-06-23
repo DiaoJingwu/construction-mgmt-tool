@@ -57,8 +57,18 @@ export default function ShipmentDetailModal({
           {/* Section 2: 客户确认单 */}
           <section style={{ margin: '16px 0' }}>
             <h4 style={{ marginBottom: 8 }}>客户确认单</h4>
-            {/* 由后续 task 填充 */}
-            <div data-testid="pdf-section" />
+            {pdfAttachment ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: '#e8f5e9', borderRadius: 4 }}>
+                <span>📎 {pdfAttachment.original_name}</span>
+                <button className="btn btn-sm" onClick={() => onOpenFile(pdfAttachment.file_path)}>查看</button>
+                <button className="btn btn-sm" onClick={() => onUploadPdf(shipment.id)}>重传</button>
+                <button className="btn btn-sm btn-danger" onClick={() => onDeletePdf(pdfAttachment)}>删除</button>
+              </div>
+            ) : (
+              <button className="btn btn-primary" onClick={() => onUploadPdf(shipment.id)}>
+                📋 上传 PDF 确认
+              </button>
+            )}
           </section>
 
           <hr />

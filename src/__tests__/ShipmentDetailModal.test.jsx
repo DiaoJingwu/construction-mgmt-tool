@@ -101,4 +101,88 @@ describe('ShipmentDetailModal', () => {
     fireEvent.click(screen.getByText('关闭'));
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
+
+  describe('PDF section', () => {
+    it('shows "上传 PDF 确认" button when no PDF uploaded', () => {
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={baseAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={noop}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      expect(screen.getByText(/上传 PDF 确认/)).toBeInTheDocument();
+    });
+
+    it('shows 查看/重传/删除 buttons when PDF is uploaded', () => {
+      const attachments = [{ id: 10, file_type: 'pdf', file_path: '/path/to/file.pdf', original_name: '确认单.pdf' }];
+      render(
+        <ShipmentDetailModal
+          shipment={{ ...baseShipment, customer_confirmed: 1 }}
+          items={baseItems}
+          attachments={attachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={noop}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      expect(screen.getByText(/确认单.pdf/)).toBeInTheDocument();
+      expect(screen.getByText('查看')).toBeInTheDocument();
+      expect(screen.getByText('重传')).toBeInTheDocument();
+      expect(screen.getByText('删除')).toBeInTheDocument();
+    });
+
+    it('calls onUploadPdf with shipment id when upload button clicked', () => {
+      const handleUpload = jest.fn();
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={baseAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={handleUpload}
+          onDeletePdf={noop}
+          onUploadImages={noop}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      fireEvent.click(screen.getByText(/上传 PDF 确认/));
+      expect(handleUpload).toHaveBeenCalledWith(1);
+    });
+
+    it('calls onDeletePdf when PDF section 删除 button clicked', () => {
+      const handleDelete = jest.fn();
+      const pdfAtt = { id: 10, file_type: 'pdf', file_path: '/p.pdf', original_name: 'x.pdf' };
+      render(
+        <ShipmentDetailModal
+          shipment={{ ...baseShipment, customer_confirmed: 1 }}
+          items={baseItems}
+          attachments={[pdfAtt]}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={handleDelete}
+          onUploadImages={noop}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      const deleteButtons = screen.queryAllByText('删除');
+      fireEvent.click(deleteButtons[0]);
+      expect(handleDelete).toHaveBeenCalledWith(pdfAtt);
+    });
+  });
 });
