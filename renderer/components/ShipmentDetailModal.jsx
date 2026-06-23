@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 export default function ShipmentDetailModal({
   shipment,
@@ -12,6 +12,47 @@ export default function ShipmentDetailModal({
   onDeleteImage,
   onOpenFile,
 }) {
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  const handleClickUpload = async () => {
+    const paths = await window.api.file.selectFiles('image');
+    if (!paths || paths.length === 0) return;
+    const items = paths.map(p => ({
+      name: p.split(/[\\/]/).pop(),
+      path: p,
+    }));
+    onUploadImages(items);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    const files = Array.from(e.dataTransfer.files);
+    const items = files
+      .filter(f => f.type.startsWith('image/'))
+      .map(f => {
+        const path = window.api.webUtils.getPathForFile(f);
+        return path ? { name: f.name, path } : null;
+      })
+      .filter(Boolean);
+    if (items.length === 0) {
+      alert('请拖入有效的图片文件');
+      return;
+    }
+    onUploadImages(items);
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setIsDragOver(false);
+  };
+
   const confirmed = !!shipment.customer_confirmed;
   const pdfAttachment = attachments.find(a => a.file_type === 'pdf');
   const imageAttachments = attachments.filter(a => a.file_type === 'image');
@@ -77,7 +118,7 @@ export default function ShipmentDetailModal({
           <section style={{ margin: '16px 0' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <h4>图片库</h4>
-              <button className="btn btn-sm" onClick={() => {/* drag-drop task 6 处理 */}}>
+              <button className="btn btn-sm" onClick={handleClickUpload}>
                 + 上传图片
               </button>
             </div>
@@ -115,8 +156,12 @@ export default function ShipmentDetailModal({
             ) : null}
             <div
               data-testid="drop-zone"
+              onDrop={handleDrop}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
               style={{
-                border: '2px dashed #ccc',
+                border: isDragOver ? '2px dashed #1a237e' : '2px dashed #ccc',
+                background: isDragOver ? '#f0f4ff' : 'transparent',
                 borderRadius: 4,
                 padding: '16px',
                 textAlign: 'center',

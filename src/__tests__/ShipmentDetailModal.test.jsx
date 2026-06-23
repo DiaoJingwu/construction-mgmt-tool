@@ -268,4 +268,104 @@ describe('ShipmentDetailModal', () => {
       expect(screen.getByText(/拖拽图片到此处或点击上传/)).toBeInTheDocument();
     });
   });
+
+  describe('Image upload interactions', () => {
+    beforeEach(() => {
+      window.api.webUtils.getPathForFile.mockImplementation((f) => f?.path || '');
+    });
+
+    it('clicking "+ 上传图片" opens file picker and calls onUploadImages', async () => {
+      window.api.file.selectFiles.mockResolvedValueOnce(['C:\\fake\\img.png']);
+      const handleUploadImages = jest.fn();
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={baseAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={handleUploadImages}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      fireEvent.click(screen.getByText(/\+ 上传图片/));
+      await new Promise(r => setTimeout(r, 0));
+      expect(handleUploadImages).toHaveBeenCalledWith([{ name: 'img.png', path: 'C:\\fake\\img.png' }]);
+    });
+
+    it('drop event with image files calls onUploadImages with items', () => {
+      const handleUploadImages = jest.fn();
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={baseAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={handleUploadImages}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      const dropZone = screen.getByTestId('drop-zone');
+      const file = { name: 'drop.png', type: 'image/png', path: '/path/drop.png' };
+      const dataTransfer = { files: [file] };
+      fireEvent.drop(dropZone, { dataTransfer });
+      expect(handleUploadImages).toHaveBeenCalledWith([{ name: 'drop.png', path: '/path/drop.png' }]);
+    });
+
+    it('drop event filters out non-image files', () => {
+      const handleUploadImages = jest.fn();
+      window.alert = jest.fn();
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={baseAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={handleUploadImages}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      const dropZone = screen.getByTestId('drop-zone');
+      const txtFile = { name: 'doc.txt', type: 'text/plain', path: '/p.txt' };
+      fireEvent.drop(dropZone, { dataTransfer: { files: [txtFile] } });
+      expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
+      expect(handleUploadImages).not.toHaveBeenCalled();
+    });
+
+    it('drop event shows alert when no paths extracted (webUtils returns empty)', () => {
+      window.api.webUtils.getPathForFile.mockReturnValueOnce('');
+      const handleUploadImages = jest.fn();
+      window.alert = jest.fn();
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={baseAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={handleUploadImages}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      const dropZone = screen.getByTestId('drop-zone');
+      const file = { name: 'a.png', type: 'image/png', path: '' };
+      fireEvent.drop(dropZone, { dataTransfer: { files: [file] } });
+      expect(window.alert).toHaveBeenCalled();
+      expect(handleUploadImages).not.toHaveBeenCalled();
+    });
+  });
 });
