@@ -79,8 +79,15 @@ function run(sql, params = []) {
   if (!db) throw new Error('Database not initialized');
 
   db.run(sql, params);
+  // Capture last_insert_rowid AND changes BEFORE saveDb():
+  // sql.js's db.export() (called inside saveDb) resets BOTH
+  // last_insert_rowid() AND getRowsModified() to 0. Querying
+  // afterwards returns 0, which caused the renderer to insert
+  // shipment_items with shipment_id=0, producing orphan rows.
+  const lastInsertRowid = exportLastInsertId();
+  const changes = db.getRowsModified();
   saveDb();
-  return { changes: db.getRowsModified(), lastInsertRowid: exportLastInsertId() };
+  return { changes, lastInsertRowid };
 }
 
 function exportLastInsertId() {
