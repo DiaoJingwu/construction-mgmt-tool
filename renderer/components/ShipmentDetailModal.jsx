@@ -75,9 +75,53 @@ export default function ShipmentDetailModal({
 
           {/* Section 3: 图片库 */}
           <section style={{ margin: '16px 0' }}>
-            <h4 style={{ marginBottom: 8 }}>图片库</h4>
-            {/* 由后续 task 填充 */}
-            <div data-testid="image-section" />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h4>图片库</h4>
+              <button className="btn btn-sm" onClick={() => {/* drag-drop task 6 处理 */}}>
+                + 上传图片
+              </button>
+            </div>
+            {imageAttachments.length > 0 ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 80px)', gap: 8, marginBottom: 8 }}>
+                {imageAttachments.map(img => (
+                  <div
+                    key={img.id}
+                    data-testid={`thumbnail-${img.id}`}
+                    style={{ position: 'relative', width: 80, height: 80 }}
+                  >
+                    <img
+                      src={`file://${img.file_path}`}
+                      alt={img.original_name}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }}
+                      onClick={() => onOpenFile(img.file_path)}
+                    />
+                    <button
+                      data-testid={`thumb-delete-${img.id}`}
+                      onClick={() => onDeleteImage(img)}
+                      style={{
+                        position: 'absolute', top: -6, right: -6,
+                        width: 20, height: 20, borderRadius: '50%',
+                        background: '#c62828', color: '#fff', border: 'none',
+                        cursor: 'pointer', fontSize: 12, lineHeight: '20px',
+                      }}
+                    >×</button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <div
+              data-testid="drop-zone"
+              style={{
+                border: '2px dashed #ccc',
+                borderRadius: 4,
+                padding: '16px',
+                textAlign: 'center',
+                color: '#888',
+                fontSize: 12,
+              }}
+            >
+              拖拽图片到此处或点击上传
+            </div>
           </section>
         </div>
 

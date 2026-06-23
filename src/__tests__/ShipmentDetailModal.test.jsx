@@ -185,4 +185,87 @@ describe('ShipmentDetailModal', () => {
       expect(handleDelete).toHaveBeenCalledWith(pdfAtt);
     });
   });
+
+  describe('Image gallery section', () => {
+    const imageAttachments = [
+      { id: 20, file_type: 'image', file_path: '/img/1.png', original_name: 'img1.png' },
+      { id: 21, file_type: 'image', file_path: '/img/2.png', original_name: 'img2.png' },
+    ];
+
+    it('shows "+ 上传图片" button', () => {
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={baseAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={noop}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      expect(screen.getByText(/\+ 上传图片/)).toBeInTheDocument();
+    });
+
+    it('renders thumbnails for each image attachment', () => {
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={imageAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={noop}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      const thumbnails = document.querySelectorAll('[data-testid^="thumbnail-"]');
+      expect(thumbnails.length).toBe(2);
+    });
+
+    it('calls onDeleteImage with attachment when thumbnail X clicked', () => {
+      const handleDeleteImage = jest.fn();
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={imageAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={noop}
+          onDeleteImage={handleDeleteImage}
+          onOpenFile={noop}
+        />
+      );
+      const deleteBtns = document.querySelectorAll('[data-testid^="thumb-delete-"]');
+      fireEvent.click(deleteBtns[0]);
+      expect(handleDeleteImage).toHaveBeenCalledWith(imageAttachments[0]);
+    });
+
+    it('shows drag-drop hint text', () => {
+      render(
+        <ShipmentDetailModal
+          shipment={baseShipment}
+          items={baseItems}
+          attachments={baseAttachments}
+          onClose={noop}
+          onDelete={noop}
+          onUploadPdf={noop}
+          onDeletePdf={noop}
+          onUploadImages={noop}
+          onDeleteImage={noop}
+          onOpenFile={noop}
+        />
+      );
+      expect(screen.getByText(/拖拽图片到此处或点击上传/)).toBeInTheDocument();
+    });
+  });
 });
