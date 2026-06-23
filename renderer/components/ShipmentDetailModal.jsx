@@ -90,19 +90,23 @@ export default function ShipmentDetailModal({
                     style={{ position: 'relative', width: 80, height: 80 }}
                   >
                     <img
-                      src={`file://${img.file_path}`}
+                      src={`file:///${img.file_path.replace(/\\/g, '/').replace(/^\/+/, '')}`}
                       alt={img.original_name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }}
                       onClick={() => onOpenFile(img.file_path)}
                     />
                     <button
                       data-testid={`thumb-delete-${img.id}`}
+                      type="button"
+                      aria-label={`删除 ${img.original_name}`}
                       onClick={() => onDeleteImage(img)}
                       style={{
-                        position: 'absolute', top: -6, right: -6,
-                        width: 20, height: 20, borderRadius: '50%',
+                        position: 'absolute', top: -8, right: -8,
+                        width: 24, height: 24, borderRadius: '50%',
                         background: '#c62828', color: '#fff', border: 'none',
-                        cursor: 'pointer', fontSize: 12, lineHeight: '20px',
+                        cursor: 'pointer', fontSize: 14, lineHeight: '24px',
+                        padding: 0,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
                       }}
                     >×</button>
                   </div>
