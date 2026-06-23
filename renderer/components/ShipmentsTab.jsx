@@ -109,7 +109,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
         'UPDATE shipments SET customer_confirmed = 1 WHERE id = ?',
         [shipmentId]
       );
-      loadData();
+      try {
+        await Promise.all([loadData(), onDataChange?.()]);
+      } catch (e) {
+        alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+      }
     } catch (e) {
       if (dest) {
         try { await window.api.file.deleteFile(dest); } catch {}
