@@ -167,7 +167,7 @@ describe('ShipmentsTab - with shipments', () => {
     // Manually check first item in the selector modal
     const selectorModal = await screen.findByText('选择合同清单项');
     const selectorCheckboxes = selectorModal.closest('.modal-content').querySelectorAll('input[type="checkbox"]');
-    fireEvent.click(selectorCheckboxes[0]);
+    fireEvent.click(selectorCheckboxes[1]);  // first item row (0 = header checkbox)
 
     // Click 确定 to commit selected items to formLines
     fireEvent.click(screen.getByRole('button', { name: '确定' }));
@@ -426,7 +426,7 @@ describe('ShipmentsTab - selector', () => {
     const modal = screen.getByText('选择合同清单项').closest('.modal-content');
     const checkboxes = modal.querySelectorAll('input[type="checkbox"]');
     // Should have one checkbox per item in mockItems
-    expect(checkboxes.length).toBe(mockItems.length);
+    expect(checkboxes.length).toBe(mockItems.length + 1);  // +1 for header select-all checkbox
     checkboxes.forEach(cb => expect(cb.checked).toBe(false));
   });
 
@@ -438,8 +438,8 @@ describe('ShipmentsTab - selector', () => {
     const modal = await screen.findByText('选择合同清单项');
     const modalRoot = modal.closest('.modal-content');
     const checkboxes = modalRoot.querySelectorAll('input[type="checkbox"]');
-    fireEvent.click(checkboxes[0]);
-    fireEvent.click(checkboxes[1]);
+    fireEvent.click(checkboxes[1]);  // first item row (0 = header checkbox)
+    fireEvent.click(checkboxes[2]);  // second item row
 
     fireEvent.click(screen.getByRole('button', { name: '确定' }));
 
@@ -493,7 +493,7 @@ describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
     // 勾选第一个清单项（selector modal 内的 checkbox）
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
     const checkboxes = selectorModal.querySelectorAll('input[type="checkbox"]');
-    fireEvent.click(checkboxes[0]);
+    fireEvent.click(checkboxes[1]);  // first item row (0 = header checkbox)
 
     // 点击 selector modal 的「确定」
     fireEvent.click(screen.getByRole('button', { name: '确定' }));

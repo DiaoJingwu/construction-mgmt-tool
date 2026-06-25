@@ -234,12 +234,12 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     expect(innerModalContents.length).toBe(2); // 外层 + 内层
     const innerContent = innerModalContents[innerModalContents.length - 1];
     const innerCheckboxes = innerContent.querySelectorAll('input[type="checkbox"]');
-    expect(innerCheckboxes.length).toBe(2);
+    expect(innerCheckboxes.length).toBe(3);  // header checkbox + 2 item rows
     // 默认未勾选，需要手动勾选 2 项
-    expect(innerCheckboxes[0].checked).toBe(false);
     expect(innerCheckboxes[1].checked).toBe(false);
-    fireEvent.click(innerCheckboxes[0]);
+    expect(innerCheckboxes[2].checked).toBe(false);
     fireEvent.click(innerCheckboxes[1]);
+    fireEvent.click(innerCheckboxes[2]);
 
     // 点「确定」关闭内层弹窗（提交勾选项到 formLines）
     fireEvent.click(screen.getByText('确定'));
@@ -385,7 +385,8 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     // 简单方法：点击 selector 模态里的所有 checkbox
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
     const sels = selectorModal.querySelectorAll('input[type="checkbox"]');
-    sels.forEach(cb => fireEvent.click(cb));
+    // 点击表头全选复选框（index 0）即可全选所有项目
+    fireEvent.click(sels[0]);
     fireEvent.click(screen.getByText('确定'));
 
     await waitFor(() => {
