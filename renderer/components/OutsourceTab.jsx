@@ -423,7 +423,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
 
   function renderModal() {
     return (
-      <div className="modal-overlay" onClick={() => setShowModal(false)}>
+      <div className="modal-overlay">
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 900 }}>
           <div className="modal-header">
             <span>{editingId ? '编辑外协' : '外协录入'}</span>

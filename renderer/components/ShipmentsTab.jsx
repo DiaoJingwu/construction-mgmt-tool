@@ -368,7 +368,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
 
   function renderModal() {
     return (
-      <div className="modal-overlay" onClick={() => setShowModal(false)}>
+      <div className="modal-overlay">
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 750 }}>
           <div className="modal-header">
             <span>{editingId ? '编辑发货' : '发货录入'}</span>
@@ -486,8 +486,18 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       return item.name.toLowerCase().includes(kw) || (item.spec || '').toLowerCase().includes(kw);
     });
 
+    const allSelected = filteredItems.length > 0 && filteredItems.every(item => selectedMap[item.item_id]);
+    const someSelected = filteredItems.some(item => selectedMap[item.item_id]);
+
+    const handleToggleAll = () => {
+      const next = { ...selectedMap };
+      const target = !allSelected;
+      filteredItems.forEach(item => { next[item.item_id] = target; });
+      setSelectedMap(next);
+    };
+
     return (
-      <div className="modal-overlay" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>
+      <div className="modal-overlay">
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
           <div className="modal-header">
             <span>选择合同清单项</span>
@@ -503,7 +513,13 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
           <table style={{ fontSize: 12 }}>
             <thead>
               <tr>
-                <th style={{ width: 40 }}>选择</th>
+                <th style={{ width: 40, textAlign: 'center' }}>
+                  <input type="checkbox"
+                    ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                    checked={allSelected}
+                    onChange={handleToggleAll}
+                    style={{ width: 'auto' }} />
+                </th>
                 <th>设备名称</th>
                 <th>规格</th>
                 <th>单位</th>
