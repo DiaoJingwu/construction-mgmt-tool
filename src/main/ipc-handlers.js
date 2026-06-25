@@ -463,6 +463,208 @@ function registerIpcHandlers() {
     shell.openPath(result.filePath);
     return result.filePath;
   });
+
+  ipcMain.handle('word:generateAcceptance', async (_event, { contractId, installationIds }) => {
+    if (!installationIds || !installationIds.length) throw new Error('请选择至少一条安装记录');
+
+    const AdmZip = require('adm-zip');
+    const templatePath = getTemplatePath('项目验收单模板.docx');
+    if (!fs.existsSync(templatePath)) {
+      throw new Error('模板文件缺失，请联系管理员');
+    }
+
+    // Query data
+    const contracts = query('SELECT * FROM contracts WHERE id = ?', [contractId]);
+    if (!contracts.length) throw new Error('合同不存在');
+    const contract = contracts[0];
+
+    const placeholders = installationIds.map(() => '?').join(',');
+    const installations = query(
+      `SELECT * FROM installations WHERE id IN (${placeholders})`,
+      installationIds
+    );
+
+    const items = query(
+      `SELECT ii.quantity AS inst_qty, ci.* FROM installation_items ii
+       JOIN contract_items ci ON ii.item_id = ci.id
+       WHERE ii.installation_id IN (${placeholders})
+       ORDER BY ci.is_supplement, ci.sort_order, ci.id`,
+      installationIds
+    );
+
+    // Merge same item_id — sum inst_qty across selected installations
+    const merged = {};
+    for (const it of items) {
+      if (it.inst_qty <= 0) continue;
+      const key = it.item_id || it.id;
+      if (merged[key]) {
+        merged[key].inst_qty += it.inst_qty;
+      } else {
+        merged[key] = { ...it };
+      }
+    }
+    const mergedItems = Object.values(merged).sort(
+      (a, b) => (a.is_supplement - b.is_supplement) || (a.sort_order - b.sort_order)
+    );
+    if (!mergedItems.length) throw new Error('无有效明细');
+
+    // Calculate acceptance amount
+    const acceptanceAmount = mergedItems.reduce(
+      (sum, it) => sum + it.inst_qty * (it.unit_price || 0), 0
+    ).toFixed(2);
+
+    // Read and modify docx
+    const zip = new AdmZip(templatePath);
+    let xml = zip.readAsText('word/document.xml');
+
+    // Replace info table metadata
+    const metaFields = [
+      ['甲方单位名称', contract.client_name],
+      ['所在项目名称', contract.name],
+      ['甲方收货人', contract.contact_person],
+      ['负责人', contract.our_rep],
+      ['合同编号', contract.contract_no],
+      ['验收金额', acceptanceAmount],
+      ['项目地址', contract.delivery_address],
+      ['项目概况', contract.project_overview],
+    ];
+
+    // Replace info table metadata — position-based, applied in reverse order
+    const allWtRegex = /<w:t[^>]*>([^<]*)<\/w:t>/g;
+    const wtEntries = [];
+    let wtEntry;
+    while ((wtEntry = allWtRegex.exec(xml)) !== null) {
+      wtEntries.push({ pos: wtEntry.index, full: wtEntry[0], text: wtEntry[1] });
+    }
+
+    // Collect replacements (pos, oldMatch, newMatch)
+    const replacements = [];
+    for (const [label, value] of metaFields) {
+      if (!value) continue;
+      for (let i = 0; i < wtEntries.length; i++) {
+        if (wtEntries[i].text === label) {
+          for (let j = i + 1; j < wtEntries.length && j < i + 6; j++) {
+            if (wtEntries[j].text.trim() === '') {
+              const newFull = wtEntries[j].full.replace(/>([^<]*)</, `>${escapeXml(value)}<`);
+              replacements.push({ pos: wtEntries[j].pos, old: wtEntries[j].full, new: newFull });
+              break;
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    // Apply from end to start so positions stay valid
+    replacements.sort((a, b) => b.pos - a.pos);
+    for (const rep of replacements) {
+      xml = xml.substring(0, rep.pos) + rep['new'] + xml.substring(rep.pos + rep.old.length);
+    }
+
+    // Find 收货清单 table and replace data rows
+    const tableMatch = xml.match(/<w:tbl[\s\S]*?<\/w:tbl>/g);
+    if (!tableMatch) throw new Error('模板格式错误：找不到表格');
+
+    let targetTable = null;
+    for (const tbl of tableMatch) {
+      if (tbl.includes('设备名称')) {
+        targetTable = tbl;
+        break;
+      }
+    }
+    if (!targetTable) throw new Error('模板格式错误：找不到收货清单表格');
+
+    // Parse rows — find header (设备名称), template data row, and 合计 row positions
+    const trRegex = /<w:tr[\s\S]*?<\/w:tr>/g;
+    const trs = targetTable.match(trRegex);
+    if (!trs || trs.length < 4) throw new Error('模板格式错误：表格行数不足');
+
+    let headerIdx = -1;
+    let totalIdx = -1;
+    for (let i = 0; i < trs.length; i++) {
+      if (trs[i].includes('设备名称')) headerIdx = i;
+      if (trs[i].includes('合计')) totalIdx = i;
+    }
+    if (headerIdx < 0 || totalIdx < 0 || totalIdx <= headerIdx + 1) {
+      throw new Error('模板格式错误：找不到设备名称表头或合计行');
+    }
+
+    const templateTr = trs[headerIdx + 1]; // first data row after header — used as template
+    const totalTr = trs[totalIdx];          // 合计 row
+
+    // Build new data rows from template
+    const newTrs = mergedItems.map(it => {
+      const name = it.is_supplement ? `补:${it.name}` : it.name;
+      const totalPrice = (it.inst_qty * (it.unit_price || 0)).toFixed(2);
+      let tr = templateTr;
+      // Replace text content in order: name, spec, quantity, unit_price, total_price
+      const values = [
+        escapeXml(name),
+        escapeXml(it.spec || ''),
+        String(it.inst_qty),
+        String(it.unit_price || ''),
+        String(totalPrice),
+      ];
+      let vi = 0;
+      tr = tr.replace(/<w:t[^>]*>([^<]*)<\/w:t>/g, (match) => {
+        if (vi < values.length) {
+          const replacement = match.replace(/>[^<]*</, `>${values[vi]}<`);
+          vi++;
+          return replacement;
+        }
+        return match;
+      });
+      return tr;
+    });
+
+    // Update 合计 row with total
+    const grandTotal = mergedItems.reduce((sum, it) => sum + it.inst_qty * (it.unit_price || 0), 0).toFixed(2);
+    let newTotalTr = totalTr;
+    const totalValues = totalTr.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || [];
+    if (totalValues.length > 0) {
+      const lastT = totalValues[totalValues.length - 1];
+      const updated = lastT.replace(/>[^<]*</, `>${escapeXml(String(grandTotal))}<`);
+      newTotalTr = totalTr.replace(lastT, updated);
+    }
+
+    // Reassemble table
+    const beforeRows = trs.slice(0, headerIdx + 1);
+    const afterRows = trs.slice(totalIdx + 1);
+    const newRows = [...beforeRows, ...newTrs, newTotalTr, ...afterRows];
+
+    const beforeTable = xml.substring(0, xml.indexOf(targetTable));
+    const afterTable = xml.substring(xml.indexOf(targetTable) + targetTable.length);
+    const newTable = targetTable.replace(trs.join(''), newRows.join(''));
+
+    xml = beforeTable + newTable + afterTable;
+
+    // Replace signature dates with current date in YYYY.M.D format
+    const now = new Date();
+    const today = `${now.getFullYear()}.${now.getMonth() + 1}.${now.getDate()}`;
+    const dateRegex = /(<w:t[^>]*>)(\d{4}[./-]\d{1,2}[./-]\d{1,2})(<\/w:t>)/g;
+    xml = xml.replace(dateRegex, `$1${today}$3`);
+
+    // Repack
+    const newZip = new AdmZip();
+    const entries = zip.getEntries();
+    for (const entry of entries) {
+      if (entry.entryName === 'word/document.xml') {
+        newZip.addFile(entry.entryName, Buffer.from(xml, 'utf-8'));
+      } else {
+        newZip.addFile(entry.entryName, entry.getData());
+      }
+    }
+    const buf = newZip.toBuffer();
+
+    const result = await dialog.showSaveDialog({
+      filters: [{ name: 'Word 文件', extensions: ['docx'] }],
+      defaultPath: `项目验收单-${contract.name}-${installationIds.length}批.docx`,
+    });
+    if (result.canceled) return null;
+    fs.writeFileSync(result.filePath, buf);
+    shell.openPath(result.filePath);
+    return result.filePath;
+  });
 }
 
 function formatDate(dateStr) {

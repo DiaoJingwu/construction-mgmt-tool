@@ -13,6 +13,10 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
   const [selectedMap, setSelectedMap] = useState({});
   const [itemSearchTerm, setItemSearchTerm] = useState('');
 
+  // Acceptance export state
+  const [showAcceptanceModal, setShowAcceptanceModal] = useState(false);
+  const [acceptanceSelected, setAcceptanceSelected] = useState({});
+
   // Form state
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
   const [formRemark, setFormRemark] = useState('');
@@ -263,6 +267,30 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     }));
   };
 
+  const openAcceptanceExport = () => {
+    setAcceptanceSelected({});
+    setShowAcceptanceModal(true);
+  };
+
+  const handleExportAcceptance = async () => {
+    const selectedIds = Object.keys(acceptanceSelected)
+      .filter(k => acceptanceSelected[k])
+      .map(Number);
+    if (selectedIds.length === 0) return;
+    try {
+      const result = await window.api.word.generateAcceptance({
+        contractId,
+        installationIds: selectedIds,
+      });
+      if (result) {
+        setShowAcceptanceModal(false);
+        await window.api.shell.openPath(result);
+      }
+    } catch (e) {
+      alert('导出项目验收单失败: ' + (e.message || e));
+    }
+  };
+
   const handleUploadImages = async (recordId, items) => {
     const newAttachments = [];
     for (const item of items) {
@@ -410,6 +438,9 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
         <div className="toolbar-left">
           <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>
         </div>
+        <div className="toolbar-right">
+          <button className="btn" onClick={openAcceptanceExport}>📋 导出项目验收单</button>
+        </div>
       </div>
 
       {records.map(r => {
@@ -431,6 +462,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       {showModal && renderModal()}
       {showSelectItems && renderItemSelector()}
       {showShipmentSelector && renderShipmentSelector()}
+      {showAcceptanceModal && renderAcceptanceModal()}
 
       {detailId !== null && (() => {
         const detailRecord = records.find(r => r.id === detailId);
@@ -453,6 +485,90 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       })()}
     </div>
   );
+
+  function renderAcceptanceModal() {
+    const instList = records.map(r => {
+      const rItems = recordItems[r.id] || [];
+      const effectiveCount = rItems.filter(it => it.quantity > 0).length;
+      const totalQty = rItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+      return { ...r, effectiveCount, totalQty };
+    });
+
+    const validInsts = instList.filter(r => r.effectiveCount > 0);
+    const allChecked = validInsts.length > 0 && validInsts.every(r => acceptanceSelected[r.id]);
+    const someChecked = validInsts.some(r => acceptanceSelected[r.id]);
+    const selectedCount = validInsts.filter(r => acceptanceSelected[r.id]).length;
+    const selectedTotalQty = validInsts
+      .filter(r => acceptanceSelected[r.id])
+      .reduce((sum, r) => sum + r.totalQty, 0);
+
+    return (
+      <div className="modal-overlay" onClick={() => setShowAcceptanceModal(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 650 }}>
+          <div className="modal-header">
+            <span>选择安装记录 — 导出项目验收单</span>
+            <button className="btn btn-sm" onClick={() => setShowAcceptanceModal(false)}>✕</button>
+          </div>
+
+          <table style={{ fontSize: 12, marginTop: 12 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 40, textAlign: 'center' }}>
+                  <input type="checkbox"
+                    ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                    checked={allChecked}
+                    onChange={() => {
+                      const next = { ...acceptanceSelected };
+                      const target = !allChecked;
+                      validInsts.forEach(r => { next[r.id] = target; });
+                      setAcceptanceSelected(next);
+                    }}
+                    style={{ width: 'auto' }} />
+                </th>
+                <th>全选</th>
+                <th>日期</th>
+                <th>备注</th>
+                <th style={{ textAlign: 'right' }}>设备项数</th>
+                <th style={{ textAlign: 'right' }}>总件数</th>
+                <th>确认状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              {instList.map(r => (
+                <tr key={r.id} style={r.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
+                  <td style={{ textAlign: 'center' }}>
+                    <input type="checkbox"
+                      checked={!!acceptanceSelected[r.id]}
+                      disabled={r.effectiveCount === 0}
+                      onChange={e => setAcceptanceSelected(prev => ({ ...prev, [r.id]: e.target.checked }))}
+                      style={{ width: 'auto' }} />
+                  </td>
+                  <td></td>
+                  <td>{r.record_date}</td>
+                  <td style={{ color: r.remark ? undefined : '#999' }}>{r.remark || '-'}</td>
+                  <td style={{ textAlign: 'right' }}>{r.effectiveCount}</td>
+                  <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
+                  <td>{r.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+            已选 {selectedCount} 条，共 {selectedTotalQty} 件设备
+          </div>
+
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => setShowAcceptanceModal(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleExportAcceptance}
+              disabled={selectedCount === 0 || selectedTotalQty === 0}>
+              生成验收单
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   function renderModal() {
     return (

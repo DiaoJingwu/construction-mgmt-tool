@@ -32,6 +32,7 @@ window.api = {
   },
   word: {
     generateConfirmation: jest.fn().mockResolvedValue('C:\\test\\到货确认单.docx'),
+    generateAcceptance: jest.fn().mockResolvedValue('C:\\test\\项目验收单.docx'),
   },
   shell: {
     openPath: jest.fn(),

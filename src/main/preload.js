@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   word: {
     generateConfirmation: (opts) => ipcRenderer.invoke('word:generateConfirmation', opts),
+    generateAcceptance: (opts) => ipcRenderer.invoke('word:generateAcceptance', opts),
   },
   shell: {
     openPath: (filePath) => ipcRenderer.invoke('shell:openPath', filePath),
