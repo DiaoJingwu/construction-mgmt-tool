@@ -626,7 +626,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                     }}
                     style={{ width: 'auto' }} />
                 </th>
-                <th>全选</th>
                 <th>日期</th>
                 <th>单号</th>
                 <th style={{ textAlign: 'right' }}>设备项数</th>
@@ -644,7 +643,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                       onChange={e => setConfirmSelected(prev => ({ ...prev, [s.id]: e.target.checked }))}
                       style={{ width: 'auto' }} />
                   </td>
-                  <td></td>
                   <td>{s.record_date}</td>
                   <td style={{ color: s.doc_no ? undefined : '#999' }}>{s.doc_no || '-'}</td>
                   <td style={{ textAlign: 'right' }}>{s.effectiveCount}</td>

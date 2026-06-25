@@ -112,14 +112,12 @@ describe('InstallationsTab — 导出项目验收单', () => {
     expect(await screen.findByText(/选择安装记录/)).toBeInTheDocument();
   });
 
-  test('modal shows installations with checkboxes and 全选', async () => {
+  test('modal shows installations with checkboxes', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('📋 导出项目验收单');
 
     fireEvent.click(screen.getByText('📋 导出项目验收单'));
     await screen.findByText(/选择安装记录/);
-
-    expect(screen.getByText('全选')).toBeInTheDocument();
     expect(screen.getAllByText('一期').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('已确认').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('待确认').length).toBeGreaterThanOrEqual(1);
@@ -141,7 +139,7 @@ describe('InstallationsTab — 导出项目验收单', () => {
     await screen.findByText('📋 导出项目验收单');
 
     fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    await screen.findByText('全选');
+    await screen.findByText(/选择安装记录/);
 
     const checkboxes = screen.getAllByRole('checkbox');
     fireEvent.click(checkboxes[0]);
@@ -161,7 +159,7 @@ describe('InstallationsTab — 导出项目验收单', () => {
     await screen.findByText('📋 导出项目验收单');
 
     fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    await screen.findByText('全选');
+    await screen.findByText(/选择安装记录/);
 
     const checkboxes = screen.getAllByRole('checkbox');
     fireEvent.click(checkboxes[0]);
@@ -179,7 +177,7 @@ describe('InstallationsTab — 导出项目验收单', () => {
     await screen.findByText('📋 导出项目验收单');
 
     fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    await screen.findByText('全选');
+    await screen.findByText(/选择安装记录/);
 
     const checkboxes = screen.getAllByRole('checkbox');
     fireEvent.click(checkboxes[0]);

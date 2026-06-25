@@ -525,7 +525,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
                     }}
                     style={{ width: 'auto' }} />
                 </th>
-                <th>全选</th>
                 <th>日期</th>
                 <th>备注</th>
                 <th style={{ textAlign: 'right' }}>设备项数</th>
@@ -543,7 +542,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
                       onChange={e => setAcceptanceSelected(prev => ({ ...prev, [r.id]: e.target.checked }))}
                       style={{ width: 'auto' }} />
                   </td>
-                  <td></td>
                   <td>{r.record_date}</td>
                   <td style={{ color: r.remark ? undefined : '#999' }}>{r.remark || '-'}</td>
                   <td style={{ textAlign: 'right' }}>{r.effectiveCount}</td>

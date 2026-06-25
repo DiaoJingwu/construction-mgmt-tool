@@ -81,7 +81,7 @@ describe('ShipmentsTab — 导出到货确认单', () => {
     expect(await screen.findByText(/选择发货记录/)).toBeInTheDocument();
   });
 
-  test('modal shows shipments with checkboxes and 全选', async () => {
+  test('modal shows shipments with checkboxes', async () => {
     renderContractDetail();
     await screen.findByText('测试项目');
     fireEvent.click(screen.getByText('发货记录'));
@@ -90,7 +90,6 @@ describe('ShipmentsTab — 导出到货确认单', () => {
     fireEvent.click(screen.getByText('📋 导出到货确认单'));
 
     await screen.findByText(/选择发货记录/);
-    expect(screen.getByText('全选')).toBeInTheDocument();
     // SH-001 and SH-002 appear both in cards and modal table
     expect(screen.getAllByText('SH-001').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('SH-002').length).toBeGreaterThanOrEqual(1);
@@ -117,7 +116,7 @@ describe('ShipmentsTab — 导出到货确认单', () => {
     await screen.findByText('📋 导出到货确认单');
 
     fireEvent.click(screen.getByText('📋 导出到货确认单'));
-    await screen.findByText('全选');
+    await screen.findByText(/选择发货记录/);
 
     // Click the 全选 checkbox
     const checkboxes = screen.getAllByRole('checkbox');

@@ -91,7 +91,7 @@ Key invariants:
 
 ### Database Migrations
 
-`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 2 (adds `outsource_items.remark`, `outsource_orders.is_settled`).
+`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 3 (v2 adds `outsource_items.remark` + `outsource_orders.is_settled`; v3 adds 7 contract metadata columns: `contract_no`, `party_a`, `party_b`, `signing_date`, `start_date`, `end_date`, `acceptance_standard`).
 
 ### Preload API (`window.api`)
 
@@ -105,6 +105,10 @@ window.api.file.deleteFile(path)
 window.api.dialog.selectExcel()           // → file path or null
 window.api.excel.generateWorkbook(opts)   // { sheets, defaultName } → saved path
 window.api.excel.parseWorkbook(filePath)  // → 2D array
+window.api.excel.generateRequisition(opts)// { shipmentId, contractId } → saved path (请购单)
+window.api.word.generateConfirmation(opts)// { shipmentIds, contractId } → saved path (到货确认单)
+window.api.word.generateAcceptance(opts)  // { installationIds, contractId } → saved path (项目验收单)
+window.api.contract.update(opts)          // partial update contract metadata
 window.api.shell.openPath(filePath)       // open file with OS default app
 ```
 
@@ -131,10 +135,12 @@ No Redux or external state library. Each component manages its own state via `us
 
 Working:
 - Contract item list — Excel import (scenario 3.7) and Excel export (scenario 3.8)
-- ShipmentsTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, customer confirmation
-- InstallationsTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, customer confirmation
+- ShipmentsTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, customer confirmation; per-card 请购单 (Excel) export; toolbar 导出到货确认单 (Word) with multi-select
+- InstallationsTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, customer confirmation; toolbar 导出项目验收单 (Word) with multi-select
 - OutsourceTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, settlement toggle, Excel import/export from detail modal
-- Database migrations — `runMigrations()` in database.js handles schema evolution
+- Contract metadata editing — 7-field modal (contract_no, party_a, party_b, signing_date, start_date, end_date, acceptance_standard)
+- Two-layer delete confirmation — requires typing full contract name to delete
+- Database migrations — `runMigrations()` in database.js handles schema evolution (current v3)
 
 Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
 - ShipmentReport / InstallReport "导出Excel" buttons (B4, B5)
