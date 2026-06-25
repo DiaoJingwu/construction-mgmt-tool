@@ -20,6 +20,11 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
   const [formLines, setFormLines] = useState([]);
   const [editingId, setEditingId] = useState(null);
 
+  // Shipment reference state
+  const [showShipmentSelector, setShowShipmentSelector] = useState(false);
+  const [availableShipments, setAvailableShipments] = useState([]);
+  const [selectedShipmentIds, setSelectedShipmentIds] = useState({});
+
   const loadData = async () => {
     const data = await window.api.db.query(
       'SELECT * FROM installations WHERE contract_id = ? ORDER BY record_date DESC, created_at DESC',
@@ -161,6 +166,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
         installed: instResult?.total || 0,
         quantity: ri.quantity,
         position: ri.remark || '',
+        is_supplement: contractItem.is_supplement,
       });
     }
 
@@ -324,6 +330,67 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     setShowSelectItems(true);
   };
 
+  const openShipmentSelector = async () => {
+    const shipments = await window.api.db.query(
+      `SELECT s.*, (SELECT COUNT(*) FROM shipment_items si WHERE si.shipment_id = s.id) as item_count
+       FROM shipments s WHERE s.contract_id = ? ORDER BY s.record_date DESC, s.created_at DESC`,
+      [contractId]
+    );
+    setAvailableShipments(shipments);
+    setSelectedShipmentIds({});
+    setShowShipmentSelector(true);
+  };
+
+  const handleConfirmShipmentSelect = async () => {
+    const selectedIds = Object.keys(selectedShipmentIds).filter(k => selectedShipmentIds[k]);
+    if (selectedIds.length === 0) return;
+
+    const placeholders = selectedIds.map(() => '?').join(',');
+
+    // Get all shipment_items for selected shipments, grouped by item_id
+    const rows = await window.api.db.query(
+      `SELECT si.item_id, SUM(si.quantity) as total_shipped,
+              ci.name, ci.spec, ci.unit, ci.is_supplement
+       FROM shipment_items si
+       JOIN contract_items ci ON si.item_id = ci.id
+       WHERE si.shipment_id IN (${placeholders})
+       GROUP BY si.item_id`,
+      selectedIds
+    );
+
+    // Query already-installed quantities for this contract
+    const installedMap = {};
+    (await window.api.db.query(
+      `SELECT ii.item_id, SUM(ii.quantity) as total FROM installation_items ii
+       JOIN installations i ON ii.installation_id = i.id WHERE i.contract_id = ? GROUP BY ii.item_id`,
+      [contractId]
+    )).forEach(r => { installedMap[r.item_id] = r.total; });
+
+    // Query total shipped quantities for this contract (for display)
+    const shippedMap = {};
+    (await window.api.db.query(
+      `SELECT si.item_id, SUM(si.quantity) as total FROM shipment_items si
+       JOIN shipments s ON si.shipment_id = s.id WHERE s.contract_id = ? GROUP BY si.item_id`,
+      [contractId]
+    )).forEach(r => { shippedMap[r.item_id] = r.total; });
+
+    const newLines = rows.map(r => ({
+      item_id: r.item_id,
+      name: r.name,
+      spec: r.spec || '',
+      unit: r.unit || '',
+      shipped: shippedMap[r.item_id] || 0,
+      installed: installedMap[r.item_id] || 0,
+      quantity: r.total_shipped,
+      position: '',
+      is_supplement: r.is_supplement,
+    }));
+
+    setFormLines(newLines);
+    setSelectedShipmentIds({});
+    setShowShipmentSelector(false);
+  };
+
   if (records.length === 0 && !showModal) {
     return (
       <div>
@@ -366,6 +433,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
 
       {showModal && renderModal()}
       {showSelectItems && renderItemSelector()}
+      {showShipmentSelector && renderShipmentSelector()}
 
       {detailId !== null && (() => {
         const detailRecord = records.find(r => r.id === detailId);
@@ -418,6 +486,9 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
           </div>
 
           <div style={{ marginBottom: 8 }}>
+            {!editingId && (
+              <button className="btn btn-sm" onClick={openShipmentSelector} style={{ marginRight: 8 }}>引用发货记录</button>
+            )}
             <button className="btn btn-sm" onClick={openSelectItems}>从合同清单选择</button>
           </div>
 
@@ -440,8 +511,11 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
                   {formLines.filter(l => l.item_id).map((line, i) => {
                     const exceed = line.quantity + line.installed > line.shipped;
                     return (
-                      <tr key={line.item_id}>
-                        <td>{line.name}</td>
+                      <tr key={line.item_id} style={line.is_supplement ? { background: '#fffde7' } : undefined}>
+                        <td>
+                          {line.is_supplement ? <span style={{ color: '#f57f17' }}>补:</span> : null}
+                          {line.name}
+                        </td>
                         <td style={{ color: '#888' }}>{line.spec}</td>
                         <td>{line.unit}</td>
                         <td style={{ textAlign: 'right' }}>{line.shipped}</td>
@@ -485,6 +559,72 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     );
   }
 
+  function renderShipmentSelector() {
+    const handleCheck = (shipmentId, checked) => {
+      setSelectedShipmentIds(prev => ({ ...prev, [shipmentId]: checked }));
+    };
+
+    const selectedCount = Object.values(selectedShipmentIds).filter(Boolean).length;
+    const allSelected = availableShipments.length > 0 && availableShipments.every(s => selectedShipmentIds[s.id]);
+    const someSelected = availableShipments.some(s => selectedShipmentIds[s.id]);
+
+    const handleToggleAll = () => {
+      const next = { ...selectedShipmentIds };
+      const target = !allSelected;
+      availableShipments.forEach(s => { next[s.id] = target; });
+      setSelectedShipmentIds(next);
+    };
+
+    return (
+      <div className="modal-overlay">
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+          <div className="modal-header">
+            <span>引用发货记录</span>
+            <button className="btn btn-sm" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>✕</button>
+          </div>
+          <table style={{ fontSize: 12 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 40, textAlign: 'center' }}>
+                  <input type="checkbox"
+                    ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                    checked={allSelected}
+                    onChange={handleToggleAll}
+                    style={{ width: 'auto' }} />
+                </th>
+                <th>发货日期</th>
+                <th>单号</th>
+                <th style={{ textAlign: 'right' }}>货物项数</th>
+              </tr>
+            </thead>
+            <tbody>
+              {availableShipments.map(s => (
+                <tr key={s.id}>
+                  <td style={{ textAlign: 'center' }}>
+                    <input type="checkbox" checked={!!selectedShipmentIds[s.id]}
+                      style={{ width: 'auto' }}
+                      onChange={e => handleCheck(s.id, e.target.checked)} />
+                  </td>
+                  <td>{s.record_date}</td>
+                  <td>{s.doc_no || '-'}</td>
+                  <td style={{ textAlign: 'right' }}>{s.item_count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {availableShipments.length === 0 && (
+            <p style={{ textAlign: 'center', color: '#999', padding: 20, fontSize: 13 }}>暂无发货记录</p>
+          )}
+          <div style={{ textAlign: 'right', marginTop: 12 }}>
+            <button className="btn" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }} style={{ marginRight: 8 }}>取消</button>
+            <button className="btn btn-primary" onClick={handleConfirmShipmentSelect}
+              disabled={selectedCount === 0}>确定</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   function renderItemSelector() {
     const handleCheck = (itemId, checked) => {
       setSelectedMap(prev => ({ ...prev, [itemId]: checked }));
@@ -502,6 +642,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
           installed: a.installed,
           quantity: 0,
           position: '',
+          is_supplement: a.is_supplement,
         }));
       setFormLines(prev => {
         const existingIds = new Set(prev.map(l => l.item_id));
