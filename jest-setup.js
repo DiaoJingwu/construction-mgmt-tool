@@ -25,6 +25,13 @@ window.api = {
   excel: {
     generateWorkbook: jest.fn().mockResolvedValue('C:\\test\\export.xlsx'),
     parseWorkbook: jest.fn().mockResolvedValue([]),
+    generateRequisition: jest.fn().mockResolvedValue('C:\\test\\请购单.xlsx'),
+  },
+  contract: {
+    update: jest.fn().mockResolvedValue({ changes: 1 }),
+  },
+  word: {
+    generateConfirmation: jest.fn().mockResolvedValue('C:\\test\\到货确认单.docx'),
   },
   shell: {
     openPath: jest.fn(),

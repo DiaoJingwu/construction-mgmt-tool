@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function ShipmentCard({ shipment, summary, onClick }) {
+export default function ShipmentCard({ shipment, summary, onClick, onExportRequisition }) {
   const confirmed = !!shipment.customer_confirmed;
 
   return (
@@ -37,6 +37,18 @@ export default function ShipmentCard({ shipment, summary, onClick }) {
             <span className="tag tag-yellow">待确认</span>
           )}
         </div>
+      </div>
+      <div
+        style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #eee' }}
+        onClick={e => e.stopPropagation()}
+        onKeyDown={e => e.stopPropagation()}
+      >
+        <button
+          className="btn btn-sm"
+          onClick={(e) => { e.stopPropagation(); onExportRequisition?.(shipment.id); }}
+        >
+          📋 请购单
+        </button>
       </div>
     </div>
   );

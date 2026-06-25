@@ -31,6 +31,8 @@ export default function ContractDetail() {
   const [error, setError] = useState(null);
   const [showItemModal, setShowItemModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [showContractEditModal, setShowContractEditModal] = useState(false);
+  const [contractEditForm, setContractEditForm] = useState({});
 
   // Item form state
   const [itemForm, setItemForm] = useState({
@@ -294,6 +296,18 @@ export default function ContractDetail() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '8px 0 16px' }}>
         <h2 style={{ fontSize: 18 }}>{contract.name}</h2>
         <div className="flex gap-8">
+          <button className="btn btn-sm" onClick={() => {
+            setContractEditForm({
+              contract_no: contract.contract_no || '',
+              client_name: contract.client_name || '',
+              signing_org: contract.signing_org || '',
+              delivery_address: contract.delivery_address || '',
+              contact_person: contract.contact_person || '',
+              our_rep: contract.our_rep || '',
+              project_overview: contract.project_overview || '',
+            });
+            setShowContractEditModal(true);
+          }}>编辑合同信息</button>
           <button className="btn btn-danger btn-sm" onClick={async () => {
             if (window.confirm('确定删除整个合同？此操作不可恢复。')) {
               await window.api.db.run('DELETE FROM contracts WHERE id = ?', [contractId]);
@@ -302,6 +316,8 @@ export default function ContractDetail() {
           }}>删除合同</button>
         </div>
       </div>
+
+      {showContractEditModal && renderContractEditModal()}
 
       <div className="tab-bar">
         {TABS.map(tab => (
@@ -340,6 +356,70 @@ export default function ContractDetail() {
       {renderItemModal()}
     </div>
   );
+
+  async function handleSaveContractEdit() {
+    try {
+      await window.api.contract.update({ id: contractId, fields: contractEditForm });
+      setShowContractEditModal(false);
+      loadData();
+    } catch (e) {
+      alert('保存失败: ' + (e.message || e));
+    }
+  };
+
+  function renderContractEditModal() {
+    return (
+      <div className="modal-overlay" onClick={() => setShowContractEditModal(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+          <div className="modal-header">
+            <span>编辑合同信息</span>
+            <button className="btn btn-sm" onClick={() => setShowContractEditModal(false)}>✕</button>
+          </div>
+          <div className="modal-body">
+            <div className="form-group">
+              <label>合同编号</label>
+              <input placeholder="合同编号" value={contractEditForm.contract_no || ''}
+                onChange={e => setContractEditForm(prev => ({ ...prev, contract_no: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>甲方单位名称</label>
+              <input placeholder="甲方单位名称" value={contractEditForm.client_name || ''}
+                onChange={e => setContractEditForm(prev => ({ ...prev, client_name: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>签约单位</label>
+              <input placeholder="签约单位" value={contractEditForm.signing_org || ''}
+                onChange={e => setContractEditForm(prev => ({ ...prev, signing_org: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>配送地址</label>
+              <textarea placeholder="配送地址" rows={2} value={contractEditForm.delivery_address || ''}
+                onChange={e => setContractEditForm(prev => ({ ...prev, delivery_address: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>收货联系人</label>
+              <input placeholder="收货联系人" value={contractEditForm.contact_person || ''}
+                onChange={e => setContractEditForm(prev => ({ ...prev, contact_person: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>乙方负责人</label>
+              <input placeholder="乙方负责人" value={contractEditForm.our_rep || ''}
+                onChange={e => setContractEditForm(prev => ({ ...prev, our_rep: e.target.value }))} />
+            </div>
+            <div className="form-group">
+              <label>项目概况</label>
+              <textarea placeholder="项目概况" rows={2} value={contractEditForm.project_overview || ''}
+                onChange={e => setContractEditForm(prev => ({ ...prev, project_overview: e.target.value }))} />
+            </div>
+          </div>
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => setShowContractEditModal(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleSaveContractEdit}>保存</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   function renderItemsTab() {
     const hasItems = items.length > 0;

@@ -202,6 +202,83 @@ describe('Contract items tab - import Excel', () => {
   });
 });
 
+describe('Contract metadata edit', () => {
+  beforeEach(setupDefaultMocks);
+
+  test('shows edit contract info button', async () => {
+    renderContractDetail();
+    expect(await screen.findByText('编辑合同信息')).toBeInTheDocument();
+  });
+
+  test('click edit opens modal with 7 metadata fields', async () => {
+    renderContractDetail();
+    await screen.findByText('海怡英济项目');
+    fireEvent.click(screen.getByText('编辑合同信息'));
+
+    expect(await screen.findByPlaceholderText('合同编号')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('甲方单位名称')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('签约单位')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('配送地址')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('收货联系人')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('乙方负责人')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('项目概况')).toBeInTheDocument();
+  });
+
+  test('saves contract metadata via contract.update', async () => {
+    window.api.contract.update.mockClear();
+    renderContractDetail();
+    await screen.findByText('海怡英济项目');
+
+    fireEvent.click(screen.getByText('编辑合同信息'));
+    await screen.findByPlaceholderText('合同编号');
+
+    fireEvent.change(screen.getByPlaceholderText('合同编号'), { target: { value: 'XM-2025-001' } });
+    fireEvent.change(screen.getByPlaceholderText('甲方单位名称'), { target: { value: '测试甲方' } });
+
+    fireEvent.click(screen.getByText('保存'));
+
+    await waitFor(() => {
+      expect(window.api.contract.update).toHaveBeenCalledWith({
+        id: 1,
+        fields: expect.objectContaining({
+          contract_no: 'XM-2025-001',
+          client_name: '测试甲方',
+        }),
+      });
+    });
+  });
+
+  test('edit button loads existing metadata into form', async () => {
+    // Mock contract with existing metadata
+    window.api.db.query.mockReset();
+    window.api.db.query.mockImplementation((sql, params) => {
+      if (sql.includes('SELECT * FROM contracts WHERE id = ?')) return [{
+        ...mockContract,
+        contract_no: 'OLD-001',
+        client_name: '老甲方',
+        our_rep: '老负责人',
+      }];
+      if (sql.includes('SELECT * FROM contract_items')) return mockItems;
+      if (sql.includes('shipment_items')) return [];
+      if (sql.includes('installation_items')) return [];
+      if (sql.includes('shipments ORDER BY')) return [];
+      if (sql.includes('installations ORDER BY')) return [];
+      if (sql.includes('outsource_orders')) return [];
+      return [];
+    });
+
+    renderContractDetail();
+    await screen.findByText('海怡英济项目');
+    fireEvent.click(screen.getByText('编辑合同信息'));
+    await screen.findByPlaceholderText('合同编号');
+
+    // Verify existing values are pre-filled
+    expect(screen.getByPlaceholderText('合同编号').value).toBe('OLD-001');
+    expect(screen.getByPlaceholderText('甲方单位名称').value).toBe('老甲方');
+    expect(screen.getByPlaceholderText('乙方负责人').value).toBe('老负责人');
+  });
+});
+
 describe('Contract items tab - empty state', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();

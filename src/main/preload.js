@@ -18,6 +18,13 @@ contextBridge.exposeInMainWorld('api', {
   excel: {
     generateWorkbook: (opts) => ipcRenderer.invoke('excel:generateWorkbook', opts),
     parseWorkbook: (filePath) => ipcRenderer.invoke('excel:parseWorkbook', filePath),
+    generateRequisition: (opts) => ipcRenderer.invoke('excel:generateRequisition', opts),
+  },
+  contract: {
+    update: (opts) => ipcRenderer.invoke('contract:update', opts),
+  },
+  word: {
+    generateConfirmation: (opts) => ipcRenderer.invoke('word:generateConfirmation', opts),
   },
   shell: {
     openPath: (filePath) => ipcRenderer.invoke('shell:openPath', filePath),

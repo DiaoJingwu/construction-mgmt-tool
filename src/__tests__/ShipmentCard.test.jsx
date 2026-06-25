@@ -57,4 +57,43 @@ describe('ShipmentCard', () => {
     fireEvent.click(container.firstChild);
     expect(handleClick).toHaveBeenCalledWith(1);
   });
+
+  it('renders 请购单 export button', () => {
+    render(
+      <ShipmentCard
+        shipment={baseShipment}
+        summary={{ itemCount: 1, totalQty: 1 }}
+        onClick={() => {}}
+      />
+    );
+    expect(screen.getByText('📋 请购单')).toBeInTheDocument();
+  });
+
+  it('calls onExportRequisition when 请购单 button clicked', () => {
+    const handleExport = jest.fn();
+    render(
+      <ShipmentCard
+        shipment={baseShipment}
+        summary={{ itemCount: 1, totalQty: 1 }}
+        onClick={() => {}}
+        onExportRequisition={handleExport}
+      />
+    );
+    fireEvent.click(screen.getByText('📋 请购单'));
+    expect(handleExport).toHaveBeenCalledWith(1);
+  });
+
+  it('请购单 button does NOT trigger card onClick (stopPropagation)', () => {
+    const handleClick = jest.fn();
+    render(
+      <ShipmentCard
+        shipment={baseShipment}
+        summary={{ itemCount: 1, totalQty: 1 }}
+        onClick={handleClick}
+        onExportRequisition={() => {}}
+      />
+    );
+    fireEvent.click(screen.getByText('📋 请购单'));
+    expect(handleClick).not.toHaveBeenCalled();
+  });
 });

@@ -29,12 +29,16 @@
       "target": "nsis",
       "icon": null
     },
+    "extraResources": [
+      { "from": "src/templates", "to": "templates" }
+    ],
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     }
   },
   "dependencies": {
+    "adm-zip": "^0.5.17",
     "electron": "^42.4.1",
     "electron-builder": "^26.15.3",
     "react": "^19.2.7",

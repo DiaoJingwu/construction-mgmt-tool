@@ -19,6 +19,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
   const [formConfirmed, setFormConfirmed] = useState(false);
   const [formLines, setFormLines] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [confirmSelected, setConfirmSelected] = useState({});
 
   const loadData = async () => {
     const data = await window.api.db.query(
@@ -301,7 +303,35 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     setShowSelectItems(true);
   };
 
-  if (shipments.length === 0 && !showModal) {
+  const handleExportRequisition = async (shipmentId) => {
+    try {
+      const result = await window.api.excel.generateRequisition({ contractId, shipmentId });
+      if (result) await window.api.shell.openPath(result);
+    } catch (e) {
+      alert('导出请购单失败: ' + (e.message || e));
+    }
+  };
+
+  const handleExportConfirmation = async () => {
+    const selectedIds = Object.keys(confirmSelected).filter(k => confirmSelected[k]).map(Number);
+    if (selectedIds.length === 0) return;
+    try {
+      const result = await window.api.word.generateConfirmation({ contractId, shipmentIds: selectedIds });
+      if (result) {
+        setShowConfirmModal(false);
+        await window.api.shell.openPath(result);
+      }
+    } catch (e) {
+      alert('导出到货确认单失败: ' + (e.message || e));
+    }
+  };
+
+  const openConfirmExport = () => {
+    setConfirmSelected({});
+    setShowConfirmModal(true);
+  };
+
+  if (shipments.length === 0 && !showModal && !showConfirmModal) {
     return (
       <div>
         <div className="toolbar">
@@ -322,6 +352,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
         </div>
         <div className="toolbar-right">
           <button className="btn">导出Excel</button>
+          <button className="btn" onClick={openConfirmExport}>📋 导出到货确认单</button>
         </div>
       </div>
 
@@ -337,12 +368,14 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             shipment={s}
             summary={summary}
             onClick={setDetailId}
+            onExportRequisition={handleExportRequisition}
           />
         );
       })}
 
       {showModal && renderModal()}
       {showSelectItems && renderItemSelector()}
+      {showConfirmModal && renderConfirmModal()}
 
       {detailId !== null && (() => {
         const detailShipment = shipments.find(s => s.id === detailId);
@@ -549,6 +582,90 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
           </table>
           <div style={{ textAlign: 'right', marginTop: 12 }}>
             <button className="btn btn-primary" onClick={handleConfirm}>确定</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderConfirmModal() {
+    const shipmentList = shipments.map(s => {
+      const sItems = shipmentItems[s.id] || [];
+      const effectiveCount = sItems.filter(it => it.quantity > 0).length;
+      const totalQty = sItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+      return { ...s, effectiveCount, totalQty };
+    });
+
+    const validShipments = shipmentList.filter(s => s.effectiveCount > 0);
+    const allChecked = validShipments.length > 0 && validShipments.every(s => confirmSelected[s.id]);
+    const someChecked = validShipments.some(s => confirmSelected[s.id]);
+    const selectedCount = validShipments.filter(s => confirmSelected[s.id]).length;
+    const selectedTotalQty = validShipments
+      .filter(s => confirmSelected[s.id])
+      .reduce((sum, s) => sum + s.totalQty, 0);
+
+    return (
+      <div className="modal-overlay" onClick={() => setShowConfirmModal(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 650 }}>
+          <div className="modal-header">
+            <span>选择发货记录 — 导出到货确认单</span>
+            <button className="btn btn-sm" onClick={() => setShowConfirmModal(false)}>✕</button>
+          </div>
+
+          <table style={{ fontSize: 12, marginTop: 12 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 40, textAlign: 'center' }}>
+                  <input type="checkbox"
+                    ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                    checked={allChecked}
+                    onChange={() => {
+                      const next = { ...confirmSelected };
+                      const target = !allChecked;
+                      validShipments.forEach(s => { next[s.id] = target; });
+                      setConfirmSelected(next);
+                    }}
+                    style={{ width: 'auto' }} />
+                </th>
+                <th>全选</th>
+                <th>日期</th>
+                <th>单号</th>
+                <th style={{ textAlign: 'right' }}>设备项数</th>
+                <th style={{ textAlign: 'right' }}>总件数</th>
+                <th>确认状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shipmentList.map(s => (
+                <tr key={s.id} style={s.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
+                  <td style={{ textAlign: 'center' }}>
+                    <input type="checkbox"
+                      checked={!!confirmSelected[s.id]}
+                      disabled={s.effectiveCount === 0}
+                      onChange={e => setConfirmSelected(prev => ({ ...prev, [s.id]: e.target.checked }))}
+                      style={{ width: 'auto' }} />
+                  </td>
+                  <td></td>
+                  <td>{s.record_date}</td>
+                  <td style={{ color: s.doc_no ? undefined : '#999' }}>{s.doc_no || '-'}</td>
+                  <td style={{ textAlign: 'right' }}>{s.effectiveCount}</td>
+                  <td style={{ textAlign: 'right' }}>{s.totalQty}</td>
+                  <td>{s.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+            已选 {selectedCount} 条，共 {selectedTotalQty} 件设备
+          </div>
+
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => setShowConfirmModal(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleExportConfirmation}
+              disabled={selectedCount === 0 || selectedTotalQty === 0}>
+              生成确认单
+            </button>
           </div>
         </div>
       </div>

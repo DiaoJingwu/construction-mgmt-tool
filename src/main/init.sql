@@ -8,6 +8,13 @@ CREATE TABLE IF NOT EXISTS contracts (
   name TEXT NOT NULL,
   contract_amount REAL NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT '进行中',
+  contract_no TEXT,
+  client_name TEXT,
+  signing_org TEXT,
+  delivery_address TEXT,
+  contact_person TEXT,
+  our_rep TEXT,
+  project_overview TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 

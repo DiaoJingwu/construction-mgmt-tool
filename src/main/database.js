@@ -80,6 +80,19 @@ function runMigrations() {
     }
     db.run('INSERT INTO db_version (version) VALUES (2)');
   }
+
+  if (currentVersion < 3) {
+    const v3cols = [
+      'contract_no', 'client_name', 'signing_org',
+      'delivery_address', 'contact_person', 'our_rep', 'project_overview',
+    ];
+    for (const col of v3cols) {
+      if (!columnExists('contracts', col)) {
+        db.run(`ALTER TABLE contracts ADD COLUMN ${col} TEXT`);
+      }
+    }
+    db.run('INSERT INTO db_version (version) VALUES (3)');
+  }
 }
 
 function saveDb() {
@@ -146,4 +159,4 @@ function close() {
   }
 }
 
-module.exports = { initDatabase, initInMemory, query, run, transaction, close, saveDb, setInitSqlPath };
+module.exports = { initDatabase, initInMemory, query, run, transaction, close, saveDb, setInitSqlPath, runMigrations };
