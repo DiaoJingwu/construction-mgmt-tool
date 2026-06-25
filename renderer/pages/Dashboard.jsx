@@ -24,11 +24,20 @@ export default function Dashboard() {
       const contractsData = await window.api.db.query('SELECT * FROM contracts ORDER BY created_at DESC');
       setContracts(contractsData);
 
+      // Restore contractId from URL hash param (preserves selection across navigation)
+      let defaultId = contractsData[0]?.id;
+      const hashMatch = window.location.hash.match(/[?&]contractId=(\d+)/);
+      if (hashMatch) {
+        const urlId = Number(hashMatch[1]);
+        if (contractsData.some(c => c.id === urlId)) {
+          defaultId = urlId;
+        }
+      }
       if (contractsData.length > 0 && !selectedId) {
-        setSelectedId(contractsData[0].id);
+        setSelectedId(defaultId);
       }
 
-      const cid = selectedId || (contractsData[0]?.id);
+      const cid = selectedId || defaultId;
       if (cid) {
         const [shipment, install, outsource, activity] = await Promise.all([
           window.api.db.query(
@@ -220,7 +229,11 @@ export default function Dashboard() {
     <div>
       <div className="flex" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div className="flex gap-8" style={{ alignItems: 'center' }}>
-          <select value={selectedId || ''} onChange={e => setSelectedId(Number(e.target.value))}
+          <select value={selectedId || ''} onChange={e => {
+            const newId = Number(e.target.value);
+            setSelectedId(newId);
+            window.location.hash = `#/?contractId=${newId}`;
+          }}
             style={{ padding: '6px 10px', border: '1px solid #d9d9d9', borderRadius: 4, fontSize: 14 }}>
             {contracts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>

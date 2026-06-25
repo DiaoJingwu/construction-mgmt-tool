@@ -272,7 +272,7 @@ export default function ContractDetail() {
   if (error) {
     return (
       <div>
-        <Link to="/" style={{ color: '#1a237e', fontSize: 13 }}>← 返回总览</Link>
+        <Link to={`/?contractId=${contractId}`} style={{ color: '#1a237e', fontSize: 13 }}>← 返回总览</Link>
         <div className="card mt-8" style={{ borderLeft: '4px solid #c62828' }}>
           <p style={{ color: '#c62828' }}>{error}</p>
           <button className="btn btn-primary mt-8" onClick={loadData}>重试</button>
@@ -290,14 +290,14 @@ export default function ContractDetail() {
 
   return (
     <div>
-      <Link to="/" style={{ color: '#1a237e', fontSize: 13 }}>← 返回总览</Link>
+      <Link to={`/?contractId=${contractId}`} style={{ color: '#1a237e', fontSize: 13 }}>← 返回总览</Link>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '8px 0 16px' }}>
         <h2 style={{ fontSize: 18 }}>{contract.name}</h2>
         <div className="flex gap-8">
           <button className="btn btn-danger btn-sm" onClick={async () => {
             if (window.confirm('确定删除整个合同？此操作不可恢复。')) {
               await window.api.db.run('DELETE FROM contracts WHERE id = ?', [contractId]);
-              window.location.hash = '#/';
+              window.location.hash = '#/?contractId=' + contractId;
             }
           }}>删除合同</button>
         </div>
