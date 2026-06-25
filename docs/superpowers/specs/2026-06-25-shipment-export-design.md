@@ -2,9 +2,9 @@
 
 ## 概述
 
-在 ShipmentsTab 中，每个发货记录卡片上增加两个导出按钮：
-1. **导出请购单** — Excel (.xlsx)，基于参考模板替换清单数据
-2. **导出到货确认单** — Word (.docx)，基于参考模板替换清单数据
+在 ShipmentsTab 中增加导出功能：
+1. **导出请购单** — 每个发货记录卡片上一个按钮，基于参考模板生成单条发货的 Excel (.xlsx)
+2. **导出到货确认单** — 工具栏一个总按钮，支持多选发货记录，合并生成一份 Word (.docx)
 
 同时扩展合同数据模型，存储导出所需的元数据字段。
 
@@ -194,12 +194,17 @@ const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 
 **注意：** `sheet_to_json` / `aoa_to_sheet` 往返会丢失单元格数字格式（日期、货币等）。如果模板数据区的日期/金额格式很重要，改用 `XLSX.utils.sheet_add_aoa` 在原 sheet 上原地覆盖数据单元格的值，避免重建整个 sheet。
 
-### Word 到货确认单 — XML 直接替换
+### Word 到货确认单 — 多选合并生成
 
+用户从工具栏点击"导出到货确认单"→ 弹出多选 Modal → 勾选多条发货记录 → 确认。
+
+**数据合并规则：** 多条发货记录中相同的 contract_item（相同 item_id）合并为一行，数量累加，总价重新计算（合并后数量 × 单价）。
+
+**生成流程：**
 ```
 1. adm-zip 打开模板 docx，读取 word/document.xml 为字符串
 2. XML 转义所有用户数据（& < > " ' → &amp; &lt; &gt; &quot; &apos;）
-3. 信息表替换：按标签文本（甲方单位名称等）搜索，替换其后紧邻的空 <w:t> 元素
+3. 信息表替换：按标签文本搜索，替换对应空 <w:t> 元素
 4. 收货清单表格定位：
    - 搜索含文本"设备名称"的 <w:t> 元素
    - 向上找到所属 <w:tr>（表头行），再向上找到所属 <w:tbl>
@@ -208,10 +213,10 @@ const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
    - 最后一个含"合计"文本的 <w:tr> → 合计行，保留结构
    - 表头与合计之间的所有 <w:tr> → 数据行，全部删除
 6. 取第一个被删除的数据行 <w:tr> XML 字符串作为结构模板
-7. 为每个 shipment item（quantity > 0）clone 模板行：替换其中的 <w:t> 文本
-8. 按顺序插入新行：普通项在前，补项在后
+7. 合并多发货记录的同 item_id：数量求和，按 is_supplement/sort_order 排序
+8. 为每个合并后的 item（quantity > 0）clone 模板行
 9. 更新合计值
-10. 签名区日期替换
+10. 签名区日期填当前日期（多记录合并无单一日期）
 11. 重新打包为 docx buffer
 12. dialog.showSaveDialog → fs.writeFileSync → 返回路径
 ```
@@ -230,7 +235,7 @@ function escapeXml(str) {
 
 所有插入 document.xml 的文本都必须先经过 `escapeXml()` 处理。
 
-**默认文件名：** `到货确认单-{contract.name}-{shipment.record_date}.docx`
+**默认文件名：** `到货确认单-{contract.name}-{选中条数}批.xlsx`
 
 ### 补项（is_supplement）处理
 
@@ -253,26 +258,41 @@ quantity <= 0 的行一律不导出。
 
 保存通过统一的 `window.api.contract.update({ id, fields })` 调用。
 
-## ShipmentCard 按钮
+## UI 交互
 
-每个卡片底部增加两个小按钮，使用 `e.stopPropagation()` 阻止冒泡：
+### ShipmentCard 按钮
+
+每个卡片底部一个按钮，使用 `e.stopPropagation()` 阻止冒泡：
 
 ```jsx
 <div className="card-actions" onClick={e => e.stopPropagation()}>
-  <button className="btn btn-sm" onClick={handleExportRequisition}>
+  <button className="btn btn-sm" onClick={() => onExportRequisition(shipment.id)}>
     📋 请购单
-  </button>
-  <button className="btn btn-sm" onClick={handleExportConfirmation}>
-    📋 到货确认单
   </button>
 </div>
 ```
 
-导出回调通过 props 从 ShipmentsTab 传递下来：
-- `onExportRequisition(shipmentId)` — ShipmentsTab 中查询数据，调用 IPC
-- `onExportConfirmation(shipmentId)` — 同上
+`onExportRequisition` 回调通过 props 从 ShipmentsTab 传递下来，导出完成后用 `window.api.shell.openPath` 打开文件。
 
-在 ShipmentsTab 中实现具体的数据查询和 IPC 调用逻辑，导出完成后用 `window.api.shell.openPath` 打开文件。
+### 工具栏 — 导出到货确认单按钮
+
+ShipmentsTab 工具栏增加"导出到货确认单"按钮：
+
+```jsx
+<div className="toolbar-right">
+  <button className="btn" onClick={openConfirmExport}>📋 导出到货确认单</button>
+</div>
+```
+
+### 多选发货记录 Modal
+
+点击"导出到货确认单"后弹出 Modal：
+
+- 列表展示当前合同下所有发货记录（日期、单号、项数、件数、确认状态）
+- 每行左侧 checkbox，支持勾选多条
+- 顶部"全选"checkbox
+- 底部"生成确认单"按钮（至少选 1 条才可点击）
+- 点击后调用 IPC 生成合并后的 Word 文档
 
 ## IPC 接口
 
@@ -309,11 +329,22 @@ Output: string | null
 ### `word:generateConfirmation`
 
 ```
-Input:  { contractId: number, shipmentId: number }
+Input:  { contractId: number, shipmentIds: number[] }
 Output: string | null
 
-内部流程同上（按 Word 方案），生成 docx。
-defaultPath: `到货确认单-${contract.name}-${shipment.record_date}.docx`
+内部流程：
+  1. 查询 contracts 全部字段
+  2. 查询所选 shipments（WHERE id IN (...)）
+  3. 查询所有 shipment_items JOIN contract_items（WHERE shipment_id IN (...)）
+  4. 合并相同 item_id：数量求和，按 is_supplement/sort_order 排序
+  5. 过滤 quantity > 0
+  6. 读取模板 docx → XML 替换 → 生成 buffer
+  7. dialog.showSaveDialog({ 
+       defaultPath: `到货确认单-${contract.name}.docx`,
+       filters: [{ name: 'Word', extensions: ['docx'] }]
+     })
+  8. 用户取消 → 返回 null
+  9. fs.writeFileSync → shell.openPath → 返回路径
 ```
 
 ## Preload API 扩展
@@ -351,8 +382,8 @@ word: {
 | `src/main/database.js` | v3 migration |
 | `src/main/ipc-handlers.js` | 新增 `contract:update`、`excel:generateRequisition`、`word:generateConfirmation` |
 | `src/main/preload.js` | 暴露 `contract`、`word` API |
-| `renderer/components/ShipmentCard.jsx` | 增加两个导出按钮 + stopPropagation |
-| `renderer/components/ShipmentsTab.jsx` | 实现导出回调（数据查询+IPC调用+打开文件） |
+| `renderer/components/ShipmentCard.jsx` | 增加请购单导出按钮 + stopPropagation |
+| `renderer/components/ShipmentsTab.jsx` | 工具栏"导出到货确认单"按钮 + 多选 Modal + 导出回调实现 |
 | `renderer/pages/ContractDetail.jsx` | 合同元数据编辑 Modal |
 | `package.json` | 新增 `adm-zip` 依赖 + `extraResources` 配置 |
 | `src/templates/` | 新增目录，存放两个模板文件 |
@@ -361,10 +392,11 @@ word: {
 
 - 模板文件 `fs.existsSync` 验证
 - Excel 导出：合并单元格保留（含索引偏移调整）、补项排序和标记
-- Word 导出：表格结构保留、XML 特殊字符转义、可变行数（1项/10项/50项/0项报错）
+- Word 导出：表格结构保留、XML 特殊字符转义、多选合并（同 item_id 数量累加）、可变行数
 - 合同元数据 CRUD（`contract:update`）
 - 空元数据 → 导出字段留空不报错
 - quantity <= 0 项被自动排除
 - 用户取消保存对话框 → 返回 null，无文件残留
-- ShipmentCard 按钮 `stopPropagation`：点击按钮不触发卡片 onClick 打开详情
+- ShipmentCard 按钮 `stopPropagation`：点击不触发卡片 onClick
+- 到货确认单多选 Modal：全选/单选/至少选 1 条
 - 模板缺失 → IPC 抛异常 → renderer alert 明确提示
