@@ -379,8 +379,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
           <span style={{ fontSize: 13, color: '#888', marginRight: 8 }}>
             外协总成本: <strong style={{ color: '#e65100' }}>{formatCurrency(orders.reduce((s, o) => s + o.total_amount, 0))}</strong>
           </span>
-          <button className="btn">导出汇总</button>
-        </div>
+</div>
       </div>
 
       {orders.map(o => {

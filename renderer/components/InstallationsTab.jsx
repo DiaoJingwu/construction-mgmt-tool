@@ -410,9 +410,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
         <div className="toolbar-left">
           <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>
         </div>
-        <div className="toolbar-right">
-          <button className="btn">导出Excel</button>
-        </div>
       </div>
 
       {records.map(r => {

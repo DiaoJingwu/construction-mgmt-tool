@@ -137,8 +137,6 @@ Working:
 - Database migrations — `runMigrations()` in database.js handles schema evolution
 
 Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
-- ShipmentsTab / InstallationsTab "导出Excel" buttons (B1, B2)
-- OutsourceTab toolbar "导出汇总" button (B3)
 - ShipmentReport / InstallReport "导出Excel" buttons (B4, B5)
 - Date range filtering on records (B9)
 - Contract status switching (进行中/已完成) — UI entirely missing (B7)

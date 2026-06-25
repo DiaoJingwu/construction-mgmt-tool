@@ -351,7 +351,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
           <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</button>
         </div>
         <div className="toolbar-right">
-          <button className="btn">导出Excel</button>
           <button className="btn" onClick={openConfirmExport}>📋 导出到货确认单</button>
         </div>
       </div>
