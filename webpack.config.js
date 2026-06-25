@@ -41,6 +41,7 @@ const mainConfig = {
   entry: './src/main/main.js',
   externals: {
     'sql.js': 'commonjs sql.js',
+    'exceljs': 'commonjs exceljs',
   },
   output: {
     path: path.resolve(__dirname, 'dist/main'),

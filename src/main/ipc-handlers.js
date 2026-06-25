@@ -114,7 +114,7 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('excel:generateRequisition', async (_event, { contractId, shipmentId }) => {
-    const XLSX = require('xlsx');
+    const ExcelJS = require('exceljs');
     const templatePath = getTemplatePath('请购单模板.xlsx');
     if (!fs.existsSync(templatePath)) {
       throw new Error('模板文件缺失，请联系管理员');
@@ -130,99 +130,132 @@ function registerIpcHandlers() {
     const shipment = shipments[0];
 
     const items = query(
-      `SELECT si.quantity, ci.* FROM shipment_items si
+      `SELECT si.quantity AS ship_qty, ci.* FROM shipment_items si
        JOIN contract_items ci ON si.item_id = ci.id
        WHERE si.shipment_id = ?
        ORDER BY ci.is_supplement, ci.sort_order, ci.id`,
       [shipmentId]
     );
-    const validItems = items.filter(it => it.quantity > 0);
+    const validItems = items.filter(it => it.ship_qty > 0);
     if (!validItems.length) throw new Error('无有效明细');
 
-    // Read template
-    const wb = XLSX.readFile(templatePath);
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    const merges = ws['!merges'] || [];
-    const cols = ws['!cols'] || [];
-    let aoa = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    // Load template with exceljs (preserves cell formatting: borders, fills, fonts)
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(fs.readFileSync(templatePath));
+    const ws = wb.getWorksheet(1);
 
-    // Locate data area
-    const headerRow = aoa.findIndex(row => row && row.some(cell => String(cell || '').includes('序号')));
-    if (headerRow < 0) throw new Error('模板格式错误：找不到表头行');
-    const dataStart = headerRow + 1;
-    const dataEnd = aoa.findIndex((row, i) => i > headerRow && row && row.some(cell => String(cell || '').includes('填表人')));
-    if (dataEnd < 0) throw new Error('模板格式错误：找不到填表人行');
+    // Locate header row (contains "序号") and footer row (contains "填表人")
+    let headerRowNum = -1;
+    let footerRowNum = -1;
+    ws.eachRow((row, rowNum) => {
+      row.eachCell((cell) => {
+        const v = String(cell.value || '');
+        if (v.includes('序号')) headerRowNum = rowNum;
+        if (rowNum > headerRowNum && footerRowNum < 0 && v.includes('填表人')) footerRowNum = rowNum;
+      });
+    });
+    if (headerRowNum < 0) throw new Error('模板格式错误：找不到表头行');
+    if (footerRowNum < 0) throw new Error('模板格式错误：找不到填表人行');
 
-    // Build new data rows
+    // Update metadata rows (rows 2 to headerRowNum-1 in 1-indexed exceljs)
+    const metaLabels = ['项目名称及编号', '销售合同编号', '签约单位', '配送地址', '收货联系人'];
+    const metaValues = [
+      contract.name, contract.contract_no, contract.signing_org,
+      contract.delivery_address, contract.contact_person,
+    ];
+    for (let r = 2; r < headerRowNum; r++) {
+      const row = ws.getRow(r);
+      const labelCell = row.getCell(1);
+      const label = String(labelCell.value || '');
+      for (let mi = 0; mi < metaLabels.length; mi++) {
+        if (label.includes(metaLabels[mi]) && metaValues[mi]) {
+          row.getCell(3).value = metaValues[mi]; // col 3 = C (merged C-J for value)
+        }
+      }
+    }
+
+    // Capture template data row styles before deletion
+    const templateRowNum = headerRowNum + 1;
+    const templateRow = ws.getRow(templateRowNum);
+    const templateCells = [];
+    templateRow.eachCell((cell, colNum) => {
+      templateCells.push({
+        col: colNum,
+        style: JSON.parse(JSON.stringify(cell.style || {})),
+        numFmt: cell.numFmt,
+      });
+    });
+    const templateHeight = templateRow.height;
+
+    // Unmerge any merged cells in the data area before spliceRows
+    // (reference template may have vertical merges like B8:B11 for category grouping)
+    const merges = (ws.model.merges || []).slice();
+    ws.model.merges = merges.filter(m => {
+      const mStr = typeof m === 'string' ? m : (m.range || String(m));
+      const match = mStr.match(/^[A-Z]+(\d+):[A-Z]+(\d+)$/i);
+      if (match) {
+        const startRow = parseInt(match[1]);
+        const endRow = parseInt(match[2]);
+        // Keep merge only if it's entirely above the data area
+        if (startRow >= templateRowNum || endRow >= templateRowNum) {
+          return false; // remove merges that touch data rows
+        }
+      }
+      return true;
+    });
+
+    // Delete old data rows (from headerRowNum+1 to footerRowNum-1)
+    const oldDataCount = footerRowNum - headerRowNum - 1;
+    ws.spliceRows(templateRowNum, oldDataCount);
+
+    // Insert new data rows with template styles
     const newDataRows = validItems.map((it, i) => {
       const name = it.is_supplement ? `补:${it.name}` : it.name;
       return [
         i + 1, it.category || '', name, '', it.spec || '', it.unit || '',
-        it.quantity, shipment.record_date, '', it.is_supplement ? '补项' : '',
+        it.ship_qty, formatDate(shipment.record_date), '', '',
       ];
     });
 
-    // Update metadata rows
-    const metaUpdates = {
-      '项目名称及编号': contract.name || '',
-      '销售合同编号': contract.contract_no || '',
-      '签约单位': contract.signing_org || '',
-      '配送地址': contract.delivery_address || '',
-      '收货联系人': contract.contact_person || '',
-    };
-
-    for (let i = 1; i < headerRow; i++) {
-      const row = aoa[i];
-      if (!row) continue;
-      for (const [label, value] of Object.entries(metaUpdates)) {
-        if (row.some(cell => String(cell || '').includes(label))) {
-          // Find the value cell (first non-label cell to the right)
-          for (let j = 1; j < row.length; j++) {
-            if (!row[j] || String(row[j]).trim() === '') {
-              row[j] = value;
-              break;
-            }
-            // Overwrite existing value
-            if (j > 1 && !String(row[0] || '').includes(label)) break;
-          }
-        }
+    for (let i = 0; i < newDataRows.length; i++) {
+      const insertPos = templateRowNum + i;
+      ws.spliceRows(insertPos, 0, []); // insert one empty row
+      const newRow = ws.getRow(insertPos);
+      // Copy template cell styles
+      for (const tc of templateCells) {
+        const cell = newRow.getCell(tc.col);
+        cell.style = tc.style;
+        if (tc.numFmt) cell.numFmt = tc.numFmt;
+      }
+      newRow.height = templateHeight;
+      // Set values
+      for (let ci = 0; ci < newDataRows[i].length; ci++) {
+        newRow.getCell(ci + 1).value = newDataRows[i][ci];
       }
     }
 
-    // Update 填表人
-    const footerRow = aoa[dataEnd];
-    if (footerRow) {
-      for (let j = 0; j < footerRow.length; j++) {
-        const cell = String(footerRow[j] || '');
-        if (cell.includes('填表人')) {
-          // Set value after the label
-          if (j + 1 < footerRow.length) footerRow[j + 1] = contract.our_rep || '';
-        }
-        if (cell.includes('填表日期')) {
-          if (j + 1 < footerRow.length) footerRow[j + 1] = shipment.record_date || '';
-        }
+    // Update footer rows (after data insertion, footers shifted by newDataRows.length - oldDataCount)
+    const footerShift = newDataRows.length - oldDataCount;
+    const footer1RowNum = footerRowNum + footerShift;      // 填表人 row
+    const footer2RowNum = footerRowNum + footerShift + 1;  // 填表日期 row
+    const footer1 = ws.getRow(footer1RowNum);
+    const footer2 = ws.getRow(footer2RowNum);
+
+    // 填表人 value is in col 10 (J) — cell to the right of the label
+    footer1.eachCell((cell, colNum) => {
+      if (String(cell.value || '').includes('填表人')) {
+        footer1.getCell(colNum + 1).value = contract.our_rep || '';
       }
-    }
-
-    // Replace data area
-    const deletedCount = dataEnd - dataStart;
-    aoa.splice(dataStart, deletedCount, ...newDataRows);
-
-    // Adjust merge cell indices
-    const rowDelta = newDataRows.length - deletedCount;
-    const adjustedMerges = merges.map(m => {
-      const adjusted = { s: { c: m.s.c, r: m.s.r }, e: { c: m.e.c, r: m.e.r } };
-      if (m.s.r >= dataEnd) { adjusted.s.r += rowDelta; adjusted.e.r += rowDelta; }
-      return adjusted;
+    });
+    // 填表日期 value
+    footer2.eachCell((cell, colNum) => {
+      if (String(cell.value || '').includes('填表日期')) {
+        footer2.getCell(colNum + 1).value = formatDate(shipment.record_date);
+      }
     });
 
-    // Write back
-    const newWs = XLSX.utils.aoa_to_sheet(aoa);
-    newWs['!merges'] = adjustedMerges;
-    newWs['!cols'] = cols;
-    wb.Sheets[wb.SheetNames[0]] = newWs;
-
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    // Save
+    const buf = await wb.xlsx.writeBuffer();
     const defaultName = `请购单-${contract.name}-${shipment.record_date}.xlsx`;
     const result = await dialog.showSaveDialog({
       filters: [{ name: 'Excel 文件', extensions: ['xlsx'] }],
@@ -255,20 +288,20 @@ function registerIpcHandlers() {
     );
 
     const items = query(
-      `SELECT si.quantity, ci.* FROM shipment_items si
+      `SELECT si.quantity AS ship_qty, ci.* FROM shipment_items si
        JOIN contract_items ci ON si.item_id = ci.id
        WHERE si.shipment_id IN (${placeholders})
        ORDER BY ci.is_supplement, ci.sort_order, ci.id`,
       shipmentIds
     );
 
-    // Merge same item_id
+    // Merge same item_id — sum ship_qty across selected shipments
     const merged = {};
     for (const it of items) {
-      if (it.quantity <= 0) continue;
+      if (it.ship_qty <= 0) continue;
       const key = it.item_id || it.id;
       if (merged[key]) {
-        merged[key].quantity += it.quantity;
+        merged[key].ship_qty += it.ship_qty;
       } else {
         merged[key] = { ...it };
       }
@@ -287,22 +320,42 @@ function registerIpcHandlers() {
       ['甲方单位名称', contract.client_name],
       ['所在项目名称', contract.name],
       ['甲方收货人', contract.contact_person],
-      ['乙方负责人', contract.our_rep],
+      ['负责人', contract.our_rep],        // template has "乙方"+"负责人" in separate <w:t>, match on "负责人"
       ['合同编号', contract.contract_no],
       ['项目地址', contract.delivery_address],
       ['项目概况', contract.project_overview],
     ];
 
+    // Replace info table metadata — position-based, applied in reverse order
+    const allWtRegex = /<w:t[^>]*>([^<]*)<\/w:t>/g;
+    const wtEntries = [];
+    let wtEntry;
+    while ((wtEntry = allWtRegex.exec(xml)) !== null) {
+      wtEntries.push({ pos: wtEntry.index, full: wtEntry[0], text: wtEntry[1] });
+    }
+
+    // Collect replacements (pos, oldMatch, newMatch)
+    const replacements = [];
     for (const [label, value] of metaFields) {
       if (!value) continue;
-      // Find <w:t> containing the label, then replace next empty <w:t>
-      const labelRegex = new RegExp(
-        `(<w:t[^>]*>)${escapeXmlRegExp(label)}(</w:t>)([\\s\\S]*?)(<w:t[^>]*>)\\s*(</w:t>)`,
-        'i'
-      );
-      xml = xml.replace(labelRegex, (match, tOpen, tText, tClose, between, nextTOpen, nextTClose) => {
-        return `${tOpen}${tText}${tClose}${between}${nextTOpen}${escapeXml(value)}${nextTClose}`;
-      });
+      for (let i = 0; i < wtEntries.length; i++) {
+        if (wtEntries[i].text === label) {
+          for (let j = i + 1; j < wtEntries.length && j < i + 6; j++) {
+            if (wtEntries[j].text.trim() === '') {
+              const newFull = wtEntries[j].full.replace(/>([^<]*)</, `>${escapeXml(value)}<`);
+              replacements.push({ pos: wtEntries[j].pos, old: wtEntries[j].full, new: newFull });
+              break;
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    // Apply from end to start so positions stay valid
+    replacements.sort((a, b) => b.pos - a.pos);
+    for (const rep of replacements) {
+      xml = xml.substring(0, rep.pos) + rep['new'] + xml.substring(rep.pos + rep.old.length);
     }
 
     // Find 收货清单 table and replace data rows
@@ -319,25 +372,34 @@ function registerIpcHandlers() {
     }
     if (!targetTable) throw new Error('模板格式错误：找不到收货清单表格');
 
-    // Parse rows
+    // Parse rows — find header (设备名称), template data row, and 合计 row positions
     const trRegex = /<w:tr[\s\S]*?<\/w:tr>/g;
     const trs = targetTable.match(trRegex);
-    if (!trs || trs.length < 3) throw new Error('模板格式错误：表格行数不足');
+    if (!trs || trs.length < 4) throw new Error('模板格式错误：表格行数不足');
 
-    const headerTr = trs[0];  // "设备名称" header row
-    const templateTr = trs[1]; // first data row as template
-    const totalTr = trs[trs.length - 1]; // 合计 row
+    let headerIdx = -1;
+    let totalIdx = -1;
+    for (let i = 0; i < trs.length; i++) {
+      if (trs[i].includes('设备名称')) headerIdx = i;
+      if (trs[i].includes('合计')) totalIdx = i;
+    }
+    if (headerIdx < 0 || totalIdx < 0 || totalIdx <= headerIdx + 1) {
+      throw new Error('模板格式错误：找不到设备名称表头或合计行');
+    }
 
-    // Build new data rows
+    const templateTr = trs[headerIdx + 1]; // first data row after header — used as template
+    const totalTr = trs[totalIdx];          // 合计 row
+
+    // Build new data rows from template
     const newTrs = mergedItems.map(it => {
       const name = it.is_supplement ? `补:${it.name}` : it.name;
-      const totalPrice = (it.quantity * (it.unit_price || 0)).toFixed(2);
+      const totalPrice = (it.ship_qty * (it.unit_price || 0)).toFixed(2);
       let tr = templateTr;
       // Replace text content in order: name, spec, quantity, unit_price, total_price
       const values = [
         escapeXml(name),
         escapeXml(it.spec || ''),
-        String(it.quantity),
+        String(it.ship_qty),
         String(it.unit_price || ''),
         String(totalPrice),
       ];
@@ -354,7 +416,7 @@ function registerIpcHandlers() {
     });
 
     // Update 合计 row with total
-    const grandTotal = mergedItems.reduce((sum, it) => sum + it.quantity * (it.unit_price || 0), 0).toFixed(2);
+    const grandTotal = mergedItems.reduce((sum, it) => sum + it.ship_qty * (it.unit_price || 0), 0).toFixed(2);
     let newTotalTr = totalTr;
     const totalValues = totalTr.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || [];
     if (totalValues.length > 0) {
@@ -363,16 +425,20 @@ function registerIpcHandlers() {
       newTotalTr = totalTr.replace(lastT, updated);
     }
 
-    // Reassemble table
+    // Reassemble table — preserve info rows before header and signature rows after 合计
+    const beforeRows = trs.slice(0, headerIdx + 1);      // info rows + header (keep unchanged)
+    const afterRows = trs.slice(totalIdx + 1);            // signature rows after 合计 (keep unchanged)
+    const newRows = [...beforeRows, ...newTrs, newTotalTr, ...afterRows];
+
     const beforeTable = xml.substring(0, xml.indexOf(targetTable));
     const afterTable = xml.substring(xml.indexOf(targetTable) + targetTable.length);
-    const newTable = targetTable.replace(trs.join(''), [headerTr, ...newTrs, newTotalTr].join(''));
+    const newTable = targetTable.replace(trs.join(''), newRows.join(''));
 
     xml = beforeTable + newTable + afterTable;
 
-    // Replace signature dates with current date
-    const today = new Date().toISOString().slice(0, 10);
-    // Find date patterns in signature area and replace
+    // Replace signature dates with current date in YYYY.M.D format
+    const now = new Date();
+    const today = `${now.getFullYear()}.${now.getMonth() + 1}.${now.getDate()}`;
     const dateRegex = /(<w:t[^>]*>)(\d{4}[./-]\d{1,2}[./-]\d{1,2})(<\/w:t>)/g;
     xml = xml.replace(dateRegex, `$1${today}$3`);
 
@@ -397,6 +463,13 @@ function registerIpcHandlers() {
     shell.openPath(result.filePath);
     return result.filePath;
   });
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
 }
 
 function escapeXml(str) {
