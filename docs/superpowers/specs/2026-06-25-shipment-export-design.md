@@ -216,7 +216,7 @@ const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 7. 合并多发货记录的同 item_id：数量求和，按 is_supplement/sort_order 排序
 8. 为每个合并后的 item（quantity > 0）clone 模板行
 9. 更新合计值
-10. 签名区日期填当前日期（多记录合并无单一日期）
+10. 签名区日期填当前日期（多记录合并无单一日期，以生成日期为准）
 11. 重新打包为 docx buffer
 12. dialog.showSaveDialog → fs.writeFileSync → 返回路径
 ```
@@ -286,13 +286,29 @@ ShipmentsTab 工具栏增加"导出到货确认单"按钮：
 
 ### 多选发货记录 Modal
 
-点击"导出到货确认单"后弹出 Modal：
+点击"导出到货确认单"后弹出 Modal。
 
-- 列表展示当前合同下所有发货记录（日期、单号、项数、件数、确认状态）
-- 每行左侧 checkbox，支持勾选多条
-- 顶部"全选"checkbox
-- 底部"生成确认单"按钮（至少选 1 条才可点击）
-- 点击后调用 IPC 生成合并后的 Word 文档
+**数据来源：** 复用 ShipmentsTab 中已有的 `shipments` state 和 `shipmentItems` map（已在组件加载时查询），无需额外 IPC 调用。
+
+**列表展示：**
+
+| 列 | 字段 | 说明 |
+|----|------|------|
+| checkbox | — | 勾选/取消 |
+| 日期 | `record_date` | |
+| 单号 | `doc_no` | shipments 表已有字段，空则显示 `-` |
+| 设备项数 | shipment_items 数量 | quantity > 0 的项数 |
+| 总件数 | Σ quantity | |
+| 确认状态 | `customer_confirmed` | 已确认/待确认 tag |
+
+**交互行为：**
+- 顶部"全选"checkbox（根据列表中 quantity > 0 项数 > 0 的记录计算）
+- 底部状态栏：实时显示"已选 X 条，共 Y 件设备"
+- "生成确认单"按钮：至少选 1 条**且**所选记录的总有效件数 > 0 才可点击
+- 点击生成 → 调用 `word:generateConfirmation` IPC → **成功后 Modal 关闭**
+- 用户取消或点击遮罩层 → Modal 关闭
+
+**有效项数预处理：** Modal 打开时，遍历 shipments 列表，标记每条记录的 `effectiveCount`（quantity > 0 的项数）。列表中显示该项数，全选时自动跳过 `effectiveCount === 0` 的记录。
 
 ## IPC 接口
 
@@ -340,7 +356,7 @@ Output: string | null
   5. 过滤 quantity > 0
   6. 读取模板 docx → XML 替换 → 生成 buffer
   7. dialog.showSaveDialog({ 
-       defaultPath: `到货确认单-${contract.name}.docx`,
+       defaultPath: `到货确认单-${contract.name}-${shipmentIds.length}批.docx`,
        filters: [{ name: 'Word', extensions: ['docx'] }]
      })
   8. 用户取消 → 返回 null
