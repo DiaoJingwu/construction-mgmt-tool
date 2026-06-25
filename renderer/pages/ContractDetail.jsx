@@ -33,6 +33,8 @@ export default function ContractDetail() {
   const [editingItem, setEditingItem] = useState(null);
   const [showContractEditModal, setShowContractEditModal] = useState(false);
   const [contractEditForm, setContractEditForm] = useState({});
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
 
   // Item form state
   const [itemForm, setItemForm] = useState({
@@ -308,16 +310,15 @@ export default function ContractDetail() {
             });
             setShowContractEditModal(true);
           }}>编辑合同信息</button>
-          <button className="btn btn-danger btn-sm" onClick={async () => {
-            if (window.confirm('确定删除整个合同？此操作不可恢复。')) {
-              await window.api.db.run('DELETE FROM contracts WHERE id = ?', [contractId]);
-              window.location.hash = '#/?contractId=' + contractId;
-            }
+          <button className="btn btn-danger btn-sm" onClick={() => {
+            setDeleteConfirmInput('');
+            setShowDeleteModal(true);
           }}>删除合同</button>
         </div>
       </div>
 
       {showContractEditModal && renderContractEditModal()}
+      {showDeleteModal && renderDeleteConfirmModal()}
 
       <div className="tab-bar">
         {TABS.map(tab => (
@@ -415,6 +416,58 @@ export default function ContractDetail() {
           <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
             <button className="btn" onClick={() => setShowContractEditModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSaveContractEdit}>保存</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderDeleteConfirmModal() {
+    const confirmed = deleteConfirmInput === contract.name;
+
+    async function handleConfirmDelete() {
+      if (!confirmed) return;
+      await window.api.db.run('DELETE FROM contracts WHERE id = ?', [contractId]);
+      window.location.hash = '#/?contractId=' + contractId;
+    }
+
+    return (
+      <div className="modal-overlay" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 460 }}>
+          <div className="modal-header">
+            <span>⚠️ 删除合同</span>
+            <button className="btn btn-sm" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>✕</button>
+          </div>
+          <div className="modal-body">
+            <p style={{ color: '#c62828', fontWeight: 500, marginBottom: 8 }}>
+              此操作不可恢复！删除合同将同时删除：
+            </p>
+            <ul style={{ fontSize: 13, color: '#555', marginBottom: 16, paddingLeft: 18 }}>
+              <li>所有合同清单项</li>
+              <li>所有发货记录及附件</li>
+              <li>所有安装记录及附件</li>
+              <li>所有外协记录及附件</li>
+            </ul>
+            <p style={{ fontSize: 13, marginBottom: 8 }}>
+              请输入合同名称 <strong style={{ color: '#c62828' }}>{contract.name}</strong> 以确认删除：
+            </p>
+            <input
+              style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: 4, fontSize: 14 }}
+              placeholder={`请输入「${contract.name}」`}
+              value={deleteConfirmInput}
+              onChange={e => setDeleteConfirmInput(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && confirmed) handleConfirmDelete(); }}
+              autoFocus
+            />
+          </div>
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>取消</button>
+            <button
+              className="btn btn-danger"
+              disabled={!confirmed}
+              onClick={handleConfirmDelete}
+              style={confirmed ? {} : { opacity: 0.45, cursor: 'not-allowed' }}
+            >确认删除</button>
           </div>
         </div>
       </div>
