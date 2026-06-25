@@ -87,7 +87,7 @@ Key invariants:
 - **Install ≤ Ship**: Installation quantity cannot exceed shipped quantity (warning on violation)
 - **Cascade delete**: Deleting a contract cascades to all child records via FK
 - **contract_amount** is auto-calculated as Σ(contract_items.total_price)
-- **Supplement items** (is_supplement=1) rendered with yellow background and "补:" prefix
+- **Supplement items** (is_supplement=1) rendered with yellow background and "补:" prefix, always grouped after regular items. sort_order is per-group (regular 1..N, supplement 1..M), queried with `ORDER BY is_supplement, sort_order, id`. Display uses `idx+1` for consecutive numbering across the flat list.
 
 ### Database Migrations
 

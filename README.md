@@ -47,7 +47,6 @@ npm run dist
 | [docs/测试场景与成功标准.md](docs/测试场景与成功标准.md) | 测试人员 / QA | 12 模块 / 69 个测试场景 + 已知未实现清单 (B1-B10) |
 | [docs/FINAL-SUMMARY-REPORT.md](docs/FINAL-SUMMARY-REPORT.md) | 项目管理者 | 2026-06-22 完整测试与修复总结（313 用例 / 7 bug 全修） |
 | [docs/fix-reports/](docs/fix-reports/) | 开发者 | 7 个 bug 的根因分析与修复记录 |
-| [docs/test-reports/](docs/test-reports/) | 开发者 / QA | 39 个测试场景的逐项报告 |
 
 ## 技术栈
 
@@ -73,4 +72,4 @@ npx jest src/__tests__/database.test.js
 npm run test:watch
 ```
 
-测试覆盖：54 套件 / 384 用例（截止 2026-06-23 全部通过）。
+测试覆盖：54 套件 / 381 用例（截止 2026-06-23，1 个已知不稳定用例 scenario-6.4）。

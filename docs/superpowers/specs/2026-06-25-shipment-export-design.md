@@ -235,7 +235,7 @@ function escapeXml(str) {
 
 所有插入 document.xml 的文本都必须先经过 `escapeXml()` 处理。
 
-**默认文件名：** `到货确认单-{contract.name}-{选中条数}批.xlsx`
+**默认文件名：** `到货确认单-{contract.name}-{选中条数}批.docx`
 
 ### 补项（is_supplement）处理
 
