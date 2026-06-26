@@ -30,6 +30,12 @@ window.api = {
   contract: {
     update: jest.fn().mockResolvedValue({ changes: 1 }),
   },
+  shipment: {
+    batchImport: jest.fn().mockResolvedValue({ count: 2 }),
+  },
+  installation: {
+    batchImport: jest.fn().mockResolvedValue({ count: 2 }),
+  },
   word: {
     generateConfirmation: jest.fn().mockResolvedValue('C:\\test\\到货确认单.docx'),
     generateAcceptance: jest.fn().mockResolvedValue('C:\\test\\项目验收单.docx'),

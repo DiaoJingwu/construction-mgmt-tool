@@ -2,7 +2,7 @@ const { ipcMain, dialog, shell, app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { query, run } = require('./database');
+const { query, run, transaction } = require('./database');
 const { buildImageAppendix } = require('./word-export-utils');
 
 function registerIpcHandlers() {
@@ -113,6 +113,58 @@ function registerIpcHandlers() {
     const setClauses = keys.map(k => `${k} = ?`);
     const values = keys.map(k => fields[k]);
     return run(`UPDATE contracts SET ${setClauses.join(', ')} WHERE id = ?`, [...values, id]);
+  });
+
+  // --- Batch import handlers (shipment / installation) ---
+  // Transaction callback must be synchronous — no async/await inside.
+  ipcMain.handle('shipment:batchImport', async (_event, { contractId, imports }) => {
+    return transaction(() => {
+      let count = 0;
+      for (const imp of imports) {
+        const validItems = imp.items.filter(i => i.quantity > 0);
+        if (validItems.length === 0) continue;
+
+        const shipResult = run(
+          'INSERT INTO shipments (contract_id, record_date) VALUES (?, ?)',
+          [contractId, imp.date]
+        );
+        const shipmentId = shipResult.lastInsertRowid;
+
+        for (const item of validItems) {
+          run(
+            'INSERT INTO shipment_items (shipment_id, item_id, quantity) VALUES (?, ?, ?)',
+            [shipmentId, item.item_id, item.quantity]
+          );
+        }
+        count++;
+      }
+      return { count };
+    });
+  });
+
+  ipcMain.handle('installation:batchImport', async (_event, { contractId, imports }) => {
+    return transaction(() => {
+      let count = 0;
+      for (const imp of imports) {
+        const validItems = imp.items.filter(i => i.quantity > 0);
+        if (validItems.length === 0) continue;
+
+        const instResult = run(
+          'INSERT INTO installations (contract_id, record_date) VALUES (?, ?)',
+          [contractId, imp.date]
+        );
+        const installationId = instResult.lastInsertRowid;
+
+        for (const item of validItems) {
+          run(
+            'INSERT INTO installation_items (installation_id, item_id, quantity) VALUES (?, ?, ?)',
+            [installationId, item.item_id, item.quantity]
+          );
+        }
+        count++;
+      }
+      return { count };
+    });
   });
 
   ipcMain.handle('excel:generateRequisition', async (_event, { contractId, shipmentId }) => {

@@ -29,6 +29,10 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
   const [availableShipments, setAvailableShipments] = useState([]);
   const [selectedShipmentIds, setSelectedShipmentIds] = useState({});
 
+  // Batch import state
+  const [showImportPreview, setShowImportPreview] = useState(false);
+  const [importPreview, setImportPreview] = useState(null);
+
   const loadData = async () => {
     const data = await window.api.db.query(
       'SELECT * FROM installations WHERE contract_id = ? ORDER BY record_date DESC, created_at DESC',
@@ -291,6 +295,162 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     }
   };
 
+  // --- Batch import functions ---
+
+  const getSortedItems = () => {
+    return [...items].sort((a, b) => {
+      if ((a.is_supplement || 0) !== (b.is_supplement || 0)) return (a.is_supplement || 0) - (b.is_supplement || 0);
+      return (a.sort_order || 0) - (b.sort_order || 0);
+    });
+  };
+
+  const handleDownloadTemplate = async () => {
+    const sorted = getSortedItems();
+    const header = ['序号', '设备名称', '规格型号', '单位', '合同量', '单价', '总价', 'YYYY-__-__', 'YYYY-__-__'];
+    const templateRows = [header];
+    for (let i = 0; i < sorted.length; i++) {
+      const item = sorted[i];
+      const name = item.is_supplement ? '补:' + item.name : item.name;
+      templateRows.push([
+        i + 1, name, item.spec || '', item.unit || '',
+        item.quantity, item.unit_price, item.total_price, '', '',
+      ]);
+    }
+    const [contractRow] = await window.api.db.query(
+      'SELECT name FROM contracts WHERE id = ?', [contractId]
+    );
+    const defaultName = (contractRow?.name || '未命名合同') + '-安装导入模板.xlsx';
+    const result = await window.api.excel.generateWorkbook({
+      sheets: [{ name: '安装导入', rows: templateRows }],
+      defaultName,
+    });
+    if (result) await window.api.shell.openPath(result);
+  };
+
+  const handleImportExcel = async () => {
+    const filePath = await window.api.dialog.selectExcel();
+    if (!filePath) return;
+
+    const rows = await window.api.excel.parseWorkbook(filePath);
+    if (!rows || rows.length < 2) {
+      alert('Excel文件为空或格式不正确');
+      return;
+    }
+
+    const headerRow = rows[0];
+    const dateCols = [];
+    for (let c = 7; c < headerRow.length; c++) {
+      const val = String(headerRow[c] || '').trim();
+      if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(val)) {
+        const parts = val.split(/[-/]/);
+        const normalized = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+        dateCols.push({ colIndex: c, date: normalized });
+      }
+    }
+
+    if (dateCols.length === 0) {
+      alert('未在表头中找到日期列，请确认模板格式（日期列标题需为 YYYY-MM-DD 或 YYYY/MM/DD 格式）');
+      return;
+    }
+
+    const sorted = getSortedItems();
+    const warnings = [];
+    const dateItems = dateCols.map(dc => ({ date: dc.date, items: [] }));
+
+    for (let r = 1; r < rows.length; r++) {
+      const row = rows[r];
+      if (!row) continue;
+      const itemIndex = r - 1;
+      if (itemIndex >= sorted.length) break;
+
+      const item = sorted[itemIndex];
+      const expectedName = item.is_supplement ? '补:' + item.name : item.name;
+      const rowName = String(row[1] || '').trim();
+      if (rowName && rowName !== expectedName) {
+        warnings.push({ row: r + 1, itemName: expectedName, rowName, type: 'name_mismatch' });
+      }
+
+      for (let d = 0; d < dateCols.length; d++) {
+        const dc = dateCols[d];
+        const qty = Number(row[dc.colIndex]) || 0;
+        if (qty > 0) {
+          dateItems[d].items.push({
+            item_id: item.id,
+            name: item.name,
+            spec: item.spec || '',
+            unit: item.unit || '',
+            contract_qty: item.quantity,
+            quantity: qty,
+          });
+        }
+      }
+    }
+
+    // Load shipped & installed maps for validation
+    const shippedMap = {};
+    (await window.api.db.query(
+      `SELECT si.item_id, SUM(si.quantity) as total FROM shipment_items si
+       JOIN shipments s ON si.shipment_id = s.id WHERE s.contract_id = ? GROUP BY si.item_id`,
+      [contractId]
+    )).forEach(r => { shippedMap[r.item_id] = r.total; });
+
+    const installedMap = {};
+    (await window.api.db.query(
+      `SELECT ii.item_id, SUM(ii.quantity) as total FROM installation_items ii
+       JOIN installations i ON ii.installation_id = i.id WHERE i.contract_id = ? GROUP BY ii.item_id`,
+      [contractId]
+    )).forEach(r => { installedMap[r.item_id] = r.total; });
+
+    for (const di of dateItems) {
+      for (const diItem of di.items) {
+        const alreadyInstalled = installedMap[diItem.item_id] || 0;
+        const totalShipped = shippedMap[diItem.item_id] || 0;
+        const totalAfter = alreadyInstalled + diItem.quantity;
+        if (totalAfter > totalShipped) {
+          warnings.push({
+            date: di.date,
+            itemName: diItem.name,
+            installed: alreadyInstalled,
+            importing: diItem.quantity,
+            shipped: totalShipped,
+            type: 'install_overflow',
+          });
+        }
+      }
+    }
+
+    const filteredDateItems = dateItems.filter(di => di.items.length > 0);
+    if (filteredDateItems.length === 0) {
+      alert('未找到任何有效的安装数据（所有日期列的数量均为空或0）');
+      return;
+    }
+
+    setImportPreview({ dateItems: filteredDateItems, warnings });
+    setShowImportPreview(true);
+  };
+
+  const handleConfirmImport = async () => {
+    if (!importPreview) return;
+    const imports = importPreview.dateItems.map(di => ({
+      date: di.date,
+      items: di.items.map(it => ({ item_id: it.item_id, quantity: it.quantity })),
+    }));
+
+    try {
+      const result = await window.api.installation.batchImport({ contractId, imports });
+      setShowImportPreview(false);
+      setImportPreview(null);
+      alert(`成功导入 ${result.count} 条安装记录`);
+      try {
+        await Promise.all([loadData(), onDataChange?.()]);
+      } catch (e) {
+        alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+      }
+    } catch (e) {
+      alert('导入失败: ' + (e.message || e));
+    }
+  };
+
   const handleUploadImages = async (recordId, items) => {
     const newAttachments = [];
     for (const item of items) {
@@ -419,12 +579,16 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     setShowShipmentSelector(false);
   };
 
-  if (records.length === 0 && !showModal) {
+  if (records.length === 0 && !showModal && !showImportPreview) {
     return (
       <div>
         <div className="toolbar">
           <div className="toolbar-left">
             <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>
+          </div>
+          <div className="toolbar-right">
+            <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
+            <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>
           </div>
         </div>
         <div className="empty-state"><p>暂无安装记录</p></div>
@@ -439,6 +603,8 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
           <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>
         </div>
         <div className="toolbar-right">
+          <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
+          <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>
           <button className="btn" onClick={openAcceptanceExport}>📋 导出项目验收单</button>
         </div>
       </div>
@@ -463,6 +629,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       {showSelectItems && renderItemSelector()}
       {showShipmentSelector && renderShipmentSelector()}
       {showAcceptanceModal && renderAcceptanceModal()}
+      {showImportPreview && renderImportPreviewModal()}
 
       {detailId !== null && (() => {
         const detailRecord = records.find(r => r.id === detailId);
@@ -836,6 +1003,81 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
           </table>
           <div style={{ textAlign: 'right', marginTop: 12 }}>
             <button className="btn btn-primary" onClick={handleConfirm}>确定</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderImportPreviewModal() {
+    if (!importPreview) return null;
+    const { dateItems, warnings } = importPreview;
+    const totalItems = dateItems.reduce((s, di) => s + di.items.length, 0);
+    const totalQty = dateItems.reduce((s, di) => s + di.items.reduce((ss, it) => ss + it.quantity, 0), 0);
+    const overflowWarnings = warnings.filter(w => w.type === 'install_overflow');
+    const nameWarnings = warnings.filter(w => w.type === 'name_mismatch');
+
+    return (
+      <div className="modal-overlay" onClick={() => setShowImportPreview(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 680 }}>
+          <div className="modal-header">
+            <span>预览导入数据 — 安装记录</span>
+            <button className="btn btn-sm" onClick={() => setShowImportPreview(false)}>✕</button>
+          </div>
+
+          <div style={{ marginBottom: 12, fontSize: 13 }}>
+            将创建 <strong>{dateItems.length}</strong> 条安装记录，共 <strong>{totalItems}</strong> 项物料、<strong>{totalQty}</strong> 件
+          </div>
+
+          {overflowWarnings.length > 0 && (
+            <div style={{ marginBottom: 12, padding: '8px 12px', background: '#ffebee', border: '1px solid #ef5350', borderRadius: 4, fontSize: 12 }}>
+              <div style={{ fontWeight: 600, color: '#c62828', marginBottom: 4 }}>🔴 超已发量警告（不阻塞导入）：</div>
+              {overflowWarnings.map((w, i) => (
+                <div key={i} style={{ marginBottom: 2 }}>
+                  {w.date} — <strong>{w.itemName}</strong>：已装 {w.installed}，本次导入 {w.importing}，
+                  已发量 {w.shipped}，超出 {w.installed + w.importing - w.shipped}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {nameWarnings.length > 0 && (
+            <div style={{ marginBottom: 12, padding: '8px 12px', background: '#e3f2fd', border: '1px solid #2196f3', borderRadius: 4, fontSize: 12 }}>
+              <div style={{ fontWeight: 600, color: '#1565c0', marginBottom: 4 }}>ℹ️ 物料名称不匹配（不阻塞导入）：</div>
+              {nameWarnings.map((w, i) => (
+                <div key={i}>第 {w.row} 行：预期「{w.itemName}」，Excel 中为「{w.rowName}」</div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+            <table style={{ fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: '#e3f2fd' }}>
+                  <th>日期</th>
+                  <th style={{ textAlign: 'right' }}>物料数</th>
+                  <th style={{ textAlign: 'right' }}>总件数</th>
+                  <th>包含物料</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dateItems.map((di, idx) => (
+                  <tr key={idx} style={idx % 2 === 0 ? { background: '#f9f9f9' } : undefined}>
+                    <td><strong>{di.date}</strong></td>
+                    <td style={{ textAlign: 'right' }}>{di.items.length}</td>
+                    <td style={{ textAlign: 'right' }}>{di.items.reduce((s, it) => s + it.quantity, 0)}</td>
+                    <td style={{ fontSize: 11, color: '#666' }}>
+                      {di.items.map(it => `${it.name}×${it.quantity}`).join('、')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => setShowImportPreview(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleConfirmImport}>确认导入</button>
           </div>
         </div>
       </div>

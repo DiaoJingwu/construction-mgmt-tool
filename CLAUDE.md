@@ -98,7 +98,7 @@ Key invariants:
 ```js
 window.api.db.query(sql, params)          // SELECT → rows array
 window.api.db.run(sql, params)            // INSERT/UPDATE/DELETE → { changes, lastInsertRowid }
-window.api.file.selectFiles(type)         // 'image' | 'pdf' | 'all' → file paths
+window.api.file.selectFiles(type)         // 'image' | 'pdf' | 'document' | 'all' → file paths
 window.api.file.saveFile(src)             // copy to app data → dest path
 window.api.file.readFile(path)            // → { data: base64, ext }
 window.api.file.deleteFile(path)

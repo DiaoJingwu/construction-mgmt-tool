@@ -11,8 +11,8 @@ export default function OutsourceDetailModal({
   onClose,
   onDelete,
   onEdit,
-  onUploadPdf,
-  onDeletePdf,
+  onUploadConfirmation,
+  onDeleteAttachment,
   onUploadImages,
   onDeleteImage,
   onOpenFile,
@@ -61,7 +61,9 @@ export default function OutsourceDetailModal({
   };
 
   const settled = !!order.is_settled;
-  const pdfAttachment = attachments.find(a => a.file_type === 'pdf');
+  const confirmationAttachments = attachments.filter(
+    a => a.file_type === 'pdf' || a.file_type === 'word' || a.file_type === 'image'
+  );
   const imageAttachments = attachments.filter(a => a.file_type === 'image');
 
   return (
@@ -147,21 +149,36 @@ export default function OutsourceDetailModal({
 
           <hr />
 
-          {/* Section 3: 确认单 PDF */}
+          {/* Section 3: 确认单附件 */}
           <section style={{ margin: '16px 0' }}>
-            <h4 style={{ marginBottom: 8 }}>确认单</h4>
-            {pdfAttachment ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: '#e8f5e9', borderRadius: 4 }}>
-                <span>📎 {pdfAttachment.original_name}</span>
-                <button className="btn btn-sm" onClick={() => onOpenFile(pdfAttachment.file_path)}>查看</button>
-                <button className="btn btn-sm" onClick={() => onUploadPdf(order.id)}>重传</button>
-                <button className="btn btn-sm btn-danger" onClick={() => onDeletePdf(pdfAttachment)}>删除</button>
-              </div>
-            ) : (
-              <button className="btn btn-primary" onClick={() => onUploadPdf(order.id)}>
-                📋 上传 PDF 确认
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h4>确认单</h4>
+              <button className="btn btn-sm" onClick={() => onUploadConfirmation(order.id)}>
+                {confirmationAttachments.length > 0 ? '+ 添加更多' : '📋 上传确认附件 (PDF/Word/图片)'}
               </button>
-            )}
+            </div>
+            {confirmationAttachments.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {confirmationAttachments.map(att => (
+                  <div
+                    key={att.id}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 8,
+                      padding: '6px 10px', background: '#e8f5e9', borderRadius: 4,
+                    }}
+                  >
+                    <span>📎 {att.original_name}</span>
+                    <button className="btn btn-sm" onClick={() => onOpenFile(att.file_path)}>查看</button>
+                    <button
+                      className="btn btn-sm btn-danger"
+                      onClick={() => onDeleteAttachment(att)}
+                    >
+                      删除
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </section>
 
           <hr />

@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('api', {
   contract: {
     update: (opts) => ipcRenderer.invoke('contract:update', opts),
   },
+  shipment: {
+    batchImport: (opts) => ipcRenderer.invoke('shipment:batchImport', opts),
+  },
+  installation: {
+    batchImport: (opts) => ipcRenderer.invoke('installation:batchImport', opts),
+  },
   word: {
     generateConfirmation: (opts) => ipcRenderer.invoke('word:generateConfirmation', opts),
     generateAcceptance: (opts) => ipcRenderer.invoke('word:generateAcceptance', opts),

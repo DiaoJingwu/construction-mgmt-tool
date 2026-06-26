@@ -239,37 +239,46 @@ export default function OutsourceTab({ contractId, onDataChange }) {
   };
 
   // Attachment handlers
-  const handleUploadPdf = async (orderId) => {
-    const files = await window.api.file.selectFiles('pdf');
+  const handleUploadConfirmation = async (orderId) => {
+    const files = await window.api.file.selectFiles('document');
     if (!files || files.length === 0) return;
 
-    const src = files[0];
-    const originalName = src.split(/[\\/]/).pop();
-
-    let dest = null;
-    try {
-      dest = await window.api.file.saveFile(src);
-      await window.api.db.run(
-        `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
-         VALUES (?, ?, 'pdf', ?, ?)`,
-        ['outsource', orderId, dest, originalName]
-      );
+    const newAttachments = [];
+    for (const src of files) {
+      const originalName = src.split(/[\\/]/).pop();
       try {
-        await Promise.all([loadData(), onDataChange?.()]);
-      } catch (e) {
-        alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
-      }
-    } catch (e) {
-      if (dest) {
-        try { await window.api.file.deleteFile(dest); } catch {}
-      }
-      try {
-        await window.api.db.run(
-          `DELETE FROM attachments WHERE source_type = 'outsource' AND source_id = ? AND file_path = ?`,
-          [orderId, dest]
+        const dest = await window.api.file.saveFile(src);
+        const ext = originalName.split('.').pop().toLowerCase();
+        let fileType;
+        if (ext === 'pdf') {
+          fileType = 'pdf';
+        } else if (ext === 'doc' || ext === 'docx') {
+          fileType = 'word';
+        } else {
+          fileType = 'image';
+        }
+        const result = await window.api.db.run(
+          `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
+           VALUES (?, ?, ?, ?, ?)`,
+          ['outsource', orderId, fileType, dest, originalName]
         );
-      } catch {}
-      alert('上传失败: ' + (e.message || e));
+        newAttachments.push({
+          id: result.lastInsertRowid,
+          source_type: 'outsource',
+          source_id: orderId,
+          file_type: fileType,
+          file_path: dest,
+          original_name: originalName,
+        });
+      } catch (e) {
+        alert(`上传 ${originalName} 失败: ${e.message || e}`);
+      }
+    }
+    if (newAttachments.length > 0) {
+      setAttachments(prev => ({
+        ...prev,
+        [orderId]: [...(prev[orderId] || []), ...newAttachments],
+      }));
     }
   };
 
@@ -407,8 +416,8 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             onClose={() => setDetailId(null)}
             onDelete={handleDelete}
             onEdit={handleEdit}
-            onUploadPdf={handleUploadPdf}
-            onDeletePdf={handleDeleteAttachment}
+            onUploadConfirmation={handleUploadConfirmation}
+            onDeleteAttachment={handleDeleteAttachment}
             onUploadImages={(items) => handleUploadImages(detailId, items)}
             onDeleteImage={handleDeleteAttachment}
             onOpenFile={handleOpenFile}

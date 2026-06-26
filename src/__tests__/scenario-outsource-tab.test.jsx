@@ -190,7 +190,7 @@ describe('Scenario: 外协记录tab页', () => {
     });
   });
 
-  it('详情模态框渲染4个section（明细/结算/PDF/图片库）', async () => {
+  it('详情模态框渲染4个section（明细/结算/确认单/图片库）', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
@@ -283,17 +283,17 @@ describe('Scenario: 外协记录tab页', () => {
     expect(screen.getByText('取消结算')).toBeInTheDocument();
   });
 
-  // === Attachment: PDF Tests ===
+  // === Attachment: Confirmation Tests ===
 
-  it('无PDF时显示上传PDF按钮', async () => {
+  it('无确认附件时显示上传按钮', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText('📋 上传 PDF 确认')).toBeInTheDocument();
+    expect(screen.getByText(/上传确认附件/)).toBeInTheDocument();
   });
 
-  it('有PDF时显示文件名和操作按钮', async () => {
+  it('有PDF附件时显示文件名和添加更多', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.startsWith('SELECT * FROM outsource_orders')) {
         return [
@@ -315,7 +315,82 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText(/外协详情/));
     expect(screen.getByText(/确认单\.pdf/)).toBeInTheDocument();
     expect(screen.getByText('查看')).toBeInTheDocument();
-    expect(screen.getByText('重传')).toBeInTheDocument();
+    expect(screen.getByText(/添加更多/)).toBeInTheDocument();
+  });
+
+  it('有Word附件时同样显示', async () => {
+    window.api.db.query.mockImplementation(async (sql) => {
+      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+        return [
+          { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
+        ];
+      }
+      if (sql.startsWith('SELECT * FROM outsource_items')) return buildMockItems(1);
+      if (sql.includes('SELECT * FROM attachments')) {
+        return [
+          { id: 2, source_type: 'outsource', source_id: 1, file_type: 'word', file_path: 'C:\\test\\confirm.docx', original_name: '确认单.docx' },
+        ];
+      }
+      return [];
+    });
+
+    render(<OutsourceTab contractId={contractId} />);
+    await waitFor(() => screen.getByText('施工单位A'));
+    fireEvent.click(screen.getByText('施工单位A'));
+    await waitFor(() => screen.getByText(/外协详情/));
+    expect(screen.getByText(/确认单\.docx/)).toBeInTheDocument();
+  });
+
+  it('有图片附件时同样显示', async () => {
+    window.api.db.query.mockImplementation(async (sql) => {
+      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+        return [
+          { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
+        ];
+      }
+      if (sql.startsWith('SELECT * FROM outsource_items')) return buildMockItems(1);
+      if (sql.includes('SELECT * FROM attachments')) {
+        return [
+          { id: 3, source_type: 'outsource', source_id: 1, file_type: 'image', file_path: 'C:\\test\\photo.jpg', original_name: '现场照片.jpg' },
+        ];
+      }
+      return [];
+    });
+
+    render(<OutsourceTab contractId={contractId} />);
+    await waitFor(() => screen.getByText('施工单位A'));
+    fireEvent.click(screen.getByText('施工单位A'));
+    await waitFor(() => screen.getByText(/外协详情/));
+    expect(screen.getByText(/现场照片\.jpg/)).toBeInTheDocument();
+  });
+
+  it('多个混合附件同时显示', async () => {
+    window.api.db.query.mockImplementation(async (sql) => {
+      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+        return [
+          { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
+        ];
+      }
+      if (sql.startsWith('SELECT * FROM outsource_items')) return buildMockItems(1);
+      if (sql.includes('SELECT * FROM attachments')) {
+        return [
+          { id: 1, source_type: 'outsource', source_id: 1, file_type: 'pdf', file_path: 'C:\\test\\a.pdf', original_name: '确认单.pdf' },
+          { id: 2, source_type: 'outsource', source_id: 1, file_type: 'word', file_path: 'C:\\test\\b.docx', original_name: '说明.docx' },
+          { id: 3, source_type: 'outsource', source_id: 1, file_type: 'image', file_path: 'C:\\test\\c.jpg', original_name: '照片.jpg' },
+        ];
+      }
+      return [];
+    });
+
+    render(<OutsourceTab contractId={contractId} />);
+    await waitFor(() => screen.getByText('施工单位A'));
+    fireEvent.click(screen.getByText('施工单位A'));
+    await waitFor(() => screen.getByText(/外协详情/));
+    expect(screen.getByText(/确认单\.pdf/)).toBeInTheDocument();
+    expect(screen.getByText(/说明\.docx/)).toBeInTheDocument();
+    expect(screen.getByText(/照片\.jpg/)).toBeInTheDocument();
+    const deleteButtons = screen.getAllByText('删除');
+    expect(deleteButtons.length).toBeGreaterThanOrEqual(3);
   });
 
   // === Attachment: Image Tests ===
