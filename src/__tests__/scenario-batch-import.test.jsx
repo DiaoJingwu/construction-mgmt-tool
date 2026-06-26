@@ -183,6 +183,28 @@ describe('Batch import - Shipments tab', () => {
     expect(screen.getByText(/Different Name/)).toBeInTheDocument();
   });
 
+  test('import parses Excel serial date numbers in header', async () => {
+    window.api.dialog.selectExcel.mockResolvedValue('C:\\test\\import.xlsx');
+    // Header with Excel serial dates (45806 = 2025-05-28, 45825 = 2025-06-16)
+    window.api.excel.parseWorkbook.mockResolvedValue([
+      ['序号', '设备名称', '规格型号', '单位', '合同量', '单价', '总价', 45806, 45825],
+      [1, '200万POE枪机', 'DS-2CD2T47', '台', 10, 325, 3250, 5, 3],
+      [2, '枪机支架', 'DS-1212ZJ', '个', 10, 35, 350, 2, ''],
+    ]);
+
+    renderContractDetail();
+    await navigateToTab('发货记录');
+
+    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    await waitFor(() => {
+      expect(screen.getByText('预览导入数据 — 发货记录')).toBeInTheDocument();
+    });
+
+    // Serial numbers should be converted to ISO dates
+    expect(screen.getByText('2025-05-28')).toBeInTheDocument();
+    expect(screen.getByText('2025-06-16')).toBeInTheDocument();
+  });
+
   test('empty date columns shows alert', async () => {
     window.api.dialog.selectExcel.mockResolvedValue('C:\\test\\import.xlsx');
     // No date-formatted columns

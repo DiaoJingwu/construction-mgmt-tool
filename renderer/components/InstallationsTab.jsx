@@ -339,11 +339,24 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
 
     const headerRow = rows[0];
     const dateCols = [];
+    const excelEpoch = new Date(1899, 11, 30);
     for (let c = 7; c < headerRow.length; c++) {
-      const val = String(headerRow[c] || '').trim();
-      if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(val)) {
-        const parts = val.split(/[-/]/);
-        const normalized = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      const rawVal = headerRow[c];
+      const strVal = String(rawVal || '').trim();
+      let normalized = null;
+
+      // Try ISO date string: YYYY-MM-DD or YYYY/MM/DD
+      if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(strVal)) {
+        const parts = strVal.split(/[-/]/);
+        normalized = `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      }
+      // Try Excel serial date number (5-digit integer roughly 40000-60000 for years ~2010-2060)
+      else if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 40000 && rawVal < 60000 && rawVal === Math.floor(rawVal)) {
+        const d = new Date(excelEpoch.getTime() + rawVal * 86400000);
+        normalized = d.toISOString().slice(0, 10);
+      }
+
+      if (normalized) {
         dateCols.push({ colIndex: c, date: normalized });
       }
     }
