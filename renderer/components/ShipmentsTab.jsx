@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ShipmentCard from './ShipmentCard';
 import ShipmentDetailModal from './ShipmentDetailModal';
-import { MARKER, getItemMarkerInfo } from '../utils/marker';
+import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 
 export default function ShipmentsTab({ contractId, items, onDataChange }) {
   const [shipments, setShipments] = useState([]);
@@ -386,7 +386,9 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
   // Sort items same as report: by is_supplement, sort_order
   const getSortedItems = () => {
     return [...items].sort((a, b) => {
-      if ((a.is_supplement || 0) !== (b.is_supplement || 0)) return (a.is_supplement || 0) - (b.is_supplement || 0);
+      const ga = getMarkerGroupOrder(a.is_supplement);
+      const gb = getMarkerGroupOrder(b.is_supplement);
+      if (ga !== gb) return ga - gb;
       return (a.sort_order || 0) - (b.sort_order || 0);
     });
   };

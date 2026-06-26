@@ -97,7 +97,7 @@ export default function Dashboard() {
     try {
       const [contractData, itemsData, shipmentsData, installsData, outsourcesData] = await Promise.all([
         window.api.db.query('SELECT * FROM contracts WHERE id = ?', [selectedId]),
-        window.api.db.query('SELECT * FROM contract_items WHERE contract_id = ? ORDER BY is_supplement, sort_order', [selectedId]),
+        window.api.db.query('SELECT * FROM contract_items WHERE contract_id = ? ORDER BY CASE is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END, sort_order', [selectedId]),
         window.api.db.query(
           `SELECT s.record_date, s.doc_no, si.item_id, si.quantity, ci.name, ci.spec, ci.unit, ci.unit_price
            FROM shipments s JOIN shipment_items si ON s.id = si.shipment_id

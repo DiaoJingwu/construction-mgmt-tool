@@ -59,7 +59,7 @@ export default function ContractDetail() {
       setContract(contractData[0]);
 
       const itemsData = await window.api.db.query(
-        'SELECT * FROM contract_items WHERE contract_id = ? ORDER BY is_supplement, sort_order, id',
+        'SELECT * FROM contract_items WHERE contract_id = ? ORDER BY CASE is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END, sort_order, id',
         [contractId]
       );
       setItems(itemsData);
@@ -116,11 +116,26 @@ export default function ContractDetail() {
     const total_price = f.quantity * f.unit_price;
 
     if (editingItem) {
+      const oldMarker = editingItem.is_supplement;
+      const newMarker = f.is_supplement;
+
       await window.api.db.run(
         `UPDATE contract_items SET category=?, name=?, spec=?, unit=?, quantity=?, unit_price=?, total_price=?, remark=?, is_supplement=?
          WHERE id=?`,
-        [f.category, f.name, f.spec, f.unit, f.quantity, f.unit_price, total_price, f.remark, f.is_supplement, editingItem.id]
+        [f.category, f.name, f.spec, f.unit, f.quantity, f.unit_price, total_price, f.remark, newMarker, editingItem.id]
       );
+
+      // 外转补：sort_order 排在现有增补项后面
+      if (oldMarker === MARKER.OUTSIDE_CONTRACT && newMarker === MARKER.SUPPLEMENT) {
+        const existingSupplements = items.filter(i => i.is_supplement === MARKER.SUPPLEMENT);
+        const nextSortOrder = existingSupplements.length > 0
+          ? Math.max(...existingSupplements.map(i => i.sort_order || 0)) + 1
+          : 1;
+        await window.api.db.run(
+          `UPDATE contract_items SET sort_order = ? WHERE id = ?`,
+          [nextSortOrder, editingItem.id]
+        );
+      }
     } else {
       // 按 is_supplement 分组计算 sort_order，增补项排在普通项之后
       const sameGroup = items.filter(it => it.is_supplement === f.is_supplement);
@@ -675,11 +690,20 @@ export default function ContractDetail() {
     const handleBatchConfirm = async () => {
       const ids = outsideItems.filter(i => batchMarkerSelected[i.id]).map(i => i.id);
       if (ids.length === 0) return;
-      const placeholders = ids.map(() => '?').join(',');
-      await window.api.db.run(
-        `UPDATE contract_items SET is_supplement = ${MARKER.SUPPLEMENT} WHERE id IN (${placeholders})`,
-        ids
-      );
+
+      // 外转补：sort_order 排在现有增补项后面
+      const existingSupplements = items.filter(i => i.is_supplement === MARKER.SUPPLEMENT);
+      let nextSortOrder = existingSupplements.length > 0
+        ? Math.max(...existingSupplements.map(i => i.sort_order || 0)) + 1
+        : 1;
+
+      for (const id of ids) {
+        await window.api.db.run(
+          `UPDATE contract_items SET is_supplement = ?, sort_order = ? WHERE id = ?`,
+          [MARKER.SUPPLEMENT, nextSortOrder++, id]
+        );
+      }
+
       setShowBatchMarkerModal(false);
       setBatchMarkerSelected({});
       loadData();

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import InstallationCard from './InstallationCard';
 import InstallationDetailModal from './InstallationDetailModal';
-import { MARKER, getItemMarkerInfo } from '../utils/marker';
+import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 
 export default function InstallationsTab({ contractId, items, onDataChange }) {
   const [records, setRecords] = useState([]);
@@ -356,7 +356,9 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
 
   const getSortedItems = () => {
     return [...items].sort((a, b) => {
-      if ((a.is_supplement || 0) !== (b.is_supplement || 0)) return (a.is_supplement || 0) - (b.is_supplement || 0);
+      const ga = getMarkerGroupOrder(a.is_supplement);
+      const gb = getMarkerGroupOrder(b.is_supplement);
+      if (ga !== gb) return ga - gb;
       return (a.sort_order || 0) - (b.sort_order || 0);
     });
   };

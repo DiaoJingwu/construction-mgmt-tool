@@ -267,7 +267,7 @@ function registerIpcHandlers() {
       `SELECT si.quantity AS ship_qty, ci.* FROM shipment_items si
        JOIN contract_items ci ON si.item_id = ci.id
        WHERE si.shipment_id = ?
-       ORDER BY ci.is_supplement, ci.sort_order, ci.id`,
+       ORDER BY CASE ci.is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END, ci.sort_order, ci.id`,
       [shipmentId]
     );
     const validItems = items.filter(it => it.ship_qty > 0);
@@ -425,7 +425,7 @@ function registerIpcHandlers() {
       `SELECT si.quantity AS ship_qty, ci.* FROM shipment_items si
        JOIN contract_items ci ON si.item_id = ci.id
        WHERE si.shipment_id IN (${placeholders})
-       ORDER BY ci.is_supplement, ci.sort_order, ci.id`,
+       ORDER BY CASE ci.is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END, ci.sort_order, ci.id`,
       shipmentIds
     );
 
@@ -440,8 +440,9 @@ function registerIpcHandlers() {
         merged[key] = { ...it };
       }
     }
+    const markerOrder = (v) => v === 1 ? 2 : v === 2 ? 1 : 0;
     const mergedItems = Object.values(merged).sort(
-      (a, b) => (a.is_supplement - b.is_supplement) || (a.sort_order - b.sort_order)
+      (a, b) => (markerOrder(a.is_supplement) - markerOrder(b.is_supplement)) || (a.sort_order - b.sort_order)
     );
     if (!mergedItems.length) throw new Error('无有效明细');
 
@@ -637,7 +638,7 @@ function registerIpcHandlers() {
       `SELECT ii.quantity AS inst_qty, ci.* FROM installation_items ii
        JOIN contract_items ci ON ii.item_id = ci.id
        WHERE ii.installation_id IN (${placeholders})
-       ORDER BY ci.is_supplement, ci.sort_order, ci.id`,
+       ORDER BY CASE ci.is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END, ci.sort_order, ci.id`,
       installationIds
     );
 
@@ -652,8 +653,9 @@ function registerIpcHandlers() {
         merged[key] = { ...it };
       }
     }
+    const markerOrder = (v) => v === 1 ? 2 : v === 2 ? 1 : 0;
     const mergedItems = Object.values(merged).sort(
-      (a, b) => (a.is_supplement - b.is_supplement) || (a.sort_order - b.sort_order)
+      (a, b) => (markerOrder(a.is_supplement) - markerOrder(b.is_supplement)) || (a.sort_order - b.sort_order)
     );
     if (!mergedItems.length) throw new Error('无有效明细');
 
