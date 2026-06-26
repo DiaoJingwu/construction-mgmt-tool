@@ -587,9 +587,9 @@ describe('场景 11.4：列表内部切换联动', () => {
       // 卡片内容里含"枪机X"和"5"（以表格形式展示）
       const card = document.querySelector('.card');
       expect(card).toBeTruthy();
-      // Task 7 后：卡片显示摘要 "1 项 · 共 5 件" 而非内联 5 列表格
-      expect(card.textContent).toMatch(/1\s*项/);
-      expect(card.textContent).toMatch(/共\s*5\s*件/);
+      // 卡片显示设备名称和数量
+      expect(card.textContent).toMatch(/枪机X/);
+      expect(card.textContent).toMatch(/×5/);
     });
 
     // 验证：点击卡片可打开模态框，内嵌 5 列表格显示发货明细

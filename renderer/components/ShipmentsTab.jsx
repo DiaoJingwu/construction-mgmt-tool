@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ShipmentCard from './ShipmentCard';
 import ShipmentDetailModal from './ShipmentDetailModal';
+import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 
 export default function ShipmentsTab({ contractId, items, onDataChange }) {
@@ -26,6 +27,17 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
   // Batch import state
   const [showImportPreview, setShowImportPreview] = useState(false);
   const [importPreview, setImportPreview] = useState(null);
+
+  // Image viewer state
+  const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
+
+  const handleImageClick = (imageAttachments, startIndex) => {
+    setImageViewer({
+      visible: true,
+      images: (imageAttachments || []).map(a => ({ path: a.file_path, name: a.original_name })),
+      startIndex: startIndex || 0,
+    });
+  };
 
   const loadData = async () => {
     const data = await window.api.db.query(
@@ -600,6 +612,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
 
       {shipments.map(s => {
         const sItems = shipmentItems[s.id] || [];
+        const atts = attachmentsMap[s.id] || [];
+        const imageAtts = atts.filter(a => a.file_type === 'image');
         const summary = {
           itemCount: sItems.length,
           totalQty: sItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
@@ -609,7 +623,10 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             key={s.id}
             shipment={s}
             summary={summary}
+            items={sItems}
+            imageAttachments={imageAtts}
             onClick={setDetailId}
+            onImageClick={handleImageClick}
             onExportRequisition={handleExportRequisition}
           />
         );
@@ -633,12 +650,22 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             onEdit={handleEdit}
             onUploadPdf={handleConfirm}
             onDeletePdf={handleDeleteAttachment}
-            onUploadImages={(items) => handleUploadImages(detailId, items)}
+            onUploadImages={(imgs) => handleUploadImages(detailId, imgs)}
             onDeleteImage={handleDeleteAttachment}
             onOpenFile={handleOpenFile}
+            onImageClick={handleImageClick}
           />
         );
       })()}
+
+      {imageViewer.visible && (
+        <ImageViewer
+          images={imageViewer.images}
+          startIndex={imageViewer.startIndex}
+          visible={imageViewer.visible}
+          onClose={() => setImageViewer(prev => ({ ...prev, visible: false }))}
+        />
+      )}
     </div>
   );
 

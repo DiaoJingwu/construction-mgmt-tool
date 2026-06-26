@@ -1,7 +1,54 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 
-export default function InstallationCard({ installation, summary, onClick }) {
+function formatDeviceLine(items, maxShow = 3) {
+  if (!items || items.length === 0) return '暂无明细';
+  const shown = items.slice(0, maxShow);
+  const text = shown.map(it => `${it.name} ×${it.quantity}`).join('、');
+  if (items.length > maxShow) {
+    return `${text} ...等${items.length}项`;
+  }
+  return text;
+}
+
+export default function InstallationCard({ installation, summary, items, imageAttachments, onClick, onImageClick }) {
   const confirmed = !!installation.customer_confirmed;
+  const images = imageAttachments || [];
+
+  // Load card-level thumbnails (first 4 images)
+  const [thumbnails, setThumbnails] = useState({});
+  const [thumbLoadError, setThumbLoadError] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const toLoad = images.slice(0, 4);
+
+    async function load() {
+      const results = {};
+      const errors = {};
+      for (const img of toLoad) {
+        try {
+          const result = await window.api.file.readFile(img.file_path);
+          if (!cancelled) {
+            if (result && result.data) {
+              const ext = (result.ext || '.jpg').replace('.', '');
+              results[img.id] = `data:image/${ext};base64,${result.data}`;
+            } else {
+              errors[img.id] = true;
+            }
+          }
+        } catch {
+          if (!cancelled) errors[img.id] = true;
+        }
+      }
+      if (!cancelled) {
+        setThumbnails(results);
+        setThumbLoadError(errors);
+      }
+    }
+
+    if (toLoad.length > 0) load();
+    return () => { cancelled = true; };
+  }, [images.slice(0, 4).map(a => a.id).join(',')]);
 
   return (
     <div
@@ -27,7 +74,7 @@ export default function InstallationCard({ installation, summary, onClick }) {
             )}
           </div>
           <div style={{ fontSize: 12, color: '#666' }}>
-            {summary.itemCount} 项 · 共 {summary.totalQty} 件
+            {items ? formatDeviceLine(items) : `${summary.itemCount} 项 · 共 ${summary.totalQty} 件`}
           </div>
         </div>
         <div>
@@ -38,6 +85,49 @@ export default function InstallationCard({ installation, summary, onClick }) {
           )}
         </div>
       </div>
+
+      {/* Image thumbnails */}
+      {images.length > 0 && (
+        <div
+          style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #eee', display: 'flex', alignItems: 'center', gap: 6 }}
+          onClick={e => e.stopPropagation()}
+          onKeyDown={e => e.stopPropagation()}
+        >
+          {images.slice(0, 4).map((img, idx) => (
+            <div
+              key={img.id}
+              style={{
+                width: 56, height: 56, borderRadius: 4, overflow: 'hidden',
+                background: '#f0f0f0', cursor: 'pointer', flexShrink: 0,
+              }}
+              onClick={(e) => { e.stopPropagation(); onImageClick?.(images, idx); }}
+            >
+              {thumbnails[img.id] ? (
+                <img src={thumbnails[img.id]} alt={img.original_name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : thumbLoadError[img.id] ? (
+                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: '#999' }}>
+                  🖼
+                </div>
+              ) : (
+                <div style={{ width: '100%', height: '100%', background: '#e8e8e8' }} />
+              )}
+            </div>
+          ))}
+          {images.length > 4 && (
+            <div
+              style={{
+                width: 56, height: 56, borderRadius: 4, background: 'rgba(0,0,0,0.6)',
+                color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 14, fontWeight: 600, cursor: 'pointer', flexShrink: 0,
+              }}
+              onClick={(e) => { e.stopPropagation(); onImageClick?.(images, 4); }}
+            >
+              +{images.length - 4}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

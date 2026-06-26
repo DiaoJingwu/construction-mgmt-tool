@@ -33,8 +33,8 @@ describe('Scenario: 发货详情模态框', () => {
 
   it('点击摘要卡片打开详情模态框', async () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
-    fireEvent.click(screen.getByText(/1 项 · 共 5 件/));
+    await waitFor(() => screen.getByText('设备A ×5'));
+    fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => {
       expect(screen.getByText('发货详情 · 2026-06-20 · SH-001')).toBeInTheDocument();
     });
@@ -42,8 +42,8 @@ describe('Scenario: 发货详情模态框', () => {
 
   it('模态框渲染 3 个 section（明细/PDF/图片库）', async () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
-    fireEvent.click(screen.getByText(/1 项 · 共 5 件/));
+    await waitFor(() => screen.getByText('设备A ×5'));
+    fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
     expect(screen.getByText(/发货明细/)).toBeInTheDocument();
     expect(screen.getByText(/客户确认单/)).toBeInTheDocument();
@@ -52,8 +52,8 @@ describe('Scenario: 发货详情模态框', () => {
 
   it('关闭按钮关闭模态框', async () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
-    fireEvent.click(screen.getByText(/1 项 · 共 5 件/));
+    await waitFor(() => screen.getByText('设备A ×5'));
+    fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
     fireEvent.click(screen.getByText('关闭'));
     await waitFor(() => {
@@ -66,8 +66,8 @@ describe('Scenario: 发货详情模态框', () => {
     const onDataChange = jest.fn().mockResolvedValue();
 
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={onDataChange} />);
-    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
-    fireEvent.click(screen.getByText(/1 项 · 共 5 件/));
+    await waitFor(() => screen.getByText('设备A ×5'));
+    fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
 
     fireEvent.click(screen.getByText('删除发货记录'));

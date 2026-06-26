@@ -12,6 +12,7 @@ export default function InstallationDetailModal({
   onUploadImages,
   onDeleteImage,
   onOpenFile,
+  onImageClick,
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -127,7 +128,7 @@ export default function InstallationDetailModal({
             </div>
             {imageAttachments.length > 0 ? (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 80px)', gap: 8, marginBottom: 8 }}>
-                {imageAttachments.map(img => (
+                {imageAttachments.map((img, idx) => (
                   <div
                     key={img.id}
                     data-testid={`thumbnail-${img.id}`}
@@ -137,7 +138,7 @@ export default function InstallationDetailModal({
                       src={`file:///${img.file_path.replace(/\\/g, '/').replace(/^\/+/, '')}`}
                       alt={img.original_name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }}
-                      onClick={() => onOpenFile(img.file_path)}
+                      onClick={() => onImageClick ? onImageClick(imageAttachments, idx) : onOpenFile(img.file_path)}
                     />
                     <button
                       data-testid={`thumb-delete-${img.id}`}

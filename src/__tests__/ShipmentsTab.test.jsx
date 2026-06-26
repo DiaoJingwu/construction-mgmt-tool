@@ -533,7 +533,7 @@ describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
 });
 
 describe('ShipmentCard integration', () => {
-  it('shows summary line "1 项 · 共 5 件" on card', async () => {
+  it('shows device name and quantity on card', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.startsWith('SELECT * FROM shipments')) {
         return [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }];
@@ -547,7 +547,7 @@ describe('ShipmentCard integration', () => {
 
     render(<ShipmentsTab contractId={1} items={[{ id: 1, name: '设备A' }]} onDataChange={jest.fn()} />);
     await waitFor(() => {
-      expect(screen.getByText(/1 项 · 共 5 件/)).toBeInTheDocument();
+      expect(screen.getByText('设备A ×5')).toBeInTheDocument();
     });
   });
 
@@ -564,7 +564,7 @@ describe('ShipmentCard integration', () => {
     });
 
     render(<ShipmentsTab contractId={1} items={[{ id: 1, name: '设备A' }]} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
+    await waitFor(() => screen.getByText('设备A ×5'));
     fireEvent.click(screen.getByRole('button', { name: /2026-06-20/ }));
     await waitFor(() => {
       expect(screen.getByText('发货详情 · 2026-06-20 · SH-001')).toBeInTheDocument();

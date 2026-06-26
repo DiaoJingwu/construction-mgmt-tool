@@ -47,8 +47,8 @@ describe('Scenario: 图片上传与删除', () => {
     window.api.file.saveFile.mockResolvedValueOnce('C:\\fake\\img1.png');
 
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
-    fireEvent.click(screen.getByText(/1 项 · 共 5 件/));
+    await waitFor(() => screen.getByText('设备A ×5'));
+    fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
 
     fireEvent.click(screen.getByText(/\+ 上传图片/));
@@ -68,8 +68,8 @@ describe('Scenario: 图片上传与删除', () => {
     window.alert = jest.fn();
 
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
-    fireEvent.click(screen.getByText(/1 项 · 共 5 件/));
+    await waitFor(() => screen.getByText('设备A ×5'));
+    fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
 
     const dropZone = screen.getByTestId('drop-zone');
@@ -97,8 +97,8 @@ describe('Scenario: 图片上传与删除', () => {
     window.alert = jest.fn();
 
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
-    fireEvent.click(screen.getByText(/1 项 · 共 5 件/));
+    await waitFor(() => screen.getByText('设备A ×5'));
+    fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
 
     const dropZone = screen.getByTestId('drop-zone');
@@ -145,8 +145,8 @@ describe('Scenario: 图片上传与删除', () => {
     window.confirm = jest.fn(() => true);
 
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/1 项 · 共 5 件/));
-    fireEvent.click(screen.getByText(/1 项 · 共 5 件/));
+    await waitFor(() => screen.getByText('设备A ×5'));
+    fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
     await waitFor(() => screen.getByTestId('thumbnail-50'));
 
