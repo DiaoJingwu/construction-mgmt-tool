@@ -410,7 +410,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
 
     const headerRow = rows[0];
     const dateCols = [];
-    const excelEpoch = new Date(1899, 11, 30);
+    const excelEpochMs = Date.UTC(1899, 11, 30);
     for (let c = 7; c < headerRow.length; c++) {
       const rawVal = headerRow[c];
       const strVal = String(rawVal || '').trim();
@@ -423,7 +423,9 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       }
       // Try Excel serial date number (5-digit integer roughly 40000-60000 for years ~2010-2060)
       else if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal > 40000 && rawVal < 60000 && rawVal === Math.floor(rawVal)) {
-        const d = new Date(excelEpoch.getTime() + rawVal * 86400000);
+        // Excel 1900 闰年 bug: 序列号 > 60 时需减 1 天(Excel 包含了不存在的 1900-02-29)
+        const adjustedSerial = rawVal > 60 ? rawVal - 1 : rawVal;
+        const d = new Date(excelEpochMs + adjustedSerial * 86400000);
         normalized = d.toISOString().slice(0, 10);
       }
 

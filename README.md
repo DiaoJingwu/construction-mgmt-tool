@@ -72,4 +72,4 @@ npx jest src/__tests__/database.test.js
 npm run test:watch
 ```
 
-测试覆盖：54 套件 / 381 用例（截止 2026-06-23，1 个已知不稳定用例 scenario-6.4）。
+测试覆盖：60 套件 / 461 用例（截止 2026-06-26）。

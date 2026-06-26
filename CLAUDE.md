@@ -135,12 +135,13 @@ No Redux or external state library. Each component manages its own state via `us
 
 Working:
 - Contract item list — Excel import (scenario 3.7) and Excel export (scenario 3.8)
-- ShipmentsTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, customer confirmation; per-card 请购单 (Excel) export; toolbar 导出到货确认单 (Word) with multi-select
-- InstallationsTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, customer confirmation; toolbar 导出项目验收单 (Word) with multi-select
+- ShipmentsTab — cards show device names×quantities (e.g. 摄像头×4、交换机×2) and up to 4 image thumbnails; detail-modal with in-app ImageViewer (replaces OS viewer for images), PDF upload, customer confirmation; per-card 请购单 (Excel) export; toolbar 导出到货确认单 (Word) with multi-select
+- InstallationsTab — same card device names + thumbnails + in-app ImageViewer pattern as ShipmentsTab; toolbar 导出项目验收单 (Word) with multi-select
+- ImageViewer component — reusable lightbox loads images as base64 via `readFile`, supports arrow key nav, preloads adjacent, Escape/backdrop close
 - OutsourceTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, settlement toggle, Excel import/export from detail modal
 - Contract metadata editing — 7-field modal (contract_no, party_a, party_b, signing_date, start_date, end_date, acceptance_standard)
 - Two-layer delete confirmation — requires typing full contract name to delete
-- Database migrations — `runMigrations()` in database.js handles schema evolution (current v3)
+- Database migrations — `runMigrations()` in database.js handles schema evolution (current v4)
 
 Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
 - ShipmentReport / InstallReport "导出Excel" buttons (B4, B5)
