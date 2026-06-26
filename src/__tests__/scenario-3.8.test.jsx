@@ -136,13 +136,13 @@ describe('场景 3.8 导出 Excel 清单', () => {
     // 4. 行数：表头 1 行 + 数据 3 行 = 4 行；与表格行数（3 条清单项）一致
     expect(callArg.sheets[0].rows).toHaveLength(mockItems.length + 1);
 
-    // 5. 表头内容（12 列布局，index 10 是「增补」、index 11 是「备注」）
+    // 5. 表头内容（12 列布局，index 10 是「标记(0普通/1合同外/2增补)」、index 11 是「备注」）
     const header = callArg.sheets[0].rows[0];
     expect(header).toEqual([
       '序号', '系统分类', '设备名称', '规格型号', '单位',
-      '合同数量', '单价', '总价', '已发货', '已安装', '增补', '备注',
+      '合同数量', '单价', '总价', '已发货', '已安装', '标记(0普通/1合同外/2增补)', '备注',
     ]);
-    expect(header[10]).toBe('增补');  // 增补列在 index 10
+    expect(header[10]).toBe('标记(0普通/1合同外/2增补)');  // 标记列在 index 10
     expect(header[11]).toBe('备注');  // 备注列在 index 11
 
     // 6. 数据行第 1 行对应「200万POE枪机」

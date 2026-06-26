@@ -142,8 +142,8 @@ describe('Contract items tab - export Excel', () => {
 
     const callArgs = window.api.excel.generateWorkbook.mock.calls[0][0];
     const header = callArgs.sheets[0].rows[0];
-    expect(header).toContain('增补');
-    expect(header.indexOf('增补')).toBe(10); // 0-indexed: position 11
+    expect(header).toContain('标记(0普通/1合同外/2增补)');
+    expect(header.indexOf('标记(0普通/1合同外/2增补)')).toBe(10); // 0-indexed: position 11
     expect(header.indexOf('备注')).toBe(11);
     // Verify NO "补:" prefix in 系统分类 column for any item
     const dataRow = callArgs.sheets[0].rows[1];

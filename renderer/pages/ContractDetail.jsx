@@ -190,7 +190,7 @@ export default function ContractDetail() {
   const handleExportItems = async () => {
     try {
       const rows = [
-        ['序号', '系统分类', '设备名称', '规格型号', '单位', '合同数量', '单价', '总价', '已发货', '已安装', '增补', '备注'],
+        ['序号', '系统分类', '设备名称', '规格型号', '单位', '合同数量', '单价', '总价', '已发货', '已安装', '标记(0普通/1合同外/2增补)', '备注'],
         ...items.map((item, idx) => [
           idx + 1,
           item.category || '',
@@ -493,7 +493,6 @@ export default function ContractDetail() {
         <div className="toolbar">
           <div className="toolbar-left">
             <button className="btn btn-primary" onClick={() => openNewItemModal(MARKER.REGULAR)}>新增清单项</button>
-            <button className="btn" onClick={() => openNewItemModal(MARKER.OUTSIDE_CONTRACT)}>新增合同外设备</button>
             {items.some(i => i.is_supplement === MARKER.OUTSIDE_CONTRACT) && (
               <button className="btn" onClick={() => { setBatchMarkerSelected({}); setShowBatchMarkerModal(true); }}>批量更改标记</button>
             )}
@@ -578,7 +577,7 @@ export default function ContractDetail() {
   function renderItemModal() {
     if (!showItemModal) return null;
     const isEdit = !!editingItem;
-    const title = editingItem ? '编辑清单项' : itemForm.is_supplement === MARKER.OUTSIDE_CONTRACT ? '新增合同外设备' : itemForm.is_supplement === MARKER.SUPPLEMENT ? '增补设备' : '新增清单项';
+    const title = editingItem ? '编辑清单项' : '新增清单项';
 
     return (
       <div className="modal-overlay" onClick={() => setShowItemModal(false)}>

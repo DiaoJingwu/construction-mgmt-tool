@@ -687,7 +687,9 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {formLines.filter(l => l.item_id).map((line, i) => (
+                  {formLines.filter(l => l.item_id).map((line, i) => {
+                    const exceed = (line.shipped || 0) + (line.quantity || 0) > (line.contract_qty || 0);
+                    return (
                     <tr key={line.item_id} style={getItemMarkerInfo(line.is_supplement || 0).bgColor ? { background: getItemMarkerInfo(line.is_supplement || 0).bgColor } : undefined}>
                       <td>
                         {getItemMarkerInfo(line.is_supplement || 0).prefix && <span style={{ color: getItemMarkerInfo(line.is_supplement || 0).textColor }}>{getItemMarkerInfo(line.is_supplement || 0).prefix}</span>}
@@ -705,12 +707,13 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                             setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
                           }}
                           min={0} />
+                        {exceed && <span style={{ color: '#c62828', fontSize: 11, marginLeft: 4 }}>超出</span>}
                       </td>
                       <td>
                         <button className="btn btn-sm" onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}>✕</button>
                       </td>
                     </tr>
-                  ))}
+                  );})}
                 </tbody>
               </table>
             </div>

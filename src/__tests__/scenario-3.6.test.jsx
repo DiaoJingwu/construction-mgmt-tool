@@ -93,10 +93,9 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
     fireEvent.change(select, { target: { value: '2' } });
     expect(select.value).toBe('2');
 
-    // 标题应切换为「增补设备」
-    await waitFor(() => {
-      expect(screen.getByText('增补设备')).toBeInTheDocument();
-    });
+    // 标题保持「新增清单项」（按钮已合并，标记类型通过 dropdown 选择）
+    // 使用 getAllByText 因为按钮和 modal 标题都包含此文本
+    expect(screen.getAllByText('新增清单项').length).toBeGreaterThanOrEqual(2);
   });
 
   test('3.6.2 填名称/数量/单价保存：触发 INSERT 且 is_supplement=2', async () => {
