@@ -261,11 +261,24 @@ if (overflowItems.length > 0) {
 
 ### 5.4 批量导入阻塞
 
-- **前端预检** `handleImportExcel`：在 `renderImportPreviewModal` 中，若 `overflowWarnings` 非空：
+- **前端预检** `handleImportExcel`：校验逻辑需要**跨所有 dateItems 累积数量**（当前代码仅逐项独立检查，不跨 import 累积）：
+  ```js
+  // 关键：用一个跨日期累积的 map，而非逐 import 独立检查
+  const accumulatedMap = { ...shippedMap }; // 从 DB 查询的已发货量
+  for (const di of dateItems) {
+    for (const diItem of di.items) {
+      accumulatedMap[diItem.item_id] = (accumulatedMap[diItem.item_id] || 0) + diItem.quantity;
+      if (accumulatedMap[diItem.item_id] > diItem.contract_qty) {
+        warnings.push({ type: 'ship_overflow', ... });
+      }
+    }
+  }
+  ```
+  若 `overflowWarnings` 非空：
   - 警告横幅从黄色(`#fff8e1`)改为红色(`#ffebee`)，文案从"⚠️ 超合同量警告（不阻塞导入）"改为"🔴 超合同量（以下记录将被拒绝导入）"
   - "确认导入"按钮隐藏（不渲染），预览弹窗仅保留"取消"按钮
   - 用户只能取消返回，修改 Excel 后重新导入
-- **后端** `shipment:batchImport` handler：加入二次校验（见第九节），不通过抛 Error（前端 catch 后 alert 展示错误信息）
+- **后端** `shipment:batchImport` handler：加入二次校验（见第九节，同样使用跨 imports 累积的 `shippedAcc` map），不通过抛 Error（前端 catch 后 alert 展示错误信息）
 
 ### 5.5 formLines 表格行（两处渲染位置）
 
@@ -349,9 +362,21 @@ if (overflowItems.length > 0) {
 
 ### 6.3 批量导入阻塞
 
-同发货 Tab 规则（5.4）：
+同发货 Tab 规则（5.4），前端预检同样需要跨所有 dateItems 累积已安装量：
+```js
+// 使用跨日期累积的 map
+const accumulatedInstalledMap = { ...installedMap }; // DB 已安装量
+for (const di of dateItems) {
+  for (const diItem of di.items) {
+    accumulatedInstalledMap[diItem.item_id] = (accumulatedInstalledMap[diItem.item_id] || 0) + diItem.quantity;
+    if (accumulatedInstalledMap[diItem.item_id] > (shippedMap[diItem.item_id] || 0)) {
+      warnings.push({ type: 'install_overflow', ... });
+    }
+  }
+}
+```
 - 警告横幅改为红色，"确认导入"按钮隐藏
-- 后端 `installation:batchImport` handler 加入二次校验
+- 后端 `installation:batchImport` handler 加入二次校验（跨 imports 累积安装量，同样模式）
 
 ---
 
