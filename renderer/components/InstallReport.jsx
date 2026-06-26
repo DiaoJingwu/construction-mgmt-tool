@@ -93,20 +93,17 @@ export default function InstallReport({ contractId, items }) {
               <td></td>
               <td style={{ textAlign: 'center' }}>{formatCurrency(items.reduce((s, i) => s + i.total_price, 0))}</td>
               {dates.map(d => {
-                const dayTotal = items.reduce((sum, item) => sum + (dataMap[`${item.id}-${d}`] || 0), 0);
-                return <td key={d} style={{ textAlign: 'center' }}>{dayTotal || 0}</td>;
+                const dayValue = items.reduce((sum, item) => sum + (dataMap[`${item.id}-${d}`] || 0) * item.unit_price, 0);
+                return <td key={d} style={{ textAlign: 'center' }}>{formatCurrency(dayValue)}</td>;
               })}
               {(() => {
-                const grandTotal = items.reduce((sum, item) => {
-                  return sum + dates.reduce((s, d) => s + (dataMap[`${item.id}-${d}`] || 0), 0);
-                }, 0);
                 const grandValue = items.reduce((sum, item) => {
                   const installed = dates.reduce((s, d) => s + (dataMap[`${item.id}-${d}`] || 0), 0);
                   return sum + installed * item.unit_price;
                 }, 0);
                 return (
                   <>
-                    <td style={{ textAlign: 'center' }}>{grandTotal}</td>
+                    <td style={{ textAlign: 'center' }}>{formatCurrency(grandValue)}</td>
                     <td style={{ textAlign: 'center' }}>{formatCurrency(grandValue)}</td>
                   </>
                 );
