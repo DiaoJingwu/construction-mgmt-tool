@@ -57,6 +57,7 @@ export default function InstallReport({ contractId, items }) {
               ))}
               <th style={{ textAlign: 'center', width: 50 }}>已装合计</th>
               <th style={{ textAlign: 'center', width: 55 }}>已装产值</th>
+              <th style={{ textAlign: 'center', width: 42 }}>剩余</th>
             </tr>
           </thead>
           <tbody>
@@ -82,6 +83,9 @@ export default function InstallReport({ contractId, items }) {
                   })}
                   <td style={{ textAlign: 'center', fontWeight: 600 }}>{totalInstalled || 0}</td>
                   <td style={{ textAlign: 'center' }}>{totalInstalled > 0 ? formatCurrency(totalInstalled * item.unit_price) : '-'}</td>
+                  <td style={{ textAlign: 'center', color: totalInstalled >= item.quantity ? '#888' : '#1565c0' }}>
+                    {Math.max(0, item.quantity - totalInstalled) || 0}
+                  </td>
                 </tr>
               );
             })}
@@ -101,10 +105,15 @@ export default function InstallReport({ contractId, items }) {
                   const installed = dates.reduce((s, d) => s + (dataMap[`${item.id}-${d}`] || 0), 0);
                   return sum + installed * item.unit_price;
                 }, 0);
+                const remainingValue = items.reduce((sum, item) => {
+                  const installed = dates.reduce((s, d) => s + (dataMap[`${item.id}-${d}`] || 0), 0);
+                  return sum + Math.max(0, item.quantity - installed) * item.unit_price;
+                }, 0);
                 return (
                   <>
                     <td style={{ textAlign: 'center' }}>{formatCurrency(grandValue)}</td>
                     <td style={{ textAlign: 'center' }}>{formatCurrency(grandValue)}</td>
+                    <td style={{ textAlign: 'center' }}>{formatCurrency(remainingValue)}</td>
                   </>
                 );
               })()}
