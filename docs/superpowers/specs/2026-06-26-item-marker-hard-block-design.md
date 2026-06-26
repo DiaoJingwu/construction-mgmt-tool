@@ -424,8 +424,11 @@ Line 138：`item.is_supplement ? '补:' + (item.category || '') : (item.category
 
 ```js
 // 校验阻塞 — 在 transaction 内部、INSERT 之前执行
+// 先收集所有错误再一次性抛出（避免只报告第一条）
 const shippedAcc = {};
 const contractQtyMap = {};
+const itemNameMap = {};
+const errors = [];
 for (const imp of imports) {
   for (const item of imp.items) {
     if (item.quantity <= 0) continue;
@@ -441,24 +444,33 @@ for (const imp of imports) {
         'SELECT name, quantity FROM contract_items WHERE id = ?', [item.item_id]
       );
       contractQtyMap[item.item_id] = ciRow?.quantity || 0;
+      itemNameMap[item.item_id] = ciRow?.name || item.item_id;
     }
     shippedAcc[item.item_id] += item.quantity;
     if (shippedAcc[item.item_id] > contractQtyMap[item.item_id]) {
-      throw new Error(`设备发货量超出合同量：${item.item_id}（累计 ${shippedAcc[item.item_id]} > 合同量 ${contractQtyMap[item.item_id]}）`);
+      errors.push(
+        `${itemNameMap[item.item_id]}：累计 ${shippedAcc[item.item_id]} > 合同量 ${contractQtyMap[item.item_id]}`
+      );
     }
   }
+}
+if (errors.length > 0) {
+  throw new Error('以下设备发货量超出合同量：\n' + errors.join('\n'));
 }
 ```
 
 ### `installation:batchImport`
 
-同理，校验 `已安装合计 + 本次 > 已发货合计`。
+同理，跨 imports 累积已安装量，收集全部超标项后一次性抛出：`已安装累计 + 本次 > 已发货总量`。
+
+
+
 
 ---
 
 ## 十、受影响的完整文件清单
 
-### 需要修改的源文件（11 个）
+### 需要修改的源文件（8 个）
 
 | 文件 | 变更类型 |
 |------|---------|
@@ -469,6 +481,7 @@ for (const imp of imports) {
 | `renderer/pages/Dashboard.jsx` | Line 138 前缀改为三态 |
 | `renderer/components/ShipmentsTab.jsx` | 阻塞校验 + 三态渲染 |
 | `renderer/components/InstallationsTab.jsx` | 阻塞校验 + 三态渲染 |
+| `renderer/utils/marker.js` | **新增** — `getItemMarkerInfo()` 公共函数 |
 
 ### 需要更新的测试文件（22 个）
 
