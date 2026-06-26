@@ -73,7 +73,7 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
   beforeEach(setupEmptyContract);
   afterEach(() => cleanup());
 
-  test('3.6.1 点「新增清单项」+ 勾选「标记为增补设备」：弹窗标题切换为「增补设备」且 is_supplement 勾选', async () => {
+  test('3.6.1 点「新增清单项」+ 选择「增补」标记：弹窗标题切换为「增补设备」', async () => {
     renderContractDetail();
     // 等待合同详情渲染
     expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
@@ -85,13 +85,13 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
     // 弹窗出现：默认标题为「新增清单项」。modal-header span 与 toolbar button 都含此文本
     await screen.findAllByText('新增清单项');
 
-    // 勾选框「标记为增补设备」应未勾选（默认）
-    const checkbox = screen.getByRole('checkbox', { name: /标记为增补设备/ });
-    expect(checkbox.checked).toBe(false);
+    // 标记下拉框默认为「普通」（is_supplement=0）
+    const select = screen.getByRole('combobox');
+    expect(select.value).toBe('0');
 
-    // 勾选「标记为增补设备」
-    fireEvent.click(checkbox);
-    expect(checkbox.checked).toBe(true);
+    // 选择「增补」
+    fireEvent.change(select, { target: { value: '2' } });
+    expect(select.value).toBe('2');
 
     // 标题应切换为「增补设备」
     await waitFor(() => {
@@ -99,7 +99,7 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
     });
   });
 
-  test('3.6.2 填名称/数量/单价保存：触发 INSERT 且 is_supplement=1', async () => {
+  test('3.6.2 填名称/数量/单价保存：触发 INSERT 且 is_supplement=2', async () => {
     renderContractDetail();
     expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
 
@@ -108,10 +108,10 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
     // 等待弹窗出现（modal-header span 与 toolbar button 都含「新增清单项」）
     await screen.findAllByText('新增清单项');
 
-    // 勾选「标记为增补设备」
-    const checkbox = screen.getByRole('checkbox', { name: /标记为增补设备/ });
-    fireEvent.click(checkbox);
-    expect(checkbox.checked).toBe(true);
+    // 选择「增补」标记
+    const select = screen.getByRole('combobox');
+    fireEvent.change(select, { target: { value: '2' } });
+    expect(select.value).toBe('2');
 
     // 填表
     const nameInput = screen.getByPlaceholderText(/请输入设备名称/);
@@ -138,16 +138,16 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
       expect(params[6]).toBe(2);                        // quantity
       expect(params[7]).toBe(500);                      // unit_price
       expect(params[8]).toBe(1000);                     // total_price = 2 * 500
-      expect(params[9]).toBe(1);                        // is_supplement
+      expect(params[9]).toBe(2);                        // is_supplement
     });
   });
 
   test('3.6.3 保存后该行渲染黄色背景且类别前缀显示「补:」', async () => {
-    // 预先放入一条 is_supplement=1 的清单项（模拟保存后的状态）
+    // 预先放入一条 is_supplement=2 的清单项（模拟保存后的状态）
     currentItems = [
       { id: 11, contract_id: 1, sort_order: 1, category: '电气', name: '补件-控制箱',
         spec: 'CB-1', unit: '台', quantity: 2, unit_price: 500, total_price: 1000,
-        is_supplement: 1, remark: '补件' },
+        is_supplement: 2, remark: '补件' },
     ];
     currentContractAmount = 1000;
 
@@ -172,7 +172,7 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
     currentItems = [
       { id: 11, contract_id: 1, sort_order: 1, category: '电气', name: '补件-控制箱',
         spec: 'CB-1', unit: '台', quantity: 2, unit_price: 500, total_price: 1000,
-        is_supplement: 1, remark: '' },
+        is_supplement: 2, remark: '' },
     ];
     currentContractAmount = 1000;
 
@@ -259,7 +259,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     expect(p2[6]).toBe(2);                   // quantity
     expect(p2[7]).toBe(500);                 // unit_price
     expect(p2[8]).toBe(1000);                // total_price
-    expect(p2[9]).toBe(1);                   // is_supplement = 1（row[10]='是'）
+    expect(p2[9]).toBe(2);                   // is_supplement = 2（row[10]='是'）
     expect(p2[10]).toBe('补件');             // remark
   });
 
@@ -358,17 +358,17 @@ describe('场景 3.7 导入 Excel 清单', () => {
   });
 
   test('3.7.6 导入 row[10] 为「是」的行被识别为增补（黄色背景 + 「补:」前缀）', async () => {
-    // 注：此测试只验证「render 时 is_supplement=1 的行渲染为黄色背景 + 「补:」前缀」。
+    // 注：此测试只验证「render 时 is_supplement=2 的行渲染为黄色背景 + 「补:」前缀」。
     // 由于 React 18 与 jsdom 测试环境对 db.run 副作用的时序敏感，我们使用「预置 is_supplement 数据」的方式：
     // 直接设置 currentItems 含 1 条普通项 + 1 条增补项，让组件初次加载就显示正确的表格行。
-    // 然后通过调用 handleImportItems 路径同样验证：插入时 is_supplement=1 的参数被正确生成。
+    // 然后通过调用 handleImportItems 路径同样验证：插入时 is_supplement=2 的参数被正确生成。
     currentItems = [
       { id: 21, contract_id: 1, sort_order: 1, category: '暖通', name: '风机盘管',
         spec: 'FP-204', unit: '台', quantity: 100, unit_price: 800, total_price: 80000,
         is_supplement: 0, remark: '主楼' },
       { id: 22, contract_id: 1, sort_order: 2, category: '电气', name: '控制箱',
         spec: 'CB-1', unit: '台', quantity: 2, unit_price: 500, total_price: 1000,
-        is_supplement: 1, remark: '补件' },
+        is_supplement: 2, remark: '补件' },
     ];
     currentContractAmount = 81000;
 
@@ -394,7 +394,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     const normalSpan = normalRow.querySelector('span[style*="rgb(245, 127, 23)"]');
     expect(normalSpan).toBeNull();
 
-    // 同时确认：调用 handleImportItems 时，is_supplement=1 是被正确解析的（通过 db.run 调用的参数）
+    // 同时确认：调用 handleImportItems 时，is_supplement=2 是被正确解析的（通过 db.run 调用的参数）
     window.api.dialog.selectExcel.mockResolvedValue('C:\\fake\\import.xlsx');
     window.api.excel.parseWorkbook.mockResolvedValue([
       ['序号', '系统分类', '设备名称', '规格型号', '单位', '合同数量', '单价', '总价', '已发货', '已安装', '增补', '备注'],
@@ -415,6 +415,6 @@ describe('场景 3.7 导入 Excel 清单', () => {
     // category 直接来自 row[1]（无「补:」前缀处理）
     expect(insertCall[1][2]).toBe('弱电');
     expect(insertCall[1][3]).toBe('桥架');
-    expect(insertCall[1][9]).toBe(1); // is_supplement
+    expect(insertCall[1][9]).toBe(2); // is_supplement
   });
 });

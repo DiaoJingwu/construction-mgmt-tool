@@ -495,9 +495,10 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
     fireEvent.click(screen.getByText(/从合同清单选择/));
     // 等待内层选择器「选择合同清单项」
     await screen.findByText(/选择合同清单项/);
-    // 默认未勾选：手动勾选所有项
+    // 默认未勾选：仅勾选 tbody 内的行复选框（跳过 thead 中的全选/全不选复选框，避免反复切换导致全不选）
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
-    const cbs = selectorModal.querySelectorAll('input[type="checkbox"]');
+    const tbody = selectorModal.querySelector('tbody');
+    const cbs = tbody.querySelectorAll('input[type="checkbox"]');
     cbs.forEach(cb => fireEvent.click(cb));
     // 点内层「确定」
     fireEvent.click(screen.getByRole('button', { name: '确定' }));

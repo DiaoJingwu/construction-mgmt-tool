@@ -28,7 +28,7 @@
  *   成功判据：
  *     - 总金额计算正确
  *     - 联动正确
- *     - 点外协弹窗的遮罩可关闭弹窗（M-2）
+ *     - 点外协弹窗头部 ✕ 按钮可关闭弹窗（M-2）
  */
 
 import React from 'react';
@@ -388,7 +388,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     expect(screen.getByText('安装辅材费')).toBeInTheDocument();
   });
 
-  test('M-2：点击外协弹窗的遮罩可关闭弹窗', async () => {
+  test('M-2：点击外协弹窗的关闭按钮可关闭弹窗', async () => {
     renderContractDetail();
     await screen.findByText('测试合同');
 
@@ -400,9 +400,10 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     const modalOverlay = await screen.findByText(/外协录入/);
     expect(modalOverlay).toBeInTheDocument();
 
-    // 找到 .modal-overlay 节点并点击
-    const overlay = document.querySelector('.modal-overlay');
-    fireEvent.click(overlay);
+    // 数据录入弹窗不再支持点击遮罩关闭，改为点击头部 ✕ 按钮
+    const closeBtn = document.querySelector('.modal-header button');
+    expect(closeBtn).toBeTruthy();
+    fireEvent.click(closeBtn);
 
     // 弹窗应被关闭
     await waitFor(() => {

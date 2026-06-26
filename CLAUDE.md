@@ -87,11 +87,11 @@ Key invariants:
 - **Install ≤ Ship**: Installation quantity cannot exceed shipped quantity (warning on violation)
 - **Cascade delete**: Deleting a contract cascades to all child records via FK
 - **contract_amount** is auto-calculated as Σ(contract_items.total_price)
-- **Supplement items** (is_supplement=1) rendered with yellow background and "补:" prefix, always grouped after regular items. sort_order is per-group (regular 1..N, supplement 1..M), queried with `ORDER BY is_supplement, sort_order, id`. Display uses `idx+1` for consecutive numbering across the flat list.
+- **Item markers** (is_supplement) are three-state: 0=regular, 1=outside-contract (合同外, blue bg `#e3f2fd`, "外:" prefix), 2=supplement (增补, yellow bg `#fffde7`, "补:" prefix). Always grouped in ORDER BY is_supplement, sort_order, id. sort_order is per-group (regular 1..N, outside-contract 1..M, supplement 1..K). Display uses `idx+1` for consecutive numbering across the flat list.
 
 ### Database Migrations
 
-`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 3 (v2 adds `outsource_items.remark` + `outsource_orders.is_settled`; v3 adds 7 contract metadata columns: `contract_no`, `party_a`, `party_b`, `signing_date`, `start_date`, `end_date`, `acceptance_standard`).
+`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 4 (v2 adds `outsource_items.remark` + `outsource_orders.is_settled`; v3 adds 7 contract metadata columns: `contract_no`, `party_a`, `party_b`, `signing_date`, `start_date`, `end_date`, `acceptance_standard`; v4 converts is_supplement=1→2 to free value 1 for "合同外" marker).
 
 ### Preload API (`window.api`)
 

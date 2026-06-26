@@ -21,7 +21,7 @@ const mockItems = [
   { id: 1, contract_id: 1, sort_order: 1, category: '监控', name: '200万POE枪机', spec: 'DS-2CD2T47', unit: '台', quantity: 10, unit_price: 325, total_price: 3250, is_supplement: 0, remark: '' },
   { id: 2, contract_id: 1, sort_order: 2, category: '监控', name: '枪机支架', spec: 'DS-1212ZJ', unit: '个', quantity: 10, unit_price: 35, total_price: 350, is_supplement: 0, remark: '' },
   { id: 3, contract_id: 1, sort_order: 3, category: '线缆', name: '电源线2*1.5', spec: 'RVV2*1.5', unit: '米', quantity: 1000, unit_price: 2.9, total_price: 2900, is_supplement: 0, remark: '' },
-  { id: 11, contract_id: 1, sort_order: 1, category: '配件', name: '额外支架', spec: 'EXTRA', unit: '个', quantity: 5, unit_price: 20, total_price: 100, is_supplement: 1, remark: '后补' },
+  { id: 11, contract_id: 1, sort_order: 1, category: '配件', name: '额外支架', spec: 'EXTRA', unit: '个', quantity: 5, unit_price: 20, total_price: 100, is_supplement: 2, remark: '后补' },
 ];
 
 // Default shipment items: item 1 has 8 shipped out of 10
@@ -157,7 +157,7 @@ describe('Batch import - Shipments tab', () => {
     });
 
     // Should show yellow overflow warning
-    expect(screen.getByText(/超合同量警告/)).toBeInTheDocument();
+    expect(screen.getByText(/超合同量/)).toBeInTheDocument();
     // Item name appears multiple times in preview - use getAllByText
     expect(screen.getAllByText(/200万POE枪机/).length).toBeGreaterThan(0);
   });
@@ -224,11 +224,12 @@ describe('Batch import - Shipments tab', () => {
 
   test('confirm import calls shipment.batchImport and refreshes', async () => {
     window.api.dialog.selectExcel.mockResolvedValue('C:\\test\\import.xlsx');
+    // Use quantities that stay within contract_qty (no overflow) so 确认导入 is visible
     window.api.excel.parseWorkbook.mockResolvedValue([
       ['序号', '设备名称', '规格型号', '单位', '合同量', '单价', '总价', '2025-01-15', '2025-03-20'],
-      [1, '200万POE枪机', 'DS-2CD2T47', '台', 10, 325, 3250, 5, 3],
+      [1, '200万POE枪机', 'DS-2CD2T47', '台', 10, 325, 3250, 1, 1],
       [2, '枪机支架', 'DS-1212ZJ', '个', 10, 35, 350, 2, ''],
-      [3, '电源线2*1.5', 'RVV2*1.5', '米', 1000, 2.9, 2900, '', 500],
+      [3, '电源线2*1.5', 'RVV2*1.5', '米', 1000, 2.9, 2900, '', 100],
     ]);
 
     renderContractDetail();
@@ -299,9 +300,11 @@ describe('Batch import - Installations tab', () => {
 
   test('confirm import calls installation.batchImport', async () => {
     window.api.dialog.selectExcel.mockResolvedValue('C:\\test\\import.xlsx');
+    // Use quantities that stay within shipped_qty (no overflow) so 确认导入 is visible
+    // item 1: shipped=8, installed=6, importing 1+1=2 → cumulative 8 <= 8 ✓
     window.api.excel.parseWorkbook.mockResolvedValue([
       ['序号', '设备名称', '规格型号', '单位', '合同量', '单价', '总价', '2025-01-15', '2025-03-20'],
-      [1, '200万POE枪机', 'DS-2CD2T47', '台', 10, 325, 3250, 5, 3],
+      [1, '200万POE枪机', 'DS-2CD2T47', '台', 10, 325, 3250, 1, 1],
       [2, '枪机支架', 'DS-1212ZJ', '个', 10, 35, 350, 2, ''],
     ]);
 
@@ -341,14 +344,16 @@ describe('Batch import - Installations tab', () => {
     });
 
     // Red warning for install overflow
-    expect(screen.getByText(/超已发量警告/)).toBeInTheDocument();
+    expect(screen.getByText(/超已发量/)).toBeInTheDocument();
   });
 
   test('zero-quantity items are not sent to batch import', async () => {
     window.api.dialog.selectExcel.mockResolvedValue('C:\\test\\import.xlsx');
+    // Use quantities within bounds so 确认导入 is visible
+    // item 1: shipped=8, installed=6, importing 1 → cumulative 7 <= 8 ✓
     window.api.excel.parseWorkbook.mockResolvedValue([
       ['序号', '设备名称', '规格型号', '单位', '合同量', '单价', '总价', '2025-01-15'],
-      [1, '200万POE枪机', 'DS-2CD2T47', '台', 10, 325, 3250, 5],
+      [1, '200万POE枪机', 'DS-2CD2T47', '台', 10, 325, 3250, 1],
       [2, '枪机支架', 'DS-1212ZJ', '个', 10, 35, 350, ''],   // empty → 0
       [3, '电源线2*1.5', 'RVV2*1.5', '米', 1000, 2.9, 2900, 0], // zero
     ]);

@@ -7,12 +7,12 @@
  *   - 日期 2026-06-18，选 A (id=1)，本次安装 10
  *   - 安装位置「1号楼3层」
  *   - 客户确认 ✓
- *   - 预期：安装卡片新增；清单项「已安装」联动；点遮罩可关闭弹窗 (M-2)
+ *   - 预期：安装卡片新增；清单项「已安装」联动；点 ✕ 按钮可关闭弹窗 (M-2)
  *
- * 场景 5.4：超额校验（不阻止保存）
+ * 场景 5.4：超额校验（阻止保存）
  *   - A 已发货 30，已安装 25
  *   - 再录一笔安装数量 10 → 25+10=35 > 30
- *   - 预期：该行显示红色「超出!」标签；保存按钮仍可点；保存后实际安装 = 35
+ *   - 预期：该行显示红色「超出!」标签；保存按钮仍可点；点击保存后被阻止并弹出提示
  *
  * 场景 5.5：客户确认
  *   - 对未确认安装点确认
@@ -41,8 +41,16 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     // Default: no installations initially
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM installations WHERE')) return [];
+      if (sql.includes('COALESCE(SUM(si.quantity)')) {
+        // handleSave shipped validation query: item_id 1 has been shipped 30
+        return [{ item_id: 1, total: 30 }];
+      }
+      if (sql.includes('COALESCE(SUM(ii2.quantity)')) {
+        // handleSave installed validation query: no prior installations
+        return [];
+      }
       if (sql.includes('SELECT si.item_id, SUM(si.quantity) as total FROM shipment_items si')) {
-        // item_id 1 has been shipped 30
+        // openSelectItems shipped query: item_id 1 has been shipped 30
         return [{ item_id: 1, total: 30 }];
       }
       if (sql.includes('SELECT ii.item_id, SUM(ii.quantity) as total FROM installation_items ii')) {
@@ -52,6 +60,7 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
       return [];
     });
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 999 });
+    window.alert = jest.fn(() => {});
   });
 
   test('点「记录安装」打开弹窗 → 填日期、选 A 数量 10、位置、确认 → 保存后安装卡片新增', async () => {
@@ -149,7 +158,7 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     expect(onDataChange).toHaveBeenCalled();
   });
 
-  test('M-2: 点安装弹窗的遮罩可关闭弹窗', async () => {
+  test('M-2: 点安装弹窗的关闭按钮可关闭弹窗', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
 
     // Open modal
@@ -159,10 +168,10 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     await screen.findByText('安装录入');
     expect(document.querySelector('input[type="date"]')).toBeTruthy();
 
-    // Click the overlay (modal-overlay is the parent; click should bubble to onClick)
-    const overlay = document.querySelector('.modal-overlay');
-    expect(overlay).toBeTruthy();
-    fireEvent.click(overlay);
+    // 数据录入弹窗不再支持点击遮罩关闭，改为点击头部 ✕ 按钮
+    const closeBtn = document.querySelector('.modal-header button');
+    expect(closeBtn).toBeTruthy();
+    fireEvent.click(closeBtn);
 
     // Modal should be closed
     await waitFor(() => {
@@ -178,6 +187,14 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     // A (item_id=1) shipped 30, already installed 25
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM installations WHERE')) return [];
+      if (sql.includes('COALESCE(SUM(si.quantity)')) {
+        // handleSave shipped validation query
+        return [{ item_id: 1, total: 30 }];
+      }
+      if (sql.includes('COALESCE(SUM(ii2.quantity)')) {
+        // handleSave installed validation query: 25 already installed
+        return [{ item_id: 1, total: 25 }];
+      }
       if (sql.includes('SELECT si.item_id, SUM(si.quantity) as total FROM shipment_items si')) {
         return [{ item_id: 1, total: 30 }];
       }
@@ -188,9 +205,10 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
       return [];
     });
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 1234 });
+    window.alert = jest.fn(() => {});
   });
 
-  test('再录一笔安装数量 10 → 行显示红色「超出!」标签 + 保存按钮仍可点 + 保存成功', async () => {
+  test('再录一笔安装数量 10 → 行显示红色「超出!」标签 + 保存按钮仍可点 + 保存被阻止', async () => {
     const onDataChange = jest.fn();
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
 
@@ -243,18 +261,17 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     expect(saveBtn).not.toBeDisabled();
     fireEvent.click(saveBtn);
 
-    // Verify db.run was actually called with INSERT INTO installation_items quantity=10
+    // Save is blocked by overflow validation: alert is called (async), no INSERT happens
     await waitFor(() => {
-      const insertItems = window.api.db.run.mock.calls.filter(
-        (call) => call[0] && call[0].includes('INSERT INTO installation_items')
-      );
-      expect(insertItems.length).toBeGreaterThan(0);
+      expect(window.alert).toHaveBeenCalled();
     });
-    const insertItem = window.api.db.run.mock.calls.find(
+    const insertItems = window.api.db.run.mock.calls.filter(
       (call) => call[0] && call[0].includes('INSERT INTO installation_items')
     );
-    expect(insertItem[1][2]).toBe(10);
-    expect(insertItem[1][1]).toBe(1);
+    expect(insertItems.length).toBe(0);
+
+    // Modal should still be open (save didn't close it)
+    expect(screen.getByText('安装录入')).toBeInTheDocument();
   });
 });
 

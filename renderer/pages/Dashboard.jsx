@@ -135,7 +135,7 @@ export default function Dashboard() {
         ['序号', '系统分类', '设备名称', '规格型号', '单位', '合同数量', '单价', '总价', '备注'],
         ...itemsData.map((item, idx) => [
           idx + 1,
-          item.is_supplement ? '补:' + (item.category || '') : (item.category || ''),
+          (item.is_supplement === 1 ? '外:' : item.is_supplement === 2 ? '补:' : '') + (item.category || ''),
           item.name, item.spec || '', item.unit || '',
           item.quantity, item.unit_price, item.total_price, item.remark || '',
         ]),

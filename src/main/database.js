@@ -93,6 +93,11 @@ function runMigrations() {
     }
     db.run('INSERT INTO db_version (version) VALUES (3)');
   }
+
+  if (currentVersion < 4) {
+    db.run("UPDATE contract_items SET is_supplement = 2 WHERE is_supplement = 1");
+    db.run('INSERT INTO db_version (version) VALUES (4)');
+  }
 }
 
 function saveDb() {

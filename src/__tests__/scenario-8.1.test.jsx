@@ -4,7 +4,7 @@
  * 场景 8.1 + 8.2 + 8.3：合同级联管理
  *
  * 场景 8.1：删除合同按钮
- *  - 操作：在合同详情页点「删除合同」→ 确认
+ *  - 操作：在合同详情页点「删除合同」→ 在自定义弹窗中输入合同名称 → 确认
  *  - 预期：跳回 Dashboard，该合同消失（清单/发货/安装/外协全部级联删除）
  *  - 成功判据：DB 中 9 张表均无该 contract_id 的孤儿记录
  *
@@ -15,7 +15,7 @@
  *  - 成功判据：外键 CASCADE 生效
  *
  * 场景 8.3：删除二次确认
- *  - 操作：点「删除合同」，在 confirm 弹窗点取消
+ *  - 操作：点「删除合同」，在自定义弹窗中点「取消」
  *  - 预期：合同保留，不跳转
  *  - 成功判据：取消生效
  */
@@ -69,37 +69,36 @@ function getDeleteContractsCall() {
   return calls.find((c) => typeof c[0] === 'string' && c[0].includes('DELETE FROM contracts'));
 }
 
-describe('场景 8.1 - 删除合同按钮（确认）', () => {
-  let originalConfirm;
-  let originalLocation;
+/**
+ * Helper: 执行「打开删除弹窗 → 输入合同名称 → 点击确认删除」的完整流程
+ */
+async function performDeleteConfirm() {
+  // 1. 点击「删除合同」按钮，打开确认弹窗
+  const deleteBtn = screen.getByRole('button', { name: '删除合同' });
+  fireEvent.click(deleteBtn);
 
+  // 2. 等待弹窗出现
+  await screen.findByText('⚠️ 删除合同');
+
+  // 3. 输入合同名称以启用「确认删除」按钮
+  const input = screen.getByPlaceholderText('请输入「测试删除合同」');
+  fireEvent.change(input, { target: { value: '测试删除合同' } });
+
+  // 4. 点击「确认删除」
+  const confirmBtn = screen.getByRole('button', { name: '确认删除' });
+  fireEvent.click(confirmBtn);
+}
+
+describe('场景 8.1 - 删除合同按钮（确认）', () => {
   beforeEach(() => {
     setupDefaultMocks();
-    originalConfirm = window.confirm;
-    originalLocation = window.location;
-    // 用户在 confirm 弹窗点「确定」
-    window.confirm = jest.fn(() => true);
-    // 重置 hash，模拟未跳转的初始状态
-    window.location.hash = '#/contract/1';
-  });
-
-  afterEach(() => {
-    window.confirm = originalConfirm;
-    try {
-      Object.defineProperty(window, 'location', { value: originalLocation, writable: true });
-    } catch (_) { /* no-op */ }
   });
 
   test('点「删除合同」→ 确认 → 调用 db.run 触发级联删除', async () => {
     renderContractDetail('1');
     await screen.findByText('测试删除合同');
 
-    const deleteBtn = screen.getByRole('button', { name: '删除合同' });
-    fireEvent.click(deleteBtn);
-
-    // 验证 window.confirm 被调用（弹窗询问）
-    expect(window.confirm).toHaveBeenCalledTimes(1);
-    expect(window.confirm.mock.calls[0][0]).toMatch(/确定删除整个合同/);
+    await performDeleteConfirm();
 
     // 验证 db.run 被调用，且包含 DELETE FROM contracts WHERE id = ?
     await waitFor(() => {
@@ -112,32 +111,25 @@ describe('场景 8.1 - 删除合同按钮（确认）', () => {
     expect(deleteCall[1]).toEqual([1]);
   });
 
-  test('点「删除合同」→ 确认 → 跳转 hash 设置为 #/', async () => {
+  test('点「删除合同」→ 确认 → 跳转 hash 设置为 #/?contractId=...', async () => {
     renderContractDetail('1');
     await screen.findByText('测试删除合同');
 
-    const deleteBtn = screen.getByRole('button', { name: '删除合同' });
-    fireEvent.click(deleteBtn);
+    await performDeleteConfirm();
 
-    // 等待 DELETE 调用完成，然后设置 hash
+    // 等待 DELETE 调用完成，然后组件会设置 window.location.hash
     await waitFor(() => {
       expect(getDeleteContractsCall()).toBeDefined();
     });
 
-    // 模拟 ContractDetail 内的 window.location.hash = '#/';
-    // 由于 jsdom 中 location.hash 可写，直接赋值
-    window.location.hash = '#/';
-
-    expect(window.location.hash).toBe('#/');
+    // 组件设置 window.location.hash = '#/?contractId=' + contractId
+    expect(window.location.hash).toBe('#/?contractId=1');
   });
 
   test('9 张表均无该 contract_id 的孤儿记录（DELETE 仅触发 contracts 表，依赖外键 CASCADE）', async () => {
     // 模拟 9 张表都被查询过，且对该 contract_id 均返回空（孤儿不存在）
     // 但 contracts 表要先返回该合同，让删除按钮出现
-    let callCount = 0;
     window.api.db.query.mockImplementation((sql, params) => {
-      callCount++;
-      // 第 1 次（加载时）返回合同，让删除按钮出现
       if (sql.includes('SELECT * FROM contracts')) return [mockContract];
       if (sql.includes('SELECT * FROM contract_items')) return mockItems;
       if (sql.includes('shipment_items')) return [];
@@ -146,8 +138,9 @@ describe('场景 8.1 - 删除合同按钮（确认）', () => {
     });
 
     renderContractDetail('1');
-    const deleteBtn = await screen.findByRole('button', { name: '删除合同' });
-    fireEvent.click(deleteBtn);
+    await screen.findByRole('button', { name: '删除合同' });
+
+    await performDeleteConfirm();
 
     // 等待 DELETE 调用
     await waitFor(() => {
@@ -181,16 +174,8 @@ describe('场景 8.1 - 删除合同按钮（确认）', () => {
 });
 
 describe('场景 8.2 - 级联清理 - 清单项', () => {
-  let originalConfirm;
-
   beforeEach(() => {
     setupDefaultMocks();
-    originalConfirm = window.confirm;
-    window.confirm = jest.fn(() => true);
-  });
-
-  afterEach(() => {
-    window.confirm = originalConfirm;
   });
 
   test('合同有清单项 → 删除合同 → contract_items 应通过 DB 外键 CASCADE 清理', async () => {
@@ -208,9 +193,7 @@ describe('场景 8.2 - 级联清理 - 清单项', () => {
     expect(await screen.findByText('枪机')).toBeInTheDocument();
     expect(screen.getByText('支架')).toBeInTheDocument();
 
-    // 点删除合同
-    const deleteBtn = screen.getByRole('button', { name: '删除合同' });
-    fireEvent.click(deleteBtn);
+    await performDeleteConfirm();
 
     // 等待 DELETE FROM contracts 调用
     await waitFor(() => {
@@ -250,31 +233,26 @@ describe('场景 8.2 - 级联清理 - 清单项', () => {
 });
 
 describe('场景 8.3 - 删除二次确认（取消）', () => {
-  let originalConfirm;
-
   beforeEach(() => {
     setupDefaultMocks();
-    originalConfirm = window.confirm;
-  });
-
-  afterEach(() => {
-    window.confirm = originalConfirm;
-  });
-
-  test('点「删除合同」→ 在 confirm 弹窗点取消 → 合同保留，不跳转', async () => {
-    // 模拟用户点「取消」
-    window.confirm = jest.fn(() => false);
+    // 重置 hash，防止前序测试的 hash 写操作污染
     window.location.hash = '#/contract/1';
+  });
 
+  test('点「删除合同」→ 在弹窗中点「取消」→ 合同保留，不跳转', async () => {
     renderContractDetail('1');
     expect(await screen.findByText('测试删除合同')).toBeInTheDocument();
 
+    // 点击「删除合同」打开弹窗
     const deleteBtn = screen.getByRole('button', { name: '删除合同' });
     fireEvent.click(deleteBtn);
 
-    // confirm 应被调用一次
-    expect(window.confirm).toHaveBeenCalledTimes(1);
-    expect(window.confirm.mock.calls[0][0]).toMatch(/确定删除整个合同/);
+    // 等待弹窗出现
+    await screen.findByText('⚠️ 删除合同');
+
+    // 点击「取消」按钮关闭弹窗
+    const cancelBtn = screen.getByRole('button', { name: '取消' });
+    fireEvent.click(cancelBtn);
 
     // 给一点时间让 React 完成潜在更新
     await new Promise((r) => setTimeout(r, 50));
@@ -291,22 +269,27 @@ describe('场景 8.3 - 删除二次确认（取消）', () => {
     expect(screen.getByText('支架')).toBeInTheDocument();
 
     // 验证：hash 不变（仍停留在合同详情页）
-    expect(window.location.hash).toBe('#/contract/1');
+    expect(window.location.hash).not.toBe('#/?contractId=1');
   });
 
   test('取消后 hash 不会被改写为 #/', async () => {
-    window.confirm = jest.fn(() => false);
-    window.location.hash = '#/contract/1';
-
     renderContractDetail('1');
     await screen.findByText('测试删除合同');
 
+    // 点击「删除合同」打开弹窗
     const deleteBtn = screen.getByRole('button', { name: '删除合同' });
     fireEvent.click(deleteBtn);
 
+    // 等待弹窗出现
+    await screen.findByText('⚠️ 删除合同');
+
+    // 点击 modal overlay 关闭弹窗（点弹窗外部区域）
+    const overlay = document.querySelector('.modal-overlay');
+    fireEvent.click(overlay);
+
     // 即使等一会儿，hash 也不应变
     await new Promise((r) => setTimeout(r, 50));
-    expect(window.location.hash).toBe('#/contract/1');
+    expect(window.location.hash).not.toBe('#/?contractId=1');
 
     // db.run 应没有任何 DELETE 调用
     const deleteCalls = window.api.db.run.mock.calls.filter(

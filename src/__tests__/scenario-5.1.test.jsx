@@ -182,14 +182,13 @@ describe('场景 5.2 - 清单选择器仅显示已发货项', () => {
       expect(shipmentCalls.length).toBeGreaterThan(0);
     });
 
-    // 6) 定位选择器内的 table（第二个 modal-content，且表头为"选择合同清单项"）
-    //    选择器表头有"选择"+"设备名称"等
+    // 6) 定位选择器内的 table（第二个 modal-content，表头含"设备名称"+"已发货"+"已安装"）
     const tables = document.querySelectorAll('.modal-content table');
     // 第一个 modal 是录入弹窗（无 list），第二个是选择器
     let selectorTbody = null;
     for (const t of tables) {
       const ths = Array.from(t.querySelectorAll('thead th')).map((th) => th.textContent.trim());
-      if (ths.includes('选择') && ths.includes('设备名称') && ths.includes('已发货')) {
+      if (ths.includes('设备名称') && ths.includes('已发货') && ths.includes('已安装')) {
         selectorTbody = t.querySelector('tbody');
         break;
       }

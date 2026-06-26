@@ -217,6 +217,8 @@ describe('场景 9.4 - Dashboard 下拉切换合同，所有数据完全刷新',
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
+    // Reset URL hash so Dashboard defaults to contract 1 (not affected by previous tests)
+    window.location.hash = '';
     // 根据 SQL 关键字和参数 cid 区分数据
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM contracts ORDER BY')) return contracts;

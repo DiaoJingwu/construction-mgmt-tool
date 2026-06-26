@@ -197,7 +197,7 @@ describe('Contract items tab - import Excel', () => {
     const inserts = window.api.db.run.mock.calls.filter(([sql]) =>
       sql.includes('INSERT INTO contract_items')
     );
-    expect(inserts[0][1][9]).toBe(1);   // 第一个 item 是增补 (is_supplement = params[9])
+    expect(inserts[0][1][9]).toBe(2);   // 第一个 item 是增补 (is_supplement = params[9]), '是' → 2
     expect(inserts[1][1][9]).toBe(0);   // 第二个 item 不是增补
   });
 });

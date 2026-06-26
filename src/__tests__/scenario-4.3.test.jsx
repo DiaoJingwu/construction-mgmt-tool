@@ -17,8 +17,8 @@
  *     - Dashboard 发货产值同步更新
  *   成功判据：
  *     - 所有联动正确
- *     - 点发货弹窗的遮罩可关闭
- *     - 在「从合同清单选择」内层弹窗打开时，点其遮罩仅关闭内层，外层发货弹窗保留（M-11 嵌套弹窗）
+ *     - 点发货弹窗头部 ✕ 按钮可关闭
+ *     - 在「从合同清单选择」内层弹窗打开时，点其 ✕ 按钮仅关闭内层，外层发货弹窗保留（M-11 嵌套弹窗）
  *
  * 场景 4.4 客户确认按钮（📋）
  *   操作：对一张「待确认」卡片点「📋 客户确认并上传PDF」
@@ -298,7 +298,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     expect(quantities).toEqual(expect.arrayContaining([10, 10]));
   });
 
-  test('点发货弹窗的遮罩可关闭外层弹窗', async () => {
+  test('点发货弹窗的关闭按钮可关闭弹窗', async () => {
     renderContractDetail();
     await screen.findByText('海怡英济项目');
     fireEvent.click(screen.getByText('发货记录'));
@@ -308,12 +308,10 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     fireEvent.click(screen.getByText(/记录发货/));
     await screen.findByText('发货录入');
 
-    // 此时 modal-overlay 应该是外层的（发货录入弹窗）
-    const overlay = document.querySelector('.modal-overlay');
-    expect(overlay).toBeTruthy();
-
-    // 点击遮罩
-    fireEvent.click(overlay);
+    // 数据录入弹窗不再支持点击遮罩关闭，改为点击头部 ✕ 按钮关闭
+    const closeBtn = document.querySelector('.modal-header button');
+    expect(closeBtn).toBeTruthy();
+    fireEvent.click(closeBtn);
 
     // 弹窗应关闭
     await waitFor(() => {
@@ -321,7 +319,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     });
   });
 
-  test('M-11 嵌套弹窗：内层遮罩点击仅关闭内层，外层保留', async () => {
+  test('M-11 嵌套弹窗：内层关闭按钮仅关闭内层，外层保留', async () => {
     renderContractDetail();
     await screen.findByText('海怡英济项目');
     fireEvent.click(screen.getByText('发货记录'));
@@ -339,9 +337,12 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     const allOverlays = document.querySelectorAll('.modal-overlay');
     expect(allOverlays.length).toBe(2);
 
-    // 点击内层 modal-overlay（最后一个，即子层）
-    const innerOverlay = allOverlays[allOverlays.length - 1];
-    fireEvent.click(innerOverlay);
+    // 数据录入弹窗不再支持点击遮罩关闭，改为点击内层弹窗头部 ✕ 按钮
+    const modalHeaders = document.querySelectorAll('.modal-header');
+    const innerHeader = modalHeaders[modalHeaders.length - 1]; // 内层弹窗的 header
+    const innerCloseBtn = innerHeader.querySelector('button');
+    expect(innerCloseBtn).toBeTruthy();
+    fireEvent.click(innerCloseBtn);
 
     // 内层应关闭（标题消失）
     await waitFor(() => {

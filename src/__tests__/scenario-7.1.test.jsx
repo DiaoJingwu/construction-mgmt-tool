@@ -157,25 +157,24 @@ describe('场景 7.1 ShipmentReport 交叉表渲染', () => {
     const footRow = container.querySelector('tfoot tr');
     const cells = footRow.querySelectorAll('td');
     // 合计行布局：合计(0 colSpan=4) 合同量(1) 空(2 单价) 总价(3)
-    //             日期1 日期2 日期3 已发总合计 已发总产值 总剩余
+    //             日期1产值 日期2产值 日期3产值 已发总产值 已发总产值(dup) 总剩余产值
     expect(cells[0].textContent).toBe('合计');
     // 合同量合计 = 10 + 20 + 5 = 35
     expect(cells[1].textContent).toBe('35');
     // 总价合计 = 3250 + 700 + 4000 = 7950 -> "7,950"
     expect(cells[3].textContent).toBe('7,950');
-    // 日期列合计：
-    //   1/15 = 4+10+0 = 14
-    //   2/20 = 0+5+5 = 10
-    //   3/10 = 3+0+0 = 3
-    expect(cells[4].textContent).toBe('14');
-    expect(cells[5].textContent).toBe('10');
-    expect(cells[6].textContent).toBe('3');
-    // 已发总合计 = 7+15+5 = 27
-    expect(cells[7].textContent).toBe('27');
-    // 已发总产值 = 2275+525+4000 = 6800 -> "6,800"
+    // 日期列产值合计（monetary, not quantity）：
+    //   1/15 = 4*325 + 10*35 + 0*800 = 1650
+    //   2/20 = 0*325 + 5*35 + 5*800 = 4175
+    //   3/10 = 3*325 + 0*35 + 0*800 = 975
+    expect(cells[4].textContent).toBe('1,650');
+    expect(cells[5].textContent).toBe('4,175');
+    expect(cells[6].textContent).toBe('975');
+    // 已发总产值 = 2275+525+4000 = 6800 -> "6,800" (appears twice)
+    expect(cells[7].textContent).toBe('6,800');
     expect(cells[8].textContent).toBe('6,800');
-    // 总剩余 = 3+5+0 = 8
-    expect(cells[9].textContent).toBe('8');
+    // 总剩余产值 = 3*325 + 5*35 + 0*800 = 1150 -> "1,150"
+    expect(cells[9].textContent).toBe('1,150');
   });
 
   test('「导出Excel」按钮存在但目前无 onClick（已知未实现，与设计文档一致）', async () => {

@@ -5,6 +5,12 @@ const crypto = require('crypto');
 const { query, run, runInTransaction, transaction } = require('./database');
 const { buildImageAppendix } = require('./word-export-utils');
 
+function getItemDisplayName(item) {
+  if (item.is_supplement === 1) return '外:' + item.name;
+  if (item.is_supplement === 2) return '补:' + item.name;
+  return item.name;
+}
+
 function registerIpcHandlers() {
   ipcMain.handle('db:query', (_event, sql, params) => {
     return query(sql, params);
@@ -119,6 +125,40 @@ function registerIpcHandlers() {
   // Transaction callback must be synchronous — no async/await inside.
   ipcMain.handle('shipment:batchImport', async (_event, { contractId, imports }) => {
     return transaction(() => {
+      // Validate: accumulated shipped qty across all imports must not exceed contract_qty
+      const shippedAcc = {};
+      const contractQtyMap = {};
+      const itemNameMap = {};
+      const errors = [];
+      for (const imp of imports) {
+        for (const item of imp.items) {
+          if (item.quantity <= 0) continue;
+          if (!(item.item_id in shippedAcc)) {
+            const [shipRow] = query(
+              `SELECT COALESCE(SUM(si.quantity), 0) as total FROM shipment_items si
+               JOIN shipments s ON si.shipment_id = s.id
+               WHERE s.contract_id = ? AND si.item_id = ?`,
+              [contractId, item.item_id]
+            );
+            shippedAcc[item.item_id] = shipRow?.total || 0;
+            const [ciRow] = query(
+              'SELECT name, quantity FROM contract_items WHERE id = ?', [item.item_id]
+            );
+            contractQtyMap[item.item_id] = ciRow?.quantity || 0;
+            itemNameMap[item.item_id] = ciRow?.name || item.item_id;
+          }
+          shippedAcc[item.item_id] += item.quantity;
+          if (shippedAcc[item.item_id] > contractQtyMap[item.item_id]) {
+            errors.push(
+              `${itemNameMap[item.item_id]}：累计 ${shippedAcc[item.item_id]} > 合同量 ${contractQtyMap[item.item_id]}`
+            );
+          }
+        }
+      }
+      if (errors.length > 0) {
+        throw new Error('以下设备发货量超出合同量：\n' + errors.join('\n'));
+      }
+
       let count = 0;
       for (const imp of imports) {
         const validItems = imp.items.filter(i => i.quantity > 0);
@@ -144,6 +184,46 @@ function registerIpcHandlers() {
 
   ipcMain.handle('installation:batchImport', async (_event, { contractId, imports }) => {
     return transaction(() => {
+      // Validate: accumulated installed qty across all imports must not exceed shipped qty
+      const installedAcc = {};
+      const shippedTotalMap = {};
+      const itemNameMap = {};
+      const errors = [];
+      for (const imp of imports) {
+        for (const item of imp.items) {
+          if (item.quantity <= 0) continue;
+          if (!(item.item_id in installedAcc)) {
+            const [shipRow] = query(
+              `SELECT COALESCE(SUM(si.quantity), 0) as total FROM shipment_items si
+               JOIN shipments s ON si.shipment_id = s.id
+               WHERE s.contract_id = ? AND si.item_id = ?`,
+              [contractId, item.item_id]
+            );
+            shippedTotalMap[item.item_id] = shipRow?.total || 0;
+            const [instRow] = query(
+              `SELECT COALESCE(SUM(ii.quantity), 0) as total FROM installation_items ii
+               JOIN installations i ON ii.installation_id = i.id
+               WHERE i.contract_id = ? AND ii.item_id = ?`,
+              [contractId, item.item_id]
+            );
+            installedAcc[item.item_id] = instRow?.total || 0;
+            const [ciRow] = query(
+              'SELECT name FROM contract_items WHERE id = ?', [item.item_id]
+            );
+            itemNameMap[item.item_id] = ciRow?.name || item.item_id;
+          }
+          installedAcc[item.item_id] += item.quantity;
+          if (installedAcc[item.item_id] > shippedTotalMap[item.item_id]) {
+            errors.push(
+              `${itemNameMap[item.item_id]}：累计安装 ${installedAcc[item.item_id]} > 已发货 ${shippedTotalMap[item.item_id]}`
+            );
+          }
+        }
+      }
+      if (errors.length > 0) {
+        throw new Error('以下设备安装量超出已发货量：\n' + errors.join('\n'));
+      }
+
       let count = 0;
       for (const imp of imports) {
         const validItems = imp.items.filter(i => i.quantity > 0);
@@ -264,7 +344,7 @@ function registerIpcHandlers() {
 
     // Insert new data rows with template styles
     const newDataRows = validItems.map((it, i) => {
-      const name = it.is_supplement ? `补:${it.name}` : it.name;
+      const name = getItemDisplayName(it);
       return [
         i + 1, it.category || '', name, '', it.spec || '', it.unit || '',
         it.ship_qty, formatDate(shipment.record_date), '', '',
@@ -446,7 +526,7 @@ function registerIpcHandlers() {
 
     // Build new data rows from template
     const newTrs = mergedItems.map(it => {
-      const name = it.is_supplement ? `补:${it.name}` : it.name;
+      const name = getItemDisplayName(it);
       const totalPrice = (it.ship_qty * (it.unit_price || 0)).toFixed(2);
       let tr = templateTr;
       // Replace text content in order: name, spec, quantity, unit_price, total_price
@@ -663,7 +743,7 @@ function registerIpcHandlers() {
 
     // Build new data rows from template
     const newTrs = mergedItems.map(it => {
-      const name = it.is_supplement ? `补:${it.name}` : it.name;
+      const name = getItemDisplayName(it);
       const totalPrice = (it.inst_qty * (it.unit_price || 0)).toFixed(2);
       let tr = templateTr;
       // Replace text content in order: name, spec, quantity, unit_price, total_price

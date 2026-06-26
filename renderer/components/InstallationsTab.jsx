@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import InstallationCard from './InstallationCard';
 import InstallationDetailModal from './InstallationDetailModal';
+import { MARKER, getItemMarkerInfo } from '../utils/marker';
 
 export default function InstallationsTab({ contractId, items, onDataChange }) {
   const [records, setRecords] = useState([]);
@@ -76,6 +77,62 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     if (!formDate) return;
     const validLines = formLines.filter(l => l.item_id && l.quantity > 0);
     if (validLines.length === 0) return;
+
+    // Blocking validation: installed qty must not exceed shipped qty
+    const uniqueItemIds = [...new Set(validLines.map(l => l.item_id))];
+    const placeholders = uniqueItemIds.map(() => '?').join(',');
+    const excludeClause = editingId ? 'AND i2.id != ?' : '';
+    const params = editingId
+      ? [contractId, ...uniqueItemIds, editingId]
+      : [contractId, ...uniqueItemIds];
+
+    const shippedMap = {};
+    const installedMap = {};
+    if (uniqueItemIds.length > 0) {
+      const shipRows = await window.api.db.query(
+        `SELECT si.item_id, COALESCE(SUM(si.quantity), 0) as total
+         FROM shipment_items si
+         JOIN shipments s ON si.shipment_id = s.id
+         WHERE s.contract_id = ? AND si.item_id IN (${placeholders})
+         GROUP BY si.item_id`,
+        [contractId, ...uniqueItemIds]
+      );
+      shipRows.forEach(r => { shippedMap[r.item_id] = r.total; });
+
+      const instRows = await window.api.db.query(
+        `SELECT ii2.item_id, COALESCE(SUM(ii2.quantity), 0) as total
+         FROM installation_items ii2
+         JOIN installations i2 ON ii2.installation_id = i2.id
+         WHERE i2.contract_id = ? AND ii2.item_id IN (${placeholders})
+         ${excludeClause}
+         GROUP BY ii2.item_id`,
+        params
+      );
+      instRows.forEach(r => { installedMap[r.item_id] = r.total; });
+    }
+
+    const overflowItems = [];
+    for (const line of validLines) {
+      const alreadyInstalled = installedMap[line.item_id] || 0;
+      const totalShipped = shippedMap[line.item_id] || 0;
+      if (alreadyInstalled + line.quantity > totalShipped) {
+        overflowItems.push({
+          name: line.name,
+          installed: alreadyInstalled,
+          adding: line.quantity,
+          shipped: totalShipped,
+          overflow: alreadyInstalled + line.quantity - totalShipped,
+        });
+      }
+    }
+
+    if (overflowItems.length > 0) {
+      const msg = overflowItems.map(it =>
+        `${it.name}：已发货 ${it.shipped}，已安装 ${it.installed}，本次 ${it.adding}，超出 ${it.overflow}`
+      ).join('\n');
+      alert(`以下设备安装量超出已发货量，请修改数量后重试：\n\n${msg}`);
+      return; // BLOCK save
+    }
 
     if (editingId) {
       // UPDATE existing record
@@ -310,7 +367,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     const templateRows = [header];
     for (let i = 0; i < sorted.length; i++) {
       const item = sorted[i];
-      const name = item.is_supplement ? '补:' + item.name : item.name;
+      const name = getItemMarkerInfo(item.is_supplement).prefix + item.name;
       templateRows.push([
         i + 1, name, item.spec || '', item.unit || '',
         item.quantity, item.unit_price, item.total_price, '', '',
@@ -377,7 +434,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       if (itemIndex >= sorted.length) break;
 
       const item = sorted[itemIndex];
-      const expectedName = item.is_supplement ? '补:' + item.name : item.name;
+      const expectedName = getItemMarkerInfo(item.is_supplement).prefix + item.name;
       const rowName = String(row[1] || '').trim();
       if (rowName && rowName !== expectedName) {
         warnings.push({ row: r + 1, itemName: expectedName, rowName, type: 'name_mismatch' });
@@ -414,18 +471,19 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       [contractId]
     )).forEach(r => { installedMap[r.item_id] = r.total; });
 
+    // Calculate overflow warnings: use accumulated map across all dates
+    const accumulatedInstalledMap = { ...installedMap };
     for (const di of dateItems) {
       for (const diItem of di.items) {
-        const alreadyInstalled = installedMap[diItem.item_id] || 0;
-        const totalShipped = shippedMap[diItem.item_id] || 0;
-        const totalAfter = alreadyInstalled + diItem.quantity;
-        if (totalAfter > totalShipped) {
+        accumulatedInstalledMap[diItem.item_id] = (accumulatedInstalledMap[diItem.item_id] || 0) + diItem.quantity;
+        if (accumulatedInstalledMap[diItem.item_id] > (shippedMap[diItem.item_id] || 0)) {
           warnings.push({
             date: di.date,
             itemName: diItem.name,
-            installed: alreadyInstalled,
-            importing: diItem.quantity,
-            shipped: totalShipped,
+            installed: installedMap[diItem.item_id] || 0,
+            importing: accumulatedInstalledMap[diItem.item_id] - (installedMap[diItem.item_id] || 0),
+            shipped: shippedMap[diItem.item_id] || 0,
+            accumulated: accumulatedInstalledMap[diItem.item_id],
             type: 'install_overflow',
           });
         }
@@ -801,10 +859,11 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
                 <tbody>
                   {formLines.filter(l => l.item_id).map((line, i) => {
                     const exceed = line.quantity + line.installed > line.shipped;
+                    const marker = getItemMarkerInfo(line.is_supplement || 0);
                     return (
-                      <tr key={line.item_id} style={line.is_supplement ? { background: '#fffde7' } : undefined}>
+                      <tr key={line.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
                         <td>
-                          {line.is_supplement ? <span style={{ color: '#f57f17' }}>补:</span> : null}
+                          {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
                           {line.name}
                         </td>
                         <td style={{ color: '#888' }}>{line.spec}</td>
@@ -995,15 +1054,17 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
               </tr>
             </thead>
             <tbody>
-              {filteredItems.map(item => (
-                <tr key={item.item_id} style={item.is_supplement ? { background: '#fffde7' } : undefined}>
+              {filteredItems.map(item => {
+                const marker = getItemMarkerInfo(item.is_supplement);
+                return (
+                <tr key={item.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
                   <td style={{ textAlign: 'center' }}>
                     <input type="checkbox" checked={!!selectedMap[item.item_id]}
                       style={{ width: 'auto' }}
                       onChange={e => handleCheck(item.item_id, e.target.checked)} />
                   </td>
                   <td>
-                    {item.is_supplement ? <span style={{ color: '#f57f17' }}>补:</span> : null}
+                    {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
                     {item.name}
                   </td>
                   <td style={{ color: '#888' }}>{item.spec}</td>
@@ -1011,7 +1072,8 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
                   <td style={{ textAlign: 'right' }}>{item.shipped}</td>
                   <td style={{ textAlign: 'right' }}>{item.installed}</td>
                 </tr>
-              ))}
+              );
+              })}
             </tbody>
           </table>
           <div style={{ textAlign: 'right', marginTop: 12 }}>
@@ -1044,11 +1106,11 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
 
           {overflowWarnings.length > 0 && (
             <div style={{ marginBottom: 12, padding: '8px 12px', background: '#ffebee', border: '1px solid #ef5350', borderRadius: 4, fontSize: 12 }}>
-              <div style={{ fontWeight: 600, color: '#c62828', marginBottom: 4 }}>🔴 超已发量警告（不阻塞导入）：</div>
+              <div style={{ fontWeight: 600, color: '#c62828', marginBottom: 4 }}>🔴 超已发量（以下记录将被拒绝导入）：</div>
               {overflowWarnings.map((w, i) => (
                 <div key={i} style={{ marginBottom: 2 }}>
                   {w.date} — <strong>{w.itemName}</strong>：已装 {w.installed}，本次导入 {w.importing}，
-                  已发量 {w.shipped}，超出 {w.installed + w.importing - w.shipped}
+                  已发量 {w.shipped}，超出 {w.accumulated - w.shipped}
                 </div>
               ))}
             </div>
@@ -1090,7 +1152,9 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
 
           <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
             <button className="btn" onClick={() => setShowImportPreview(false)}>取消</button>
+            {overflowWarnings.length === 0 && (
             <button className="btn btn-primary" onClick={handleConfirmImport}>确认导入</button>
+            )}
           </div>
         </div>
       </div>

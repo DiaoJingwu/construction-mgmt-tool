@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ShipmentCard from './ShipmentCard';
 import ShipmentDetailModal from './ShipmentDetailModal';
+import { MARKER, getItemMarkerInfo } from '../utils/marker';
 
 export default function ShipmentsTab({ contractId, items, onDataChange }) {
   const [shipments, setShipments] = useState([]);
@@ -66,6 +67,51 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     if (!formDate) return;
     const validLines = formLines.filter(l => l.item_id && l.quantity > 0);
     if (validLines.length === 0) return;
+
+    // Blocking validation: shipped qty must not exceed contract qty
+    const uniqueItemIds = [...new Set(validLines.map(l => l.item_id))];
+    const placeholders = uniqueItemIds.map(() => '?').join(',');
+    const excludeClause = editingId ? 'AND s2.id != ?' : '';
+    const params = editingId
+      ? [contractId, ...uniqueItemIds, editingId]
+      : [contractId, ...uniqueItemIds];
+
+    const shippedMap = {};
+    if (uniqueItemIds.length > 0) {
+      const rows = await window.api.db.query(
+        `SELECT si2.item_id, COALESCE(SUM(si2.quantity), 0) as total
+         FROM shipment_items si2
+         JOIN shipments s2 ON si2.shipment_id = s2.id
+         WHERE s2.contract_id = ? AND si2.item_id IN (${placeholders})
+         ${excludeClause}
+         GROUP BY si2.item_id`,
+        params
+      );
+      rows.forEach(r => { shippedMap[r.item_id] = r.total; });
+    }
+
+    const overflowItems = [];
+    for (const line of validLines) {
+      const alreadyShipped = shippedMap[line.item_id] || 0;
+      const contractQty = items.find(it => it.id === line.item_id)?.quantity || 0;
+      if (alreadyShipped + line.quantity > contractQty) {
+        overflowItems.push({
+          name: line.name,
+          shipped: alreadyShipped,
+          adding: line.quantity,
+          contractQty,
+          overflow: alreadyShipped + line.quantity - contractQty,
+        });
+      }
+    }
+
+    if (overflowItems.length > 0) {
+      const msg = overflowItems.map(it =>
+        `${it.name}：合同量 ${it.contractQty}，已发 ${it.shipped}，本次 ${it.adding}，超出 ${it.overflow}`
+      ).join('\n');
+      alert(`以下设备发货量超出合同量，请修改数量后重试：\n\n${msg}`);
+      return; // BLOCK save
+    }
 
     if (editingId) {
       // UPDATE existing record
@@ -352,7 +398,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     const rows = [header];
     for (let i = 0; i < sorted.length; i++) {
       const item = sorted[i];
-      const name = item.is_supplement ? '补:' + item.name : item.name;
+      const name = getItemMarkerInfo(item.is_supplement).prefix + item.name;
       rows.push([
         i + 1,
         name,
@@ -433,7 +479,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       const item = sorted[itemIndex];
 
       // Validate name+spec match
-      const expectedName = item.is_supplement ? '补:' + item.name : item.name;
+      const expectedName = getItemMarkerInfo(item.is_supplement).prefix + item.name;
       const rowName = String(row[1] || '').trim();
       const rowSpec = String(row[3] || '').trim();
       if (rowName && rowName !== expectedName) {
@@ -465,17 +511,19 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       [contractId]
     )).forEach(r => { shippedMap[r.item_id] = r.total; });
 
+    // Calculate overflow warnings: use accumulated map across all dates
+    const accumulatedMap = { ...shippedMap };
     for (const di of dateItems) {
       for (const diItem of di.items) {
-        const alreadyShipped = shippedMap[diItem.item_id] || 0;
-        const totalAfter = alreadyShipped + diItem.quantity;
-        if (totalAfter > diItem.contract_qty) {
+        accumulatedMap[diItem.item_id] = (accumulatedMap[diItem.item_id] || 0) + diItem.quantity;
+        if (accumulatedMap[diItem.item_id] > diItem.contract_qty) {
           warnings.push({
             date: di.date,
             itemName: diItem.name,
-            shipped: alreadyShipped,
-            importing: diItem.quantity,
+            shipped: shippedMap[diItem.item_id] || 0,
+            importing: accumulatedMap[diItem.item_id] - (shippedMap[diItem.item_id] || 0),
             contractQty: diItem.contract_qty,
+            accumulated: accumulatedMap[diItem.item_id],
             type: 'ship_overflow',
           });
         }
@@ -640,8 +688,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                 </thead>
                 <tbody>
                   {formLines.filter(l => l.item_id).map((line, i) => (
-                    <tr key={line.item_id}>
-                      <td>{line.name}</td>
+                    <tr key={line.item_id} style={getItemMarkerInfo(line.is_supplement || 0).bgColor ? { background: getItemMarkerInfo(line.is_supplement || 0).bgColor } : undefined}>
+                      <td>
+                        {getItemMarkerInfo(line.is_supplement || 0).prefix && <span style={{ color: getItemMarkerInfo(line.is_supplement || 0).textColor }}>{getItemMarkerInfo(line.is_supplement || 0).prefix}</span>}
+                        {line.name}
+                      </td>
                       <td style={{ color: '#888' }}>{line.spec}</td>
                       <td>{line.unit}</td>
                       <td style={{ textAlign: 'right' }}>{line.contract_qty}</td>
@@ -693,6 +744,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
           contract_qty: a.contract_qty,
           shipped: a.shipped,
           quantity: 0,
+          is_supplement: a.is_supplement,
         }));
       setFormLines(prev => {
         const existingIds = new Set(prev.map(l => l.item_id));
@@ -754,15 +806,17 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
               </tr>
             </thead>
             <tbody>
-              {filteredItems.map(item => (
-                <tr key={item.item_id} style={item.is_supplement ? { background: '#fffde7' } : undefined}>
+              {filteredItems.map(item => {
+                const marker = getItemMarkerInfo(item.is_supplement);
+                return (
+                <tr key={item.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
                   <td style={{ textAlign: 'center' }}>
                     <input type="checkbox" checked={!!selectedMap[item.item_id]}
                       style={{ width: 'auto' }}
                       onChange={e => handleCheck(item.item_id, e.target.checked)} />
                   </td>
                   <td>
-                    {item.is_supplement ? <span style={{ color: '#f57f17' }}>补:</span> : null}
+                    {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
                     {item.name}
                   </td>
                   <td style={{ color: '#888' }}>{item.spec}</td>
@@ -770,7 +824,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                   <td style={{ textAlign: 'right' }}>{item.contract_qty}</td>
                   <td style={{ textAlign: 'right' }}>{item.shipped}</td>
                 </tr>
-              ))}
+              );
+              })}
             </tbody>
           </table>
           <div style={{ textAlign: 'right', marginTop: 12 }}>
@@ -885,12 +940,12 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
           </div>
 
           {overflowWarnings.length > 0 && (
-            <div style={{ marginBottom: 12, padding: '8px 12px', background: '#fff8e1', border: '1px solid #ffc107', borderRadius: 4, fontSize: 12 }}>
-              <div style={{ fontWeight: 600, color: '#f57f17', marginBottom: 4 }}>⚠️ 超合同量警告（不阻塞导入）：</div>
+            <div style={{ marginBottom: 12, padding: '8px 12px', background: '#ffebee', border: '1px solid #ef5350', borderRadius: 4, fontSize: 12 }}>
+              <div style={{ fontWeight: 600, color: '#c62828', marginBottom: 4 }}>🔴 超合同量（以下记录将被拒绝导入）：</div>
               {overflowWarnings.map((w, i) => (
                 <div key={i} style={{ marginBottom: 2 }}>
                   {w.date} — <strong>{w.itemName}</strong>：已发 {w.shipped}，本次导入 {w.importing}，
-                  合同量 {w.contractQty}，超出 {w.shipped + w.importing - w.contractQty}
+                  合同量 {w.contractQty}，超出 {w.accumulated - w.contractQty}
                 </div>
               ))}
             </div>
@@ -932,7 +987,9 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
 
           <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
             <button className="btn" onClick={() => setShowImportPreview(false)}>取消</button>
+            {overflowWarnings.length === 0 && (
             <button className="btn btn-primary" onClick={handleConfirmImport}>确认导入</button>
+            )}
           </div>
         </div>
       </div>

@@ -17,7 +17,7 @@
  * 然后反向 XLSX.read 解析，校验 sheet 名与行数。
  *
  * 列序（12 列）：[序号, 系统分类, 设备名称, 规格型号, 单位, 合同数量, 单价, 总价, 已发货, 已安装, 增补, 备注]
- * 增补列（index 10）：is_supplement=1 时导出「是」，否则为空字符串。无「补:」前缀。
+ * 增补列（index 10）：is_supplement=2 时导出「是」，否则为空字符串。无「补:」前缀。
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
@@ -152,8 +152,8 @@ describe('场景 3.8 导出 Excel 清单', () => {
     expect(firstDataRow[3]).toBe('DS-2CD2T47');
     expect(firstDataRow[4]).toBe('台');
     expect(firstDataRow[5]).toBe(10);
-    // 非增补项：row[10] 应为空字符串，无「补:」前缀
-    expect(firstDataRow[10]).toBe('');
+    // 非增补项（is_supplement=0）：row[10] 应为「普通」
+    expect(firstDataRow[10]).toBe('普通');
 
     // 7. 文件实际写到磁盘，可打开（IPC 主进程层）
     expect(writtenPath).not.toBeNull();
@@ -173,10 +173,10 @@ describe('场景 3.8 导出 Excel 清单', () => {
     expect(parsedRows[1][2]).toBe('200万POE枪机');
     expect(parsedRows[2][2]).toBe('枪机支架');
     expect(parsedRows[3][2]).toBe('电源线2*1.5');
-    // 反向解析后：所有 3 条都是非增补，row[10] 应为空字符串（解析后 undefined）
-    expect(parsedRows[1][10]).toBeFalsy();
-    expect(parsedRows[2][10]).toBeFalsy();
-    expect(parsedRows[3][10]).toBeFalsy();
+    // 反向解析后：所有 3 条都是非增补（is_supplement=0 → '普通'）
+    expect(parsedRows[1][10]).toBe('普通');
+    expect(parsedRows[2][10]).toBe('普通');
+    expect(parsedRows[3][10]).toBe('普通');
 
     // 9. 成功后弹出 alert，告知已导出
     expect(window.alert).toHaveBeenCalled();

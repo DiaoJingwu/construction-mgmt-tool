@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { MARKER, getItemMarkerInfo } from '../utils/marker';
 import ShipmentsTab from '../components/ShipmentsTab';
 import InstallationsTab from '../components/InstallationsTab';
 import OutsourceTab from '../components/OutsourceTab';
@@ -35,6 +36,8 @@ export default function ContractDetail() {
   const [contractEditForm, setContractEditForm] = useState({});
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [showBatchMarkerModal, setShowBatchMarkerModal] = useState(false);
+  const [batchMarkerSelected, setBatchMarkerSelected] = useState({});
 
   // Item form state
   const [itemForm, setItemForm] = useState({
@@ -170,10 +173,10 @@ export default function ContractDetail() {
     loadData();
   };
 
-  const openNewItemModal = (isSupplement = false) => {
+  const openNewItemModal = (isSupplement = 0) => {
     setEditingItem(null);
     resetItemForm();
-    setItemForm(prev => ({ ...prev, is_supplement: isSupplement ? 1 : 0 }));
+    setItemForm(prev => ({ ...prev, is_supplement: isSupplement }));
     setShowItemModal(true);
   };
 
@@ -194,7 +197,7 @@ export default function ContractDetail() {
           item.name, item.spec || '', item.unit || '',
           item.quantity, item.unit_price, item.total_price,
           shippedMap[item.id] || 0, installedMap[item.id] || 0,
-          item.is_supplement ? '是' : '',
+          ({ 0: '普通', 1: '合同外', 2: '增补' })[item.is_supplement],
           item.remark || '',
         ]),
       ];
@@ -231,6 +234,11 @@ export default function ContractDetail() {
         const name = String(row[2] || '').trim();
         if (!name) continue;
         const supplementRaw = String(row[10] || '').trim().toLowerCase();
+        const markerMap = {
+          '普通': 0, 'regular': 0, 'normal': 0, '0': 0,
+          '合同外': 1, '外': 1, 'outside': 1, '1': 1,
+          '增补': 2, '补': 2, 'supplement': 2, '是': 2, 'yes': 2, 'true': 2, '2': 2,
+        };
         toInsert.push({
           category: String(row[1] || '').trim(),
           name,
@@ -239,7 +247,7 @@ export default function ContractDetail() {
           quantity: Number(row[5]) || 0,
           unit_price: Number(row[6]) || 0,
           remark: String(row[11] || ''),
-          isSupplement: /^(是|yes|1|true)$/i.test(supplementRaw) ? 1 : 0,
+          isSupplement: markerMap[supplementRaw] ?? 0,
         });
       }
 
@@ -248,15 +256,17 @@ export default function ContractDetail() {
         return;
       }
 
-      // 按 is_supplement 分组计算起始 sort_order
-      const regularItems = items.filter(it => !it.is_supplement);
+      // 按 is_supplement 分组计算起始 sort_order（三组：普通=0, 合同外=1, 增补=2）
+      const regularItems = items.filter(it => it.is_supplement === 0);
+      const outsideItems = items.filter(it => it.is_supplement === 1);
+      const suppItems = items.filter(it => it.is_supplement === 2);
       let regularOrder = (regularItems.length > 0 ? Math.max(...regularItems.map(it => it.sort_order || 0)) : 0) + 1;
-      const suppItems = items.filter(it => it.is_supplement);
+      let outsideOrder = (outsideItems.length > 0 ? Math.max(...outsideItems.map(it => it.sort_order || 0)) : 0) + 1;
       let supplementOrder = (suppItems.length > 0 ? Math.max(...suppItems.map(it => it.sort_order || 0)) : 0) + 1;
 
       for (let i = 0; i < toInsert.length; i++) {
         const item = toInsert[i];
-        const sortOrder = item.isSupplement ? supplementOrder++ : regularOrder++;
+        const sortOrder = item.isSupplement === 1 ? outsideOrder++ : item.isSupplement === 2 ? supplementOrder++ : regularOrder++;
         await window.api.db.run(
           `INSERT INTO contract_items (contract_id, sort_order, category, name, spec, unit, quantity, unit_price, total_price, is_supplement, remark)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -355,6 +365,7 @@ export default function ContractDetail() {
       )}
 
       {renderItemModal()}
+      {renderBatchMarkerModal()}
     </div>
   );
 
@@ -481,7 +492,11 @@ export default function ContractDetail() {
       <div>
         <div className="toolbar">
           <div className="toolbar-left">
-            <button className="btn btn-primary" onClick={() => openNewItemModal(false)}>新增清单项</button>
+            <button className="btn btn-primary" onClick={() => openNewItemModal(MARKER.REGULAR)}>新增清单项</button>
+            <button className="btn" onClick={() => openNewItemModal(MARKER.OUTSIDE_CONTRACT)}>新增合同外设备</button>
+            {items.some(i => i.is_supplement === MARKER.OUTSIDE_CONTRACT) && (
+              <button className="btn" onClick={() => { setBatchMarkerSelected({}); setShowBatchMarkerModal(true); }}>批量更改标记</button>
+            )}
             <button className="btn" onClick={handleImportItems}>导入Excel</button>
             <button className="btn" onClick={handleExportItems}>导出Excel</button>
           </div>
@@ -518,10 +533,14 @@ export default function ContractDetail() {
                 {items.map((item, idx) => {
                   const shipped = shippedMap[item.id] || 0;
                   const installed = installedMap[item.id] || 0;
+                  const markerInfo = getItemMarkerInfo(item.is_supplement);
                   return (
-                    <tr key={item.id} style={item.is_supplement ? { background: '#fffde7' } : undefined}>
+                    <tr key={item.id} style={markerInfo.bgColor ? { background: markerInfo.bgColor } : undefined}>
                       <td style={{ textAlign: 'center' }}>{idx + 1}</td>
-                      <td>{item.is_supplement ? <span style={{ color: '#f57f17' }}>补:</span> : ''}{item.category}</td>
+                      <td>
+                        {markerInfo.prefix && <span style={{ color: markerInfo.textColor }}>{markerInfo.prefix}</span>}
+                        {item.category}
+                      </td>
                       <td>{item.name}</td>
                       <td style={{ color: '#888' }}>{item.spec}</td>
                       <td style={{ textAlign: 'center' }}>{item.unit}</td>
@@ -559,7 +578,7 @@ export default function ContractDetail() {
   function renderItemModal() {
     if (!showItemModal) return null;
     const isEdit = !!editingItem;
-    const title = editingItem ? '编辑清单项' : itemForm.is_supplement ? '增补设备' : '新增清单项';
+    const title = editingItem ? '编辑清单项' : itemForm.is_supplement === MARKER.OUTSIDE_CONTRACT ? '新增合同外设备' : itemForm.is_supplement === MARKER.SUPPLEMENT ? '增补设备' : '新增清单项';
 
     return (
       <div className="modal-overlay" onClick={() => setShowItemModal(false)}>
@@ -616,20 +635,101 @@ export default function ContractDetail() {
             <label>备注</label>
             <textarea value={itemForm.remark} onChange={e => setItemForm(p => ({ ...p, remark: e.target.value }))} />
           </div>
-          {!isEdit && (
-            <div className="form-group">
-              <label>
-                <input type="checkbox" checked={!!itemForm.is_supplement}
-                  onChange={e => setItemForm(p => ({ ...p, is_supplement: e.target.checked ? 1 : 0 }))}
-                  style={{ width: 'auto', marginRight: 6 }}
-                />
-                标记为增补设备
-              </label>
-            </div>
-          )}
+          <div className="form-group">
+            <label>标记类型</label>
+            <select value={itemForm.is_supplement} onChange={e => {
+              const newVal = Number(e.target.value);
+              if (editingItem && (shippedMap[editingItem.id] || installedMap[editingItem.id])) {
+                if (!window.confirm('该设备已有发货/安装记录，更改标记可能影响报表分类，确定继续？')) return;
+              }
+              setItemForm(p => ({ ...p, is_supplement: newVal }));
+            }}>
+              <option value={0}>普通</option>
+              <option value={1}>合同外</option>
+              <option value={2}>增补</option>
+            </select>
+          </div>
           <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
             <button className="btn" onClick={() => setShowItemModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSaveItem} disabled={!itemForm.name.trim()}>保存</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderBatchMarkerModal() {
+    if (!showBatchMarkerModal) return null;
+    const outsideItems = items.filter(i => i.is_supplement === MARKER.OUTSIDE_CONTRACT);
+
+    const allChecked = outsideItems.length > 0 && outsideItems.every(i => batchMarkerSelected[i.id]);
+    const someChecked = outsideItems.some(i => batchMarkerSelected[i.id]);
+    const selectedCount = outsideItems.filter(i => batchMarkerSelected[i.id]).length;
+
+    const handleToggleAll = () => {
+      const next = { ...batchMarkerSelected };
+      const target = !allChecked;
+      outsideItems.forEach(i => { next[i.id] = target; });
+      setBatchMarkerSelected(next);
+    };
+
+    const handleBatchConfirm = async () => {
+      const ids = outsideItems.filter(i => batchMarkerSelected[i.id]).map(i => i.id);
+      if (ids.length === 0) return;
+      const placeholders = ids.map(() => '?').join(',');
+      await window.api.db.run(
+        `UPDATE contract_items SET is_supplement = ${MARKER.SUPPLEMENT} WHERE id IN (${placeholders})`,
+        ids
+      );
+      setShowBatchMarkerModal(false);
+      setBatchMarkerSelected({});
+      loadData();
+    };
+
+    return (
+      <div className="modal-overlay" onClick={() => setShowBatchMarkerModal(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+          <div className="modal-header">
+            <span>批量更改标记 — 合同外 → 增补</span>
+            <button className="btn btn-sm" onClick={() => setShowBatchMarkerModal(false)}>✕</button>
+          </div>
+          <table style={{ fontSize: 12 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 40, textAlign: 'center' }}>
+                  <input type="checkbox"
+                    ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                    checked={allChecked}
+                    onChange={handleToggleAll}
+                    style={{ width: 'auto' }} />
+                </th>
+                <th>设备名称</th>
+                <th>规格</th>
+                <th style={{ textAlign: 'right' }}>数量</th>
+              </tr>
+            </thead>
+            <tbody>
+              {outsideItems.map(item => (
+                <tr key={item.id}>
+                  <td style={{ textAlign: 'center' }}>
+                    <input type="checkbox" checked={!!batchMarkerSelected[item.id]}
+                      style={{ width: 'auto' }}
+                      onChange={e => setBatchMarkerSelected(prev => ({ ...prev, [item.id]: e.target.checked }))} />
+                  </td>
+                  <td>{item.name}</td>
+                  <td style={{ color: '#888' }}>{item.spec}</td>
+                  <td style={{ textAlign: 'right' }}>{item.quantity}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {outsideItems.length === 0 && <p style={{ textAlign: 'center', color: '#999', padding: 20 }}>暂无合同外设备</p>}
+          <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+            已选 {selectedCount} 项
+          </div>
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => setShowBatchMarkerModal(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleBatchConfirm} disabled={selectedCount === 0}>确定</button>
           </div>
         </div>
       </div>
