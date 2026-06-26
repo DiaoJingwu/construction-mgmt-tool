@@ -132,6 +132,18 @@ function run(sql, params = []) {
   return { changes, lastInsertRowid };
 }
 
+// Like run() but WITHOUT calling saveDb(). Used inside transaction()
+// callbacks — saveDb() is called once after COMMIT by transaction() itself.
+// Calling saveDb() mid-transaction triggers sql.js's db.export() which
+// resets the transaction state, causing "cannot commit - no transaction is active".
+function runInTransaction(sql, params = []) {
+  if (!db) throw new Error('Database not initialized');
+  db.run(sql, params);
+  const lastInsertRowid = exportLastInsertId();
+  const changes = db.getRowsModified();
+  return { changes, lastInsertRowid };
+}
+
 function exportLastInsertId() {
   const rows = query('SELECT last_insert_rowid() as id');
   return rows[0]?.id ?? null;
@@ -159,4 +171,4 @@ function close() {
   }
 }
 
-module.exports = { initDatabase, initInMemory, query, run, transaction, close, saveDb, setInitSqlPath, runMigrations };
+module.exports = { initDatabase, initInMemory, query, run, runInTransaction, transaction, close, saveDb, setInitSqlPath, runMigrations };

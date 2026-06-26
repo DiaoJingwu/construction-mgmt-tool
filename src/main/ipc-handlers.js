@@ -2,7 +2,7 @@ const { ipcMain, dialog, shell, app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { query, run, transaction } = require('./database');
+const { query, run, runInTransaction, transaction } = require('./database');
 const { buildImageAppendix } = require('./word-export-utils');
 
 function registerIpcHandlers() {
@@ -124,14 +124,14 @@ function registerIpcHandlers() {
         const validItems = imp.items.filter(i => i.quantity > 0);
         if (validItems.length === 0) continue;
 
-        const shipResult = run(
+        const shipResult = runInTransaction(
           'INSERT INTO shipments (contract_id, record_date) VALUES (?, ?)',
           [contractId, imp.date]
         );
         const shipmentId = shipResult.lastInsertRowid;
 
         for (const item of validItems) {
-          run(
+          runInTransaction(
             'INSERT INTO shipment_items (shipment_id, item_id, quantity) VALUES (?, ?, ?)',
             [shipmentId, item.item_id, item.quantity]
           );
@@ -149,14 +149,14 @@ function registerIpcHandlers() {
         const validItems = imp.items.filter(i => i.quantity > 0);
         if (validItems.length === 0) continue;
 
-        const instResult = run(
+        const instResult = runInTransaction(
           'INSERT INTO installations (contract_id, record_date) VALUES (?, ?)',
           [contractId, imp.date]
         );
         const installationId = instResult.lastInsertRowid;
 
         for (const item of validItems) {
-          run(
+          runInTransaction(
             'INSERT INTO installation_items (installation_id, item_id, quantity) VALUES (?, ?, ?)',
             [installationId, item.item_id, item.quantity]
           );
