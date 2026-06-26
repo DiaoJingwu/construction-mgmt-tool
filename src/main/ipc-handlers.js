@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { query, run } = require('./database');
+const { buildImageAppendix } = require('./word-export-utils');
 
 function registerIpcHandlers() {
   ipcMain.handle('db:query', (_event, sql, params) => {
@@ -17,6 +18,7 @@ function registerIpcHandlers() {
     const filters = {
       image: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }],
       pdf: [{ name: 'PDF', extensions: ['pdf'] }],
+      document: [{ name: '文档', extensions: ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'gif', 'webp'] }],
       all: [{ name: '所有文件', extensions: ['*'] }],
     };
     const result = await dialog.showOpenDialog({
@@ -442,14 +444,29 @@ function registerIpcHandlers() {
     const dateRegex = /(<w:t[^>]*>)(\d{4}[./-]\d{1,2}[./-]\d{1,2})(<\/w:t>)/g;
     xml = xml.replace(dateRegex, `$1${today}$3`);
 
+    // ---- Image appendix ----
+    const appendix = buildImageAppendix({ sourceType: 'shipment', sourceIds: shipmentIds, zip, xml });
+    if (appendix) { xml = appendix.modifiedDocXml; }
+    // ---- End image appendix ----
+
     // Repack
     const newZip = new AdmZip();
     const entries = zip.getEntries();
     for (const entry of entries) {
       if (entry.entryName === 'word/document.xml') {
         newZip.addFile(entry.entryName, Buffer.from(xml, 'utf-8'));
+      } else if (appendix && entry.entryName === 'word/_rels/document.xml.rels') {
+        newZip.addFile(entry.entryName, Buffer.from(appendix.modifiedRelsXml, 'utf-8'));
+      } else if (appendix && appendix.needsContentTypeUpdate && entry.entryName === '[Content_Types].xml') {
+        newZip.addFile(entry.entryName, Buffer.from(appendix.modifiedContentTypesXml, 'utf-8'));
       } else {
         newZip.addFile(entry.entryName, entry.getData());
+      }
+    }
+    // Add image binary files
+    if (appendix) {
+      for (const img of appendix.imageFiles) {
+        newZip.addFile(img.zipPath, img.buffer);
       }
     }
     const buf = newZip.toBuffer();
@@ -644,14 +661,29 @@ function registerIpcHandlers() {
     const dateRegex = /(<w:t[^>]*>)(\d{4}[./-]\d{1,2}[./-]\d{1,2})(<\/w:t>)/g;
     xml = xml.replace(dateRegex, `$1${today}$3`);
 
+    // ---- Image appendix ----
+    const appendix = buildImageAppendix({ sourceType: 'installation', sourceIds: installationIds, zip, xml });
+    if (appendix) { xml = appendix.modifiedDocXml; }
+    // ---- End image appendix ----
+
     // Repack
     const newZip = new AdmZip();
     const entries = zip.getEntries();
     for (const entry of entries) {
       if (entry.entryName === 'word/document.xml') {
         newZip.addFile(entry.entryName, Buffer.from(xml, 'utf-8'));
+      } else if (appendix && entry.entryName === 'word/_rels/document.xml.rels') {
+        newZip.addFile(entry.entryName, Buffer.from(appendix.modifiedRelsXml, 'utf-8'));
+      } else if (appendix && appendix.needsContentTypeUpdate && entry.entryName === '[Content_Types].xml') {
+        newZip.addFile(entry.entryName, Buffer.from(appendix.modifiedContentTypesXml, 'utf-8'));
       } else {
         newZip.addFile(entry.entryName, entry.getData());
+      }
+    }
+    // Add image binary files
+    if (appendix) {
+      for (const img of appendix.imageFiles) {
+        newZip.addFile(img.zipPath, img.buffer);
       }
     }
     const buf = newZip.toBuffer();
