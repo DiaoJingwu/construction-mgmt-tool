@@ -263,7 +263,7 @@ if (overflowItems.length > 0) {
 
 - **前端预检** `handleImportExcel`：在 `renderImportPreviewModal` 中，若 `overflowWarnings` 非空：
   - 警告横幅从黄色(`#fff8e1`)改为红色(`#ffebee`)，文案从"⚠️ 超合同量警告（不阻塞导入）"改为"🔴 超合同量（以下记录将被拒绝导入）"
-  - "确认导入"按钮禁用(disabled)，不显示在预览弹窗中
+  - "确认导入"按钮隐藏（不渲染），预览弹窗仅保留"取消"按钮
   - 用户只能取消返回，修改 Excel 后重新导入
 - **后端** `shipment:batchImport` handler：加入二次校验（见第九节），不通过抛 Error（前端 catch 后 alert 展示错误信息）
 
@@ -350,7 +350,7 @@ if (overflowItems.length > 0) {
 ### 6.3 批量导入阻塞
 
 同发货 Tab 规则（5.4）：
-- 警告横幅改为红色，"确认导入"按钮禁用
+- 警告横幅改为红色，"确认导入"按钮隐藏
 - 后端 `installation:batchImport` handler 加入二次校验
 
 ---
@@ -445,9 +445,12 @@ for (const imp of imports) {
 | `renderer/components/ShipmentsTab.jsx` | 阻塞校验 + 三态渲染 |
 | `renderer/components/InstallationsTab.jsx` | 阻塞校验 + 三态渲染 |
 
-### 需要更新的测试文件（21 个）
+### 需要更新的测试文件（22 个）
 
-所有包含 `is_supplement` 引用的测试文件需检查更新（mock 数据中 `is_supplement: 0` 无需改动，`is_supplement: 1` 需改为 `is_supplement: 2`，新增阻塞相关测试用例）：
+**新增测试文件：**
+- `src/__tests__/database.migration-v4.test.js` — 迁移 v4 测试（参考 `database.migration-v3.test.js` 模式：模拟 v3 状态 → 运行迁移 → 验证 is_supplement=1 → 2）
+
+**需检查更新的现有测试文件（21 个）** — mock 数据中 `is_supplement: 0` 无需改动，`is_supplement: 1` 需改为 `is_supplement: 2`：
 
 ```
 src/__tests__/ContractDetail.test.jsx
