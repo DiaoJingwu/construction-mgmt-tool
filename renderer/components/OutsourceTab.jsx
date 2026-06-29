@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import OutsourceCard from './OutsourceCard';
 import OutsourceDetailModal from './OutsourceDetailModal';
+import ImageViewer from './ImageViewer';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -31,6 +32,15 @@ export default function OutsourceTab({ contractId, onDataChange }) {
   const [selectedInstallationId, setSelectedInstallationId] = useState(null);
   const [selectedInstallationDate, setSelectedInstallationDate] = useState('');
   const [linkedInstallDetail, setLinkedInstallDetail] = useState(null);
+  const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
+
+  const handleImageClick = (imageAttachments, startIndex) => {
+    setImageViewer({
+      visible: true,
+      images: (imageAttachments || []).map(a => ({ path: a.file_path, name: a.original_name })),
+      startIndex: startIndex || 0,
+    });
+  };
 
   const loadData = async () => {
     const data = await window.api.db.query(
@@ -73,16 +83,23 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     }
     const order = orders.find(o => o.id === detailId);
     if (order?.installation_id) {
-      window.api.db.query(
-        `SELECT ci.name, ii.quantity
-         FROM installation_items ii
-         JOIN contract_items ci ON ii.item_id = ci.id
-         WHERE ii.installation_id = ?`,
-        [order.installation_id]
-      ).then(items => {
+      Promise.all([
+        window.api.db.query(
+          `SELECT ci.name, ii.quantity
+           FROM installation_items ii
+           JOIN contract_items ci ON ii.item_id = ci.id
+           WHERE ii.installation_id = ?`,
+          [order.installation_id]
+        ),
+        window.api.db.query(
+          `SELECT * FROM attachments WHERE source_type = 'installation' AND source_id = ? AND file_type = 'image'`,
+          [order.installation_id]
+        ),
+      ]).then(([items, images]) => {
         setLinkedInstallDetail({
           record_date: order.installation_date,
           items,
+          images,
         });
       });
     } else {
@@ -502,6 +519,15 @@ export default function OutsourceTab({ contractId, onDataChange }) {
       {showModal && renderModal()}
       {showInstallSelector && renderInstallSelector()}
 
+      {imageViewer.visible && (
+        <ImageViewer
+          images={imageViewer.images}
+          startIndex={imageViewer.startIndex}
+          visible={imageViewer.visible}
+          onClose={() => setImageViewer(prev => ({ ...prev, visible: false }))}
+        />
+      )}
+
       {detailId !== null && (() => {
         const detailOrder = orders.find(o => o.id === detailId);
         if (!detailOrder) return null;
@@ -519,6 +545,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             onUploadImages={(items) => handleUploadImages(detailId, items)}
             onDeleteImage={handleDeleteAttachment}
             onOpenFile={handleOpenFile}
+            onImageClick={handleImageClick}
             onToggleSettlement={handleToggleSettlement}
             onExportItems={() => handleExportItems(detailId)}
           />

@@ -17,6 +17,7 @@ export default function OutsourceDetailModal({
   onUploadImages,
   onDeleteImage,
   onOpenFile,
+  onImageClick,
   onToggleSettlement,
   onExportItems,
 }) {
@@ -90,6 +91,26 @@ export default function OutsourceDetailModal({
                 设备明细：{linkedInstallation.items.map(it => `${it.name} ×${it.quantity}`).join('、') || '无明细'}
               </div>
             </div>
+            {linkedInstallation.images && linkedInstallation.images.length > 0 && (
+              <div style={{ marginTop: 8 }}>
+                <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>安装现场图片：</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, 80px)', gap: 8 }}>
+                  {linkedInstallation.images.map((img, idx) => (
+                    <div
+                      key={img.id}
+                      style={{ position: 'relative', width: 80, height: 80 }}
+                    >
+                      <img
+                        src={`file:///${img.file_path.replace(/\\/g, '/').replace(/^\/+/, '')}`}
+                        alt={img.original_name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }}
+                        onClick={() => onImageClick ? onImageClick(linkedInstallation.images, idx) : onOpenFile(img.file_path)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         )}
 
