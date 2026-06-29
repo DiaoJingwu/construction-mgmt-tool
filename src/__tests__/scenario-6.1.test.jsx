@@ -236,7 +236,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
       if (sql.includes('contract_items')) return [];
       if (sql.includes('shipment_items')) return [];
       if (sql.includes('installation_items')) return [];
-      if (sql.includes('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return ordersState;
       }
       if (sql.includes('outsource_items WHERE order_id')) {
@@ -327,7 +327,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO outsource_orders'),
-        [1, 'XX 安装公司', '2026-06-18', '', 1300]
+        [1, 'XX 安装公司', '2026-06-18', '', 1300, null]
       );
     });
     // 两条 INSERT INTO outsource_items (now with remark column)
@@ -362,7 +362,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
       if (sql.includes('contract_items')) return [];
       if (sql.includes('shipment_items')) return [];
       if (sql.includes('installation_items')) return [];
-      if (sql.includes('SELECT * FROM outsource_orders')) return [savedOrder];
+      if (sql.includes('FROM outsource_orders')) return [savedOrder];
       if (sql.includes('outsource_items WHERE order_id')) return savedItems[params?.[0]] || [];
       return [];
     });

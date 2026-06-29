@@ -32,9 +32,9 @@ describe('Scenario: 外协记录tab页', () => {
     jest.clearAllMocks();
 
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
-          { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '测试备注', total_amount: 500, is_settled: 0 },
+          { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '测试备注', total_amount: 500, is_settled: 0, installation_id: null, installation_date: null },
         ];
       }
       if (sql.startsWith('SELECT * FROM outsource_items')) {
@@ -155,7 +155,7 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('已结算时卡片显示已结算标签', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
           { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 1 },
         ];
@@ -182,7 +182,7 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('点击卡片打开详情模态框', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
           { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '测试备注', total_amount: 500, is_settled: 0 },
         ];
@@ -276,7 +276,7 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('已结算时显示取消结算按钮', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
           { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 1 },
         ];
@@ -305,7 +305,7 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('有PDF附件时显示文件名和添加更多', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
           { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
         ];
@@ -330,7 +330,7 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('有Word附件时同样显示', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
           { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
         ];
@@ -353,7 +353,7 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('有图片附件时同样显示', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
           { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
         ];
@@ -376,7 +376,7 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('多个混合附件同时显示', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
           { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
         ];
@@ -416,7 +416,7 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('有图片时显示缩略图', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
           { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
         ];
@@ -445,7 +445,7 @@ describe('Scenario: 外协记录tab页', () => {
     const onDataChange = jest.fn().mockResolvedValue();
 
     window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         return [
           { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
         ];

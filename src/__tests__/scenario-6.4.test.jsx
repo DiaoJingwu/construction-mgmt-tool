@@ -87,7 +87,7 @@ describe('场景 6.5 - 删除外协单', () => {
     const ordersAfterDelete = mockOrders.filter(o => o.id !== 1);
     let orderQueryCount = 0;
     window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) {
+      if (sql.includes('FROM outsource_orders')) {
         orderQueryCount += 1;
         return orderQueryCount === 1 ? mockOrders : ordersAfterDelete;
       }
@@ -154,7 +154,7 @@ describe('场景 6.5 - 删除外协单', () => {
   // 子步骤 B: 点删除 -> 取消 -> 卡片保留
   test('6.5 B: 在 confirm 弹窗点「取消」后, 卡片保留且不调用 DELETE', async () => {
     window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) return mockOrders;
+      if (sql.includes('FROM outsource_orders')) return mockOrders;
       if (sql.includes('outsource_items WHERE')) return mockItems[params?.[0]] || [];
       if (sql.includes('SELECT * FROM attachments')) return [];
       return [];
@@ -227,7 +227,7 @@ describe('Bug F 回归 - loadData 必须等待所有子项查询完成', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.startsWith('SELECT * FROM outsource_orders')) return asyncDelay(mockOrders);
+      if (sql.includes('FROM outsource_orders')) return asyncDelay(mockOrders);
       if (sql.includes('outsource_items WHERE')) return asyncDelay(mockItems[params?.[0]] || []);
       if (sql.includes('SELECT * FROM attachments')) return asyncDelay([]);
       return asyncDelay([]);

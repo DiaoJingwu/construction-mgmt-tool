@@ -32,7 +32,7 @@ describe('OutsourceTab - with records', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT * FROM outsource_orders')) return mockOrders;
+      if (sql.includes('FROM outsource_orders')) return mockOrders;
       if (sql.includes('outsource_items WHERE')) return mockItems[params?.[0]] || [];
       if (sql.includes('attachments')) return [];
       return [];

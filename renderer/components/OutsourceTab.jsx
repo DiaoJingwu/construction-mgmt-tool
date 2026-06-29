@@ -25,9 +25,20 @@ export default function OutsourceTab({ contractId, onDataChange }) {
   const [formLines, setFormLines] = useState([emptyLine()]);
   const [editingId, setEditingId] = useState(null);
 
+  // Install selector state
+  const [showInstallSelector, setShowInstallSelector] = useState(false);
+  const [availableInstallations, setAvailableInstallations] = useState([]);
+  const [selectedInstallationId, setSelectedInstallationId] = useState(null);
+  const [selectedInstallationDate, setSelectedInstallationDate] = useState('');
+  const [linkedInstallDetail, setLinkedInstallDetail] = useState(null);
+
   const loadData = async () => {
     const data = await window.api.db.query(
-      'SELECT * FROM outsource_orders WHERE contract_id = ? ORDER BY order_date DESC, created_at DESC',
+      `SELECT o.*, i.record_date as installation_date
+       FROM outsource_orders o
+       LEFT JOIN installations i ON o.installation_id = i.id
+       WHERE o.contract_id = ?
+       ORDER BY o.order_date DESC, o.created_at DESC`,
       [contractId]
     );
     setOrders(data);
@@ -54,6 +65,81 @@ export default function OutsourceTab({ contractId, onDataChange }) {
 
   useEffect(() => { loadData(); }, [contractId]);
 
+  // Load linked installation detail when detailId changes
+  useEffect(() => {
+    if (detailId === null) {
+      setLinkedInstallDetail(null);
+      return;
+    }
+    const order = orders.find(o => o.id === detailId);
+    if (order?.installation_id) {
+      window.api.db.query(
+        `SELECT ci.name, ii.quantity
+         FROM installation_items ii
+         JOIN contract_items ci ON ii.item_id = ci.id
+         WHERE ii.installation_id = ?`,
+        [order.installation_id]
+      ).then(items => {
+        setLinkedInstallDetail({
+          record_date: order.installation_date,
+          items,
+        });
+      });
+    } else {
+      setLinkedInstallDetail(null);
+    }
+  }, [detailId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Install selector
+  const openInstallSelector = async () => {
+    let sql, params;
+    if (editingId && selectedInstallationId) {
+      sql = `SELECT i.id, i.record_date, i.customer_confirmed
+             FROM installations i
+             WHERE i.contract_id = ?
+               AND (i.id NOT IN (
+                 SELECT o.installation_id FROM outsource_orders o
+                 WHERE o.installation_id IS NOT NULL AND o.id != ?
+               ))
+             ORDER BY i.record_date DESC`;
+      params = [contractId, editingId];
+    } else {
+      sql = `SELECT i.id, i.record_date, i.customer_confirmed
+             FROM installations i
+             WHERE i.contract_id = ?
+               AND i.id NOT IN (
+                 SELECT o.installation_id FROM outsource_orders o
+                 WHERE o.installation_id IS NOT NULL
+               )
+             ORDER BY i.record_date DESC`;
+      params = [contractId];
+    }
+
+    const rows = await window.api.db.query(sql, params);
+
+    const withSummary = [];
+    for (const inst of rows) {
+      const items = await window.api.db.query(
+        `SELECT ci.name, ii.quantity
+         FROM installation_items ii
+         JOIN contract_items ci ON ii.item_id = ci.id
+         WHERE ii.installation_id = ?`,
+        [inst.id]
+      );
+      const summary = items.map(it => `${it.name} ×${it.quantity}`).join('、') || '无明细';
+      withSummary.push({ ...inst, deviceSummary: summary });
+    }
+
+    setAvailableInstallations(withSummary);
+    setShowInstallSelector(true);
+  };
+
+  const handleConfirmInstallSelect = (inst) => {
+    setSelectedInstallationId(inst.id);
+    setSelectedInstallationDate(inst.record_date);
+    setShowInstallSelector(false);
+  };
+
   const totalAmount = formLines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unit_price) || 0), 0);
 
   const handleSave = async () => {
@@ -65,8 +151,8 @@ export default function OutsourceTab({ contractId, onDataChange }) {
       // UPDATE existing record (do NOT touch is_settled)
       await window.api.db.run(
         `UPDATE outsource_orders SET outsourcer = ?, order_date = ?, remark = ?, total_amount = ?,
-         updated_at = datetime('now','localtime') WHERE id = ?`,
-        [formOutsourcer.trim(), formDate, formRemark, totalAmount, editingId]
+         installation_id = ?, updated_at = datetime('now','localtime') WHERE id = ?`,
+        [formOutsourcer.trim(), formDate, formRemark, totalAmount, selectedInstallationId || null, editingId]
       );
 
       // Replace child items: DELETE old, INSERT new
@@ -84,8 +170,8 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     } else {
       // INSERT new record
       const result = await window.api.db.run(
-        'INSERT INTO outsource_orders (contract_id, outsourcer, order_date, remark, total_amount) VALUES (?, ?, ?, ?, ?)',
-        [contractId, formOutsourcer.trim(), formDate, formRemark, totalAmount]
+        'INSERT INTO outsource_orders (contract_id, outsourcer, order_date, remark, total_amount, installation_id) VALUES (?, ?, ?, ?, ?, ?)',
+        [contractId, formOutsourcer.trim(), formDate, formRemark, totalAmount, selectedInstallationId || null]
       );
       const orderId = result.lastInsertRowid;
 
@@ -114,6 +200,8 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     setFormRemark('');
     setFormLines([emptyLine()]);
     setEditingId(null);
+    setSelectedInstallationId(null);
+    setSelectedInstallationDate('');
   };
 
   const addLine = () => setFormLines(prev => [...prev, emptyLine()]);
@@ -144,6 +232,8 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     setFormLines(lines.length > 0 ? lines : [emptyLine()]);
     setEditingId(orderId);
     setDetailId(null);
+    setSelectedInstallationId(order.installation_id || null);
+    setSelectedInstallationDate(order.installation_date || '');
     setShowModal(true);
   };
 
@@ -410,6 +500,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
       })}
 
       {showModal && renderModal()}
+      {showInstallSelector && renderInstallSelector()}
 
       {detailId !== null && (() => {
         const detailOrder = orders.find(o => o.id === detailId);
@@ -419,6 +510,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             order={detailOrder}
             items={orderItems[detailId] || []}
             attachments={attachmentsMap[detailId] || []}
+            linkedInstallation={linkedInstallDetail}
             onClose={() => setDetailId(null)}
             onDelete={handleDelete}
             onEdit={handleEdit}
@@ -457,6 +549,24 @@ export default function OutsourceTab({ contractId, onDataChange }) {
           <div className="form-group">
             <label>备注</label>
             <textarea value={formRemark} onChange={e => setFormRemark(e.target.value)} />
+          </div>
+
+          <div className="form-group">
+            <label>关联安装</label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 13, color: selectedInstallationId ? '#333' : '#999' }}>
+                {selectedInstallationId ? selectedInstallationDate : '未选择'}
+              </span>
+              <button type="button" className="btn btn-sm" onClick={openInstallSelector}>
+                选择安装记录
+              </button>
+              {selectedInstallationId && (
+                <button type="button" className="btn btn-sm"
+                  onClick={() => { setSelectedInstallationId(null); setSelectedInstallationDate(''); }}>
+                  ✕
+                </button>
+              )}
+            </div>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -537,6 +647,48 @@ export default function OutsourceTab({ contractId, onDataChange }) {
               disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && l.quantity > 0).length === 0}>
               {editingId ? '更新' : '保存'}
             </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderInstallSelector() {
+    return (
+      <div className="modal-overlay" onClick={() => setShowInstallSelector(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 650 }}>
+          <div className="modal-header">
+            <span>选择安装记录</span>
+            <button className="btn btn-sm" onClick={() => setShowInstallSelector(false)}>✕</button>
+          </div>
+          {availableInstallations.length === 0 ? (
+            <p style={{ textAlign: 'center', color: '#999', padding: 20, fontSize: 13 }}>
+              暂无可选的安装记录
+            </p>
+          ) : (
+            <table style={{ fontSize: 12 }}>
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>设备明细</th>
+                  <th>确认状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                {availableInstallations.map(inst => (
+                  <tr key={inst.id}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => handleConfirmInstallSelect(inst)}>
+                    <td>{inst.record_date}</td>
+                    <td style={{ fontSize: 11, color: '#666' }}>{inst.deviceSummary}</td>
+                    <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div style={{ textAlign: 'right', marginTop: 12 }}>
+            <button className="btn" onClick={() => setShowInstallSelector(false)}>取消</button>
           </div>
         </div>
       </div>

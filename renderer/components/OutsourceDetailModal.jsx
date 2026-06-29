@@ -8,6 +8,7 @@ export default function OutsourceDetailModal({
   order,
   items,
   attachments,
+  linkedInstallation,
   onClose,
   onDelete,
   onEdit,
@@ -78,6 +79,18 @@ export default function OutsourceDetailModal({
           <div style={{ fontSize: 12, color: '#888', marginBottom: 8 }}>
             备注: {order.remark}
           </div>
+        )}
+
+        {linkedInstallation && (
+          <section style={{ marginBottom: 16, padding: '10px 12px', background: '#f5f5f5', borderRadius: 4 }}>
+            <h4 style={{ marginBottom: 6 }}>关联安装记录</h4>
+            <div style={{ fontSize: 13 }}>
+              <div>日期：{linkedInstallation.record_date}</div>
+              <div>
+                设备明细：{linkedInstallation.items.map(it => `${it.name} ×${it.quantity}`).join('、') || '无明细'}
+              </div>
+            </div>
+          </section>
         )}
 
         <div className="modal-body">

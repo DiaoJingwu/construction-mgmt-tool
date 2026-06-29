@@ -31,6 +31,11 @@ export default function OutsourceCard({ order, summary, onClick }) {
           <div style={{ fontSize: 12, color: '#666' }}>
             {summary.itemCount} 项 · ¥{formatCurrency(order.total_amount)}
           </div>
+          {order.installation_date && (
+            <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>
+              🔧 关联安装：{order.installation_date}
+            </div>
+          )}
         </div>
         <div>
           {settled ? (

@@ -98,6 +98,14 @@ function runMigrations() {
     db.run("UPDATE contract_items SET is_supplement = 2 WHERE is_supplement = 1");
     db.run('INSERT INTO db_version (version) VALUES (4)');
   }
+
+  if (currentVersion < 5) {
+    if (!columnExists('outsource_orders', 'installation_id')) {
+      db.run('ALTER TABLE outsource_orders ADD COLUMN installation_id INTEGER REFERENCES installations(id) ON DELETE SET NULL');
+    }
+    db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_orders_installation ON outsource_orders(installation_id)');
+    db.run('INSERT INTO db_version (version) VALUES (5)');
+  }
 }
 
 function saveDb() {
