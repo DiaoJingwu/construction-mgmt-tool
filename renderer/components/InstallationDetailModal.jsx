@@ -90,7 +90,7 @@ export default function InstallationDetailModal({
                     <td style={{ padding: '4px 6px', textAlign: 'right' }}>{it.shipped_qty ?? '-'}</td>
                     <td style={{ padding: '4px 6px', textAlign: 'right' }}>{it.cumulative_installed ?? '-'}</td>
                     <td style={{ padding: '4px 6px', textAlign: 'right', fontWeight: 600 }}>{it.quantity}</td>
-                    <td style={{ padding: '4px 6px', fontSize: 11, color: '#555' }}>{it.position || '-'}</td>
+                    <td style={{ padding: '4px 6px', fontSize: 11, color: '#555' }}>{it.remark || '-'}</td>
                   </tr>
                 ))}
               </tbody>
