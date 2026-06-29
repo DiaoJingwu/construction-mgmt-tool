@@ -83,15 +83,54 @@ function registerIpcHandlers() {
     return result.filePath;
   });
 
-  ipcMain.handle('excel:generateWorkbook', async (_event, { sheets, defaultName }) => {
-    const XLSX = require('xlsx');
-    const wb = XLSX.utils.book_new();
-    for (const s of sheets) {
-      const ws = XLSX.utils.aoa_to_sheet(s.rows);
-      if (s.widths) ws['!cols'] = s.widths;
-      XLSX.utils.book_append_sheet(wb, ws, s.name);
+  ipcMain.handle('excel:generateWorkbook', async (_event, { sheets, defaultName, validations }) => {
+    let buf;
+
+    if (validations && validations.length > 0) {
+      // Use exceljs when data validation is needed (e.g., dropdown lists)
+      const ExcelJS = require('exceljs');
+      const wb = new ExcelJS.Workbook();
+
+      for (const s of sheets) {
+        const ws = wb.addWorksheet(s.name);
+        // Write rows
+        for (let r = 0; r < s.rows.length; r++) {
+          for (let c = 0; c < s.rows[r].length; c++) {
+            ws.getCell(r + 1, c + 1).value = s.rows[r][c];
+          }
+        }
+        // Set column widths
+        if (s.widths) {
+          for (let i = 0; i < s.widths.length; i++) {
+            ws.getColumn(i + 1).width = s.widths[i].wch;
+          }
+        }
+        // Apply data validations for this sheet
+        const sheetValidations = validations.filter(
+          v => v.sheet === s.name || (!v.sheet && validations.length === 1)
+        );
+        for (const v of sheetValidations) {
+          ws.dataValidations.add(v.range, {
+            type: 'list',
+            allowBlank: v.allowBlank !== false,
+            formulae: [v.formulae],
+          });
+        }
+      }
+
+      buf = await wb.xlsx.writeBuffer();
+    } else {
+      // Use xlsx for simple exports without validation (existing behavior)
+      const XLSX = require('xlsx');
+      const wb = XLSX.utils.book_new();
+      for (const s of sheets) {
+        const ws = XLSX.utils.aoa_to_sheet(s.rows);
+        if (s.widths) ws['!cols'] = s.widths;
+        XLSX.utils.book_append_sheet(wb, ws, s.name);
+      }
+      buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
     }
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
     const result = await dialog.showSaveDialog({
       filters: [{ name: 'Excel 文件', extensions: ['xlsx'] }],
       defaultPath: defaultName || 'export.xlsx',

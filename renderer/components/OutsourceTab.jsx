@@ -159,6 +159,12 @@ export default function OutsourceTab({ contractId, onDataChange }) {
           { wch: 12 }, { wch: 14 }, { wch: 6 }, { wch: 20 }
         ] }],
         defaultName: '外协费用明细模板.xlsx',
+        validations: [{
+          sheet: '外协明细',
+          range: 'A2:A100',
+          allowBlank: true,
+          formulae: '"安装辅材费,设备安装费"',
+        }],
       });
       if (savedPath) alert('模板已下载: ' + savedPath);
     } catch (e) {

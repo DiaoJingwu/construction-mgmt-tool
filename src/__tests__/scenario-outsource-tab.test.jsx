@@ -101,6 +101,16 @@ describe('Scenario: 外协记录tab页', () => {
       const callArg = window.api.excel.generateWorkbook.mock.calls[0][0];
       expect(callArg.sheets[0].rows[0]).toEqual(['类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '备注']);
       expect(callArg.defaultName).toContain('模板');
+      // Verify data validation (dropdown) is passed for the 类别 column
+      expect(callArg.validations).toBeDefined();
+      expect(callArg.validations).toHaveLength(1);
+      expect(callArg.validations[0]).toMatchObject({
+        sheet: '外协明细',
+        range: 'A2:A100',
+        allowBlank: true,
+        formulae: expect.stringContaining('安装辅材费'),
+      });
+      expect(callArg.validations[0].formulae).toContain('设备安装费');
     });
   });
 
