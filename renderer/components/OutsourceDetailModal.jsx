@@ -76,11 +76,9 @@ export default function OutsourceDetailModal({
           <button className="btn btn-sm" onClick={onClose}>✕</button>
         </div>
 
-        {order.remark && (
-          <div style={{ fontSize: 12, color: '#888', marginBottom: 8 }}>
-            备注: {order.remark}
-          </div>
-        )}
+        <div style={{ fontSize: 13, color: '#555', marginBottom: 8, padding: '6px 8px', background: '#fafafa', borderRadius: 4 }}>
+          备注：{order.remark || '（无）'}
+        </div>
 
         {linkedInstallation && (
           <section style={{ marginBottom: 16, padding: '10px 12px', background: '#f5f5f5', borderRadius: 4 }}>

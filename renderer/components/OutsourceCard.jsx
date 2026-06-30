@@ -36,6 +36,11 @@ export default function OutsourceCard({ order, summary, onClick }) {
               🔧 关联安装：{order.installation_date}
             </div>
           )}
+          {order.remark && (
+            <div style={{ fontSize: 12, color: '#888', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 300 }}>
+              📝 {order.remark}
+            </div>
+          )}
         </div>
         <div>
           {settled ? (

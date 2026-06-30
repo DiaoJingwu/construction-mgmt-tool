@@ -216,7 +216,7 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText(/测试备注/)).toBeInTheDocument();
+    expect(screen.getAllByText(/测试备注/).length).toBeGreaterThanOrEqual(1);
   });
 
   it('详情模态框显示费用明细表格（含备注列）', async () => {
