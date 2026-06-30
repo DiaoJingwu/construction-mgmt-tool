@@ -396,7 +396,7 @@ export default function ContractDetail() {
 
   function renderContractEditModal() {
     return (
-      <div className="modal-overlay" onClick={() => setShowContractEditModal(false)}>
+      <div className="modal-overlay">
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
           <div className="modal-header">
             <span>编辑合同信息</span>
