@@ -91,7 +91,7 @@ Key invariants:
 
 ### Database Migrations
 
-`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 4 (v2 adds `outsource_items.remark` + `outsource_orders.is_settled`; v3 adds 7 contract metadata columns: `contract_no`, `party_a`, `party_b`, `signing_date`, `start_date`, `end_date`, `acceptance_standard`; v4 converts is_supplement=1→2 to free value 1 for "合同外" marker).
+`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 5 (v2 adds `outsource_items.remark` + `outsource_orders.is_settled`; v3 adds 7 contract metadata columns: `contract_no`, `party_a`, `party_b`, `signing_date`, `start_date`, `end_date`, `acceptance_standard`; v4 converts is_supplement=1→2 to free value 1 for "合同外" marker; v5 adds `outsource_orders.installation_id` FK with UNIQUE INDEX, linking outsource orders to installations with `ON DELETE SET NULL`).
 
 ### Preload API (`window.api`)
 
@@ -138,10 +138,10 @@ Working:
 - ShipmentsTab — cards show device names×quantities (e.g. 摄像头×4、交换机×2) and up to 4 image thumbnails; detail-modal with in-app ImageViewer (replaces OS viewer for images), PDF upload, customer confirmation; per-card 请购单 (Excel) export; toolbar 导出到货确认单 (Word) with multi-select
 - InstallationsTab — same card device names + thumbnails + in-app ImageViewer pattern as ShipmentsTab; toolbar 导出项目验收单 (Word) with multi-select
 - ImageViewer component — reusable lightbox loads images as base64 via `readFile`, supports arrow key nav, preloads adjacent, Escape/backdrop close
-- OutsourceTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, settlement toggle, Excel import/export from detail modal
+- OutsourceTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, settlement toggle, Excel import/export from detail modal; optional installation record linking (one-to-one via UNIQUE INDEX) with device summary in card and detail modal, install selector modal for picking unlinked installations
 - Contract metadata editing — 7-field modal (contract_no, party_a, party_b, signing_date, start_date, end_date, acceptance_standard)
 - Two-layer delete confirmation — requires typing full contract name to delete
-- Database migrations — `runMigrations()` in database.js handles schema evolution (current v4)
+- Database migrations — `runMigrations()` in database.js handles schema evolution (current v5)
 
 Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
 - ShipmentReport / InstallReport "导出Excel" buttons (B4, B5)
