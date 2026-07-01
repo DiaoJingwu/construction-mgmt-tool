@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   shell: {
     openPath: (filePath) => ipcRenderer.invoke('shell:openPath', filePath),
+    openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   },
   webUtils: {
     getPathForFile: (file) => webUtils.getPathForFile(file),

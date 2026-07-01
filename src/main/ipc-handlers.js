@@ -152,6 +152,10 @@ function registerIpcHandlers() {
     return shell.openPath(filePath);
   });
 
+  ipcMain.handle('shell:openExternal', (_event, url) => {
+    return shell.openExternal(url);
+  });
+
   ipcMain.handle('contract:update', async (_event, { id, fields }) => {
     const keys = Object.keys(fields).filter(k => fields[k] !== undefined);
     if (keys.length === 0) return { changes: 0 };

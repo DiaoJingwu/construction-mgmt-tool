@@ -382,7 +382,7 @@ export default function ContractDetail() {
           <button className="btn btn-danger btn-sm" onClick={() => {
             setDeleteConfirmInput('');
             setShowDeleteModal(true);
-          }}>删除合同</button>
+          }}>删除项目</button>
         </div>
       </div>
 
@@ -420,7 +420,7 @@ export default function ContractDetail() {
       {activeTab === 'install-report' && (
         <InstallReport contractId={contractId} items={items} />
       )}
-      {activeTab !== 'items' && activeTab !== 'shipments' && activeTab !== 'installations' && activeTab !== 'outsource' && activeTab !== 'shipment-report' && activeTab !== 'install-report' && (
+      {activeTab !== 'items' && activeTab !== 'shipments' && activeTab !== 'installations' && activeTab !== 'outsource' && activeTab !== 'credentials' && activeTab !== 'shipment-report' && activeTab !== 'install-report' && (
         <div className="card" style={{ textAlign: 'center', padding: 40, color: '#999' }}>
           功能开发中...
         </div>
@@ -514,12 +514,12 @@ export default function ContractDetail() {
       <div className="modal-overlay" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 460 }}>
           <div className="modal-header">
-            <span>⚠️ 删除合同</span>
+            <span>⚠️ 删除项目</span>
             <button className="btn btn-sm" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>✕</button>
           </div>
           <div className="modal-body">
             <p style={{ color: '#c62828', fontWeight: 500, marginBottom: 8 }}>
-              此操作不可恢复！删除合同将同时删除：
+              此操作不可恢复！删除项目将同时删除：
             </p>
             <ul style={{ fontSize: 13, color: '#555', marginBottom: 16, paddingLeft: 18 }}>
               <li>所有合同清单项</li>
@@ -529,7 +529,7 @@ export default function ContractDetail() {
               <li>所有账号密码记录及附件</li>
             </ul>
             <p style={{ fontSize: 13, marginBottom: 8 }}>
-              请输入合同名称 <strong style={{ color: '#c62828' }}>{contract.name}</strong> 以确认删除：
+              请输入项目名称 <strong style={{ color: '#c62828' }}>{contract.name}</strong> 以确认删除：
             </p>
             <input
               style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: 4, fontSize: 14 }}

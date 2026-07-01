@@ -543,13 +543,12 @@ export default function CredentialsTab({ contractId, onDataChange }) {
           </div>
           <span className="credential-count">共 0 个平台 · 0 个账号</span>
           <div style={{ flex: 1 }} />
+          <button className="btn btn-sm" onClick={handleExport}>📥 下载模板</button>
           <button className="btn btn-warning" onClick={handleImport}>📥 导入Excel</button>
-          <button className="btn btn-sm" onClick={handleExport} disabled>📤 导出Excel</button>
-          <button className="btn btn-primary" onClick={openAddModal}>➕ 新增平台</button>
+          <button className="btn btn-sm" onClick={handleExport}>📤 导出Excel</button>
         </div>
         <div className="empty-state">
           <p>暂无账号密码记录</p>
-          <button className="btn btn-primary" onClick={openAddModal}>➕ 新增平台</button>
         </div>
         {renderModal()}
         {renderDeleteConfirm()}
@@ -573,8 +572,9 @@ export default function CredentialsTab({ contractId, onDataChange }) {
         </div>
         <span className="credential-count">共 {platforms.length} 个平台 · {totalAccountCount} 个账号</span>
         <div style={{ flex: 1 }} />
+        <button className="btn btn-sm" onClick={handleExport}>📥 下载模板</button>
         <button className="btn btn-warning" onClick={handleImport}>📥 导入Excel</button>
-        <button className="btn btn-sm" onClick={handleExport} disabled={platforms.length === 0}>📤 导出Excel</button>
+        <button className="btn btn-sm" onClick={handleExport}>📤 导出Excel</button>
         <button className="btn btn-primary" onClick={openAddModal}>➕ 新增平台</button>
       </div>
 
@@ -615,11 +615,16 @@ export default function CredentialsTab({ contractId, onDataChange }) {
                       </td>
                       <td>
                         {p.url ? (
-                          <span
+                          <a
                             className="credential-url"
                             title={p.url}
-                            onClick={e => { e.stopPropagation(); }}
-                          >{p.url}</span>
+                            onClick={e => {
+                              e.stopPropagation();
+                              let url = p.url;
+                              if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+                              window.api.shell.openExternal(url);
+                            }}
+                          >{p.url}</a>
                         ) : <span style={{ color: '#bbb' }}>—</span>}
                       </td>
                       <td style={{ color: '#bbb' }}>—</td>
