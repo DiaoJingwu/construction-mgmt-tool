@@ -175,8 +175,8 @@ describe('场景 10.4：数据库文件被占用/删除', () => {
     const newBtns = await screen.findAllByText(/新建项目/);
     fireEvent.click(newBtns[0]);
 
-    // 填写合同名称
-    const input = await screen.findByPlaceholderText(/合同名称/);
+    // 填写项目名称
+    const input = await screen.findByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: '被拒绝的合同' } });
 
     // 点击"确定" - 触发 handleCreateContract

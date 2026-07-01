@@ -1,9 +1,9 @@
 /**
  * @jest-environment jsdom
  *
- * 场景 2.2：「查看合同详情」按钮
+ * 场景 2.2：「查看项目详情」按钮
  * 前置条件：下拉框已选中一个合同
- * 操作：点击「查看合同详情」
+ * 操作：点击「查看项目详情」
  * 预期结果：URL 变为 #/contract/<id>，进入合同详情页
  * 成功判据：显示合同名称、6 个 Tab
  */
@@ -36,7 +36,7 @@ function renderAppAt(initialPath) {
   );
 }
 
-describe('场景 2.2 - 「查看合同详情」按钮', () => {
+describe('场景 2.2 - 「查看项目详情」按钮', () => {
   const mockContract = {
     id: 42,
     name: '海怡英济项目',
@@ -98,7 +98,7 @@ describe('场景 2.2 - 「查看合同详情」按钮', () => {
     cleanup();
   });
 
-  test('下拉框显示该合同，且「查看合同详情」按钮可见', async () => {
+  test('下拉框显示该合同，且「查看项目详情」按钮可见', async () => {
     renderAppAt('/');
 
     // 等待 Dashboard 渲染完成（下拉框出现）
@@ -106,11 +106,11 @@ describe('场景 2.2 - 「查看合同详情」按钮', () => {
     expect(select).toBeInTheDocument();
     // 下拉框选项中包含该合同
     expect(screen.getByRole('option', { name: '海怡英济项目' })).toBeInTheDocument();
-    // 「查看合同详情」按钮可见
-    expect(screen.getByText('查看合同详情')).toBeInTheDocument();
+    // 「查看项目详情」按钮可见
+    expect(screen.getByText('查看项目详情')).toBeInTheDocument();
   });
 
-  test('点击「查看合同详情」按钮后，URL 变为 /contract/42', async () => {
+  test('点击「查看项目详情」按钮后，URL 变为 /contract/42', async () => {
     const { container } = renderAppAt('/');
 
     // 等待 Dashboard 渲染完成
@@ -118,8 +118,8 @@ describe('场景 2.2 - 「查看合同详情」按钮', () => {
     // 确认默认选中的是合同 42
     expect(select.value).toBe('42');
 
-    // 点击「查看合同详情」
-    const detailBtn = screen.getByText('查看合同详情');
+    // 点击「查看项目详情」
+    const detailBtn = screen.getByText('查看项目详情');
     fireEvent.click(detailBtn);
 
     // 等待 ContractDetail 加载 — 渲染合同名称「海怡英济项目」
@@ -132,10 +132,10 @@ describe('场景 2.2 - 「查看合同详情」按钮', () => {
     renderAppAt('/');
 
     // 等待 Dashboard 渲染完成
-    await screen.findByText('查看合同详情');
+    await screen.findByText('查看项目详情');
 
-    // 点击「查看合同详情」
-    fireEvent.click(screen.getByText('查看合同详情'));
+    // 点击「查看项目详情」
+    fireEvent.click(screen.getByText('查看项目详情'));
 
     // 等待 ContractDetail 的合同名称出现
     await waitFor(() => {
@@ -151,22 +151,22 @@ describe('场景 2.2 - 「查看合同详情」按钮', () => {
     expect(screen.getByText('安装报表')).toBeInTheDocument();
   });
 
-  test('点击后 Dashboard 的「查看合同详情」按钮不再显示', async () => {
+  test('点击后 Dashboard 的「查看项目详情」按钮不再显示', async () => {
     renderAppAt('/');
 
     // 等待 Dashboard 渲染完成
-    await screen.findByText('查看合同详情');
+    await screen.findByText('查看项目详情');
 
-    // 点击「查看合同详情」
-    fireEvent.click(screen.getByText('查看合同详情'));
+    // 点击「查看项目详情」
+    fireEvent.click(screen.getByText('查看项目详情'));
 
     // 等待 ContractDetail 渲染完成
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: '海怡英济项目' })).toBeInTheDocument();
     });
 
-    // Dashboard 的「查看合同详情」按钮应已消失（页面已切换）
-    expect(screen.queryByText('查看合同详情')).not.toBeInTheDocument();
+    // Dashboard 的「查看项目详情」按钮应已消失（页面已切换）
+    expect(screen.queryByText('查看项目详情')).not.toBeInTheDocument();
 
     // 同时 ContractDetail 上有「返回总览」链接
     expect(screen.getByText(/返回总览/)).toBeInTheDocument();

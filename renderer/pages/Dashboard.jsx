@@ -237,7 +237,7 @@ export default function Dashboard() {
             style={{ padding: '6px 10px', border: '1px solid #d9d9d9', borderRadius: 4, fontSize: 14 }}>
             {contracts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <button className="btn btn-primary" onClick={() => navigate(`/contract/${selectedId}`)}>查看合同详情</button>
+          <button className="btn btn-primary" onClick={() => navigate(`/contract/${selectedId}`)}>查看项目详情</button>
         </div>
         <div className="flex gap-8">
           <button className="btn" onClick={handleExportReport}>导出项目报表</button>
@@ -308,8 +308,8 @@ export default function Dashboard() {
             <button className="btn btn-sm" onClick={() => setShowNewModal(false)}>✕</button>
           </div>
           <div className="form-group">
-            <label>请输入合同名称</label>
-            <input placeholder="合同名称" value={newName} onChange={e => setNewName(e.target.value)}
+            <label>请输入项目名称</label>
+            <input placeholder="项目名称" value={newName} onChange={e => setNewName(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleCreateContract()} autoFocus />
           </div>
           <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>

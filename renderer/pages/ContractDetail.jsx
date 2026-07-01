@@ -325,6 +325,7 @@ export default function ContractDetail() {
         <div className="flex gap-8">
           <button className="btn btn-sm" onClick={() => {
             setContractEditForm({
+              name: contract.name || '',
               contract_no: contract.contract_no || '',
               client_name: contract.client_name || '',
               signing_org: contract.signing_org || '',
@@ -334,7 +335,7 @@ export default function ContractDetail() {
               project_overview: contract.project_overview || '',
             });
             setShowContractEditModal(true);
-          }}>编辑合同信息</button>
+          }}>编辑项目信息</button>
           <button className="btn btn-danger btn-sm" onClick={() => {
             setDeleteConfirmInput('');
             setShowDeleteModal(true);
@@ -399,10 +400,15 @@ export default function ContractDetail() {
       <div className="modal-overlay">
         <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
           <div className="modal-header">
-            <span>编辑合同信息</span>
+            <span>编辑项目信息</span>
             <button className="btn btn-sm" onClick={() => setShowContractEditModal(false)}>✕</button>
           </div>
           <div className="modal-body">
+            <div className="form-group">
+              <label>项目名称</label>
+              <input placeholder="项目名称" value={contractEditForm.name || ''}
+                onChange={e => setContractEditForm(prev => ({ ...prev, name: e.target.value }))} />
+            </div>
             <div className="form-group">
               <label>合同编号</label>
               <input placeholder="合同编号" value={contractEditForm.contract_no || ''}

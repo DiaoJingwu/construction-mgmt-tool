@@ -105,7 +105,7 @@ describe('场景 12.3 - 合同名含特殊字符', () => {
     fireEvent.click(newBtn);
 
     // 3) 弹窗出现
-    const input = await screen.findByPlaceholderText(/合同名称/);
+    const input = await screen.findByPlaceholderText(/项目名称/);
     expect(input).toBeInTheDocument();
 
     // 4) 输入特殊字符
@@ -126,7 +126,7 @@ describe('场景 12.3 - 合同名含特殊字符', () => {
     const newBtn = await screen.findByText(/^新建项目$/);
     fireEvent.click(newBtn);
 
-    const input = await screen.findByPlaceholderText(/合同名称/);
+    const input = await screen.findByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: SPECIAL_NAME } });
 
     // 点确定

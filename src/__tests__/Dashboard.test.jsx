@@ -54,7 +54,7 @@ describe('Dashboard - normal state', () => {
   test('shows contract name and detail link', async () => {
     renderDashboard();
     expect(await screen.findByText('海怡英济项目')).toBeInTheDocument();
-    expect(screen.getByText(/查看合同详情/)).toBeInTheDocument();
+    expect(screen.getByText(/查看项目详情/)).toBeInTheDocument();
   });
 
   test('shows stat cards with correct values', async () => {
@@ -81,7 +81,7 @@ describe('Dashboard - normal state', () => {
     await screen.findByText('海怡英济项目');
     const btns = await screen.findAllByText(/新建项目/);
     fireEvent.click(btns[0]);
-    expect(await screen.findByText(/请输入合同名称/)).toBeInTheDocument();
+    expect(await screen.findByText(/请输入项目名称/)).toBeInTheDocument();
   });
 
   test('creates a new contract', async () => {
@@ -90,7 +90,7 @@ describe('Dashboard - normal state', () => {
     await screen.findByText('海怡英济项目');
     const btns = await screen.findAllByText(/新建项目/);
     fireEvent.click(btns[0]);
-    const input = await screen.findByPlaceholderText(/合同名称/);
+    const input = await screen.findByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: '新项目' } });
     fireEvent.click(screen.getByText(/确定/));
 

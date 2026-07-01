@@ -207,13 +207,13 @@ describe('Contract metadata edit', () => {
 
   test('shows edit contract info button', async () => {
     renderContractDetail();
-    expect(await screen.findByText('编辑合同信息')).toBeInTheDocument();
+    expect(await screen.findByText('编辑项目信息')).toBeInTheDocument();
   });
 
   test('click edit opens modal with 7 metadata fields', async () => {
     renderContractDetail();
     await screen.findByText('海怡英济项目');
-    fireEvent.click(screen.getByText('编辑合同信息'));
+    fireEvent.click(screen.getByText('编辑项目信息'));
 
     expect(await screen.findByPlaceholderText('合同编号')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('甲方单位名称')).toBeInTheDocument();
@@ -229,7 +229,7 @@ describe('Contract metadata edit', () => {
     renderContractDetail();
     await screen.findByText('海怡英济项目');
 
-    fireEvent.click(screen.getByText('编辑合同信息'));
+    fireEvent.click(screen.getByText('编辑项目信息'));
     await screen.findByPlaceholderText('合同编号');
 
     fireEvent.change(screen.getByPlaceholderText('合同编号'), { target: { value: 'XM-2025-001' } });
@@ -269,7 +269,7 @@ describe('Contract metadata edit', () => {
 
     renderContractDetail();
     await screen.findByText('海怡英济项目');
-    fireEvent.click(screen.getByText('编辑合同信息'));
+    fireEvent.click(screen.getByText('编辑项目信息'));
     await screen.findByPlaceholderText('合同编号');
 
     // Verify existing values are pre-filled
