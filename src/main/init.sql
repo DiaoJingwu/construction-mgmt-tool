@@ -115,3 +115,25 @@ CREATE INDEX IF NOT EXISTS idx_installation_items_item ON installation_items(ite
 CREATE INDEX IF NOT EXISTS idx_outsource_orders_contract ON outsource_orders(contract_id);
 CREATE INDEX IF NOT EXISTS idx_outsource_items_order ON outsource_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_attachments_source ON attachments(source_type, source_id);
+
+CREATE TABLE IF NOT EXISTS credential_platforms (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  url TEXT,
+  remark TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS credential_accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  platform_id INTEGER NOT NULL REFERENCES credential_platforms(id) ON DELETE CASCADE,
+  account TEXT NOT NULL,
+  password TEXT NOT NULL DEFAULT '',
+  remark TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_credential_platforms_contract ON credential_platforms(contract_id);
+CREATE INDEX IF NOT EXISTS idx_credential_accounts_platform ON credential_accounts(platform_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_credential_account_uniq ON credential_accounts(platform_id, account);

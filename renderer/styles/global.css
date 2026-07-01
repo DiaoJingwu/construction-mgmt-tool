@@ -311,3 +311,284 @@ tr:hover { background: #f5f5f5; }
   font-size: 14px;
   text-align: center;
 }
+
+/* ===== 账号密码管理 Tab ===== */
+.credential-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid #f0f0f0;
+  flex-wrap: wrap;
+}
+.credential-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 180px;
+  max-width: 300px;
+}
+.credential-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #999;
+  font-size: 14px;
+}
+.credential-search-input {
+  width: 100%;
+  padding: 8px 12px 8px 34px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+.credential-search-input:focus {
+  border-color: #1890ff;
+  box-shadow: 0 0 0 2px rgba(24,144,255,0.1);
+}
+.credential-count {
+  font-size: 12px;
+  color: #999;
+  white-space: nowrap;
+}
+
+/* Tree table */
+.credential-table-wrap {
+  padding: 0 20px 20px;
+  overflow-x: auto;
+}
+.credential-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.credential-table thead th {
+  background: #fafafa;
+  padding: 10px 12px;
+  text-align: left;
+  font-weight: 600;
+  color: #555;
+  border-bottom: 2px solid #e8e8e8;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.credential-table tbody td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f0f0f0;
+  vertical-align: middle;
+}
+
+/* Platform row */
+.platform-row {
+  background: #fafbfc;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.platform-row:hover {
+  background: #e6f7ff;
+}
+.platform-row td {
+  border-bottom: 1px solid #e8e8e8;
+  font-weight: 500;
+}
+.expand-icon {
+  display: inline-block;
+  width: 16px;
+  text-align: center;
+  font-size: 10px;
+  color: #999;
+  margin-right: 4px;
+  transition: transform 0.15s;
+}
+.expand-icon.expanded {
+  color: #1890ff;
+}
+.platform-name {
+  color: #1890ff;
+  font-weight: 600;
+  font-size: 14px;
+}
+.tag-accounts {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 500;
+  background: #e6f7ff;
+  color: #1890ff;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.credential-url {
+  color: #8c8c8c;
+  font-size: 12px;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+}
+
+/* Account row */
+.account-row td {
+  padding-left: 36px;
+}
+.account-row:hover {
+  background: #fafafa;
+}
+.indent-line {
+  display: inline-block;
+  width: 2px;
+  height: 12px;
+  background: #d9d9d9;
+  margin-right: 8px;
+  border-radius: 1px;
+  vertical-align: middle;
+}
+
+/* Password */
+.pwd-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pwd-mask {
+  color: #999;
+  letter-spacing: 2px;
+  font-size: 14px;
+  user-select: none;
+}
+.copy-btn {
+  opacity: 0;
+  background: none;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 13px;
+  cursor: pointer;
+  color: #666;
+  transition: all 0.15s;
+  line-height: 1.4;
+}
+.account-row:hover .copy-btn {
+  opacity: 1;
+}
+.copy-btn:hover {
+  border-color: #1890ff;
+  color: #1890ff;
+  background: #e6f7ff;
+}
+
+/* Remark cell */
+.remark-cell {
+  color: #8c8c8c;
+  font-size: 12px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+}
+
+/* Attachment badge */
+.att-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #1890ff;
+  font-size: 11px;
+  cursor: pointer;
+}
+.att-count {
+  background: #e6f7ff;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-weight: 500;
+}
+
+/* Table actions */
+.table-actions {
+  display: flex;
+  gap: 4px;
+}
+.table-actions .action-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: #666;
+  transition: all 0.15s;
+  line-height: 1;
+}
+.table-actions .action-btn:hover {
+  background: #f0f0f0;
+}
+.table-actions .action-btn.danger:hover {
+  background: #fff1f0;
+  color: #ff4d4f;
+}
+
+/* Credential Modal */
+.credential-modal {
+  max-width: 680px;
+  width: 95%;
+}
+.credential-account-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.credential-account-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.credential-account-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  flex: 1;
+}
+.credential-account-fields .form-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.credential-account-remove {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  font-size: 13px;
+  color: #999;
+  border-color: #e8e8e8;
+}
+.credential-account-remove:hover {
+  color: #ff4d4f;
+  border-color: #ff4d4f;
+}
+
+/* Attachment tags in modal */
+.attachment-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #f5f5f5;
+  border: 1px solid #e8e8e8;
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.attachment-remove {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #999;
+  font-size: 12px;
+  padding: 0 2px;
+  line-height: 1;
+}
+.attachment-remove:hover {
+  color: #ff4d4f;
+}

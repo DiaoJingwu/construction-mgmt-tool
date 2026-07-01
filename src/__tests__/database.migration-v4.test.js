@@ -31,9 +31,9 @@ describe('Migration v4 — is_supplement value conversion', () => {
     // Run the migration
     runMigrations();
 
-    // Verify version bumped to 4
+    // Verify version bumped to 6 (v4 → v5 → v6 migrations also run)
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(5);
+    expect(versions[0].max_ver).toBe(6);
 
     // Items that were is_supplement = 0 should remain 0
     const regularItems = query(
@@ -66,7 +66,7 @@ describe('Migration v4 — is_supplement value conversion', () => {
     runMigrations();
 
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(5);
+    expect(versions[0].max_ver).toBe(6);
 
     // Value should be 2, not 0 or anything else
     const item = query("SELECT * FROM contract_items WHERE name = '增补项'");

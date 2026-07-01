@@ -6,12 +6,14 @@ import InstallationsTab from '../components/InstallationsTab';
 import OutsourceTab from '../components/OutsourceTab';
 import ShipmentReport from '../components/ShipmentReport';
 import InstallReport from '../components/InstallReport';
+import CredentialsTab from '../components/CredentialsTab';
 
 const TABS = [
   { key: 'items', label: '合同清单' },
   { key: 'shipments', label: '发货记录' },
   { key: 'installations', label: '安装记录' },
   { key: 'outsource', label: '外协记录' },
+  { key: 'credentials', label: '账号密码' },
   { key: 'shipment-report', label: '发货报表' },
   { key: 'install-report', label: '安装报表' },
 ];
@@ -409,6 +411,9 @@ export default function ContractDetail() {
       {activeTab === 'outsource' && (
         <OutsourceTab contractId={contractId} onDataChange={loadData} />
       )}
+      {activeTab === 'credentials' && (
+        <CredentialsTab contractId={contractId} onDataChange={loadData} />
+      )}
       {activeTab === 'shipment-report' && (
         <ShipmentReport contractId={contractId} items={items} />
       )}
@@ -521,6 +526,7 @@ export default function ContractDetail() {
               <li>所有发货记录及附件</li>
               <li>所有安装记录及附件</li>
               <li>所有外协记录及附件</li>
+              <li>所有账号密码记录及附件</li>
             </ul>
             <p style={{ fontSize: 13, marginBottom: 8 }}>
               请输入合同名称 <strong style={{ color: '#c62828' }}>{contract.name}</strong> 以确认删除：

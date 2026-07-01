@@ -106,6 +106,32 @@ function runMigrations() {
     db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_orders_installation ON outsource_orders(installation_id)');
     db.run('INSERT INTO db_version (version) VALUES (5)');
   }
+
+  if (currentVersion < 6) {
+    const tableCheck = query("SELECT name FROM sqlite_master WHERE type='table' AND name='credential_platforms'");
+    if (tableCheck.length === 0) {
+      db.run(`CREATE TABLE IF NOT EXISTS credential_platforms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        url TEXT,
+        remark TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      )`);
+      db.run(`CREATE TABLE IF NOT EXISTS credential_accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        platform_id INTEGER NOT NULL REFERENCES credential_platforms(id) ON DELETE CASCADE,
+        account TEXT NOT NULL,
+        password TEXT NOT NULL DEFAULT '',
+        remark TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+      )`);
+      db.run('CREATE INDEX IF NOT EXISTS idx_credential_platforms_contract ON credential_platforms(contract_id)');
+      db.run('CREATE INDEX IF NOT EXISTS idx_credential_accounts_platform ON credential_accounts(platform_id)');
+      db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_credential_account_uniq ON credential_accounts(platform_id, account)');
+    }
+    db.run('INSERT INTO db_version (version) VALUES (6)');
+  }
 }
 
 function saveDb() {
