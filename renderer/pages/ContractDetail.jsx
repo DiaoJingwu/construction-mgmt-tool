@@ -38,6 +38,8 @@ export default function ContractDetail() {
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [showBatchMarkerModal, setShowBatchMarkerModal] = useState(false);
   const [batchMarkerSelected, setBatchMarkerSelected] = useState({});
+  const [batchDeleteSelected, setBatchDeleteSelected] = useState({});
+  const [showBatchDeleteModal, setShowBatchDeleteModal] = useState(false);
 
   // Item form state
   const [itemForm, setItemForm] = useState({
@@ -187,6 +189,45 @@ export default function ContractDetail() {
     await recalcContractAmount();
     loadData();
   };
+
+  const handleBatchDeleteItems = useCallback(async () => {
+    const deletableIds = Object.keys(batchDeleteSelected)
+      .filter(id => batchDeleteSelected[id] && !shippedMap[parseInt(id)])
+      .map(id => parseInt(id));
+
+    if (deletableIds.length === 0) {
+      alert('所选设备均已有发货记录，无法删除');
+      return;
+    }
+
+    const skippedCount = Object.keys(batchDeleteSelected).filter(id => batchDeleteSelected[id] && shippedMap[parseInt(id)]).length;
+
+    const placeholders = deletableIds.map(() => '?').join(',');
+
+    await window.api.db.run(
+      `DELETE FROM contract_items WHERE id IN (${placeholders})`,
+      deletableIds
+    );
+
+    // 对每个 is_supplement 组重新分配 sort_order，消除空洞
+    for (const group of [0, 1, 2]) {
+      const remaining = await window.api.db.query(
+        `SELECT id FROM contract_items WHERE contract_id = ? AND is_supplement = ? ORDER BY sort_order, id`,
+        [contractId, group]
+      );
+      for (let i = 0; i < remaining.length; i++) {
+        await window.api.db.run(
+          `UPDATE contract_items SET sort_order = ? WHERE id = ?`,
+          [i + 1, remaining[i].id]
+        );
+      }
+    }
+
+    await recalcContractAmount();
+    setBatchDeleteSelected({});
+    setShowBatchDeleteModal(false);
+    loadData();
+  }, [batchDeleteSelected, shippedMap, contractId, recalcContractAmount, loadData]);
 
   const openNewItemModal = (isSupplement = 0) => {
     setEditingItem(null);
@@ -382,6 +423,7 @@ export default function ContractDetail() {
 
       {renderItemModal()}
       {renderBatchMarkerModal()}
+      {renderBatchDeleteConfirmModal()}
     </div>
   );
 
@@ -509,6 +551,19 @@ export default function ContractDetail() {
   function renderItemsTab() {
     const hasItems = items.length > 0;
 
+    // 批量删除选中状态
+    const selectableItems = items.filter(i => !shippedMap[i.id]);
+    const allSelectableChecked = selectableItems.length > 0 && selectableItems.every(i => batchDeleteSelected[i.id]);
+    const someSelectableChecked = selectableItems.some(i => batchDeleteSelected[i.id]);
+    const selectedCount = selectableItems.filter(i => batchDeleteSelected[i.id]).length;
+
+    const handleToggleSelectAll = () => {
+      const next = { ...batchDeleteSelected };
+      const target = !allSelectableChecked;
+      selectableItems.forEach(i => { next[i.id] = target; });
+      setBatchDeleteSelected(next);
+    };
+
     return (
       <div>
         <div className="toolbar">
@@ -519,6 +574,11 @@ export default function ContractDetail() {
             )}
             <button className="btn" onClick={handleImportItems}>导入Excel</button>
             <button className="btn" onClick={handleExportItems}>导出Excel</button>
+            {selectedCount > 0 && (
+              <button className="btn btn-danger" onClick={() => setShowBatchDeleteModal(true)}>
+                批量删除 ({selectedCount})
+              </button>
+            )}
           </div>
           <div className="toolbar-right">
             <button className="btn btn-success" onClick={() => setActiveTab('shipments')}>记录发货</button>
@@ -536,6 +596,13 @@ export default function ContractDetail() {
             <table>
               <thead>
                 <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>
+                    <input type="checkbox"
+                      ref={el => { if (el) el.indeterminate = someSelectableChecked && !allSelectableChecked; }}
+                      checked={allSelectableChecked}
+                      onChange={handleToggleSelectAll}
+                      style={{ width: 'auto', cursor: 'pointer' }} />
+                  </th>
                   <th style={{ width: 40, textAlign: 'center' }}>序号</th>
                   <th>系统分类</th>
                   <th>设备名称</th>
@@ -546,6 +613,7 @@ export default function ContractDetail() {
                   <th style={{ textAlign: 'right' }}>总价</th>
                   <th style={{ textAlign: 'center' }}>已发货</th>
                   <th style={{ textAlign: 'center' }}>已安装</th>
+                  <th>备注</th>
                   <th style={{ width: 100 }}>操作</th>
                 </tr>
               </thead>
@@ -555,7 +623,20 @@ export default function ContractDetail() {
                   const installed = installedMap[item.id] || 0;
                   const markerInfo = getItemMarkerInfo(item.is_supplement);
                   return (
-                    <tr key={item.id} style={markerInfo.bgColor ? { background: markerInfo.bgColor } : undefined}>
+                    <tr key={item.id} style={{
+                        ...(markerInfo.bgColor ? { background: markerInfo.bgColor } : undefined),
+                        ...(batchDeleteSelected[item.id] ? { background: '#ffebee' } : undefined),
+                      }}>
+                      <td style={{ textAlign: 'center' }}>
+                        {shipped > 0 ? (
+                          <input type="checkbox" disabled title="该设备已有发货记录，不能删除"
+                            style={{ width: 'auto', cursor: 'not-allowed', opacity: 0.35 }} />
+                        ) : (
+                          <input type="checkbox" checked={!!batchDeleteSelected[item.id]}
+                            style={{ width: 'auto', cursor: 'pointer' }}
+                            onChange={e => setBatchDeleteSelected(prev => ({ ...prev, [item.id]: e.target.checked }))} />
+                        )}
+                      </td>
                       <td style={{ textAlign: 'center' }}>{idx + 1}</td>
                       <td>
                         {markerInfo.prefix && <span style={{ color: markerInfo.textColor }}>{markerInfo.prefix}</span>}
@@ -569,6 +650,7 @@ export default function ContractDetail() {
                       <td style={{ textAlign: 'right' }}>{formatCurrency(item.total_price)}</td>
                       <td style={{ textAlign: 'center' }}>{shipped || '-'}</td>
                       <td style={{ textAlign: 'center' }}>{installed || '-'}</td>
+                      <td style={{ color: '#888', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.remark || ''}>{item.remark || ''}</td>
                       <td>
                         <button className="btn btn-sm" onClick={() => handleEditItem(item)}>编辑</button>
                         <button className="btn btn-sm btn-danger" style={{ marginLeft: 4 }} onClick={() => handleDeleteItem(item)}>删除</button>
@@ -579,12 +661,13 @@ export default function ContractDetail() {
               </tbody>
               <tfoot>
                 <tr style={{ background: '#fff8e1', fontWeight: 600 }}>
-                  <td colSpan={5} style={{ textAlign: 'right' }}>合计</td>
+                  <td colSpan={6} style={{ textAlign: 'right' }}>合计</td>
                   <td style={{ textAlign: 'right' }}>{items.reduce((s, i) => s + i.quantity, 0)}</td>
                   <td></td>
                   <td style={{ textAlign: 'right' }}>{formatCurrency(contract.contract_amount)}</td>
                   <td style={{ textAlign: 'right', color: '#2e7d32' }}>{formatCurrency(totalShippedValue)}</td>
                   <td style={{ textAlign: 'right', color: '#e65100' }}>{formatCurrency(totalInstalledValue)}</td>
+                  <td></td>
                   <td></td>
                 </tr>
               </tfoot>
@@ -759,6 +842,74 @@ export default function ContractDetail() {
           <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
             <button className="btn" onClick={() => setShowBatchMarkerModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleBatchConfirm} disabled={selectedCount === 0}>确定</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderBatchDeleteConfirmModal() {
+    if (!showBatchDeleteModal) return null;
+
+    const deletableItems = items.filter(i => batchDeleteSelected[i.id] && !shippedMap[i.id]);
+    const skippedItems = items.filter(i => batchDeleteSelected[i.id] && shippedMap[i.id]);
+
+    return (
+      <div className="modal-overlay" onClick={() => setShowBatchDeleteModal(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+          <div className="modal-header">
+            <span>批量删除清单项</span>
+            <button className="btn btn-sm" onClick={() => setShowBatchDeleteModal(false)}>✕</button>
+          </div>
+
+          <div className="modal-body">
+            <p style={{ color: '#c62828', fontWeight: 500, marginBottom: 8 }}>
+              确定要删除以下 {deletableItems.length} 项设备吗？此操作不可恢复。
+            </p>
+
+            {skippedItems.length > 0 && (
+              <p style={{ color: '#e65100', fontSize: 12, marginBottom: 8 }}>
+                以下 {skippedItems.length} 项已有发货记录，将被自动跳过：{skippedItems.map(i => i.name).join('、')}
+              </p>
+            )}
+
+            <table style={{ fontSize: 12, marginTop: 8 }}>
+              <thead>
+                <tr>
+                  <th>设备名称</th>
+                  <th>规格</th>
+                  <th style={{ textAlign: 'right' }}>数量</th>
+                  <th style={{ textAlign: 'right' }}>总价</th>
+                </tr>
+              </thead>
+              <tbody>
+                {deletableItems.map(item => (
+                  <tr key={item.id}>
+                    <td>{item.name}</td>
+                    <td style={{ color: '#888' }}>{item.spec || '-'}</td>
+                    <td style={{ textAlign: 'right' }}>{item.quantity}</td>
+                    <td style={{ textAlign: 'right' }}>{formatCurrency(item.total_price)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {deletableItems.length === 0 && (
+              <p style={{ textAlign: 'center', color: '#999', padding: 20 }}>
+                没有可删除的项目（所选项目均已有发货记录）
+              </p>
+            )}
+          </div>
+
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => setShowBatchDeleteModal(false)}>取消</button>
+            <button
+              className="btn btn-danger"
+              onClick={handleBatchDeleteItems}
+              disabled={deletableItems.length === 0}
+            >
+              确认删除 ({deletableItems.length})
+            </button>
           </div>
         </div>
       </div>

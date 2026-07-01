@@ -421,9 +421,9 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
         if (cell.textContent === '200万POE枪机') {
           const row = cell.closest('tr');
           const tds = row.querySelectorAll('td');
-          // 已发货列是第 9 列（index 8）
-          // 表头：['序号','系统分类','设备名称','规格型号','单位','合同数量','单价','总价','已发货','已安装','操作']
-          if (tds.length >= 9 && tds[8].textContent.trim() === '10') {
+          // 已发货列是第 10 列（index 9）
+          // 表头：['复选框','序号','系统分类','设备名称','规格型号','单位','合同数量','单价','总价','已发货','已安装','操作']
+          if (tds.length >= 10 && tds[9].textContent.trim() === '10') {
             return true;
           }
         }

@@ -97,8 +97,8 @@ describe('场景 3.9: 序号与排序', () => {
     ];
     itemRows.forEach((row, idx) => {
       const cells = within(row).getAllByRole('cell');
-      // 序号 cell = cells[0]
-      expect(within(cells[0]).getByText(String(expected[idx].sortOrder))).toBeInTheDocument();
+      // 序号 cell = cells[1]（cells[0] 为复选框列）
+      expect(within(cells[1]).getByText(String(expected[idx].sortOrder))).toBeInTheDocument();
     });
   });
 
@@ -184,7 +184,7 @@ describe('场景 3.9: 序号与排序', () => {
     // 期望：序号 cell 显示 1/2/3/4
     const actualOrders = itemRowsAfter.map((row) => {
       const cells = within(row).getAllByRole('cell');
-      return cells[0].textContent.trim();
+      return cells[1].textContent.trim();
     });
 
     // 成功判据 S-1：序号不重复
@@ -228,7 +228,7 @@ describe('场景 3.9: 序号与排序', () => {
     const itemRowsAfter = rowsAfter.slice(1, 5);
     const actualOrders = itemRowsAfter.map((row) => {
       const cells = within(row).getAllByRole('cell');
-      return cells[0].textContent.trim();
+      return cells[1].textContent.trim();
     });
 
     // 成功判据 #1：序号不重复
@@ -268,10 +268,10 @@ describe('场景 3.10: 已发货/已安装列', () => {
     expect(targetRow).not.toBeNull();
 
     const cells = within(targetRow).getAllByRole('cell');
-    // cells 顺序: 序号 | 分类 | 名称 | 规格 | 单位 | 合同数量 | 单价 | 总价 | 已发货 | 已安装 | 操作
-    // 已发货 = cells[8]，已安装 = cells[9]
-    expect(within(cells[8]).getByText('30')).toBeInTheDocument();
-    expect(within(cells[9]).getByText('10')).toBeInTheDocument();
+    // cells 顺序: 复选框 | 序号 | 分类 | 名称 | 规格 | 单位 | 合同数量 | 单价 | 总价 | 已发货 | 已安装 | 操作
+    // 已发货 = cells[9]，已安装 = cells[10]
+    expect(within(cells[9]).getByText('30')).toBeInTheDocument();
+    expect(within(cells[10]).getByText('10')).toBeInTheDocument();
   });
 
   test('无发货/无安装时，已发货/已安装列显示「-」', async () => {
@@ -295,8 +295,8 @@ describe('场景 3.10: 已发货/已安装列', () => {
     });
     const cells = within(targetRow).getAllByRole('cell');
     // 无发货/无安装时，shippedMap/installedMap 中无该 item id，渲染为 '-'（来自 shipped || '-'）
-    expect(within(cells[8]).getByText('-')).toBeInTheDocument();
     expect(within(cells[9]).getByText('-')).toBeInTheDocument();
+    expect(within(cells[10]).getByText('-')).toBeInTheDocument();
   });
 
   test('混合场景：清单有 2 项，第 1 项发货 30 安装 10，第 2 项无任何数据', async () => {
@@ -325,11 +325,11 @@ describe('场景 3.10: 已发货/已安装列', () => {
       if (within(row).queryByText('开关')) rowB = row;
     });
     const cellsA = within(rowA).getAllByRole('cell');
-    expect(within(cellsA[8]).getByText('30')).toBeInTheDocument();
-    expect(within(cellsA[9]).getByText('10')).toBeInTheDocument();
+    expect(within(cellsA[9]).getByText('30')).toBeInTheDocument();
+    expect(within(cellsA[10]).getByText('10')).toBeInTheDocument();
 
     const cellsB = within(rowB).getAllByRole('cell');
-    expect(within(cellsB[8]).getByText('-')).toBeInTheDocument();
     expect(within(cellsB[9]).getByText('-')).toBeInTheDocument();
+    expect(within(cellsB[10]).getByText('-')).toBeInTheDocument();
   });
 });

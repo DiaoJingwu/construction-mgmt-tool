@@ -445,14 +445,14 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     });
 
     // 设备A 的"已发货"列应显示 10
-    //   在"设备A"行中，已发货单元格是第 9 个 <td>（序号,分类,设备名,规格,单位,合同数量,单价,总价,已发货,已安装,操作）
-    //   简化做法：找到行后读 <td>[8]
+    //   在"设备A"行中，已发货单元格是第 10 个 <td>（复选框,序号,分类,设备名,规格,单位,合同数量,单价,总价,已发货,已安装,操作）
+    //   简化做法：找到行后读 <td>[9]
     const rows = document.querySelectorAll('tbody tr');
     const rowA = Array.from(rows).find(r => r.textContent.includes('设备A'));
     expect(rowA).toBeTruthy();
     const tds = rowA.querySelectorAll('td');
-    // index 8 = 已发货
-    const shippedCell = tds[8];
+    // index 9 = 已发货
+    const shippedCell = tds[9];
     expect(shippedCell).toBeTruthy();
     expect(shippedCell.textContent.trim()).toBe('10');
   });
@@ -494,7 +494,7 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     fireEvent.click(screen.getByText('合同清单'));
     await waitFor(() => expect(screen.getByText('设备A')).toBeInTheDocument());
     let rowA = Array.from(document.querySelectorAll('tbody tr')).find(r => r.textContent.includes('设备A'));
-    expect(rowA.querySelectorAll('td')[8].textContent.trim()).toBe('10');
+    expect(rowA.querySelectorAll('td')[9].textContent.trim()).toBe('10');
 
     fireEvent.click(screen.getByText('发货记录'));
     await waitFor(() => expect(screen.getByText(/2026/)).toBeInTheDocument()); // 发货卡片显示日期
@@ -502,7 +502,7 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     fireEvent.click(screen.getByText('合同清单'));
     await waitFor(() => expect(screen.getByText('设备A')).toBeInTheDocument());
     rowA = Array.from(document.querySelectorAll('tbody tr')).find(r => r.textContent.includes('设备A'));
-    const cell1 = rowA.querySelectorAll('td')[8].textContent.trim();
+    const cell1 = rowA.querySelectorAll('td')[9].textContent.trim();
     expect(cell1).toBe('10');
     expect(cell1).not.toMatch(/NaN/);
     expect(cell1).not.toBe('0');
@@ -515,7 +515,7 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     fireEvent.click(screen.getByText('合同清单'));
     await waitFor(() => expect(screen.getByText('设备A')).toBeInTheDocument());
     rowA = Array.from(document.querySelectorAll('tbody tr')).find(r => r.textContent.includes('设备A'));
-    const cell2 = rowA.querySelectorAll('td')[8].textContent.trim();
+    const cell2 = rowA.querySelectorAll('td')[9].textContent.trim();
     expect(cell2).toBe('10');
     expect(cell2).not.toMatch(/NaN/);
   });
@@ -579,7 +579,7 @@ describe('场景 11.4：列表内部切换联动', () => {
     fireEvent.click(screen.getByText('合同清单'));
     await waitFor(() => expect(screen.getByText('枪机X')).toBeInTheDocument());
     let rowX = Array.from(document.querySelectorAll('tbody tr')).find(r => r.textContent.includes('枪机X'));
-    expect(rowX.querySelectorAll('td')[8].textContent.trim()).toBe('5');
+    expect(rowX.querySelectorAll('td')[9].textContent.trim()).toBe('5');
 
     // 3) 切回发货 Tab → 摘要卡片渲染，显示 "N 项 · 共 M 件"
     fireEvent.click(screen.getByText('发货记录'));
@@ -611,6 +611,6 @@ describe('场景 11.4：列表内部切换联动', () => {
     fireEvent.click(screen.getByText('合同清单'));
     await waitFor(() => expect(screen.getByText('枪机X')).toBeInTheDocument());
     rowX = Array.from(document.querySelectorAll('tbody tr')).find(r => r.textContent.includes('枪机X'));
-    expect(rowX.querySelectorAll('td')[8].textContent.trim()).toBe('5');
+    expect(rowX.querySelectorAll('td')[9].textContent.trim()).toBe('5');
   });
 });
