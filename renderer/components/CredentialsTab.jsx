@@ -259,7 +259,13 @@ export default function CredentialsTab({ contractId, onDataChange }) {
         });
       }
     }
-    await window.api.excel.generateWorkbook({ sheets: [{ name: '账号密码', data: rows }], defaultName: '账号密码' });
+    await window.api.excel.generateWorkbook({ sheets: [{ name: '账号密码', rows }], defaultName: '账号密码' });
+  };
+
+  // --- Download Template ---
+  const handleDownloadTemplate = async () => {
+    const rows = [['平台名称', '网址', '平台备注', '账号', '密码', '账号备注']];
+    await window.api.excel.generateWorkbook({ sheets: [{ name: '账号密码模板', rows }], defaultName: '账号密码导入模板' });
   };
 
   // --- Excel Import ---
@@ -543,8 +549,8 @@ export default function CredentialsTab({ contractId, onDataChange }) {
           </div>
           <span className="credential-count">共 0 个平台 · 0 个账号</span>
           <div style={{ flex: 1 }} />
-          <button className="btn btn-sm" onClick={handleExport}>📥 下载模板</button>
-          <button className="btn btn-warning" onClick={handleImport}>📥 导入Excel</button>
+          <button className="btn btn-sm" onClick={handleDownloadTemplate}>📥 下载模板</button>
+          <button className="btn btn-sm" onClick={handleImport}>📥 导入Excel</button>
           <button className="btn btn-sm" onClick={handleExport}>📤 导出Excel</button>
         </div>
         <div className="empty-state">
@@ -572,8 +578,8 @@ export default function CredentialsTab({ contractId, onDataChange }) {
         </div>
         <span className="credential-count">共 {platforms.length} 个平台 · {totalAccountCount} 个账号</span>
         <div style={{ flex: 1 }} />
-        <button className="btn btn-sm" onClick={handleExport}>📥 下载模板</button>
-        <button className="btn btn-warning" onClick={handleImport}>📥 导入Excel</button>
+        <button className="btn btn-sm" onClick={handleDownloadTemplate}>📥 下载模板</button>
+        <button className="btn btn-sm" onClick={handleImport}>📥 导入Excel</button>
         <button className="btn btn-sm" onClick={handleExport}>📤 导出Excel</button>
         <button className="btn btn-primary" onClick={openAddModal}>➕ 新增平台</button>
       </div>
