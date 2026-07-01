@@ -671,7 +671,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
                         </td>
                         <td>
                           <div className="pwd-cell">
-                            <span className="pwd-mask">***</span>
+                            <span>{a.password}</span>
                             <button className="copy-btn" onClick={e => handleCopyPwd(e, a.password)} title="复制密码">📋</button>
                           </div>
                         </td>
