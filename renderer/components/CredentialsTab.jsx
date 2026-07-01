@@ -549,9 +549,9 @@ export default function CredentialsTab({ contractId, onDataChange }) {
           </div>
           <span className="credential-count">共 0 个平台 · 0 个账号</span>
           <div style={{ flex: 1 }} />
-          <button className="btn btn-sm" onClick={handleDownloadTemplate}>📥 下载模板</button>
-          <button className="btn btn-sm" onClick={handleImport}>📥 导入Excel</button>
-          <button className="btn btn-sm" onClick={handleExport}>📤 导出Excel</button>
+          <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
+          <button className="btn" onClick={handleImport}>📥 导入Excel</button>
+          <button className="btn" onClick={handleExport}>📤 导出Excel</button>
         </div>
         <div className="empty-state">
           <p>暂无账号密码记录</p>
@@ -578,9 +578,9 @@ export default function CredentialsTab({ contractId, onDataChange }) {
         </div>
         <span className="credential-count">共 {platforms.length} 个平台 · {totalAccountCount} 个账号</span>
         <div style={{ flex: 1 }} />
-        <button className="btn btn-sm" onClick={handleDownloadTemplate}>📥 下载模板</button>
-        <button className="btn btn-sm" onClick={handleImport}>📥 导入Excel</button>
-        <button className="btn btn-sm" onClick={handleExport}>📤 导出Excel</button>
+        <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
+        <button className="btn" onClick={handleImport}>📥 导入Excel</button>
+        <button className="btn" onClick={handleExport}>📤 导出Excel</button>
         <button className="btn btn-primary" onClick={openAddModal}>➕ 新增平台</button>
       </div>
 
