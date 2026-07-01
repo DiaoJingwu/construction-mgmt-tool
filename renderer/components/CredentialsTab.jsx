@@ -690,6 +690,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
                             <button
                               className="action-btn danger"
                               onClick={async () => {
+                                if (!confirm(`确定删除账号 "${a.account}" 吗？`)) return;
                                 await window.api.db.run('DELETE FROM credential_accounts WHERE id = ?', [a.id]);
                                 await loadData();
                                 onDataChange?.();
