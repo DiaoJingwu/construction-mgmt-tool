@@ -489,6 +489,38 @@ function registerIpcHandlers() {
     );
     if (!mergedItems.length) throw new Error('无有效明细');
 
+    // --- Per-record items for appendix ---
+    const perRecordShipmentRows = query(
+      `SELECT si.shipment_id, si.quantity, ci.name, ci.spec, ci.unit,
+              ci.is_supplement, ci.sort_order, s.remark AS shipment_remark
+       FROM shipment_items si
+       JOIN contract_items ci ON si.item_id = ci.id
+       JOIN shipments s ON si.shipment_id = s.id
+       WHERE si.shipment_id IN (${placeholders}) AND si.quantity > 0
+       ORDER BY si.shipment_id,
+         CASE ci.is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END,
+         ci.sort_order, ci.id`,
+      shipmentIds
+    );
+    const perRecordItems = {};
+    for (const row of perRecordShipmentRows) {
+      if (!perRecordItems[row.shipment_id]) {
+        perRecordItems[row.shipment_id] = [];
+      }
+      perRecordItems[row.shipment_id].push({
+        name: getItemDisplayName({ name: row.name, is_supplement: row.is_supplement }),
+        spec: row.spec || '',
+        unit: row.unit || '',
+        qty: row.quantity,
+        remark: row.shipment_remark || '',
+      });
+    }
+    // Assign sequence numbers within each record
+    for (const items of Object.values(perRecordItems)) {
+      items.forEach((it, idx) => { it.seq = idx + 1; });
+    }
+    // --- End per-record items ---
+
     // Read and modify docx
     const zip = new AdmZip(templatePath);
     let xml = zip.readAsText('word/document.xml');
@@ -621,7 +653,7 @@ function registerIpcHandlers() {
     xml = xml.replace(dateRegex, `$1${today}$3`);
 
     // ---- Image appendix ----
-    const appendix = buildImageAppendix({ sourceType: 'shipment', sourceIds: shipmentIds, zip, xml });
+    const appendix = buildImageAppendix({ sourceType: 'shipment', sourceIds: shipmentIds, zip, xml, perRecordItems });
     if (appendix) { xml = appendix.modifiedDocXml; }
     // ---- End image appendix ----
 
@@ -706,6 +738,37 @@ function registerIpcHandlers() {
     const acceptanceAmount = mergedItems.reduce(
       (sum, it) => sum + it.inst_qty * (it.unit_price || 0), 0
     ).toFixed(2);
+
+    // --- Per-record items for appendix ---
+    const perRecordInstallRows = query(
+      `SELECT ii.installation_id, ii.quantity, ii.remark AS install_remark,
+              ci.name, ci.spec, ci.unit, ci.is_supplement, ci.sort_order
+       FROM installation_items ii
+       JOIN contract_items ci ON ii.item_id = ci.id
+       WHERE ii.installation_id IN (${placeholders}) AND ii.quantity > 0
+       ORDER BY ii.installation_id,
+         CASE ci.is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END,
+         ci.sort_order, ci.id`,
+      installationIds
+    );
+    const perRecordItems = {};
+    for (const row of perRecordInstallRows) {
+      if (!perRecordItems[row.installation_id]) {
+        perRecordItems[row.installation_id] = [];
+      }
+      perRecordItems[row.installation_id].push({
+        name: getItemDisplayName({ name: row.name, is_supplement: row.is_supplement }),
+        spec: row.spec || '',
+        unit: row.unit || '',
+        qty: row.quantity,
+        remark: row.install_remark || '',
+      });
+    }
+    // Assign sequence numbers within each record
+    for (const items of Object.values(perRecordItems)) {
+      items.forEach((it, idx) => { it.seq = idx + 1; });
+    }
+    // --- End per-record items ---
 
     // Read and modify docx
     const zip = new AdmZip(templatePath);
@@ -839,7 +902,7 @@ function registerIpcHandlers() {
     xml = xml.replace(dateRegex, `$1${today}$3`);
 
     // ---- Image appendix ----
-    const appendix = buildImageAppendix({ sourceType: 'installation', sourceIds: installationIds, zip, xml });
+    const appendix = buildImageAppendix({ sourceType: 'installation', sourceIds: installationIds, zip, xml, perRecordItems });
     if (appendix) { xml = appendix.modifiedDocXml; }
     // ---- End image appendix ----
 

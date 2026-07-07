@@ -18,6 +18,7 @@ const {
   calcCellImageSize,
   getMaxRId,
   getMaxDrawingId,
+  buildItemListTableXml,
 } = require('../main/word-export-utils');
 
 const fs = require('fs');
@@ -440,5 +441,57 @@ describe('getMaxDrawingId', () => {
   test('returns 0 when no drawing IDs exist', () => {
     const xml = `<w:document><w:body><w:p>Hello</w:p></w:body></w:document>`;
     expect(getMaxDrawingId(xml)).toBe(0);
+  });
+});
+
+describe('buildItemListTableXml', () => {
+  const sampleItems = [
+    { seq: 1, name: '枪机', spec: 'DS-2CD', unit: '台', qty: 10, remark: '一楼大厅' },
+    { seq: 2, name: '补:支架', spec: 'DS-1212', unit: '个', qty: 5, remark: '' },
+  ];
+
+  test('returns a string containing table OOXML elements', () => {
+    const result = buildItemListTableXml(sampleItems);
+    expect(typeof result).toBe('string');
+    expect(result).toContain('<w:tbl>');
+    expect(result).toContain('</w:tbl>');
+    expect(result).toContain('<w:tblGrid>');
+  });
+
+  test('includes all 6 column headers', () => {
+    const result = buildItemListTableXml(sampleItems);
+    expect(result).toContain('序号');
+    expect(result).toContain('设备名称');
+    expect(result).toContain('规格型号');
+    expect(result).toContain('单位');
+    expect(result).toContain('数量');
+    expect(result).toContain('备注(位置)');
+  });
+
+  test('includes data row values', () => {
+    const result = buildItemListTableXml(sampleItems);
+    expect(result).toContain('枪机');
+    expect(result).toContain('DS-2CD');
+    expect(result).toContain('一楼大厅');
+    expect(result).toContain('补:支架');
+    expect(result).toContain('10');
+    expect(result).toContain('5');
+  });
+
+  test('escapes XML special characters in data', () => {
+    const items = [{ seq: 1, name: 'A & B', spec: '<test>', unit: '台', qty: 1, remark: '"quoted"' }];
+    const result = buildItemListTableXml(items);
+    expect(result).toContain('A &amp; B');
+    expect(result).toContain('&lt;test&gt;');
+    expect(result).toContain('&quot;quoted&quot;');
+  });
+
+  test('handles empty items array gracefully', () => {
+    const result = buildItemListTableXml([]);
+    expect(typeof result).toBe('string');
+    expect(result).toContain('<w:tbl>');
+    expect(result).toContain('</w:tbl>');
+    // Should have header row but no data rows
+    expect((result.match(/<w:tr>/g) || []).length).toBe(1); // Only header row
   });
 });

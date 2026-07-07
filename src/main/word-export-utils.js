@@ -252,6 +252,112 @@ function buildEmptyTableCellXml() {
 }
 
 /**
+ * Build a 6-column OOXML table for per-record item list.
+ *
+ * @param {Object[]} items   - Array of item row objects
+ * @param {number}   items[].seq    - 序号 (1-based)
+ * @param {string}   items[].name   - 设备名称 (with 外:/补: prefix if applicable)
+ * @param {string}   items[].spec   - 规格型号
+ * @param {string}   items[].unit   - 单位
+ * @param {number}   items[].qty    - 数量
+ * @param {string}   items[].remark - 备注(位置)
+ * @returns {string} OOXML <w:tbl>...</w:tbl> string
+ */
+function buildItemListTableXml(items) {
+  const colWidths = [800, 2200, 2000, 900, 900, 2156];
+  const headers = ['序号', '设备名称', '规格型号', '单位', '数量', '备注(位置)'];
+
+  const parts = [];
+
+  // Table open + properties
+  parts.push(
+    `<w:tbl>` +
+    `<w:tblPr>` +
+    `<w:tblStyle w:val="6"/>` +
+    `<w:tblW w:w="0" w:type="auto"/>` +
+    `<w:jc w:val="center"/>` +
+    `<w:tblBorders>` +
+    `<w:top w:val="single" w:color="auto" w:sz="4" w:space="0"/>` +
+    `<w:left w:val="single" w:color="auto" w:sz="4" w:space="0"/>` +
+    `<w:bottom w:val="single" w:color="auto" w:sz="4" w:space="0"/>` +
+    `<w:right w:val="single" w:color="auto" w:sz="4" w:space="0"/>` +
+    `<w:insideH w:val="single" w:color="auto" w:sz="4" w:space="0"/>` +
+    `<w:insideV w:val="single" w:color="auto" w:sz="4" w:space="0"/>` +
+    `</w:tblBorders>` +
+    `<w:tblLayout w:type="fixed"/>` +
+    `</w:tblPr>` +
+    `<w:tblGrid>` +
+    colWidths.map(w => `<w:gridCol w:w="${w}"/>`).join('') +
+    `</w:tblGrid>`
+  );
+
+  // Header row
+  parts.push(`<w:tr>`);
+  for (let i = 0; i < headers.length; i++) {
+    const align = (i === 1 || i === 2 || i === 5) ? 'left' : 'center';
+    parts.push(
+      `<w:tc>` +
+      `<w:tcPr>` +
+      `<w:tcW w:w="${colWidths[i]}" w:type="dxa"/>` +
+      `<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>` +
+      `<w:vAlign w:val="center"/>` +
+      `</w:tcPr>` +
+      `<w:p>` +
+      `<w:pPr><w:jc w:val="${align}"/></w:pPr>` +
+      `<w:r>` +
+      `<w:rPr>` +
+      `<w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" w:cs="宋体"/>` +
+      `<w:b/>` +
+      `<w:sz w:val="20"/>` +
+      `</w:rPr>` +
+      `<w:t xml:space="preserve">${escapeXml(headers[i])}</w:t>` +
+      `</w:r>` +
+      `</w:p>` +
+      `</w:tc>`
+    );
+  }
+  parts.push(`</w:tr>`);
+
+  // Data rows
+  for (const item of items) {
+    const vals = [
+      String(item.seq),
+      item.name,
+      item.spec,
+      item.unit,
+      String(item.qty),
+      item.remark,
+    ];
+    parts.push(`<w:tr>`);
+    for (let i = 0; i < vals.length; i++) {
+      const align = (i === 1 || i === 2 || i === 5) ? 'left' : 'center';
+      parts.push(
+        `<w:tc>` +
+        `<w:tcPr>` +
+        `<w:tcW w:w="${colWidths[i]}" w:type="dxa"/>` +
+        `<w:vAlign w:val="center"/>` +
+        `</w:tcPr>` +
+        `<w:p>` +
+        `<w:pPr><w:jc w:val="${align}"/></w:pPr>` +
+        `<w:r>` +
+        `<w:rPr>` +
+        `<w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体" w:cs="宋体"/>` +
+        `<w:sz w:val="20"/>` +
+        `</w:rPr>` +
+        `<w:t xml:space="preserve">${escapeXml(vals[i])}</w:t>` +
+        `</w:r>` +
+        `</w:p>` +
+        `</w:tc>`
+      );
+    }
+    parts.push(`</w:tr>`);
+  }
+
+  parts.push(`</w:tbl>`);
+  return parts.join('');
+}
+
+/**
  * Build the full 3-column appendix image table from collected image entries.
  * Each entry: { rId, size: {width, height}, drawingId, imageName }.
  */
@@ -384,6 +490,16 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
+/**
+ * Get display name for a contract item, applying 外:/补: prefix based on is_supplement marker.
+ * Duplicated from ipc-handlers.js to avoid circular dependency.
+ */
+function getItemDisplayName(item) {
+  if (item.is_supplement === 1) return '外:' + item.name;
+  if (item.is_supplement === 2) return '补:' + item.name;
+  return item.name;
+}
+
 // ---------------------------------------------------------------------------
 // Content type mapping
 // ---------------------------------------------------------------------------
@@ -404,24 +520,26 @@ const EXT_TO_MIME = {
 
 /**
  * Query attachments for the selected records and build everything needed to
- * inject an image appendix into the Word document.
+ * inject an appendix into the Word document (images + per-record item lists).
  *
- * Layout (mirrors user-approved template):
+ * Layout:
  *   1. Section-break paragraph  — embeds original <w:sectPr> to paginate
  *   2. "附件：现场照片" title   — left-aligned, bold, 黑体 28pt
  *   3. Per-record heading       — "发货记录 (date)" or "安装记录 (date)"
- *   4. 3-column image grid      — <w:tbl> with bordered cells
- *   5. Clean closing <w:sectPr> — page size / margins only, no header/footer refs
+ *   4. 3-column image grid      — <w:tbl> with bordered cells (if images exist)
+ *   5. 6-column item list table — <w:tbl> with bordered cells (if items exist)
+ *   6. Clean closing <w:sectPr> — page size / margins only, no header/footer refs
  *
  * @param {Object}  opts
- * @param {string}  opts.sourceType   - 'shipment' or 'installation'
- * @param {number[]} opts.sourceIds   - selected shipment / installation IDs
- * @param {Object}  opts.zip          - AdmZip instance of the template
- * @param {string}  opts.xml          - current word/document.xml content
- * @returns {Object|null} null if no images, otherwise:
+ * @param {string}  opts.sourceType    - 'shipment' or 'installation'
+ * @param {number[]} opts.sourceIds    - selected shipment / installation IDs
+ * @param {Object}  opts.zip           - AdmZip instance of the template
+ * @param {string}  opts.xml           - current word/document.xml content
+ * @param {Object}  [opts.perRecordItems] - { [recordId]: [{seq, name, spec, unit, qty, remark}, ...] }
+ * @returns {Object|null} null if no images AND no items, otherwise:
  *   { modifiedDocXml, modifiedRelsXml, needsContentTypeUpdate, modifiedContentTypesXml, imageFiles }
  */
-function buildImageAppendix({ sourceType, sourceIds, zip, xml }) {
+function buildImageAppendix({ sourceType, sourceIds, zip, xml, perRecordItems }) {
   // 1. Query attachments
   const tableName = sourceType === 'shipment' ? 'shipments' : 'installations';
   const recordLabel = sourceType === 'shipment' ? '发货记录' : '安装记录';
@@ -445,8 +563,10 @@ function buildImageAppendix({ sourceType, sourceIds, zip, xml }) {
     [sourceType, ...sourceIds]
   );
 
-  if (!attachments.length) {
-    return null; // No images — nothing to do
+  // Check if there's anything to show at all
+  const hasItems = perRecordItems && Object.values(perRecordItems).some(arr => arr && arr.length > 0);
+  if (!attachments.length && !hasItems) {
+    return null; // Nothing to show — no images and no items
   }
 
   // 2. Group images by source_id
@@ -489,12 +609,14 @@ function buildImageAppendix({ sourceType, sourceIds, zip, xml }) {
   const tableEntries = [];   // { rId, size, drawingId, imageName } — for the grid table
   const newContentTypes = new Set();
 
-  // Group headings + images per record
-  const recordSections = []; // { heading, entries: [...] }
+  // Group headings + images + items per record
+  const recordSections = []; // { heading, entries: [...], itemRows: [...] }
 
   for (const sid of sourceIds) {
     const imgs = grouped[sid];
-    if (!imgs || !imgs.length) continue;
+    const items = (perRecordItems && perRecordItems[sid]) || [];
+
+    if ((!imgs || !imgs.length) && !items.length) continue;
 
     const rec = recordMap[sid];
     const dateStr = rec && rec.record_date ? formatDateShort(rec.record_date) : '';
@@ -504,7 +626,9 @@ function buildImageAppendix({ sourceType, sourceIds, zip, xml }) {
 
     const recordEntries = [];
 
-    for (const img of imgs) {
+    // Process images for this record (if any)
+    if (imgs && imgs.length) {
+      for (const img of imgs) {
       // Check file exists
       if (!img.file_path || !fs.existsSync(img.file_path)) {
         console.warn(`[word-export] 图片文件不存在，跳过: ${img.file_path}`);
@@ -554,14 +678,16 @@ function buildImageAppendix({ sourceType, sourceIds, zip, xml }) {
         target: relTarget,
       });
     }
+    } // end if (imgs && imgs.length)
 
-    if (recordEntries.length > 0) {
-      recordSections.push({ heading, entries: recordEntries });
+    // Always push the record section if it has images or items
+    if (recordEntries.length > 0 || items.length > 0) {
+      recordSections.push({ heading, entries: recordEntries, itemRows: items });
     }
   }
 
-  // If all images were skipped (missing files), don't add the appendix at all
-  if (imageMetas.length === 0) {
+  // If no images AND no items across all records, don't add the appendix
+  if (imageMetas.length === 0 && recordSections.length === 0) {
     return null;
   }
 
@@ -608,13 +734,29 @@ function buildImageAppendix({ sourceType, sourceIds, zip, xml }) {
     `</w:p>`
   );
 
-  // 7c. Record sections: heading + image grid table
+  // 7c. Record sections: heading + item list table + image grid table
   for (const section of recordSections) {
     // Record heading
     appendixParts.push(buildSectionHeadingXml(section.heading));
 
-    // 3-column image table
-    appendixParts.push(buildAppendixTableXml(section.entries));
+    // 6-column item list table (if this record has items)
+    if (section.itemRows && section.itemRows.length > 0) {
+      appendixParts.push(
+        `<w:p><w:pPr><w:spacing w:before="0" w:after="60"/></w:pPr></w:p>`
+      );
+      appendixParts.push(buildItemListTableXml(section.itemRows));
+    }
+
+    // 3-column image table (if this record has images)
+    if (section.entries && section.entries.length > 0) {
+      // Small gap before the image table
+      if (section.itemRows && section.itemRows.length > 0) {
+        appendixParts.push(
+          `<w:p><w:pPr><w:spacing w:before="0" w:after="60"/></w:pPr></w:p>`
+        );
+      }
+      appendixParts.push(buildAppendixTableXml(section.entries));
+    }
   }
 
   // 7d. Gap paragraph after the table
@@ -683,4 +825,4 @@ function formatDateShort(dateStr) {
 
 // ---------------------------------------------------------------------------
 
-module.exports = { buildImageAppendix, getImageDimensions, emuFromPixel, calcDisplaySize, calcCellImageSize, getMaxRId, getMaxDrawingId };
+module.exports = { buildImageAppendix, buildItemListTableXml, getImageDimensions, emuFromPixel, calcDisplaySize, calcCellImageSize, getMaxRId, getMaxDrawingId };
