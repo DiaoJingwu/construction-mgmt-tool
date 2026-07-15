@@ -334,6 +334,14 @@ function registerIpcHandlers() {
     if (headerRowNum < 0) throw new Error('模板格式错误：找不到表头行');
     if (footerRowNum < 0) throw new Error('模板格式错误：找不到填表人行');
 
+    // 扫描表头定位日期列下标——按 label 定位，避免模板列顺序变化带来的耦合
+    const dateColIdx = {}; // { delivery: colNum, entry: colNum }
+    ws.getRow(headerRowNum).eachCell((cell, colNum) => {
+      const v = String(cell.value || '');
+      if (v.includes('设备材料到货日期')) dateColIdx.delivery = colNum;
+      if (v.includes('施工服务进场日期')) dateColIdx.entry = colNum;
+    });
+
     // Update metadata rows (rows 2 to headerRowNum-1 in 1-indexed exceljs)
     const metaLabels = ['项目名称及编号', '销售合同编号', '签约单位', '配送地址', '收货联系人'];
     const metaValues = [
@@ -385,12 +393,14 @@ function registerIpcHandlers() {
     const oldDataCount = footerRowNum - headerRowNum - 1;
     ws.spliceRows(templateRowNum, oldDataCount);
 
-    // Insert new data rows with template styles
+    // Insert new data rows with template styles.
+    // 日期列（设备材料到货日期 / 施工服务进场日期）由 label-scan 在下方单独写入，
+    // 此处仅填入基础列（序号/category/名称/规格/单位/数量）。
     const newDataRows = validItems.map((it, i) => {
       const name = getItemDisplayName(it);
       return [
         i + 1, it.category || '', name, '', it.spec || '', it.unit || '',
-        it.ship_qty, formatDate(shipment.record_date), '', '',
+        it.ship_qty,
       ];
     });
 
@@ -408,6 +418,18 @@ function registerIpcHandlers() {
       // Set values
       for (let ci = 0; ci < newDataRows[i].length; ci++) {
         newRow.getCell(ci + 1).value = newDataRows[i][ci];
+      }
+    }
+
+    // 按 label-scan 把两个可选日期写回每个数据行的对应列；不填则留空，不回退 record_date
+    const dataStartRow = headerRowNum + 1;
+    for (let i = 0; i < validItems.length; i++) {
+      const row = ws.getRow(dataStartRow + i);
+      if (dateColIdx.delivery && shipment.delivery_date) {
+        row.getCell(dateColIdx.delivery).value = formatDate(shipment.delivery_date);
+      }
+      if (dateColIdx.entry && shipment.service_entry_date) {
+        row.getCell(dateColIdx.entry).value = formatDate(shipment.service_entry_date);
       }
     }
 

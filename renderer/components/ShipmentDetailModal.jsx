@@ -63,7 +63,10 @@ export default function ShipmentDetailModal({
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 800 }}>
         <div className="modal-header">
-          <span>发货详情 · {shipment.record_date}{shipment.doc_no ? ` · ${shipment.doc_no}` : ''}</span>
+          <span>发货详情 · {shipment.record_date}{shipment.doc_no ? ` · ${shipment.doc_no}` : ''}
+            {shipment.delivery_date ? ` · 到货 ${shipment.delivery_date}` : ''}
+            {shipment.service_entry_date ? ` · 进场 ${shipment.service_entry_date}` : ''}
+          </span>
           <button className="btn btn-sm" onClick={onClose}>✕</button>
         </div>
 

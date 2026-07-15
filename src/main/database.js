@@ -132,6 +132,18 @@ function runMigrations() {
     }
     db.run('INSERT INTO db_version (version) VALUES (6)');
   }
+
+  if (currentVersion < 7) {
+    // 增加两列可选日期：设备材料到货日期、施工服务进场日期
+    // 用于请购单导出按 label 扫描写入。
+    if (!columnExists('shipments', 'delivery_date')) {
+      db.run('ALTER TABLE shipments ADD COLUMN delivery_date TEXT');
+    }
+    if (!columnExists('shipments', 'service_entry_date')) {
+      db.run('ALTER TABLE shipments ADD COLUMN service_entry_date TEXT');
+    }
+    db.run('INSERT INTO db_version (version) VALUES (7)');
+  }
 }
 
 function saveDb() {

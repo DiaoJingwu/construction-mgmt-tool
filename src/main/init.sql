@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS shipments (
   doc_no TEXT,
   customer_confirmed INTEGER NOT NULL DEFAULT 0,
   remark TEXT,
+  delivery_date TEXT,
+  service_entry_date TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );

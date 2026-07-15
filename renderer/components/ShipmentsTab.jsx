@@ -21,6 +21,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
   const [formConfirmed, setFormConfirmed] = useState(false);
   const [formLines, setFormLines] = useState([]);
   const [editingId, setEditingId] = useState(null);
+  const [formDeliveryDate, setFormDeliveryDate] = useState('');
+  const [formServiceEntryDate, setFormServiceEntryDate] = useState('');
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [confirmSelected, setConfirmSelected] = useState({});
 
@@ -129,8 +131,10 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       // UPDATE existing record
       await window.api.db.run(
         `UPDATE shipments SET record_date = ?, doc_no = ?, customer_confirmed = ?,
+         delivery_date = ?, service_entry_date = ?,
          updated_at = datetime('now','localtime') WHERE id = ?`,
-        [formDate, formDocNo, formConfirmed ? 1 : 0, editingId]
+        [formDate, formDocNo, formConfirmed ? 1 : 0,
+         formDeliveryDate, formServiceEntryDate, editingId]
       );
 
       // Replace child items: DELETE old, INSERT new
@@ -147,8 +151,10 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     } else {
       // INSERT new record
       const result = await window.api.db.run(
-        'INSERT INTO shipments (contract_id, record_date, doc_no, customer_confirmed) VALUES (?, ?, ?, ?)',
-        [contractId, formDate, formDocNo, formConfirmed ? 1 : 0]
+        `INSERT INTO shipments (contract_id, record_date, doc_no, customer_confirmed,
+         delivery_date, service_entry_date) VALUES (?, ?, ?, ?, ?, ?)`,
+        [contractId, formDate, formDocNo, formConfirmed ? 1 : 0,
+         formDeliveryDate, formServiceEntryDate]
       );
       const shipmentId = result.lastInsertRowid;
 
@@ -176,6 +182,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     setFormConfirmed(false);
     setFormLines([]);
     setEditingId(null);
+    setFormDeliveryDate('');
+    setFormServiceEntryDate('');
   };
 
   const handleEdit = async (shipmentId) => {
@@ -188,6 +196,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     setFormDate(shipment.record_date);
     setFormDocNo(shipment.doc_no || '');
     setFormConfirmed(!!shipment.customer_confirmed);
+    setFormDeliveryDate(shipment.delivery_date || '');
+    setFormServiceEntryDate(shipment.service_entry_date || '');
 
     // Build formLines with cumulative shipped excluding current record
     const lines = [];
@@ -688,6 +698,18 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             <div className="form-group">
               <label>发货单号</label>
               <input value={formDocNo} onChange={e => setFormDocNo(e.target.value)} placeholder="可选" />
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label>设备材料到货日期</label>
+              <input type="date" value={formDeliveryDate}
+                onChange={e => setFormDeliveryDate(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label>施工服务进场日期</label>
+              <input type="date" value={formServiceEntryDate}
+                onChange={e => setFormServiceEntryDate(e.target.value)} />
             </div>
           </div>
           <div className="form-group">
