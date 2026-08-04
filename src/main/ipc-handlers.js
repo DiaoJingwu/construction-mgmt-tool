@@ -800,7 +800,7 @@ function registerIpcHandlers() {
     const metaFields = [
       ['甲方单位名称', contract.client_name],
       ['所在项目名称', contract.name],
-      ['甲方收货人', contract.contact_person],
+      ['甲方负责人', contract.contact_person],
       ['负责人', contract.our_rep],
       ['合同编号', contract.contract_no],
       ['验收金额', acceptanceAmount],
