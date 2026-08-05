@@ -296,13 +296,23 @@ npx jest src/__tests__/database src/__tests__/database.migration
 
 Expected: 全部 PASS(`initInMemory` 路径不受 paths.js 影响,因为 inMemory 跳过 saveDb)。
 
-- [ ] **Step 4: 更新 module.exports**
+- [ ] **Step 4: 验证 module.exports 末尾**
 
-把文件最末尾的 `module.exports = { ... };` 中的 `getDbPath` 项移除(因为顶部已 `module.exports.getDbPath = getDbPath;`),其它导出保持。最终结尾:
+原文件末尾(第 240 行)的 `module.exports` 是:
 
 ```js
 module.exports = { initDatabase, initInMemory, query, run, runInTransaction, transaction, close, saveDb, setInitSqlPath, runMigrations };
 ```
+
+其中**没有** `getDbPath`——这是正确的,不要改动原 `module.exports` 行。我们刚才在顶部用 `module.exports.getDbPath = getDbPath;` 是单独新增导出,跟末尾的 `module.exports = { ... }` 不冲突(因为后者是整体赋值,新加的 `.getDbPath` 属性会被清掉)。
+
+**因此 Step 1 改为:在顶部导入 paths 之后,不要立刻 `module.exports.getDbPath = ...`,改成在末尾的 module.exports 数组里追加 `getDbPath`**:
+
+```js
+module.exports = { initDatabase, initInMemory, query, run, runInTransaction, transaction, close, saveDb, setInitSqlPath, runMigrations, getDbPath };
+```
+
+把原文件第 240 行最后的 `runMigrations` 后加 `, getDbPath` 即可。
 
 - [ ] **Step 5: 跑全量测试**
 
@@ -391,7 +401,7 @@ describe('migrate.ensureMigrated', () => {
 
   afterEach(() => {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
-    delete process.env.APPDATA_OVERRIDE;
+    delete process.env.APPDATA;
   });
 
   function seedLegacyDb() {
@@ -1064,15 +1074,33 @@ cp -r "D:\智慧工地项目管理工具" "E:\test-portable"
 
 - [ ] **Step 2: 配本地 remote + 推送**
 
+**注意:当前分支是 `feat/word-labels-and-dynamic-page-footer`,不是 `main`。** 直接 `git push -u origin main` 会失败。两种处理方式任选一种:
+
+**方式 A(推荐):从当前 HEAD 派生 main 并推送 main,作为默认分支**
+
 ```bash
+# 1) 添加远端
 git remote add origin git@github.com:<your-github-username>/construction-mgmt-tool.git
-# 或用 HTTPS:
+# 或 HTTPS:
 # git remote add origin https://github.com/<your-github-username>/construction-mgmt-tool.git
 
+# 2) 在本地创建 main 分支(从当前 HEAD 切出,带历史)
+git branch main
+
+# 3) 推送 main
 git push -u origin main
 ```
 
-(如果当前分支不叫 main,用 `git branch --show-current` 确认。)
+后续在 GitHub 仓库 Settings → Branches → Default branch 把 `main` 设为默认。当前 feature 分支保留不动。
+
+**方式 B:把当前 feature 分支直接推到 origin**
+
+```bash
+git remote add origin git@github.com:<your-github-username>/construction-mgmt-tool.git
+git push -u origin feat/word-labels-and-dynamic-page-footer
+```
+
+GitHub 会把 `feat/word-labels-and-dynamic-page-footer` 设为默认分支。如果用户希望默认叫 `main`,用方式 A。
 
 Expected: 推送成功,GitHub 页面能看到 commit 历史(包括本次实施的所有 commit)。
 
