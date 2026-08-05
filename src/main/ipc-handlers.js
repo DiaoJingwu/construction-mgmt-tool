@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { query, run, runInTransaction, transaction } = require('./database');
+const { getFilesDir, resolveAttachmentPath } = require('./paths');
 const { buildImageAppendix } = require('./word-export-utils');
 
 function getItemDisplayName(item) {
@@ -35,28 +36,29 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('file:saveFile', async (_event, src) => {
-    const userDataDir = process.env.APPDATA
-      ? path.join(process.env.APPDATA, 'construction-mgmt-tool', 'files')
-      : path.join(__dirname, '..', '..', 'uploads');
-    if (!fs.existsSync(userDataDir)) {
-      fs.mkdirSync(userDataDir, { recursive: true });
+    const filesDir = getFilesDir();
+    if (!fs.existsSync(filesDir)) {
+      fs.mkdirSync(filesDir, { recursive: true });
     }
     const ext = path.extname(src);
     const filename = crypto.randomUUID() + ext;
-    const dest = path.join(userDataDir, filename);
-    fs.copyFileSync(src, dest);
-    return dest;
+    const destAbs = path.join(filesDir, filename);
+    fs.copyFileSync(src, destAbs);
+    // Return relative path so attachments.file_path is portable across machines.
+    return path.posix.join('files', filename);
   });
 
   ipcMain.handle('file:readFile', async (_event, filePath) => {
-    if (!fs.existsSync(filePath)) return null;
-    const data = fs.readFileSync(filePath);
-    return { data: data.toString('base64'), ext: path.extname(filePath) };
+    const abs = resolveAttachmentPath(filePath);
+    if (!fs.existsSync(abs)) return null;
+    const data = fs.readFileSync(abs);
+    return { data: data.toString('base64'), ext: path.extname(abs) };
   });
 
   ipcMain.handle('file:deleteFile', async (_event, filePath) => {
     try {
-      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      const abs = resolveAttachmentPath(filePath);
+      if (fs.existsSync(abs)) fs.unlinkSync(abs);
       return true;
     } catch {
       return false;
