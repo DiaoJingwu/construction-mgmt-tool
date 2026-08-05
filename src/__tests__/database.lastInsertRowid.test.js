@@ -12,6 +12,14 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 
+jest.mock('electron', () => ({
+  app: {
+    isPackaged: false,
+    getAppPath: jest.fn(),
+    getPath: jest.fn(),
+  },
+}));
+
 const APPDATA_BACKUP = process.env.APPDATA;
 
 let tempDir;
@@ -21,6 +29,7 @@ beforeAll(() => {
   tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmt-lastid-'));
   process.env.APPDATA = tempDir;
   jest.resetModules();
+  require('electron').app.getAppPath.mockReturnValue(tempDir);
   database = require('../main/database');
 });
 
