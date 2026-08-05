@@ -1,19 +1,13 @@
 const initSqlJs = require('sql.js');
 const fs = require('fs');
 const path = require('path');
+const { getDbPath, isDataDirWritable } = require('./paths');
 
 let db = null;
 let inMemory = false;
 let initSqlPath = path.join(__dirname, 'init.sql');
 
 function setInitSqlPath(p) { initSqlPath = p; }
-
-function getDbPath() {
-  const userDataDir = process.env.APPDATA
-    ? path.join(process.env.APPDATA, 'construction-mgmt-tool', 'db')
-    : path.join(__dirname, '..', '..', 'data');
-  return path.join(userDataDir, 'construction.db');
-}
 
 async function initInMemory() {
   inMemory = true;
@@ -29,6 +23,13 @@ async function initDatabase() {
   inMemory = false;
   const dbPath = getDbPath();
   const dir = path.dirname(dbPath);
+
+  if (!isDataDirWritable()) {
+    throw new Error(
+      `数据目录不可写: ${require('./paths').getDataDir()}\n` +
+      `请检查安装目录权限,或重新安装到非系统目录(推荐 D:\\智慧工地项目管理工具\\)。`
+    );
+  }
 
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -144,6 +145,21 @@ function runMigrations() {
     }
     db.run('INSERT INTO db_version (version) VALUES (7)');
   }
+
+  if (currentVersion < 8) {
+    // 修正合同金额：排除合同外项目（is_supplement = 1）。
+    // 合同外项目本不在合同范围内，旧版公式误将其计入。
+    // 这里重算所有合同的 contract_amount，确保历史数据与新公式一致。
+    const allContracts = query('SELECT id FROM contracts');
+    for (const c of allContracts) {
+      const result = query(
+        'SELECT SUM(total_price) AS total FROM contract_items WHERE contract_id = ? AND is_supplement != 1',
+        [c.id]
+      );
+      db.run('UPDATE contracts SET contract_amount = ? WHERE id = ?', [result[0]?.total || 0, c.id]);
+    }
+    db.run('INSERT INTO db_version (version) VALUES (8)');
+  }
 }
 
 function saveDb() {
@@ -222,4 +238,4 @@ function close() {
   }
 }
 
-module.exports = { initDatabase, initInMemory, query, run, runInTransaction, transaction, close, saveDb, setInitSqlPath, runMigrations };
+module.exports = { initDatabase, initInMemory, query, run, runInTransaction, transaction, close, saveDb, setInitSqlPath, runMigrations, getDbPath };
