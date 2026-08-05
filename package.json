@@ -26,7 +26,7 @@
       "output": "release"
     },
     "win": {
-      "target": "nsis",
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
       "icon": null
     },
     "extraResources": [
@@ -37,8 +37,17 @@
     ],
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
-    }
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "defaultInstallDir": "D:\\智慧工地项目管理工具"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "REPLACE_WITH_GITHUB_USERNAME",
+        "repo": "construction-mgmt-tool"
+      }
+    ]
   },
   "dependencies": {
     "adm-zip": "^0.5.17",
