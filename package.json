@@ -44,7 +44,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "REPLACE_WITH_GITHUB_USERNAME",
+        "owner": "DiaoJingwu",
         "repo": "construction-mgmt-tool"
       }
     ]
