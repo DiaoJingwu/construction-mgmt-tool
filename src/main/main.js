@@ -2,6 +2,7 @@ const { app, BrowserWindow } = require('electron');
 const path = require('path');
 const { initDatabase } = require('./database');
 const { registerIpcHandlers } = require('./ipc-handlers');
+const { ensureMigrated } = require('./migrate');
 
 let mainWindow = null;
 
@@ -27,6 +28,16 @@ async function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  try {
+    await ensureMigrated();
+  } catch (err) {
+    console.error('Migration failed:', err);
+    const { dialog } = require('electron');
+    dialog.showErrorBox('数据迁移失败', err.message + '\n请重新启动或联系开发者。');
+    app.quit();
+    return;
+  }
+
   try {
     await initDatabase();
   } catch (err) {
