@@ -25,3 +25,6 @@ coverage/
 # Tool caches
 .codegraph/
 .superpowers/
+
+# Dev data
+data/
