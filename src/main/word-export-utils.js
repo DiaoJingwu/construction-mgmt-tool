@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { query } = require('./database');
+const { resolveAttachmentPath } = require('./paths');
 
 // ---------------------------------------------------------------------------
 // Image dimension detection from binary file headers
@@ -629,8 +630,12 @@ function buildImageAppendix({ sourceType, sourceIds, zip, xml, perRecordItems })
     // Process images for this record (if any)
     if (imgs && imgs.length) {
       for (const img of imgs) {
+      // attachments.file_path is stored RELATIVE (files/<uuid>.<ext>) — resolve
+      // against the data dir, never against process.cwd().
+      const imgAbsPath = img.file_path ? resolveAttachmentPath(img.file_path) : null;
+
       // Check file exists
-      if (!img.file_path || !fs.existsSync(img.file_path)) {
+      if (!imgAbsPath || !fs.existsSync(imgAbsPath)) {
         console.warn(`[word-export] 图片文件不存在，跳过: ${img.file_path}`);
         continue;
       }
@@ -638,14 +643,14 @@ function buildImageAppendix({ sourceType, sourceIds, zip, xml, perRecordItems })
       // Read image data
       let buffer;
       try {
-        buffer = fs.readFileSync(img.file_path);
+        buffer = fs.readFileSync(imgAbsPath);
       } catch (err) {
         console.warn(`[word-export] 读取图片失败，跳过: ${img.file_path}`, err.message);
         continue;
       }
 
       // Determine extension and content type
-      const ext = (path.extname(img.file_path) || '.jpg').replace(/^\./, '').toLowerCase();
+      const ext = (path.extname(imgAbsPath) || '.jpg').replace(/^\./, '').toLowerCase();
       const zipName = `appendix_img_${nextRId}.${ext}`;
       const zipPath = `word/media/${zipName}`;
 

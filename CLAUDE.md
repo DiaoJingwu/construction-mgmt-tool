@@ -66,11 +66,34 @@ To run a single test file: `npx jest src/__tests__/database.test.js`
 
 The design doc references `better-sqlite3`, but the implementation uses **sql.js** (pure JS SQLite via Emscripten). This means:
 - No native module rebuilding needed — `sql.js` is declared as `externals` in webpack main config
-- The DB file lives at `%APPDATA%/construction-mgmt-tool/db/construction.db`
+- **DB lives next to the .exe** — `<installDir>/data/db/construction.db` (portable; see *Portable data directory* below). Legacy APPDATA location `%APPDATA%/construction-mgmt-tool/db/construction.db` is migrated on first run.
 - WAL mode enabled; PRAGMA foreign_keys = ON
 - Tests use `initInMemory()` to avoid touching disk
 
-⚠️ **sql.js gotcha**: `db.export()` resets **both** `last_insert_rowid()` and `getRowsModified()` to 0. In `run()`, capture these values **before** calling `saveDb()`. InMemory tests never catch this because `saveDb()` is a no-op — write tests against `initDatabase()` with a temp APPDATA dir to exercise the real saveDb path.
+⚠️ **sql.js gotcha**: `db.export()` resets **both** `last_insert_rowid()` and `getRowsModified()` to 0. In `run()`, capture these values **before** calling `saveDb()`. InMemory tests never catch this because `saveDb()` is a no-op — write tests against `initDatabase()` with a temp `dataDir` to exercise the real saveDb path.
+
+### Portable data directory (single source: `src/main/paths.js`)
+
+All paths funnel through `paths.js` (`getInstallDir / getDataDir / getDbDir / getFilesDir / getDbPath / resolveAttachmentPath / isDataDirWritable`). Database and IPC handlers never touch `process.env.APPDATA` directly.
+
+Layout under `<installDir>/`:
+
+```
+data/
+├── db/construction.db [+ -wal / -shm]   ← paths.getDbPath()
+├── files/<uuid>.<ext>                   ← paths.getFilesDir() — attachments
+└── .migrated-from-appdata               ← marker (only if migrated from APPDATA)
+```
+
+- **Packaged app**: `installDir = dirname(app.getPath('exe'))` (so DB travels with the installer).
+- **Dev (`npm run dev`)**: `installDir = app.getAppPath()` → `<repo>/data/`, gitignored.
+- **First-run migration** (`src/main/migrate.js`, called from `main.js` before `initDatabase`): detects legacy APPDATA DB + files, copies them into the new `data/`, rewrites `attachments.file_path` to relative `files/<uuid>.<ext>`, writes the marker file. Pops a `dialog.showErrorBox` + `app.quit` on failure.
+- **Attachments in DB**: stored as **relative** paths (`files/<uuid>.<ext>`); `file.readFile / file.deleteFile / shell.openPath` IPC handlers call `resolveAttachmentPath()` to turn them into absolutes at runtime.
+- ⚠️ **Never touch `attachments.file_path` raw.** A relative path silently resolves against `process.cwd()` in the main process (which is *not* the data dir in a packaged app) and against the page origin in the renderer — both work in `npm run dev` (cwd = repo = installDir) and both break in the installed build.
+  - Main process: always `resolveAttachmentPath(file_path)` before any `fs.*` / `shell.openPath` call.
+  - Renderer: never `<img src={'file:///' + file_path}>`. Use `renderer/components/AttachmentImage.jsx`, which loads via `window.api.file.readFile` → base64 data URL (same pattern as `ShipmentCard` / `InstallationCard` thumbnails and `ImageViewer`).
+  - Regression tests: `src/__tests__/word-export-attachment-paths.test.js`, `src/__tests__/detail-modal-image-paths.test.jsx`.
+- **Write-probe**: `database.initDatabase()` calls `isDataDirWritable()` before opening; surfaces `dialog.showErrorBox` + `app.quit` if the install dir is read-only (e.g. installed under `C:\Program Files\`).
 
 ### Data Model (9 tables)
 
@@ -86,12 +109,21 @@ db_version (migration tracking)
 Key invariants:
 - **Install ≤ Ship**: Installation quantity cannot exceed shipped quantity (warning on violation)
 - **Cascade delete**: Deleting a contract cascades to all child records via FK
-- **contract_amount** is auto-calculated as Σ(contract_items.total_price)
+- **contract_amount** is auto-calculated as Σ(contract_items.total_price) **excluding 合同外 items** (`is_supplement != 1`). It reflects the contract scope only (普通 + 增补). 合同外 total is shown separately in Dashboard/ContractDetail — see "Outside-contract total display" below.
 - **Item markers** (is_supplement) are three-state: 0=regular, 1=outside-contract (合同外, blue bg `#e3f2fd`, "外:" prefix), 2=supplement (增补, yellow bg `#fffde7`, "补:" prefix). Always grouped in `ORDER BY CASE is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END, sort_order, id` (regular first, supplement second, outside-contract last). sort_order is per-group (regular 1..N, supplement 1..M, outside-contract 1..K). Display uses `idx+1` for consecutive numbering across the flat list. When is_supplement changes from 1→2 (外转补), sort_order is recalculated to go after existing supplement items.
 
 ### Database Migrations
 
-`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 5 (v2 adds `outsource_items.remark` + `outsource_orders.is_settled`; v3 adds 7 contract metadata columns: `contract_no`, `party_a`, `party_b`, `signing_date`, `start_date`, `end_date`, `acceptance_standard`; v4 converts is_supplement=1→2 to free value 1 for "合同外" marker; v5 adds `outsource_orders.installation_id` FK with UNIQUE INDEX, linking outsource orders to installations with `ON DELETE SET NULL`).
+`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 8.
+
+- **v1** — base schema (`init.sql`).
+- **v2** — `outsource_items.remark` + `outsource_orders.is_settled`.
+- **v3** — 7 contract metadata columns (`contract_no`, `party_a`, `party_b`, `signing_date`, `start_date`, `end_date`, `acceptance_standard`).
+- **v4** — converts old `is_supplement=1` (which used to mean "supplement") to free value `1` for the new "合同外" marker; the supplement value shifts to `2`.
+- **v5** — `outsource_orders.installation_id` FK with UNIQUE INDEX, linking outsource orders to installations with `ON DELETE SET NULL`.
+- **v6** — `credential_platforms` + `credential_accounts` tables for the Credentials tab.
+- **v7** — `shipments.delivery_date` + `shipments.service_entry_date`.
+- **v8** — recalculates `contracts.contract_amount` for existing contracts to exclude `is_supplement = 1` (合同外) items.
 
 ### Preload API (`window.api`)
 
@@ -99,9 +131,9 @@ Key invariants:
 window.api.db.query(sql, params)          // SELECT → rows array
 window.api.db.run(sql, params)            // INSERT/UPDATE/DELETE → { changes, lastInsertRowid }
 window.api.file.selectFiles(type)         // 'image' | 'pdf' | 'document' | 'all' → file paths
-window.api.file.saveFile(src)             // copy to app data → dest path
-window.api.file.readFile(path)            // → { data: base64, ext }
-window.api.file.deleteFile(path)
+window.api.file.saveFile(src)             // copy to <installDir>/data/files/<uuid>.<ext> → RELATIVE path "files/<uuid>.<ext>" (DB-storable)
+window.api.file.readFile(path)            // accept RELATIVE or absolute; resolves via paths.js → { data: base64, ext }
+window.api.file.deleteFile(path)          // accept RELATIVE or absolute; resolves via paths.js
 window.api.dialog.selectExcel()           // → file path or null
 window.api.excel.generateWorkbook(opts)   // { sheets, defaultName } → saved path
 window.api.excel.parseWorkbook(filePath)  // → 2D array
@@ -141,7 +173,11 @@ Working:
 - OutsourceTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, settlement toggle, Excel import/export from detail modal; optional installation record linking (one-to-one via UNIQUE INDEX) with device summary in card and detail modal, install selector modal for picking unlinked installations
 - Contract metadata editing — 7-field modal (contract_no, party_a, party_b, signing_date, start_date, end_date, acceptance_standard)
 - Two-layer delete confirmation — requires typing full contract name to delete
-- Database migrations — `runMigrations()` in database.js handles schema evolution (current v5)
+- Database migrations — `runMigrations()` in database.js handles schema evolution (current v8)
+- **Portable data dir + first-run APPDATA→installDir migration** (`src/main/paths.js` + `src/main/migrate.js`, see *Portable data directory* above). Tested by `src/__tests__/paths.test.js` and `src/__tests__/migrate.test.js`.
+- **NSIS installer + GitHub Release distribution** — `npm run dist` produces `release/智慧工地项目管理工具 Setup 1.0.0.exe` (~113 MB). NSIS: `oneClick:false`, `perMachine:false`, default install to `D:\智慧工地项目管理工具`, fallback `${USERPROFILE}\智慧工地项目管理工具`. Publishing target: private repo `DiaoJingwu/construction-mgmt-tool`, first release `v1.0.0` (see *Installer & Distribution* below).
+- **Outside-contract total display** — Dashboard shows two stat cards side-by-side: "合同金额 (不含合同外)" (= `contracts.contract_amount`) and "合同总额 (含合同外)" (= Σ all items, runtime-computed). ContractDetail items-tab footer has 3 rows: 合同内小计 (普通+增补) / 合同外小计 (blue text/bg matching marker color) / 总计. Constants in `renderer/utils/threshold.js` (`SHIPMENT_ALARM_THRESHOLD = 0.9`).
+- **Shipment 90% alarm** — When 发货产值 (includes 合同外) ≥ 90% of 合同金额 (excludes 合同外), three locations show red alarm: Dashboard 合同金额 card (red value + ⚠️), Dashboard 发货进度 bar (red fill + "⚠️ 已达 X%"), ContractDetail footer 合同内小计行 已发货 cell (red + ⚠️ prefix).
 
 Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
 - ShipmentReport / InstallReport "导出Excel" buttons (B4, B5)
@@ -150,3 +186,36 @@ Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` 
 
 Design choice (not a bug):
 - Installation > Shipped quantity: shows red "超出!" label but does **not** block save (B10 — needs product confirmation)
+
+### Installer & Distribution
+
+- **Build**: `npm run dist` → `release/智慧工地项目管理工具 Setup <version>.exe` (NSIS, x64). `electron` + `electron-builder` are **devDependencies** (electron-builder 26.x quirk — production deps aren't needed at runtime). `electron-updater` **must stay in `dependencies`** — it is required at runtime and is declared as a webpack `externals` entry (it has dynamic requires and reads its own package.json, so it must not be bundled).
+- **NSIS config** (`package.json` → `build.nsis`): `oneClick:false`, `perMachine:false`, `allowToChangeInstallationDirectory:true`. User can pick where to install (default prompt is `D:\智慧工地项目管理工具`, then `${USERPROFILE}\智慧工地项目管理工具` if D: missing).
+- **`build/installer.nsh`** — custom NSIS include (auto-picked up from `buildResources`). Defines `customRemoveFiles`, which replaces electron-builder's default `RMDir /r $INSTDIR` so that **`data/` survives upgrades and uninstalls**. Without it, every install/update wipes the DB and all attachments, because `data/` lives inside `$INSTDIR`.
+  - ⚠️ The file **must be UTF-8 with BOM**. electron-builder injects it via `!include`, and NSIS rejects BOM-less UTF-8 with `Bad text encoding`.
+  - ⚠️ On upgrade, the **old** version's uninstaller does the deleting (`installUtil.nsh` → `ExecWait '... --updated _?=$installationDir'`). So the macro only protects upgrades *from* a build that already shipped it — v1.0.0 → v1.0.1 still needs a manual `data/` backup.
+  - Consequence: a normal uninstall now leaves `data/` behind on purpose.
+
+### 在线更新 (electron-updater)
+
+- **Client**: `src/main/updater.js`, wired from `main.js` after the window is created. No-op unless `app.isPackaged`. Flow: check on startup → `update-available` → confirm dialog → `downloadUpdate()` → progress on the window taskbar → `update-downloaded` → confirm dialog → `quitAndInstall(true, true)`. Errors (offline, GitHub unreachable) are logged only, never shown — updates must not block using the app. Tests: `src/__tests__/updater.test.js`.
+- **Update feed**: `package.json` → `build.publish` → GitHub provider, owner `DiaoJingwu`, repo `construction-mgmt-tool`. The repo is **public** — electron-updater downloads release assets anonymously, so a private repo would require shipping a token inside the app. Verified before going public: no DB/attachments/credentials in the 96-commit history, no PII in docs, Word/Excel templates are blank forms.
+- `releaseType: "release"` — publish immediately rather than as a draft (electron-updater ignores drafts).
+- **Publishing a new version**:
+  ```bash
+  npm version patch --no-git-tag-version   # or edit package.json version
+  npm test && npm run build
+  GH_TOKEN=<token> npm run dist -- --publish always
+  ```
+  electron-builder uploads `Setup <version>.exe`, its `.blockmap`, and `latest.yml` (the file electron-updater polls) to the release.
+- `release/` and `data/` are gitignored — never commit build artifacts or dev-time DB.
+- **GitHub publish target** (`package.json` → `build.publish`): owner `DiaoJingwu`, repo `construction-mgmt-tool` (private).
+- **GitHub repo**: https://github.com/DiaoJingwu/construction-mgmt-tool
+- **First release**: https://github.com/DiaoJingwu/construction-mgmt-tool/releases/tag/v1.0.0
+- **Anonymous download setting** (USER TODO, not code): Repo → Settings → General → Features → ✅ "Allow users to download release assets without a GitHub account". Without this, the public download URL returns 404.
+- **`release/` and `data/` are gitignored** — never commit build artifacts or dev-time DB.
+
+### Test Suite
+
+- **63 test suites / 485 tests** (as of 2026-08-06).
+- New since portable-data+release plan: `paths.test.js`, `migrate.test.js`, `database.migration-v8.test.js`.

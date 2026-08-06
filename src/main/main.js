@@ -3,6 +3,7 @@ const path = require('path');
 const { initDatabase } = require('./database');
 const { registerIpcHandlers } = require('./ipc-handlers');
 const { ensureMigrated } = require('./migrate');
+const { initAutoUpdater } = require('./updater');
 
 let mainWindow = null;
 
@@ -46,6 +47,13 @@ app.whenReady().then(async () => {
 
   registerIpcHandlers();
   await createWindow();
+
+  // 在线更新检查(仅打包后生效,失败不影响使用)
+  try {
+    initAutoUpdater({ getWindow: () => mainWindow });
+  } catch (err) {
+    console.error('Auto-updater init failed:', err);
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

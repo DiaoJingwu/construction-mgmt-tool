@@ -42,6 +42,9 @@ const mainConfig = {
   externals: {
     'sql.js': 'commonjs sql.js',
     'exceljs': 'commonjs exceljs',
+    // electron-updater 内部有动态 require 并要读自己的 package.json,
+    // 打进 bundle 会坏掉,交给 node_modules 里的真身
+    'electron-updater': 'commonjs electron-updater',
   },
   output: {
     path: path.resolve(__dirname, 'dist/main'),

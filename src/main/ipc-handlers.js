@@ -151,7 +151,9 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('shell:openPath', (_event, filePath) => {
-    return shell.openPath(filePath);
+    // Attachments are stored as relative paths (files/<uuid>.<ext>); exported
+    // documents are passed in as absolutes, which resolve to themselves.
+    return shell.openPath(resolveAttachmentPath(filePath));
   });
 
   ipcMain.handle('shell:openExternal', (_event, url) => {

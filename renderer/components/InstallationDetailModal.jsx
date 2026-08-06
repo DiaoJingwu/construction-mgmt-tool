@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import AttachmentImage from './AttachmentImage';
 
 export default function InstallationDetailModal({
   installation,
@@ -134,8 +135,8 @@ export default function InstallationDetailModal({
                     data-testid={`thumbnail-${img.id}`}
                     style={{ position: 'relative', width: 80, height: 80 }}
                   >
-                    <img
-                      src={`file:///${img.file_path.replace(/\\/g, '/').replace(/^\/+/, '')}`}
+                    <AttachmentImage
+                      filePath={img.file_path}
                       alt={img.original_name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }}
                       onClick={() => onImageClick ? onImageClick(imageAttachments, idx) : onOpenFile(img.file_path)}

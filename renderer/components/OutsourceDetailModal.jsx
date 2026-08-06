@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import AttachmentImage from './AttachmentImage';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -98,8 +99,8 @@ export default function OutsourceDetailModal({
                       key={img.id}
                       style={{ position: 'relative', width: 80, height: 80 }}
                     >
-                      <img
-                        src={`file:///${img.file_path.replace(/\\/g, '/').replace(/^\/+/, '')}`}
+                      <AttachmentImage
+                        filePath={img.file_path}
                         alt={img.original_name}
                         style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }}
                         onClick={() => onImageClick ? onImageClick(linkedInstallation.images, idx) : onOpenFile(img.file_path)}
@@ -231,8 +232,8 @@ export default function OutsourceDetailModal({
                     data-testid={`thumbnail-${img.id}`}
                     style={{ position: 'relative', width: 80, height: 80 }}
                   >
-                    <img
-                      src={`file:///${img.file_path.replace(/\\/g, '/').replace(/^\/+/, '')}`}
+                    <AttachmentImage
+                      filePath={img.file_path}
                       alt={img.original_name}
                       style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4, cursor: 'pointer' }}
                       onClick={() => onOpenFile(img.file_path)}
