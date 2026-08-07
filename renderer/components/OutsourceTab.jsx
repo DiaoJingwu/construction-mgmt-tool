@@ -33,6 +33,8 @@ export default function OutsourceTab({ contractId, onDataChange }) {
   const [selectedInstallationDate, setSelectedInstallationDate] = useState('');
   const [linkedInstallDetail, setLinkedInstallDetail] = useState(null);
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
+  const [showBatchExportModal, setShowBatchExportModal] = useState(false);
+  const [batchExportSelected, setBatchExportSelected] = useState({});
 
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
@@ -351,6 +353,23 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     }
   };
 
+  // Batch export handler
+  const handleBatchExport = async () => {
+    const selectedIds = Object.keys(batchExportSelected)
+      .filter(k => batchExportSelected[k])
+      .map(Number);
+    if (selectedIds.length === 0) return;
+    try {
+      const result = await window.api.excel.generateOutsourceDetail({
+        contractId,
+        orderIds: selectedIds,
+      });
+      if (result) setShowBatchExportModal(false);
+    } catch (e) {
+      alert('导出外协明细失败: ' + (e.message || e));
+    }
+  };
+
   // Attachment handlers
   const handleUploadConfirmation = async (orderId) => {
     const files = await window.api.file.selectFiles('document');
@@ -485,6 +504,9 @@ export default function OutsourceTab({ contractId, onDataChange }) {
           <div className="toolbar-left">
             <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>
           </div>
+          <div className="toolbar-right">
+            <button className="btn" disabled style={{ marginRight: 8 }}>导出外协明细表</button>
+          </div>
         </div>
         <div className="empty-state"><p>暂无外协记录</p></div>
       </div>
@@ -498,6 +520,10 @@ export default function OutsourceTab({ contractId, onDataChange }) {
           <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>
         </div>
         <div className="toolbar-right">
+          <button className="btn" onClick={() => { setBatchExportSelected({}); setShowBatchExportModal(true); }}
+            style={{ marginRight: 8 }}>
+            导出外协明细表
+          </button>
           <span style={{ fontSize: 13, color: '#888', marginRight: 8 }}>
             外协总成本: <strong style={{ color: '#e65100' }}>{formatCurrency(orders.reduce((s, o) => s + o.total_amount, 0))}</strong>
           </span>
@@ -518,6 +544,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
 
       {showModal && renderModal()}
       {showInstallSelector && renderInstallSelector()}
+      {showBatchExportModal && renderBatchExportModal()}
 
       {imageViewer.visible && (
         <ImageViewer
@@ -716,6 +743,88 @@ export default function OutsourceTab({ contractId, onDataChange }) {
           )}
           <div style={{ textAlign: 'right', marginTop: 12 }}>
             <button className="btn" onClick={() => setShowInstallSelector(false)}>取消</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderBatchExportModal() {
+    const orderList = orders.map(o => {
+      const oItems = orderItems[o.id] || [];
+      const effectiveCount = oItems.filter(it => it.quantity > 0).length;
+      const totalAmount = oItems.reduce((sum, it) => sum + (Number(it.total_price) || 0), 0);
+      return { ...o, effectiveCount, totalAmount };
+    });
+
+    const validOrders = orderList.filter(o => o.effectiveCount > 0);
+    const allChecked = validOrders.length > 0 && validOrders.every(o => batchExportSelected[o.id]);
+    const someChecked = validOrders.some(o => batchExportSelected[o.id]);
+    const selectedCount = validOrders.filter(o => batchExportSelected[o.id]).length;
+    const selectedTotalItems = validOrders
+      .filter(o => batchExportSelected[o.id])
+      .reduce((sum, o) => sum + o.effectiveCount, 0);
+
+    return (
+      <div className="modal-overlay" onClick={() => setShowBatchExportModal(false)}>
+        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 700 }}>
+          <div className="modal-header">
+            <span>选择外协记录 — 导出外协明细表</span>
+            <button className="btn btn-sm" onClick={() => setShowBatchExportModal(false)}>✕</button>
+          </div>
+
+          <table style={{ fontSize: 12, marginTop: 12 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 40, textAlign: 'center' }}>
+                  <input type="checkbox"
+                    ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                    checked={allChecked}
+                    onChange={() => {
+                      const next = { ...batchExportSelected };
+                      const target = !allChecked;
+                      validOrders.forEach(o => { next[o.id] = target; });
+                      setBatchExportSelected(next);
+                    }}
+                    style={{ width: 'auto' }} />
+                </th>
+                <th>外协单位</th>
+                <th>日期</th>
+                <th style={{ textAlign: 'right' }}>明细项数</th>
+                <th style={{ textAlign: 'right' }}>金额</th>
+                <th>结算状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              {orderList.map(o => (
+                <tr key={o.id} style={o.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
+                  <td style={{ textAlign: 'center' }}>
+                    <input type="checkbox"
+                      checked={!!batchExportSelected[o.id]}
+                      disabled={o.effectiveCount === 0}
+                      onChange={e => setBatchExportSelected(prev => ({ ...prev, [o.id]: e.target.checked }))}
+                      style={{ width: 'auto' }} />
+                  </td>
+                  <td>{o.outsourcer}</td>
+                  <td>{o.order_date}</td>
+                  <td style={{ textAlign: 'right' }}>{o.effectiveCount}</td>
+                  <td style={{ textAlign: 'right' }}>{formatCurrency(o.totalAmount)}</td>
+                  <td>{o.is_settled ? <span className="tag tag-green">已结算</span> : <span className="tag tag-yellow">未结算</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+            已选 {selectedCount} 条，共 {selectedTotalItems} 项外协明细
+          </div>
+
+          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+            <button className="btn" onClick={() => setShowBatchExportModal(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleBatchExport}
+              disabled={selectedCount === 0}>
+              导出明细表
+            </button>
           </div>
         </div>
       </div>

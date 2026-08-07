@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('api', {
     generateWorkbook: (opts) => ipcRenderer.invoke('excel:generateWorkbook', opts),
     parseWorkbook: (filePath) => ipcRenderer.invoke('excel:parseWorkbook', filePath),
     generateRequisition: (opts) => ipcRenderer.invoke('excel:generateRequisition', opts),
+    generateOutsourceDetail: (opts) => ipcRenderer.invoke('excel:generateOutsourceDetail', opts),
   },
   contract: {
     update: (opts) => ipcRenderer.invoke('contract:update', opts),

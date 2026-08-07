@@ -963,6 +963,127 @@ function registerIpcHandlers() {
     shell.openPath(result.filePath);
     return result.filePath;
   });
+
+  // Batch export outsource detail to Excel
+  ipcMain.handle('excel:generateOutsourceDetail', async (_event, { contractId, orderIds }) => {
+    if (!orderIds || !Array.isArray(orderIds) || orderIds.length === 0) {
+      throw new Error('orderIds is required and must be a non-empty array');
+    }
+
+    // Query contract name for file naming
+    const [contract] = query('SELECT name FROM contracts WHERE id = ?', [contractId]);
+    if (!contract) throw new Error('Contract not found');
+    const contractName = contract.name;
+
+    // Query all items from selected orders, joined with order metadata
+    const placeholders = orderIds.map(() => '?').join(',');
+    const rows = query(
+      `SELECT oi.*, o.outsourcer, o.order_date, o.remark AS order_remark
+       FROM outsource_items oi
+       JOIN outsource_orders o ON oi.order_id = o.id
+       WHERE oi.order_id IN (${placeholders})
+         AND oi.quantity > 0
+       ORDER BY o.outsourcer, o.order_date, oi.id`,
+      orderIds
+    );
+
+    if (rows.length === 0) throw new Error('没有可导出的明细数据');
+
+    // Determine if multi-company
+    const companies = [...new Set(rows.map(r => r.outsourcer))];
+    const multiCompany = companies.length > 1;
+
+    // Format order_date as YYYY/M/D
+    function fmtDate(dateStr) {
+      if (!dateStr) return '';
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+    }
+
+    const ExcelJS = require('exceljs');
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('外协明细');
+
+    const headers = multiCompany
+      ? ['外协单位', '类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '施工日期', '备注']
+      : ['类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '施工日期', '备注'];
+
+    const widths = multiCompany
+      ? [{ wch: 18.8 }, { wch: 12.8 }, { wch: 18.8 }, { wch: 10.8 }, { wch: 10.8 }, { wch: 12.8 }, { wch: 14.8 }, { wch: 6.8 }, { wch: 12.8 }, { wch: 20.8 }]
+      : [{ wch: 12.8 }, { wch: 18.8 }, { wch: 10.8 }, { wch: 10.8 }, { wch: 12.8 }, { wch: 14.8 }, { wch: 6.8 }, { wch: 12.8 }, { wch: 20.8 }];
+
+    // Header row
+    const headerRow = ws.getRow(1);
+    headers.forEach((h, i) => {
+      const cell = headerRow.getCell(i + 1);
+      cell.value = h;
+      cell.font = { name: 'SimSun', size: 12 };
+    });
+
+    // Data rows
+    for (let i = 0; i < rows.length; i++) {
+      const row = ws.getRow(i + 2);
+      const r = rows[i];
+      const amount = Number(r.quantity || 0) * Number(r.unit_price || 0);
+      const dateStr = fmtDate(r.order_date);
+      const values = multiCompany
+        ? [r.outsourcer, r.category, r.name, r.quantity, r.unit_price, amount, r.spec || '', r.unit || '', dateStr, r.remark || '']
+        : [r.category, r.name, r.quantity, r.unit_price, amount, r.spec || '', r.unit || '', dateStr, r.remark || ''];
+
+      values.forEach((v, j) => {
+        const cell = row.getCell(j + 1);
+        cell.value = v;
+        cell.font = { name: 'SimSun', size: 12 };
+      });
+
+      // Apply date format to 施工日期 column
+      const dateCol = multiCompany ? 9 : 8;
+      row.getCell(dateCol).numFmt = 'yyyy/m/d;@';
+    }
+
+    // SUM formula row
+    const sumRowNum = rows.length + 2;
+    const sumRow = ws.getRow(sumRowNum);
+    const amountColLetter = multiCompany ? 'F' : 'E';
+    const labelCol = multiCompany ? 5 : 4;
+
+    const labelCell = sumRow.getCell(labelCol);
+    labelCell.value = '合计';
+    labelCell.font = { name: 'SimSun', size: 12 };
+
+    const sumCell = sumRow.getCell(multiCompany ? 6 : 5);
+    sumCell.value = { formula: `SUM(${amountColLetter}2:${amountColLetter}${rows.length + 1})` };
+    sumCell.font = { name: 'SimSun', size: 12 };
+
+    // Set column widths
+    widths.forEach((w, i) => { ws.getColumn(i + 1).width = w.wch; });
+
+    // File naming
+    let defaultName;
+    if (companies.length === 1) {
+      const dates = rows.map(r => r.order_date).sort();
+      const minDate = dates[0];
+      const maxDate = dates[dates.length - 1];
+      const dateRange = minDate === maxDate ? fmtDate(minDate) : `${fmtDate(minDate)}~${fmtDate(maxDate)}`;
+      defaultName = `${companies[0]}_${dateRange}_外协明细.xlsx`;
+    } else {
+      const today = new Date().toISOString().slice(0, 10);
+      defaultName = `${contractName}_外协明细汇总_${today}.xlsx`;
+    }
+
+    // Show save dialog
+    const result = await dialog.showSaveDialog({
+      filters: [{ name: 'Excel 文件', extensions: ['xlsx'] }],
+      defaultPath: defaultName,
+    });
+    if (result.canceled) return null;
+
+    const buf = await wb.xlsx.writeBuffer();
+    fs.writeFileSync(result.filePath, buf);
+    shell.openPath(result.filePath);
+    return result.filePath;
+  });
 }
 
 function formatDate(dateStr) {

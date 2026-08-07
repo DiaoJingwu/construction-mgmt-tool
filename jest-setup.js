@@ -26,6 +26,7 @@ window.api = {
     generateWorkbook: jest.fn().mockResolvedValue('C:\\test\\export.xlsx'),
     parseWorkbook: jest.fn().mockResolvedValue([]),
     generateRequisition: jest.fn().mockResolvedValue('C:\\test\\请购单.xlsx'),
+    generateOutsourceDetail: jest.fn().mockResolvedValue('C:\\test\\外协明细.xlsx'),
   },
   contract: {
     update: jest.fn().mockResolvedValue({ changes: 1 }),
