@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getItemMarkerInfo } from '../utils/marker';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -7,6 +8,7 @@ function formatCurrency(n) {
 export default function InstallReport({ contractId, items }) {
   const [dates, setDates] = useState([]);
   const [dataMap, setDataMap] = useState({});
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -34,11 +36,109 @@ export default function InstallReport({ contractId, items }) {
     })();
   }, [contractId]);
 
+  const handleExportExcel = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      // Fetch contract name for the default save filename (same pattern as
+      // ShipmentsTab.handleDownloadTemplate / InstallationsTab.handleDownloadTemplate).
+      const [contractRow] = await window.api.db.query(
+        'SELECT name FROM contracts WHERE id = ?', [contractId]
+      );
+      const contractName = contractRow?.name || '未命名合同';
+
+      // Build the column header: 7 fixed cols + N date cols + 3 summary cols.
+      const header = ['序号', '设备名称', '规格型号', '单位', '合同量', '单价', '总价'];
+      for (const d of dates) header.push(d);
+      header.push('已装合计', '已装产值', '剩余');
+
+      const rows = [header];
+
+      // Per-item rows
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        const marker = getItemMarkerInfo(item.is_supplement);
+        const displayName = marker.prefix + (item.name || item.category || '');
+        let totalInstalled = 0;
+        const row = [
+          idx + 1,
+          displayName,
+          item.spec || '',
+          item.unit || '',
+          item.quantity,
+          Number(item.unit_price || 0),
+          Number(item.total_price || 0),
+        ];
+        for (const d of dates) {
+          const qty = dataMap[`${item.id}-${d}`] || 0;
+          if (qty > 0) totalInstalled += qty;
+          row.push(qty || '');
+        }
+        row.push(
+          totalInstalled,
+          totalInstalled > 0 ? Number((totalInstalled * (item.unit_price || 0)).toFixed(2)) : '',
+          Math.max(0, (item.quantity || 0) - totalInstalled)
+        );
+        rows.push(row);
+      }
+
+      // Footer 合计 row — match on-screen totals exactly.
+      const footer = ['合计', '', '', ''];
+      footer.push(
+        items.reduce((s, i) => s + (Number(i.quantity) || 0), 0),
+        '',
+        Number(items.reduce((s, i) => s + (Number(i.total_price) || 0), 0).toFixed(2))
+      );
+      // Per-date column totals show day value (qty * unit_price summed across items)
+      for (const d of dates) {
+        const dayValue = items.reduce(
+          (sum, item) => sum + (dataMap[`${item.id}-${d}`] || 0) * (item.unit_price || 0),
+          0
+        );
+        footer.push(Number(dayValue.toFixed(2)));
+      }
+      const grandValue = items.reduce((sum, item) => {
+        const installed = dates.reduce((s, d) => s + (dataMap[`${item.id}-${d}`] || 0), 0);
+        return sum + installed * (item.unit_price || 0);
+      }, 0);
+      const remainingValue = items.reduce((sum, item) => {
+        const installed = dates.reduce((s, d) => s + (dataMap[`${item.id}-${d}`] || 0), 0);
+        return sum + Math.max(0, (item.quantity || 0) - installed) * (item.unit_price || 0);
+      }, 0);
+      footer.push(
+        Number(grandValue.toFixed(2)),
+        Number(grandValue.toFixed(2)),
+        Number(remainingValue.toFixed(2))
+      );
+      rows.push(footer);
+
+      // Column widths sized to match the on-screen table.
+      const widths = [
+        { wch: 6 }, { wch: 18 }, { wch: 14 }, { wch: 6 },
+        { wch: 8 }, { wch: 10 }, { wch: 12 },
+      ];
+      for (let i = 0; i < dates.length; i++) widths.push({ wch: 12 });
+      widths.push({ wch: 10 }, { wch: 12 }, { wch: 8 });
+
+      const result = await window.api.excel.generateWorkbook({
+        sheets: [{ name: '安装报表', rows, widths }],
+        defaultName: `${contractName}-安装报表.xlsx`,
+      });
+      if (result) await window.api.shell.openPath(result);
+    } catch (e) {
+      alert('导出安装报表失败: ' + (e.message || e));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div>
       <div className="toolbar">
         <div className="toolbar-right">
-          <button className="btn">导出Excel</button>
+          <button className="btn" onClick={handleExportExcel} disabled={exporting}>
+            {exporting ? '导出中...' : '导出Excel'}
+          </button>
         </div>
       </div>
       <div style={{ overflowX: 'auto' }}>
