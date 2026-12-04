@@ -1,6 +1,6 @@
 {
   "name": "construction-mgmt-tool",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "private": true,
   "description": "智慧工地项目管理工具",
   "main": "dist/main/main.js",
