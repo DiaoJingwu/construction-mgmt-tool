@@ -246,7 +246,8 @@ describe('Bug F 回归 - loadData 必须等待所有子项查询完成', () => {
     await screen.findByText(/外协详情/);
 
     // 在详情模态框中验证明细项显示（证明 loadData 正确等待了子项查询）
-    expect(screen.getByText('枪机安装调试')).toBeInTheDocument();
+    // 用 findByText 等待：卡片先渲染，明细随子查询完成后再出现
+    expect(await screen.findByText('枪机安装调试')).toBeInTheDocument();
 
     // 关闭弹窗
     fireEvent.click(screen.getByText('关闭'));
@@ -256,6 +257,6 @@ describe('Bug F 回归 - loadData 必须等待所有子项查询完成', () => {
     await screen.findByText(/外协详情/);
 
     // 验证明细项
-    expect(screen.getByText('支架安装')).toBeInTheDocument();
+    expect(await screen.findByText('支架安装')).toBeInTheDocument();
   });
 });
