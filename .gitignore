@@ -5,6 +5,7 @@ node_modules/
 dist/
 release/
 release-signed/
+release-*/
 
 # OS files
 .DS_Store
