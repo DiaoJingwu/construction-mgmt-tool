@@ -12,7 +12,8 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "pack": "electron-builder --dir",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "dist:signed": "electron-builder --config build/electron-builder.signed.cjs"
   },
   "build": {
     "appId": "com.construction-mgmt-tool",

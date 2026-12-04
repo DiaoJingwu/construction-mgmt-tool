@@ -1,0 +1,37 @@
+/**
+ * ipc/index.js — IPC handler 聚合入口
+ *
+ * 分层：
+ *   ipc/      路由层：校验入参（R2）+ 转发 service，不含业务 SQL
+ *   services/ 业务层：唯一持有写入 SQL 的地方
+ */
+
+const { registerDbHandlers } = require('./db');
+const { registerFileHandlers } = require('./files');
+const { registerExcelHandlers } = require('./excel');
+const { registerWordHandlers } = require('./word');
+const { registerContractHandlers } = require('./contracts');
+const { registerShipmentHandlers } = require('./shipments');
+const { registerInstallationHandlers } = require('./installations');
+const { registerOutsourceHandlers } = require('./outsource');
+const { registerCredentialHandlers } = require('./credentials');
+const { registerAttachmentHandlers } = require('./attachments');
+
+function registerIpcHandlers() {
+  registerDbHandlers();
+  registerFileHandlers();
+  registerExcelHandlers();
+  registerWordHandlers();
+  registerContractHandlers();
+  registerShipmentHandlers();
+  registerInstallationHandlers();
+  registerOutsourceHandlers();
+  registerCredentialHandlers();
+  registerAttachmentHandlers();
+}
+
+module.exports = {
+  registerIpcHandlers,
+  // 兼容旧引用（ipc-handlers.test.js 用 escapeXml）
+  escapeXml: require('./word').escapeXml,
+};

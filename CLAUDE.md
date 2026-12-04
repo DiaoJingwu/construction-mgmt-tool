@@ -40,9 +40,21 @@ To run a single test file: `npx jest src/__tests__/database.test.js`
 │ Main Process (src/main/)                             │
 │  main.js        → Electron app lifecycle, window mgmt│
 │  preload.js     → contextBridge API (window.api)     │
-│  ipc-handlers.js → IPC handler registration          │
+│  ipc/           → IPC 路由层：校验入参 + 转发         │
+│    ├ db.js      → 只读 SELECT 通道（关键字白名单）     │
+│    ├ files.js   → 文件/对话框/外部链接（R2+R3）        │
+│    ├ excel.js / word.js → 导出                        │
+│    └ contracts / shipments / installations /         │
+│      outsource / credentials / attachments → 业务域    │
+│  services/      → 业务函数层：唯一持有写入 SQL 的地方  │
+│    ├ db.js      → 数据库接缝（可注入测试替身）         │
+│    └ contracts / contractItems / shipments /          │
+│      installations / outsource / credentials /        │
+│      attachments                                     │
 │  database.js    → SQLite via sql.js (not native)     │
+│  paths.js       → 所有路径的唯一出口（含边界断言）     │
 │  init.sql       → Schema DDL                         │
+│  ipc-handlers.js → 已废弃的兼容 shim（转发到 ./ipc）   │
 ├──────────────────────────────────────────────────────┤
 │ Renderer Process (renderer/)                         │
 │  index.js       → React entry point                  │
@@ -53,7 +65,23 @@ To run a single test file: `npx jest src/__tests__/database.test.js`
 └──────────────────────────────────────────────────────┘
 ```
 
-**Security**: `contextIsolation: true`, `nodeIntegration: false`. The renderer never gets `require` or direct Node access — it can only call the named APIs exposed via preload (`window.api.{db, file, dialog, excel, contract, shipment, installation, word, shell, webUtils}`). **Any change in this area must satisfy the *Electron 安全红线* section at the end of this file.**
+**Security**: `contextIsolation: true`, `nodeIntegration: false`. The renderer never gets `require` or direct Node access — it can only call the named APIs exposed via preload (`window.api.{db, file, dialog, excel, contract, contractItems, shipment, installation, outsource, credential, attachment, word, shell, webUtils}`). **Any change in this area must satisfy the *Electron 安全红线* section at the end of this file.**
+
+**R1 分层（R1 重构后）**：
+
+| 层 | 位置 | 职责 | 渲染层能否碰 |
+|---|---|---|---|
+| 路由层 | `src/main/ipc/*` | 入参校验（R2）+ 转发 | 否 |
+| 业务层 | `src/main/services/*` | 持有全部写入 SQL，事务边界 | 否 |
+| 接缝 | `src/main/services/db.js` | 数据库访问接缝（生产转发真实 DB，测试注入替身） | 否 |
+| 渲染层 | `renderer/**` | 只发具名业务 API + 受限只读 SELECT | 只能调 `window.api` |
+
+- **写**：渲染层 0 处 SQL。63 处写操作全部下沉为 7 个业务域的具名函数。
+- **读**：68 处 SELECT 保留在渲染层，但主进程 `ipc/db.js` 强制关键字白名单
+  （sql.js 没有可靠只读模式，`PRAGMA query_only` 在纯 JS 移植里不生效 —— 已实测）。
+- **事务**：多表写（发货/安装/外协/凭据）现在在 services 层一个 `transaction()` 内完成，
+  失败整单回滚，不再留半截数据。
+
 
 ### Routes
 
@@ -127,21 +155,66 @@ Key invariants:
 
 ### Preload API (`window.api`)
 
+R1 重构后：**没有通用写通道**。`db.run` 已移除，写操作全部走具名业务 API。
+
 ```js
-window.api.db.query(sql, params)          // SELECT → rows array
-window.api.db.run(sql, params)            // INSERT/UPDATE/DELETE → { changes, lastInsertRowid }
+// —— 读（受限：主进程强制 SELECT 白名单，见 src/main/ipc/db.js）——
+window.api.db.query(sql, params)              // SELECT → rows array
+
+// —— 写（7 个业务域，参数为单个对象）——
+window.api.contract.create({ name })           // → { id }
+window.api.contract.remove({ id })             // → { changes }
+window.api.contract.recalcAmount({ contractId })// → { amount }
+window.api.contract.update({ id, fields })    // fields 必须是元数据白名单内的键
+
+window.api.contractItems.create({ contractId, item })
+window.api.contractItems.update({ id, contractId, fields })
+window.api.contractItems.remove({ id, contractId, is_supplement, sort_order })
+window.api.contractItems.bulkDelete({ ids, contractId })
+window.api.contractItems.bulkMarkSupplement({ ids, contractId, startSortOrder })
+window.api.contractItems.reorder({ ids, contractId })
+window.api.contractItems.bulkImport({ contractId, items })
+
+window.api.shipment.create({ contractId, header, items })
+window.api.shipment.update({ shipmentId, header, items })
+window.api.shipment.remove({ shipmentId })
+window.api.shipment.setConfirmed({ shipmentId, confirmed })
+window.api.shipment.batchImport({ contractId, imports })
+
+window.api.installation.create/update/remove/setConfirmed/batchImport  // 同上，id 字段为 recordId
+
+window.api.outsource.create({ contractId, header, items })
+window.api.outsource.update({ orderId, header, items })
+window.api.outsource.remove({ orderId })
+window.api.outsource.setSettled({ orderId, settled })
+
+window.api.credential.createPlatform({ contractId, platform, accounts, attachments })
+window.api.credential.updatePlatform({ platformId, platform, accounts, attachments, deletedAttachmentIds })
+window.api.credential.removePlatform({ platformId })
+window.api.credential.removeAccount({ accountId })
+window.api.credential.bulkImport({ contractId, groups })
+
+window.api.attachment.create({ sourceType, sourceId, fileType, filePath, originalName })
+window.api.attachment.remove({ id })
+window.api.attachment.removeByPath({ sourceType, sourceId, filePath })
+window.api.attachment.listBySource({ sourceType, sourceId })
+
+// —— 文件 / 对话框 / 导出 / 系统 ——
 window.api.file.selectFiles(type)         // 'image' | 'pdf' | 'document' | 'all' → file paths
 window.api.file.saveFile(src)             // copy to <installDir>/data/files/<uuid>.<ext> → RELATIVE path "files/<uuid>.<ext>" (DB-storable)
 window.api.file.readFile(path)            // accept RELATIVE or absolute; resolves via paths.js → { data: base64, ext }
 window.api.file.deleteFile(path)          // accept RELATIVE or absolute; resolves via paths.js
 window.api.dialog.selectExcel()           // → file path or null
+window.api.dialog.saveFile(opts)          // { data: base64, defaultName, filters } → saved path
 window.api.excel.generateWorkbook(opts)   // { sheets, defaultName } → saved path
 window.api.excel.parseWorkbook(filePath)  // → 2D array
 window.api.excel.generateRequisition(opts)// { shipmentId, contractId } → saved path (请购单)
+window.api.excel.generateOutsourceDetail(opts) // { orderId, contractId } → saved path (外协明细)
 window.api.word.generateConfirmation(opts)// { shipmentIds, contractId } → saved path (到货确认单)
 window.api.word.generateAcceptance(opts)  // { installationIds, contractId } → saved path (项目验收单)
-window.api.contract.update(opts)          // partial update contract metadata
-window.api.shell.openPath(filePath)       // open file with OS default app
+window.api.shell.openPath(filePath)       // 附件（data 内）或本会话导出的文件
+window.api.shell.openExternal(url)        // 仅 http / https
+window.api.webUtils.getPathForFile(file)  // 拖拽路径（同步在 preload 内授权给主进程）
 ```
 
 ### Webpack Config
@@ -154,10 +227,23 @@ Single `webpack.config.js` exports an array of **3 configs**:
 ### Testing
 
 - Jest with `testEnvironment: 'node'`
-- `jest-setup.js` mocks the entire `window.api` bridge with Jest fns
 - `@testing-library/jest-dom` set up in `setupFilesAfterEnv`
 - CSS imports mapped via `identity-obj-proxy`
 - Test files live in `src/__tests__/` (NOT colocated)
+
+**service-backed 测试基座**（R1 重构后）：
+
+- `jest-setup.js` 造出完整的 `window.api` 替身：
+  - `db.query` / `db.run` 是 **SQL 落点**（mock），`db.run` 带 **R1 守卫**：
+    调用栈里出现 `renderer/` 且没有 `src/main/services/` 就抛错 —— 渲染层直连写库会当场炸掉。
+  - 七组业务域 API 的**默认实现直连真实 service**（`jest-service-backend.js`），
+    所以「渲染层发了什么业务调用 → service 发了什么 SQL」整条链都被覆盖。
+- `jest-service-backend.js` 通过 `src/main/services/db.js` 这个接缝注入 SQL 落点替身
+  （**不用 `jest.mock('../database')`** —— 那会污染 `database.test.js` 等真库用例）。
+- 所有 mock 都是「可复位」的：`mockReset()` 会自动恢复默认实现
+  （Jest 30 的 `mockReset()` 会把实现整个清掉，不还原 `jest.fn(impl)` 的初始实现）。
+- `global.resetWriteMocks()` 复位全部业务域 mock；`global.writeApiMock('contract.create')` 取 mock。
+
 
 ### State Management
 
@@ -190,9 +276,10 @@ Working:
 - Two-layer delete confirmation — requires typing full contract name to delete
 - Database migrations — `runMigrations()` in database.js handles schema evolution (current v8)
 - **Portable data dir + first-run APPDATA→installDir migration** (`src/main/paths.js` + `src/main/migrate.js`, see *Portable data directory* above). Tested by `src/__tests__/paths.test.js` and `src/__tests__/migrate.test.js`.
-- **NSIS installer + GitHub Release distribution** — `npm run dist` produces `release/智慧工地项目管理工具 Setup 1.0.0.exe` (~113 MB). NSIS: `oneClick:false`, `perMachine:false`, default install to `D:\智慧工地项目管理工具`, fallback `${USERPROFILE}\智慧工地项目管理工具`. Publishing target: private repo `DiaoJingwu/construction-mgmt-tool`, first release `v1.0.0` (see *Installer & Distribution* below).
+- **NSIS installer + GitHub Release distribution** — `npm run dist` produces `release/智慧工地项目管理工具 Setup 1.0.0.exe` (~113 MB). NSIS: `oneClick:false`, `perMachine:false`, default install to `D:\智慧工地项目管理工具`, fallback `${USERPROFILE}\智慧工地项目管理工具`. Publishing target: **public** repo `DiaoJingwu/construction-mgmt-tool`, first release `v1.0.0` (see *Installer & Distribution* below).
 - **Outside-contract total display** — Dashboard shows two stat cards side-by-side: "合同金额 (不含合同外)" (= `contracts.contract_amount`) and "合同总额 (含合同外)" (= Σ all items, runtime-computed). ContractDetail items-tab footer has 3 rows: 合同内小计 (普通+增补) / 合同外小计 (blue text/bg matching marker color) / 总计. Constants in `renderer/utils/threshold.js` (`SHIPMENT_ALARM_THRESHOLD = 0.9`).
 - **Shipment 90% alarm** — When 发货产值 (includes 合同外) ≥ 90% of 合同金额 (excludes 合同外), three locations show red alarm: Dashboard 合同金额 card (red value + ⚠️), Dashboard 发货进度 bar (red fill + "⚠️ 已达 X%"), ContractDetail footer 合同内小计行 已发货 cell (red + ⚠️ prefix).
+- **R1 安全重构（2026-12-04）** — 写操作整体下沉主进程（`src/main/services/` + `src/main/ipc/`），渲染层零写通道、读通道受限只读；多表写改为单事务（失败整单回滚，修复场景 11.3 的部分写入缺陷）。详见本文件 *Electron 安全红线* R1–R9 与 `docs/重构说明-R1安全重构.md`。
 
 Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
 - ShipmentReport / InstallReport "导出Excel" buttons (B4, B5)
@@ -224,16 +311,29 @@ Design choice (not a bug):
   ```
   electron-builder uploads `Setup <version>.exe`, its `.blockmap`, and `latest.yml` (the file electron-updater polls) to the release.
 - `release/` and `data/` are gitignored — never commit build artifacts or dev-time DB.
-- **GitHub publish target** (`package.json` → `build.publish`): owner `DiaoJingwu`, repo `construction-mgmt-tool` (private).
+- **GitHub publish target** (`package.json` → `build.publish`): owner `DiaoJingwu`, repo `construction-mgmt-tool`（**public**，见上方"Update feed"）。
 - **GitHub repo**: https://github.com/DiaoJingwu/construction-mgmt-tool
 - **First release**: https://github.com/DiaoJingwu/construction-mgmt-tool/releases/tag/v1.0.0
-- **Anonymous download setting** (USER TODO, not code): Repo → Settings → General → Features → ✅ "Allow users to download release assets without a GitHub account". Without this, the public download URL returns 404.
+- **Anonymous download setting**: 仓库已公开，release 资产可匿名下载（实测 v1.0.4 的 `latest.yml` 匿名下载计数 29）。
 - **`release/` and `data/` are gitignored** — never commit build artifacts or dev-time DB.
+- **代码签名（R7）**：当前**没有**签名证书，`npm run dist` 出的是未签名包（用户需「更多信息 → 仍要运行」）。
+  - 签名脚手架：`build/electron-builder.signed.cjs` + `npm run dist:signed`，证书通过
+    `$env:WIN_CERT_FILE` / `$env:WIN_CERT_PASSWORD` 传入，产物落到 `release-signed\`。
+    详见 **`scripts/sign-release.md`**。
+  - ⚠️ 证书**不能**写进 `package.json` 的 `build.win.certificateFile`：electron-builder 的
+    `${env.X}` 宏在变量缺失时会直接抛 `InvalidConfigurationError`，会让"没证书也要能出包"的
+    默认流程挂掉。
 
 ### Test Suite
 
-- **63 test suites / 485 tests** (as of 2026-08-06).
-- New since portable-data+release plan: `paths.test.js`, `migrate.test.js`, `database.migration-v8.test.js`.
+- **74 test suites / 654 tests**（R1 重构后，2026-12-04 复测全绿）。
+- R1 重构新增的专项单测：
+  `ipc-db-readonly.test.js`（只读白名单）、`ipc-validate.test.js`（入参校验）、
+  `ipc-paths-boundary.test.js`（R3 路径边界）、`ipc-files-handlers.test.js`（R2/R3/R9）、
+  `ipc-handlers-registry.test.js`（R9 channel 注册表 + 非法入参被拒）、
+  `r1-renderer-no-write.test.js`（preload 无写通道 + 渲染层直连写库守卫）、
+  `services-business.test.js`（业务函数跑真实内存 SQLite，含事务回滚验证）。
+- 更早新增：`paths.test.js`、`migrate.test.js`、`database.migration-v8.test.js`。
 
 ## Electron 安全红线
 
@@ -244,53 +344,86 @@ Design choice (not a bug):
 
 | 项 | 位置 | 状态 |
 |---|---|---|
-| `contextIsolation: true` / `nodeIntegration: false` | `src/main/main.js:16-20` | ✅ 保持 |
-| preload 只用 `contextBridge` 暴露具名方法 | `src/main/preload.js:3-44` | ✅ 保持 |
-| CSP `default-src 'self'`，无 `unsafe-eval` | `renderer/index.html:6` | ✅ 保持 |
-| 全部 IPC 走 `ipcMain.handle`（invoke/await），无裸事件通道 | `src/main/ipc-handlers.js`（19 个 handler） | ✅ 保持 |
+| `contextIsolation: true` / `nodeIntegration: false` | `src/main/main.js` | ✅ 保持 |
+| preload 只用 `contextBridge` 暴露具名方法 | `src/main/preload.js` | ✅ 保持 |
+| preload **不暴露任何写通道**（无 `db.run`） | `src/main/preload.js:12-14` | ✅ 保持 |
+| CSP `default-src 'self'`，无 `unsafe-eval` | `renderer/index.html` | ✅ 保持 |
+| 全部 IPC 走 `ipcMain.handle`（invoke/await），无裸事件通道 | `src/main/ipc/`（49 个 channel） | ✅ 保持 |
+| 写 SQL 只存在于 `src/main/services/` | `src/main/services/*` | ✅ 保持 |
+| 读通道强制 SELECT 白名单 | `src/main/ipc/db.js` | ✅ 保持 |
+| 每个 handler 入参在主进程校验 | `src/main/ipc/validate.js` | ✅ 保持 |
+| 附件路径做 data 目录边界断言 | `src/main/paths.js` + `src/main/ipc/files.js` | ✅ 保持 |
+| `shell:openExternal` 只放行 http/https | `src/main/ipc/files.js` | ✅ 保持 |
+| `setWindowOpenHandler` / `will-navigate` 已加 | `src/main/main.js` | ✅ 保持 |
 | 自动更新先问用户再下载、失败不阻塞使用 | `src/main/updater.js` | ✅ 保持 |
 
 ### 红线清单
 
 **R1 · 渲染层不得执行任意 SQL**
-- 现状：`window.api.db.query(sql, params)` 与 `db.run(sql, params)` 把渲染层传来的 SQL 原样交给 sql.js（`src/main/ipc-handlers.js:16-22`），渲染层因此拥有整库读写权——XSS 等价于 `DROP TABLE`。
-- 红线：新增查询/写入一律走「主进程具名业务函数」——在 `src/main/` 里写 `getContracts()` / `insertShipment()` 这类函数，preload 只暴露这层薄封装，渲染层不出现 SQL 字符串。
-- 例外（仅存量）：`SELECT` 且参数化（`?` 占位 + params 数组）。任何 `INSERT/UPDATE/DELETE` 不得由渲染层直接发起。
+- 现状（已整改）：`window.api.db.run` **已从 preload 移除**，渲染层没有任何写通道。
+  63 处写操作全部下沉到 `src/main/services/` 的 7 个业务域具名函数；
+  `src/main/ipc/` 只做入参校验 + 转发，不含业务 SQL。
+- 读侧：68 处 `SELECT` 仍留在渲染层，但主进程 `src/main/ipc/db.js` 强制关键字白名单
+  （必须以 `SELECT`/`WITH` 开头、禁分号多语句、19 个写关键字按词边界拉黑），
+  渲染层因此**拿不到任何写入通道**。
+  ⚠️ sql.js 没有可靠只读模式（`PRAGMA query_only` 在纯 JS 移植里不生效，已实测），
+  应用层白名单是唯一可靠的主防线。
+- 红线：新增查询/写入一律走「主进程具名业务函数」，preload 只暴露这层薄封装，渲染层不出现 SQL 字符串。
+- 回归防线：`src/__tests__/r1-renderer-no-write.test.js` 断言 preload 无 `db.run`、
+  渲染层源码无 `api.db.run`；测试基座的 `db.run` 落点带守卫，渲染层直连写库当场抛错。
 
 **R2 · IPC 入参一律在主进程校验**
-- 红线：每个 `ipcMain.handle` 的入参都必须在主进程做类型/枚举/边界校验后再使用，不通过就 reject，不要信任渲染层。
-- 重点：`shell:openExternal` 只允许 `http:` / `https:`（现状 `src/main/ipc-handlers.js:159-161` 完全不校验）。校验必须落在主进程——渲染层靠「自己拼 `https://` 前缀」不构成防护（现状 `renderer/components/CredentialsTab.jsx:631-633`）。
+- 现状（已整改）：校验工具集中在 `src/main/ipc/validate.js`，每个 `ipcMain.handle` 都在主进程
+  过一遍类型/枚举/边界校验，不通过就 reject。
+- 红线：新增/修改 handler 时同步补校验（正常路径 + 拒绝路径）。
+- 重点：`shell:openExternal` 只允许 `http:` / `https:`（`src/main/ipc/files.js` 的 `assertSafeExternalUrl`）。
+  校验必须落在主进程——渲染层靠「自己拼 `https://` 前缀」不构成防护。
+- 键名白名单：`contract:update` / `contractItem:*` 的字段名走 `requireAllowedKeys`，
+  防止键名被拼进 SQL（`src/main/services/contracts.js` 再校验一次，纵深防御）。
 
 **R3 · 文件路径必须限制在 data 目录内**
-- 现状：`paths.resolveAttachmentPath()`（`src/main/paths.js:26-29`）对绝对路径直接返回、对相对路径直接 `path.join`，`../` 可越出 `<installDir>/data/`；而 `file:deleteFile`（`src/main/ipc-handlers.js:58-66`）会直接 `unlinkSync`。
-- 红线：解析后必须 `path.resolve()` 并断言 `abs === base || abs.startsWith(base + path.sep)`，否则拒绝。
-- 适用范围：`file:readFile` / `file:deleteFile` / `shell:openPath` / `excel:parseWorkbook`（现状 `src/main/ipc-handlers.js:145-151` 直接 `readFileSync(filePath)`）。
-- 例外：`file:saveFile` 的 `src` 是用户经系统对话框选出的外部文件，本就在 data 目录外——它靠「对话框选出来」这一事实保证安全，不要误用 data 目录边界去卡它。
+- 现状（已整改）：`paths.resolveAttachmentPathSafe()` 做 `path.resolve()` + 边界断言
+  （`abs === base || abs.startsWith(base + path.sep)`），越界直接抛错。
+- 适用范围：`file:readFile` / `file:deleteFile` / `shell:openPath`。
+- 例外：`file:saveFile` 与 `excel:parseWorkbook` 的外部文件靠「会话内授权路径集合」
+  （`file:selectFiles` / `dialog:selectExcel` / 本进程导出 / 拖拽同步授权）保证安全，
+  不要误用 data 目录边界去卡它。
 
 **R4 · 不得放宽渲染进程的 Node 权限**
 - 红线：`webPreferences` 必须写死 `contextIsolation: true`、`nodeIntegration: false`；禁止 `enableRemoteModule`、`webSecurity: false`、`allowRunningInsecureContent`。
 - preload 暴露的每个方法都要是**具名**的，禁止「任意 channel 转发」式的通用 send/on。
 
 **R5 · 必须管控窗口导航与新开窗口**
-- 现状：`src/main/main.js` 创建窗口后没有 `setWindowOpenHandler` / `will-navigate` 拦截。HashRouter 不阻止 `window.open` 与 `<a target="_blank">`，新窗口会继承 preload，也就继承了全部 IPC 能力。
-- 红线：创建窗口后必须加
-  - `webContents.setWindowOpenHandler()` → 外部地址走 `shell.openExternal`（并遵守 R2 的协议白名单），其余一律 `return { action: 'deny' }`；
-  - `webContents.on('will-navigate')` → 只允许当前同源地址，其余拦截。
+- 现状（已整改）：`src/main/main.js` 创建窗口后加了
+  `webContents.setWindowOpenHandler()`（仅 http/https 走 `shell.openExternal`，其余 deny）
+  与 `webContents.on('will-navigate')`（只允许当前同源地址）。
+- 红线：新增窗口或链接跳转时，这两处必须同步处理。
 
 **R6 · CSP 不得放宽**
 - 红线：`script-src` 保持 `'self'`，不得加 `unsafe-eval` / `unsafe-inline`；`style-src 'unsafe-inline'` 仅因 style-loader 运行时注入而保留，不得升级为全局 `unsafe-inline`。
 - 新增图片/字体/接口来源时按单项精确添加 `img-src` / `font-src` / `connect-src`，禁止 `*`。
 
 **R7 · 打包必须做代码签名**
-- 现状：`package.json` → `build.win` 只有 `target` 与 `icon`，没有证书配置 → 安装包被 Windows SmartScreen 拦截。
-- 红线：对外发布前配置 `certificateFile` / `signtoolOptions`；确未配置时必须在发布说明中明确告知用户需手动放行，不得默认「先发了再说」。
+- 现状：仓库**没有**代码签名证书 → `npm run dist` 出的是未签名包，会被 Windows SmartScreen 拦截。
+- 已就位的脚手架：`build/electron-builder.signed.cjs` + `npm run dist:signed`，
+  证书经 `$env:WIN_CERT_FILE` / `$env:WIN_CERT_PASSWORD` 注入（不落盘、不进 git 历史），
+  产物在 `release-signed\`。操作步骤见 **`scripts/sign-release.md`**。
+- ⚠️ 证书**不能**写进 `package.json` 的 `build.win.certificateFile`：electron-builder 的
+  `${env.X}` 宏在变量缺失时抛 `InvalidConfigurationError`，会让默认（无证书）出包流程挂掉。
+- 红线：对外发布前配置签名；确未配置时**必须在发布说明中明确告知用户需手动放行**
+  （「更多信息 → 仍要运行」），不得默认「先发了再说」。
 
 **R8 · 自动更新的发布目标必须可匿名下载**
-- electron-updater 匿名拉取 release 资产，要求仓库公开，或开启 Settings → General → Features →「Allow users to download release assets without a GitHub account」。
-- ⚠️ 本文件现有描述自相矛盾：*在线更新* 一节先写 "The repo is **public**"，同节末尾又写 "(private)"。**以仓库实际设置为准**，改动更新链路前先人工核实一次，不要凭文档推断。
+- 现状（已核实）：仓库 `DiaoJingwu/construction-mgmt-tool` 为 **public**
+  （GitHub API 返回 `"private": false, "visibility": "public"`），
+  v1.0.4 的 `latest.yml` 匿名下载计数 29 → electron-updater 可匿名拉取，**R8 已达标**。
+- 红线：改动更新链路前先人工核实一次仓库可见性，不要凭文档推断；
+  若将来转私有，必须开启 Settings → General → Features →「Allow users to download release assets without a GitHub account」。
 
 **R9 · 新增或修改 IPC handler 必须配测试**
-- 现状：`src/__tests__/ipc-handlers.test.js` 只测了 `escapeXml`，没有针对 handler 本身的用例。
+- 现状（已整改）：`src/__tests__/ipc-handlers-registry.test.js` 断言 49 个 channel 全部注册、
+  没有 `db:run`，并对每个域给出「非法入参被拒」用例；
+  `src/__tests__/ipc-files-handlers.test.js` 覆盖文件/链接 handler 的正常与拒绝路径。
 - 红线：新增/修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。任何入参校验类改动必须有一条「拒绝」用例。
 
 ### 改动本项目时的检查清单
@@ -306,5 +439,6 @@ Design choice (not a bug):
 
 ### 同源但非安全的两点（供参考，不强制）
 
-- `src/main/ipc-handlers.js` 已是 44 KB 单文件，继续加 handler 前先考虑按业务域拆到 `src/main/ipc/`。
+- `src/main/ipc/` 已按业务域拆开，但 `excel.js`（16 KB）与 `word.js`（18 KB）仍偏大；
+  继续加导出逻辑前可再按「生成器」维度拆。
 - 目前没有 Electron 层 E2E（Playwright / Spectron），迁移、`saveDb`、updater、NSIS 安装这几段没有自动化覆盖，改动风险目前靠人工兜底。

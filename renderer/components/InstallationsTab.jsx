@@ -146,39 +146,22 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       return; // BLOCK save
     }
 
+    // 主表 + 明细在主进程同一事务内落库（替换明细不再有中间态）
+    const header = {
+      recordDate: formDate,
+      customerConfirmed: formConfirmed,
+      remark: formRemark,
+    };
+    const lines = validLines.map(l => ({
+      item_id: l.item_id,
+      quantity: l.quantity,
+      position: l.position || '',
+    }));
+
     if (editingId) {
-      // UPDATE existing record
-      await window.api.db.run(
-        `UPDATE installations SET record_date = ?, customer_confirmed = ?, remark = ?,
-         updated_at = datetime('now','localtime') WHERE id = ?`,
-        [formDate, formConfirmed ? 1 : 0, formRemark, editingId]
-      );
-
-      // Replace child items: DELETE old, INSERT new
-      await window.api.db.run(
-        'DELETE FROM installation_items WHERE installation_id = ?', [editingId]
-      );
-
-      for (const line of validLines) {
-        await window.api.db.run(
-          'INSERT INTO installation_items (installation_id, item_id, quantity, remark) VALUES (?, ?, ?, ?)',
-          [editingId, line.item_id, line.quantity, line.position || '']
-        );
-      }
+      await window.api.installation.update({ recordId: editingId, header, items: lines });
     } else {
-      // INSERT new record
-      const result = await window.api.db.run(
-        'INSERT INTO installations (contract_id, record_date, customer_confirmed, remark) VALUES (?, ?, ?, ?)',
-        [contractId, formDate, formConfirmed ? 1 : 0, formRemark]
-      );
-      const recordId = result.lastInsertRowid;
-
-      for (const line of validLines) {
-        await window.api.db.run(
-          'INSERT INTO installation_items (installation_id, item_id, quantity, remark) VALUES (?, ?, ?, ?)',
-          [recordId, line.item_id, line.quantity, line.position || '']
-        );
-      }
+      await window.api.installation.create({ contractId, header, items: lines });
     }
 
     setShowModal(false);
@@ -263,15 +246,14 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     let dest = null;
     try {
       dest = await window.api.file.saveFile(src);
-      await window.api.db.run(
-        `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
-         VALUES (?, ?, 'pdf', ?, ?)`,
-        ['installation', recordId, dest, originalName]
-      );
-      await window.api.db.run(
-        'UPDATE installations SET customer_confirmed = 1 WHERE id = ?',
-        [recordId]
-      );
+      await window.api.attachment.create({
+        sourceType: 'installation',
+        sourceId: recordId,
+        fileType: 'pdf',
+        filePath: dest,
+        originalName,
+      });
+      await window.api.installation.setConfirmed({ recordId, confirmed: true });
       try {
         await Promise.all([loadData(), onDataChange?.()]);
       } catch (e) {
@@ -282,10 +264,11 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
         try { await window.api.file.deleteFile(dest); } catch {}
       }
       try {
-        await window.api.db.run(
-          `DELETE FROM attachments WHERE source_type = 'installation' AND source_id = ? AND file_path = ?`,
-          [recordId, dest]
-        );
+        await window.api.attachment.removeByPath({
+          sourceType: 'installation',
+          sourceId: recordId,
+          filePath: dest,
+        });
       } catch {}
       alert('上传失败: ' + (e.message || e));
     }
@@ -300,10 +283,10 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     );
     for (const att of atts) {
       await window.api.file.deleteFile(att.file_path);
-      await window.api.db.run('DELETE FROM attachments WHERE id = ?', [att.id]);
+      await window.api.attachment.remove({ id: att.id });
     }
 
-    await window.api.db.run('DELETE FROM installations WHERE id = ?', [recordId]);
+    await window.api.installation.remove({ recordId });
 
     setDetailId(null);
     try {
@@ -320,13 +303,13 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       await window.api.file.deleteFile(attachment.file_path);
     } catch {}
 
-    await window.api.db.run('DELETE FROM attachments WHERE id = ?', [attachment.id]);
+    await window.api.attachment.remove({ id: attachment.id });
 
     if (attachment.file_type === 'pdf') {
-      await window.api.db.run(
-        'UPDATE installations SET customer_confirmed = 0 WHERE id = ?',
-        [attachment.source_id]
-      );
+      await window.api.installation.setConfirmed({
+        recordId: attachment.source_id,
+        confirmed: false,
+      });
       const data = await window.api.db.query(
         'SELECT * FROM installations WHERE contract_id = ? ORDER BY record_date DESC, created_at DESC',
         [contractId]
@@ -543,13 +526,15 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     for (const item of items) {
       try {
         const dest = await window.api.file.saveFile(item.path);
-        const result = await window.api.db.run(
-          `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
-           VALUES (?, ?, 'image', ?, ?)`,
-          ['installation', recordId, dest, item.name]
-        );
+        const result = await window.api.attachment.create({
+          sourceType: 'installation',
+          sourceId: recordId,
+          fileType: 'image',
+          filePath: dest,
+          originalName: item.name,
+        });
         newAttachments.push({
-          id: result.lastInsertRowid,
+          id: result.id,
           source_type: 'installation',
           source_id: recordId,
           file_type: 'image',

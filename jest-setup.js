@@ -5,12 +5,61 @@ if (typeof TextEncoder === 'undefined') {
   global.TextDecoder = TextDecoder;
 }
 
-// Mock the Electron IPC bridge that preload.js normally provides
+/**
+ * 造一个「可复位」的 mock。
+ *
+ * Jest 30 的 mockReset() 会把实现整个清空（不还原 jest.fn(impl) 的初始实现），
+ * 而测试里到处是 `window.api.db.run.mockReset()` 这种写法。
+ * 这里重写 mockReset：复位调用记录之后，自动恢复默认实现，
+ * 这样"复位"不会顺手把 service 接线 / SQL 落点的默认行为也抹掉。
+ */
+function resettableMock(defaultImpl) {
+  const fn = jest.fn(defaultImpl);
+  const nativeReset = fn.mockReset.bind(fn);
+  fn.mockReset = () => {
+    nativeReset();
+    fn.mockImplementation(defaultImpl);
+    return fn;
+  };
+  return fn;
+}
+
+/**
+ * R1 守卫：渲染层不得直接执行写 SQL。
+ *
+ * 写 SQL 只允许从主进程 services/ 发出。若调用栈里出现 renderer/ 且没有
+ * services/，说明渲染层绕过业务 API 直接写库了 —— 这正是 R1 要禁止的。
+ */
+function assertWriteFromMainProcess(sql) {
+  const frames = (new Error().stack || '').split('\n').slice(1);
+  const fromRenderer = frames.some((f) => /[\\/]renderer[\\/]/.test(f));
+  const fromService = frames.some((f) => /[\\/]src[\\/]main[\\/]services[\\/]/.test(f));
+  if (fromRenderer && !fromService) {
+    throw new Error(
+      `R1 违规：渲染层不得直接执行写 SQL（${String(sql).slice(0, 120)}）`
+    );
+  }
+}
+
+// Mock the Electron IPC bridge that preload.js normally provides.
+//
+// R1：渲染层没有任何写入通道。写操作全部走具名业务 API（contract / contractItems /
+// shipment / ... ），本文件里的 db.run 只是**主进程 services 的 SQL 落点**，
+// 供测试断言"发了哪条 SQL、带了哪些参数"——渲染层自己不会碰它。
 global.window = global.window || {};
+
+const dbQuery = resettableMock(() => []);
+const dbRun = resettableMock((sql) => {
+  assertWriteFromMainProcess(sql);
+  return { changes: 1, lastInsertRowid: 1 };
+});
+
 window.api = {
   db: {
-    query: jest.fn(),
-    run: jest.fn(),
+    // 受限只读通道（主进程强制 SELECT 白名单）
+    query: dbQuery,
+    // 写 SQL 落点：只由 src/main/services/* 调用（R1 守卫会拦住渲染层直连）
+    run: dbRun,
   },
   file: {
     selectFiles: jest.fn(),
@@ -28,23 +77,144 @@ window.api = {
     generateRequisition: jest.fn().mockResolvedValue('C:\\test\\请购单.xlsx'),
     generateOutsourceDetail: jest.fn().mockResolvedValue('C:\\test\\外协明细.xlsx'),
   },
-  contract: {
-    update: jest.fn().mockResolvedValue({ changes: 1 }),
-  },
-  shipment: {
-    batchImport: jest.fn().mockResolvedValue({ count: 2 }),
-  },
-  installation: {
-    batchImport: jest.fn().mockResolvedValue({ count: 2 }),
-  },
   word: {
     generateConfirmation: jest.fn().mockResolvedValue('C:\\test\\到货确认单.docx'),
     generateAcceptance: jest.fn().mockResolvedValue('C:\\test\\项目验收单.docx'),
   },
   shell: {
     openPath: jest.fn(),
+    openExternal: jest.fn(),
   },
   webUtils: {
     getPathForFile: jest.fn((file) => file?.path || ''),
   },
+};
+
+// ---------------------------------------------------------------------------
+// 业务域 API：默认实现直连主进程 services（见 jest-service-backend.js）
+// ---------------------------------------------------------------------------
+
+const services = require('./jest-service-backend');
+const { contracts, contractItems, shipments, installations, outsource, credentials, attachments } = services;
+
+/** 写域业务 API 的默认返回值（业务语义上的"成功"形状）。 */
+const WRITE_API_DEFAULTS = {
+  'contract.create': { id: 1 },
+  'contract.remove': { changes: 1 },
+  'contract.recalcAmount': { amount: 0 },
+  'contract.update': { changes: 1 },
+  'contractItems.create': { id: 1, sortOrder: 1 },
+  'contractItems.update': { changes: 1 },
+  'contractItems.remove': { changes: 1 },
+  'contractItems.bulkDelete': { changes: 0 },
+  'contractItems.bulkMarkSupplement': { changes: 0 },
+  'contractItems.reorder': { changes: 0 },
+  'contractItems.bulkImport': { count: 0 },
+  'shipment.create': { id: 1 },
+  'shipment.update': { changes: 1 },
+  'shipment.remove': { changes: 1 },
+  'shipment.setConfirmed': { changes: 1 },
+  'shipment.batchImport': { count: 2 },
+  'installation.create': { id: 1 },
+  'installation.update': { changes: 1 },
+  'installation.remove': { changes: 1 },
+  'installation.setConfirmed': { changes: 1 },
+  'installation.batchImport': { count: 2 },
+  'outsource.create': { id: 1 },
+  'outsource.update': { changes: 1 },
+  'outsource.remove': { changes: 1 },
+  'outsource.setSettled': { changes: 1 },
+  'credential.createPlatform': { id: 1 },
+  'credential.updatePlatform': { changes: 1 },
+  'credential.removePlatform': { changes: 1 },
+  'credential.removeAccount': { changes: 1 },
+  'credential.bulkImport': { count: 0 },
+  'attachment.create': { id: 1 },
+  'attachment.remove': { changes: 1 },
+  'attachment.removeByPath': { changes: 1 },
+  'attachment.listBySource': [],
+};
+
+/**
+ * 业务 API → 主进程 service 函数的映射。
+ * 渲染层传的是单个对象参数，这里拆成 service 的位置参数。
+ */
+const WRITE_API_IMPLS = {
+  'contract.create': (o) => contracts.create(o.name),
+  'contract.remove': (o) => contracts.remove(o.id),
+  'contract.recalcAmount': (o) => contracts.recalcAmount(o.contractId),
+  'contract.update': (o) => contracts.updateMetadata(o.id, o.fields),
+
+  'contractItems.create': (o) => contractItems.create(o.contractId, o.item),
+  'contractItems.update': (o) => contractItems.update(o.id, o.contractId, o.fields),
+  'contractItems.remove': (o) =>
+    contractItems.remove(o.id, o.contractId, {
+      is_supplement: o.is_supplement,
+      sort_order: o.sort_order,
+    }),
+  'contractItems.bulkDelete': (o) => contractItems.bulkDelete(o.ids, o.contractId),
+  'contractItems.bulkMarkSupplement': (o) =>
+    contractItems.bulkMarkSupplement(o.ids, o.contractId, o.startSortOrder),
+  'contractItems.reorder': (o) => contractItems.reorder(o.ids, o.contractId),
+  'contractItems.bulkImport': (o) => contractItems.bulkImport(o.contractId, o.items),
+
+  'shipment.create': (o) => shipments.create(o.contractId, o.header, o.items),
+  'shipment.update': (o) => shipments.update(o.shipmentId, o.header, o.items),
+  'shipment.remove': (o) => shipments.remove(o.shipmentId),
+  'shipment.setConfirmed': (o) => shipments.setConfirmed(o.shipmentId, o.confirmed),
+  'shipment.batchImport': (o) => shipments.batchImport(o.contractId, o.imports),
+
+  'installation.create': (o) => installations.create(o.contractId, o.header, o.items),
+  'installation.update': (o) => installations.update(o.recordId, o.header, o.items),
+  'installation.remove': (o) => installations.remove(o.recordId),
+  'installation.setConfirmed': (o) => installations.setConfirmed(o.recordId, o.confirmed),
+  'installation.batchImport': (o) => installations.batchImport(o.contractId, o.imports),
+
+  'outsource.create': (o) => outsource.create(o.contractId, o.header, o.items),
+  'outsource.update': (o) => outsource.update(o.orderId, o.header, o.items),
+  'outsource.remove': (o) => outsource.remove(o.orderId),
+  'outsource.setSettled': (o) => outsource.setSettled(o.orderId, o.settled),
+
+  'credential.createPlatform': (o) =>
+    credentials.createPlatform(o.contractId, o.platform, o.accounts, o.attachments),
+  'credential.updatePlatform': (o) =>
+    credentials.updatePlatform(o.platformId, o.platform, o.accounts, o.attachments, o.deletedAttachmentIds),
+  'credential.removePlatform': (o) => credentials.removePlatform(o.platformId),
+  'credential.removeAccount': (o) => credentials.removeAccount(o.accountId),
+  'credential.bulkImport': (o) => credentials.bulkImport(o.contractId, o.groups),
+
+  'attachment.create': (o) =>
+    attachments.create(o.sourceType, o.sourceId, o.fileType, o.filePath, o.originalName),
+  'attachment.remove': (o) => attachments.remove(o.id),
+  'attachment.removeByPath': (o) =>
+    attachments.removeByPath(o.sourceType, o.sourceId, o.filePath),
+  'attachment.listBySource': (o) => attachments.listBySource(o.sourceType, o.sourceId),
+};
+
+function resolveWriteApi(path) {
+  return path.split('.').reduce((acc, key) => (acc ? acc[key] : undefined), window.api);
+}
+
+// 把业务 API 挂到 window.api 上（默认实现 = 真实 service）
+Object.keys(WRITE_API_IMPLS).forEach((apiPath) => {
+  const [domain, method] = apiPath.split('.');
+  window.api[domain] = window.api[domain] || {};
+  window.api[domain][method] = resettableMock(WRITE_API_IMPLS[apiPath]);
+});
+
+/**
+ * 复位所有写域业务 API 的 mock（并恢复默认实现 = 真实 service）。
+ * 替代原来的 `window.api.db.run.mockReset()`。
+ */
+global.resetWriteMocks = function resetWriteMocks() {
+  Object.keys(WRITE_API_DEFAULTS).forEach((apiPath) => {
+    const fn = resolveWriteApi(apiPath);
+    if (typeof fn !== 'function') return;
+    fn.mockReset();
+  });
+};
+
+/** 取某个写域业务 API 的 mock（用于断言调用参数）。 */
+global.writeApiMock = function writeApiMock(apiPath) {
+  return resolveWriteApi(apiPath);
 };

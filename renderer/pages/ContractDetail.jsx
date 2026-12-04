@@ -132,12 +132,8 @@ export default function ContractDetail() {
 
   const recalcContractAmount = async () => {
     // 合同金额 = 普通 + 增补项之和（is_supplement != 1，排除合同外）。
-    const result = await window.api.db.query(
-      'SELECT SUM(total_price) AS total FROM contract_items WHERE contract_id = ? AND is_supplement != 1',
-      [contractId]
-    );
-    const total = result[0]?.total || 0;
-    await window.api.db.run('UPDATE contracts SET contract_amount = ? WHERE id = ?', [total, contractId]);
+    // 重算逻辑在主进程（services/contracts.recalcAmount），渲染层只发一次请求。
+    await window.api.contract.recalcAmount({ contractId });
   };
 
   const handleSaveItem = async () => {
@@ -151,39 +147,52 @@ export default function ContractDetail() {
       alert('单价不能为负数');
       return;
     }
-    const total_price = f.quantity * f.unit_price;
+    // total_price 由主进程按 quantity × unit_price 计算，渲染层不再自行落库
 
     if (editingItem) {
-      const oldMarker = editingItem.is_supplement;
-      const newMarker = f.is_supplement;
-
-      await window.api.db.run(
-        `UPDATE contract_items SET category=?, name=?, spec=?, unit=?, quantity=?, unit_price=?, total_price=?, remark=?, is_supplement=?
-         WHERE id=?`,
-        [f.category, f.name, f.spec, f.unit, f.quantity, f.unit_price, total_price, f.remark, newMarker, editingItem.id]
-      );
-
-      // 外转补：sort_order 排在现有增补项后面
-      if (oldMarker === MARKER.OUTSIDE_CONTRACT && newMarker === MARKER.SUPPLEMENT) {
+      // 外转补：sort_order 排到现有增补项后面（渲染层已有完整清单，直接算好传入）
+      let newSortOrder = undefined;
+      if (editingItem.is_supplement === MARKER.OUTSIDE_CONTRACT && f.is_supplement === MARKER.SUPPLEMENT) {
         const existingSupplements = items.filter(i => i.is_supplement === MARKER.SUPPLEMENT);
-        const nextSortOrder = existingSupplements.length > 0
+        newSortOrder = existingSupplements.length > 0
           ? Math.max(...existingSupplements.map(i => i.sort_order || 0)) + 1
           : 1;
-        await window.api.db.run(
-          `UPDATE contract_items SET sort_order = ? WHERE id = ?`,
-          [nextSortOrder, editingItem.id]
-        );
       }
+
+      // 更新 + 外转补的 sort_order 处理都在主进程同一事务内完成
+      await window.api.contractItems.update({
+        id: editingItem.id,
+        contractId,
+        fields: {
+          category: f.category,
+          name: f.name,
+          spec: f.spec,
+          unit: f.unit,
+          quantity: f.quantity,
+          unit_price: f.unit_price,
+          remark: f.remark,
+          is_supplement: f.is_supplement,
+          sort_order: newSortOrder,
+        },
+      });
     } else {
       // 按 is_supplement 分组计算 sort_order，增补项排在普通项之后
       const sameGroup = items.filter(it => it.is_supplement === f.is_supplement);
       const maxOrder = sameGroup.length > 0 ? Math.max(...sameGroup.map(it => it.sort_order || 0)) : 0;
-      const newSortOrder = maxOrder + 1;
-      await window.api.db.run(
-        `INSERT INTO contract_items (contract_id, sort_order, category, name, spec, unit, quantity, unit_price, total_price, is_supplement, remark)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [contractId, newSortOrder, f.category, f.name, f.spec, f.unit, f.quantity, f.unit_price, total_price, f.is_supplement, f.remark]
-      );
+      await window.api.contractItems.create({
+        contractId,
+        item: {
+          category: f.category,
+          name: f.name,
+          spec: f.spec,
+          unit: f.unit,
+          quantity: f.quantity,
+          unit_price: f.unit_price,
+          remark: f.remark,
+          is_supplement: f.is_supplement,
+          sort_order: maxOrder + 1,
+        },
+      });
     }
 
     await recalcContractAmount();
@@ -215,13 +224,13 @@ export default function ContractDetail() {
       return;
     }
     if (!window.confirm(`确定删除「${item.name}」？`)) return;
-    const deletedSortOrder = item.sort_order;
-    await window.api.db.run('DELETE FROM contract_items WHERE id = ?', [item.id]);
-    // Bug A 修复：删除后重排 sort_order，仅在同一个 is_supplement 分组内递减
-    await window.api.db.run(
-      'UPDATE contract_items SET sort_order = sort_order - 1 WHERE contract_id = ? AND is_supplement = ? AND sort_order > ?',
-      [contractId, item.is_supplement, deletedSortOrder]
-    );
+    // 删除 + 同组 sort_order 重排，主进程一个事务
+    await window.api.contractItems.remove({
+      id: item.id,
+      contractId,
+      is_supplement: item.is_supplement,
+      sort_order: item.sort_order,
+    });
     await recalcContractAmount();
     loadData();
   };
@@ -238,26 +247,8 @@ export default function ContractDetail() {
 
     const skippedCount = Object.keys(batchDeleteSelected).filter(id => batchDeleteSelected[id] && shippedMap[parseInt(id)]).length;
 
-    const placeholders = deletableIds.map(() => '?').join(',');
-
-    await window.api.db.run(
-      `DELETE FROM contract_items WHERE id IN (${placeholders})`,
-      deletableIds
-    );
-
-    // 对每个 is_supplement 组重新分配 sort_order，消除空洞
-    for (const group of [0, 1, 2]) {
-      const remaining = await window.api.db.query(
-        `SELECT id FROM contract_items WHERE contract_id = ? AND is_supplement = ? ORDER BY sort_order, id`,
-        [contractId, group]
-      );
-      for (let i = 0; i < remaining.length; i++) {
-        await window.api.db.run(
-          `UPDATE contract_items SET sort_order = ? WHERE id = ?`,
-          [i + 1, remaining[i].id]
-        );
-      }
-    }
+    // 批量删除 + 各 is_supplement 分组 sort_order 重排，主进程一个事务
+    await window.api.contractItems.bulkDelete({ ids: deletableIds, contractId });
 
     await recalcContractAmount();
     setBatchDeleteSelected({});
@@ -339,7 +330,7 @@ export default function ContractDetail() {
           quantity: Number(row[5]) || 0,
           unit_price: Number(row[6]) || 0,
           remark: String(row[11] || ''),
-          isSupplement: markerMap[supplementRaw] ?? 0,
+          is_supplement: markerMap[supplementRaw] ?? 0,
         });
       }
 
@@ -358,14 +349,12 @@ export default function ContractDetail() {
 
       for (let i = 0; i < toInsert.length; i++) {
         const item = toInsert[i];
-        const sortOrder = item.isSupplement === 1 ? outsideOrder++ : item.isSupplement === 2 ? supplementOrder++ : regularOrder++;
-        await window.api.db.run(
-          `INSERT INTO contract_items (contract_id, sort_order, category, name, spec, unit, quantity, unit_price, total_price, is_supplement, remark)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [contractId, sortOrder, item.category, item.name, item.spec, item.unit,
-           item.quantity, item.unit_price, item.quantity * item.unit_price, item.isSupplement, item.remark]
-        );
+        const sortOrder = item.is_supplement === 1 ? outsideOrder++ : item.is_supplement === 2 ? supplementOrder++ : regularOrder++;
+        item.sort_order = sortOrder;
       }
+
+      // 批量入库（主进程一个事务），导入后自动重算合同金额
+      await window.api.contractItems.bulkImport({ contractId, items: toInsert });
 
       await recalcContractAmount();
       loadData();
@@ -551,7 +540,7 @@ export default function ContractDetail() {
 
     async function handleConfirmDelete() {
       if (!confirmed) return;
-      await window.api.db.run('DELETE FROM contracts WHERE id = ?', [contractId]);
+      await window.api.contract.remove({ id: contractId });
       window.location.hash = '#/?contractId=' + contractId;
     }
 
@@ -862,18 +851,14 @@ export default function ContractDetail() {
       const ids = outsideItems.filter(i => batchMarkerSelected[i.id]).map(i => i.id);
       if (ids.length === 0) return;
 
-      // 外转补：sort_order 排在现有增补项后面
+      // 外转补：sort_order 排在现有增补项后面（渲染层算好起始值传入）
       const existingSupplements = items.filter(i => i.is_supplement === MARKER.SUPPLEMENT);
-      let nextSortOrder = existingSupplements.length > 0
+      const startSortOrder = existingSupplements.length > 0
         ? Math.max(...existingSupplements.map(i => i.sort_order || 0)) + 1
         : 1;
 
-      for (const id of ids) {
-        await window.api.db.run(
-          `UPDATE contract_items SET is_supplement = ?, sort_order = ? WHERE id = ?`,
-          [MARKER.SUPPLEMENT, nextSortOrder++, id]
-        );
-      }
+      // 外转补标记 + sort_order 落库，主进程一个事务
+      await window.api.contractItems.bulkMarkSupplement({ ids, contractId, startSortOrder });
 
       // 外→补后合同金额会变化（合同外→增补），必须重算合同金额。
       await recalcContractAmount();

@@ -24,9 +24,12 @@ npm run dist
 
 - `npm run pack` → 仅打 unpacked 目录到 `release/win-unpacked/`
 - `npm run dist` → NSIS 安装包到 `release/智慧工地项目管理工具 Setup 1.0.0.exe`（约 113 MB）
+- `npm run dist:signed` → **签名版**安装包到 `release-signed/`（需先设好 `$env:WIN_CERT_FILE` / `$env:WIN_CERT_PASSWORD`，详见 [`scripts/sign-release.md`](scripts/sign-release.md)）
 - 安装器默认目标 `D:\智慧工地项目管理工具`（D 盘不存在时回退到用户目录）
 - 安装范围为**当前用户**（无需管理员权限）
-- 官方分发渠道：GitHub Release（私有仓库 `DiaoJingwu/construction-mgmt-tool` 的 Releases 页面）
+- 官方分发渠道：GitHub Release（**公开**仓库 `DiaoJingwu/construction-mgmt-tool` 的 Releases 页面）
+- ⚠️ 默认包**未做代码签名**：Windows 可能弹「Windows 已保护你的电脑」，
+  点「更多信息」→「仍要运行」即可继续安装。对外发布前建议按 `scripts/sign-release.md` 配置签名证书。
 
 ## 数据存储位置
 

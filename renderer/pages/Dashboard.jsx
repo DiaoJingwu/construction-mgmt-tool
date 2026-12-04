@@ -88,10 +88,10 @@ export default function Dashboard() {
   const handleCreateContract = async () => {
     if (!newName.trim()) return;
     try {
-      const result = await window.api.db.run('INSERT INTO contracts (name) VALUES (?)', [newName.trim()]);
+      const result = await window.api.contract.create({ name: newName.trim() });
       setShowNewModal(false);
       setNewName('');
-      setSelectedId(result.lastInsertRowid);
+      setSelectedId(result.id);
       loadData();
     } catch (e) {
       alert('新建项目失败: ' + (e.message || e));

@@ -166,41 +166,28 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     const validLines = formLines.filter(l => l.name.trim() && l.quantity > 0);
     if (validLines.length === 0) return;
 
+    // 主表 + 明细在主进程同一事务内落库（is_settled 由结算开关单独维护，此处不碰）
+    const header = {
+      outsourcer: formOutsourcer.trim(),
+      orderDate: formDate,
+      remark: formRemark,
+      totalAmount,
+      installationId: selectedInstallationId || null,
+    };
+    const lines = validLines.map(l => ({
+      category: l.category,
+      name: l.name,
+      spec: l.spec || '',
+      unit: l.unit || '',
+      quantity: l.quantity,
+      unit_price: l.unit_price,
+      remark: l.remark || '',
+    }));
+
     if (editingId) {
-      // UPDATE existing record (do NOT touch is_settled)
-      await window.api.db.run(
-        `UPDATE outsource_orders SET outsourcer = ?, order_date = ?, remark = ?, total_amount = ?,
-         installation_id = ?, updated_at = datetime('now','localtime') WHERE id = ?`,
-        [formOutsourcer.trim(), formDate, formRemark, totalAmount, selectedInstallationId || null, editingId]
-      );
-
-      // Replace child items: DELETE old, INSERT new
-      await window.api.db.run(
-        'DELETE FROM outsource_items WHERE order_id = ?', [editingId]
-      );
-
-      for (const line of validLines) {
-        const tp = line.quantity * line.unit_price;
-        await window.api.db.run(
-          'INSERT INTO outsource_items (order_id, category, name, spec, unit, quantity, unit_price, total_price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [editingId, line.category, line.name, line.spec || '', line.unit || '', line.quantity, line.unit_price, tp, line.remark || '']
-        );
-      }
+      await window.api.outsource.update({ orderId: editingId, header, items: lines });
     } else {
-      // INSERT new record
-      const result = await window.api.db.run(
-        'INSERT INTO outsource_orders (contract_id, outsourcer, order_date, remark, total_amount, installation_id) VALUES (?, ?, ?, ?, ?, ?)',
-        [contractId, formOutsourcer.trim(), formDate, formRemark, totalAmount, selectedInstallationId || null]
-      );
-      const orderId = result.lastInsertRowid;
-
-      for (const line of validLines) {
-        const tp = line.quantity * line.unit_price;
-        await window.api.db.run(
-          'INSERT INTO outsource_items (order_id, category, name, spec, unit, quantity, unit_price, total_price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [orderId, line.category, line.name, line.spec || '', line.unit || '', line.quantity, line.unit_price, tp, line.remark || '']
-        );
-      }
+      await window.api.outsource.create({ contractId, header, items: lines });
     }
 
     setShowModal(false);
@@ -389,13 +376,15 @@ export default function OutsourceTab({ contractId, onDataChange }) {
         } else {
           fileType = 'image';
         }
-        const result = await window.api.db.run(
-          `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
-           VALUES (?, ?, ?, ?, ?)`,
-          ['outsource', orderId, fileType, dest, originalName]
-        );
+        const result = await window.api.attachment.create({
+          sourceType: 'outsource',
+          sourceId: orderId,
+          fileType,
+          filePath: dest,
+          originalName,
+        });
         newAttachments.push({
-          id: result.lastInsertRowid,
+          id: result.id,
           source_type: 'outsource',
           source_id: orderId,
           file_type: fileType,
@@ -419,13 +408,15 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     for (const item of items) {
       try {
         const dest = await window.api.file.saveFile(item.path);
-        const result = await window.api.db.run(
-          `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
-           VALUES (?, ?, 'image', ?, ?)`,
-          ['outsource', orderId, dest, item.name]
-        );
+        const result = await window.api.attachment.create({
+          sourceType: 'outsource',
+          sourceId: orderId,
+          fileType: 'image',
+          filePath: dest,
+          originalName: item.name,
+        });
         newAttachments.push({
-          id: result.lastInsertRowid,
+          id: result.id,
           source_type: 'outsource',
           source_id: orderId,
           file_type: 'image',
@@ -451,7 +442,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
       await window.api.file.deleteFile(attachment.file_path);
     } catch {}
 
-    await window.api.db.run('DELETE FROM attachments WHERE id = ?', [attachment.id]);
+    await window.api.attachment.remove({ id: attachment.id });
 
     setAttachments(prev => ({
       ...prev,
@@ -466,11 +457,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
 
   // Settlement toggle
   const handleToggleSettlement = async (orderId, current) => {
-    const newVal = current ? 0 : 1;
-    await window.api.db.run(
-      `UPDATE outsource_orders SET is_settled = ?, updated_at = datetime('now','localtime') WHERE id = ?`,
-      [newVal, orderId]
-    );
+    await window.api.outsource.setSettled({ orderId, settled: !current });
     loadData();
   };
 
@@ -484,10 +471,10 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     );
     for (const att of atts) {
       await window.api.file.deleteFile(att.file_path);
-      await window.api.db.run('DELETE FROM attachments WHERE id = ?', [att.id]);
+      await window.api.attachment.remove({ id: att.id });
     }
 
-    await window.api.db.run('DELETE FROM outsource_orders WHERE id = ?', [orderId]);
+    await window.api.outsource.remove({ orderId });
 
     setDetailId(null);
     try {

@@ -1,7 +1,7 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, shell } = require('electron');
 const path = require('path');
 const { initDatabase } = require('./database');
-const { registerIpcHandlers } = require('./ipc-handlers');
+const { registerIpcHandlers } = require('./ipc');
 const { ensureMigrated } = require('./migrate');
 const { initAutoUpdater } = require('./updater');
 
@@ -19,6 +19,23 @@ async function createWindow() {
       nodeIntegration: false,
     },
     title: '智慧工地项目管理工具',
+  });
+
+  // R5 · 管控窗口导航与新开窗口
+  // 新窗口一律拒绝；外部地址交给系统浏览器（仅 http/https）。
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (typeof url === 'string' && (url.startsWith('http://') || url.startsWith('https://'))) {
+      shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  // 只允许当前同源地址导航，其余拦截。
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const current = mainWindow.webContents.getURL();
+    if (url !== current) {
+      event.preventDefault();
+    }
   });
 
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));

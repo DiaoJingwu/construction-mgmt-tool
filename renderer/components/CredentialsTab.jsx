@@ -171,54 +171,38 @@ export default function CredentialsTab({ contractId, onDataChange }) {
     }
 
     if (editingPlatform) {
-      // Edit mode
-      await window.api.db.run(
-        'UPDATE credential_platforms SET name = ?, url = ?, remark = ? WHERE id = ?',
-        [trimmedName, formUrl.trim(), formRemark.trim(), editingPlatform.id]
-      );
-      // Replace accounts
-      await window.api.db.run('DELETE FROM credential_accounts WHERE platform_id = ?', [editingPlatform.id]);
-      for (const a of validAccounts) {
-        await window.api.db.run(
-          'INSERT INTO credential_accounts (platform_id, account, password, remark) VALUES (?, ?, ?, ?)',
-          [editingPlatform.id, a.account.trim(), a.password, a.remark.trim()]
-        );
-      }
-      // Delete removed attachments
+      // 编辑：主表 + 账号替换 + 附件增删，主进程一个事务
+      const deletedAttachmentIds = [];
       for (const attId of formDeletedAttachmentIds) {
         const att = attachmentsMap[editingPlatform.id]?.find(a => a.id === attId);
         if (att) {
           await window.api.file.deleteFile(att.file_path);
-          await window.api.db.run('DELETE FROM attachments WHERE id = ?', [attId]);
+          deletedAttachmentIds.push(attId);
         }
       }
-      // Insert new attachments
-      for (const att of formNewAttachments) {
-        await window.api.db.run(
-          "INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name) VALUES ('credential_platform', ?, ?, ?, ?)",
-          [editingPlatform.id, att.file_type, att.file_path, att.original_name]
-        );
-      }
+      await window.api.credential.updatePlatform({
+        platformId: editingPlatform.id,
+        platform: { name: trimmedName, url: formUrl.trim(), remark: formRemark.trim() },
+        accounts: validAccounts.map(a => ({
+          account: a.account.trim(),
+          password: a.password,
+          remark: a.remark.trim(),
+        })),
+        attachments: formNewAttachments,
+        deletedAttachmentIds,
+      });
     } else {
-      // Add mode
-      const result = await window.api.db.run(
-        'INSERT INTO credential_platforms (contract_id, name, url, remark) VALUES (?, ?, ?, ?)',
-        [contractId, trimmedName, formUrl.trim(), formRemark.trim()]
-      );
-      const platformId = result.lastInsertRowid;
-      for (const a of validAccounts) {
-        await window.api.db.run(
-          'INSERT INTO credential_accounts (platform_id, account, password, remark) VALUES (?, ?, ?, ?)',
-          [platformId, a.account.trim(), a.password, a.remark.trim()]
-        );
-      }
-      // Insert new attachments
-      for (const att of formNewAttachments) {
-        await window.api.db.run(
-          "INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name) VALUES ('credential_platform', ?, ?, ?, ?)",
-          [platformId, att.file_type, att.file_path, att.original_name]
-        );
-      }
+      // 新增：平台 + 账号 + 附件，主进程一个事务
+      await window.api.credential.createPlatform({
+        contractId,
+        platform: { name: trimmedName, url: formUrl.trim(), remark: formRemark.trim() },
+        accounts: validAccounts.map(a => ({
+          account: a.account.trim(),
+          password: a.password,
+          remark: a.remark.trim(),
+        })),
+        attachments: formNewAttachments,
+      });
     }
 
     setShowModal(false);
@@ -232,9 +216,8 @@ export default function CredentialsTab({ contractId, onDataChange }) {
     const atts = attachmentsMap[platformId] || [];
     for (const att of atts) {
       await window.api.file.deleteFile(att.file_path);
-      await window.api.db.run('DELETE FROM attachments WHERE id = ?', [att.id]);
     }
-    await window.api.db.run('DELETE FROM credential_platforms WHERE id = ?', [platformId]);
+    await window.api.credential.removePlatform({ platformId });
     setDeleteConfirm(null);
     await loadData();
     onDataChange?.();
@@ -343,34 +326,8 @@ export default function CredentialsTab({ contractId, onDataChange }) {
       return;
     }
 
-    // Clear existing data and import
-    await window.api.db.run('DELETE FROM credential_platforms WHERE contract_id = ?', [contractId]);
-
-    for (const g of groups) {
-      const result = await window.api.db.run(
-        'INSERT INTO credential_platforms (contract_id, name, url, remark) VALUES (?, ?, ?, ?)',
-        [contractId, g.name, g.url, g.remark]
-      );
-      const platformId = result.lastInsertRowid;
-
-      // Deduplicate accounts (keep last occurrence)
-      const seen = new Set();
-      const uniqueAccounts = [];
-      for (let i = g.accounts.length - 1; i >= 0; i--) {
-        const a = g.accounts[i];
-        if (!seen.has(a.account)) {
-          seen.add(a.account);
-          uniqueAccounts.unshift(g.accounts[i]);
-        }
-      }
-
-      for (const a of uniqueAccounts) {
-        await window.api.db.run(
-          'INSERT INTO credential_accounts (platform_id, account, password, remark) VALUES (?, ?, ?, ?)',
-          [platformId, a.account, a.password, a.remark]
-        );
-      }
-    }
+    // 清空本合同现有平台后重新导入（账号去重在主进程完成）
+    await window.api.credential.bulkImport({ contractId, groups });
 
     await loadData();
     onDataChange?.();
@@ -724,7 +681,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
                               className="action-btn danger"
                               onClick={async () => {
                                 if (!confirm(`确定删除账号 "${a.account}" 吗？`)) return;
-                                await window.api.db.run('DELETE FROM credential_accounts WHERE id = ?', [a.id]);
+                                await window.api.credential.removeAccount({ accountId: a.id });
                                 await loadData();
                                 onDataChange?.();
                               }}

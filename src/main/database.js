@@ -216,17 +216,42 @@ function exportLastInsertId() {
   return rows[0]?.id ?? null;
 }
 
+/**
+ * 事务：BEGIN → fn() → COMMIT，出错 ROLLBACK。
+ *
+ * 回调可以是同步函数，也可以是 async 函数（业务函数统一 await DB 调用）。
+ * async 情况下等它 settle 再 COMMIT/ROLLBACK，保证事务边界完整。
+ *
+ * 注意：sql.js 的 DB 调用本身是同步的，所以 async 回调里的 await 只跨微任务，
+ * 不会让别的 IPC handler 插进这个事务里。
+ */
 function transaction(fn) {
+  let result;
   try {
     db.exec('BEGIN');
-    const result = fn();
-    db.exec('COMMIT');
-    saveDb();
-    return result;
+    result = fn();
   } catch (e) {
     try { db.exec('ROLLBACK'); } catch (_) { /* no active transaction */ }
     throw e;
   }
+
+  if (result && typeof result.then === 'function') {
+    return result.then(
+      (value) => {
+        db.exec('COMMIT');
+        saveDb();
+        return value;
+      },
+      (err) => {
+        try { db.exec('ROLLBACK'); } catch (_) { /* no active transaction */ }
+        throw err;
+      }
+    );
+  }
+
+  db.exec('COMMIT');
+  saveDb();
+  return result;
 }
 
 function close() {
