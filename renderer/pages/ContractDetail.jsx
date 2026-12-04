@@ -8,6 +8,7 @@ import OutsourceTab from '../components/OutsourceTab';
 import ShipmentReport from '../components/ShipmentReport';
 import InstallReport from '../components/InstallReport';
 import CredentialsTab from '../components/CredentialsTab';
+import { IconChevronLeft } from '../components/Icons';
 
 const TABS = [
   { key: 'items', label: '合同清单' },
@@ -367,7 +368,9 @@ export default function ContractDetail() {
   if (error) {
     return (
       <div>
-        <Link className="back-link" to={`/?contractId=${contractId}`}>← 返回总览</Link>
+        <Link className="btn btn-sm back-link" to={`/?contractId=${contractId}`}>
+          <span className="icon icon-sm"><IconChevronLeft /></span>返回总览
+        </Link>
         <div className="card card-danger mt-8">
           <p className="card-error-text">{error}</p>
           <button className="btn btn-primary mt-8" onClick={loadData}>重试</button>
@@ -394,7 +397,9 @@ export default function ContractDetail() {
 
   return (
     <div>
-      <Link className="back-link" to={`/?contractId=${contractId}`}>← 返回总览</Link>
+      <Link className="btn btn-sm back-link" to={`/?contractId=${contractId}`}>
+        <span className="icon icon-sm"><IconChevronLeft /></span>返回总览
+      </Link>
       <div className="page-title-row">
         <h2 className="page-title">{contract.name}</h2>
         <div className="toolbar-right">
@@ -426,9 +431,16 @@ export default function ContractDetail() {
           <div
             key={tab.key}
             role="tab"
+            tabIndex={0}
             aria-selected={activeTab === tab.key}
             className={`tab-item ${activeTab === tab.key ? 'active' : ''}`}
             onClick={() => setActiveTab(tab.key)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveTab(tab.key);
+              }
+            }}
           >
             {tab.label}
           </div>
@@ -619,11 +631,6 @@ export default function ContractDetail() {
               </button>
             )}
           </div>
-          <div className="toolbar-right">
-            <button className="btn btn-success" onClick={() => setActiveTab('shipments')}>记录发货</button>
-            <button className="btn btn-success" onClick={() => setActiveTab('installations')}>记录安装</button>
-            <button className="btn btn-success" onClick={() => setActiveTab('outsource')}>记录外协</button>
-          </div>
         </div>
 
         {!hasItems ? (
@@ -650,8 +657,8 @@ export default function ContractDetail() {
                   <th className="col-right">合同数量</th>
                   <th className="col-right">单价</th>
                   <th className="col-right">总价</th>
-                  <th className="col-check">已发货</th>
-                  <th className="col-check">已安装</th>
+                  <th className="col-right">已发货</th>
+                  <th className="col-right">已安装</th>
                   <th>备注</th>
                   <th className="col-actions">操作</th>
                 </tr>
@@ -677,18 +684,18 @@ export default function ContractDetail() {
                         )}
                       </td>
                       <td className="col-check">{idx + 1}</td>
-                      <td>
+                      <td className="cell-nowrap">
                         {markerInfo.prefix && <span style={{ color: markerInfo.textColor }}>{markerInfo.prefix}</span>}
                         {item.category}
                       </td>
                       <td className="cell-strong">{item.name}</td>
-                      <td className="cell-muted">{item.spec}</td>
+                      <td className="cell-muted cell-ellipsis" title={item.spec || ''}>{item.spec}</td>
                       <td className="col-check">{item.unit}</td>
                       <td className="col-right num">{item.quantity}</td>
                       <td className="col-right num">{formatCurrency(item.unit_price)}</td>
                       <td className="col-right num">{formatCurrency(item.total_price)}</td>
-                      <td className="col-check num">{shipped || '-'}</td>
-                      <td className="col-check num">{installed || '-'}</td>
+                      <td className="col-right num">{shipped || '-'}</td>
+                      <td className="col-right num">{installed || '-'}</td>
                       <td className="cell-muted cell-ellipsis" title={item.remark || ''}>{item.remark || ''}</td>
                       <td>
                         <div className="row-actions">

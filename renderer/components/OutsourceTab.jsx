@@ -574,7 +574,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
         <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{editingId ? '编辑外协' : '外协录入'}</span>
-            <button className="btn btn-sm" onClick={() => setShowModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
           </div>
 
           <div className="form-row">
@@ -700,7 +700,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
         <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择安装记录</span>
-            <button className="btn btn-sm" onClick={() => setShowInstallSelector(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowInstallSelector(false)}>✕</button>
           </div>
           {availableInstallations.length === 0 ? (
             <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 20, fontSize: 13 }}>
@@ -757,7 +757,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
         <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择外协记录 — 导出外协明细表</span>
-            <button className="btn btn-sm" onClick={() => setShowBatchExportModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowBatchExportModal(false)}>✕</button>
           </div>
 
           <table style={{ fontSize: 12, marginTop: 12 }}>

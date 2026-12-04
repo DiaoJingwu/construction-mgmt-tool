@@ -97,7 +97,17 @@ export default function InstallationCard({ installation, summary, items, imageAt
             <div
               key={img.id}
               className="thumb"
+              role="button"
+              tabIndex={0}
+              aria-label={`查看图片 ${img.original_name || ''}`}
               onClick={(e) => { e.stopPropagation(); onImageClick?.(images, idx); }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onImageClick?.(images, idx);
+                }
+              }}
             >
               {thumbnails[img.id] ? (
                 <img src={thumbnails[img.id]} alt={img.original_name} />
@@ -113,7 +123,17 @@ export default function InstallationCard({ installation, summary, items, imageAt
           {images.length > 4 && (
             <div
               className="thumb-more"
+              role="button"
+              tabIndex={0}
+              aria-label={`查看全部 ${images.length} 张图片`}
               onClick={(e) => { e.stopPropagation(); onImageClick?.(images, 4); }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onImageClick?.(images, 4);
+                }
+              }}
             >
               +{images.length - 4}
             </div>

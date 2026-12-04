@@ -263,7 +263,7 @@ export default function Dashboard() {
             <span className="label-sub">(不含合同外)</span>
             {shipmentAlarm && (
               <span className="value-alarm" title={`发货产值已达合同金额的 ${Math.round((stats.shipmentValue / selectedContract.contract_amount) * 100)}%`}>
-                <IconAlert size={13} />
+                <IconAlert size={12} />
               </span>
             )}
           </div>
@@ -284,11 +284,11 @@ export default function Dashboard() {
         </div>
         <div className="stat-card">
           <div className="label">安装产值</div>
-          <div className="value orange">{formatCurrency(stats.installValue)}</div>
+          <div className="value green">{formatCurrency(stats.installValue)}</div>
         </div>
         <div className="stat-card">
           <div className="label">外协成本</div>
-          <div className="value red">{formatCurrency(stats.outsourceCost)}</div>
+          <div className="value amber">{formatCurrency(stats.outsourceCost)}</div>
         </div>
       </div>
 
@@ -299,7 +299,8 @@ export default function Dashboard() {
             发货进度: {formatCurrency(stats.shipmentValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}
             {shipmentAlarm && (
               <span className="progress-alarm">
-                ⚠️ 已达 {Math.round((stats.shipmentValue / selectedContract.contract_amount) * 100)}%
+                <span className="icon icon-sm"><IconAlert /></span>
+                已达 {Math.round((stats.shipmentValue / selectedContract.contract_amount) * 100)}%
               </span>
             )}
           </div>

@@ -3,6 +3,7 @@ import ShipmentCard from './ShipmentCard';
 import ShipmentDetailModal from './ShipmentDetailModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
+import { IconAlert, IconInfo } from './Icons';
 
 export default function ShipmentsTab({ contractId, items, onDataChange }) {
   const [shipments, setShipments] = useState([]);
@@ -666,7 +667,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
         <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{editingId ? '编辑发货' : '发货录入'}</span>
-            <button className="btn btn-sm" onClick={() => setShowModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
           </div>
 
           <div className="form-row">
@@ -814,7 +815,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
         <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择合同清单项</span>
-            <button className="btn btn-sm" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
+            <button className="modal-close" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
           </div>
           <input
             type="text"
@@ -892,7 +893,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
         <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择发货记录 — 导出到货确认单</span>
-            <button className="btn btn-sm" onClick={() => setShowConfirmModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowConfirmModal(false)}>✕</button>
           </div>
 
           <table style={{ fontSize: 12, marginTop: 12 }}>
@@ -967,7 +968,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
         <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>预览导入数据 — 发货记录</span>
-            <button className="btn btn-sm" onClick={() => setShowImportPreview(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowImportPreview(false)}>✕</button>
           </div>
 
           <div style={{ marginBottom: 12, fontSize: 13 }}>
@@ -975,8 +976,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
           </div>
 
           {overflowWarnings.length > 0 && (
-            <div style={{ marginBottom: 12, padding: '8px 12px', background: '#ffebee', border: '1px solid #ef5350', borderRadius: 4, fontSize: 12 }}>
-              <div style={{ fontWeight: 600, color: '#c62828', marginBottom: 4 }}>🔴 超合同量（以下记录将被拒绝导入）：</div>
+            <div className="alert-block alert-block-danger">
+              <div className="alert-block-title">
+                <span className="icon icon-sm"><IconAlert /></span>
+                超合同量（以下记录将被拒绝导入）：
+              </div>
               {overflowWarnings.map((w, i) => (
                 <div key={i} style={{ marginBottom: 2 }}>
                   {w.date} — <strong>{w.itemName}</strong>：已发 {w.shipped}，本次导入 {w.importing}，
@@ -987,8 +991,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
           )}
 
           {nameWarnings.length > 0 && (
-            <div style={{ marginBottom: 12, padding: '8px 12px', background: '#e3f2fd', border: '1px solid #2196f3', borderRadius: 4, fontSize: 12 }}>
-              <div style={{ fontWeight: 600, color: '#1565c0', marginBottom: 4 }}>ℹ️ 物料名称不匹配（不阻塞导入）：</div>
+            <div className="alert-block alert-block-info">
+              <div className="alert-block-title">
+                <span className="icon icon-sm"><IconInfo /></span>
+                物料名称不匹配（不阻塞导入）：
+              </div>
               {nameWarnings.map((w, i) => (
                 <div key={i}>第 {w.row} 行：预期「{w.itemName}」，Excel 中为「{w.rowName}」</div>
               ))}

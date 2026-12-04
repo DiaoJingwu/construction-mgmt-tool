@@ -411,7 +411,9 @@ describe('Scenario: 外协记录tab页', () => {
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
     expect(screen.getByTestId('drop-zone')).toBeInTheDocument();
-    expect(screen.getByText('+ 上传图片')).toBeInTheDocument();
+    // 上传入口已合并到拖拽区（单独的「+ 上传图片」按钮已移除），拖拽区本身可点击
+    expect(screen.queryByText('+ 上传图片')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drop-zone')).toHaveAttribute('role', 'button');
   });
 
   it('有图片时显示缩略图', async () => {

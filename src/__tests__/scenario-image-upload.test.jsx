@@ -38,7 +38,7 @@ describe('Scenario: 图片上传与删除', () => {
     jest.clearAllMocks();
   });
 
-  it('点击 + 上传图片 触发文件选择并插入 attachments', async () => {
+  it('点击拖拽区触发文件选择并插入 attachments', async () => {
     setupMocks(
       [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }],
       { 1: [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }] }
@@ -51,7 +51,8 @@ describe('Scenario: 图片上传与删除', () => {
     fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
 
-    fireEvent.click(screen.getByText(/\+ 上传图片/));
+    // 上传入口已合并到拖拽区（单独的「+ 上传图片」按钮已移除），点击拖拽区等价
+    fireEvent.click(screen.getByTestId('drop-zone'));
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO attachments'),

@@ -192,7 +192,7 @@ describe('ShipmentDetailModal', () => {
       { id: 21, file_type: 'image', file_path: '/img/2.png', original_name: 'img2.png' },
     ];
 
-    it('shows "+ 上传图片" button', () => {
+    it('图片库提供可点击的拖拽上传区（不再有独立的上传按钮）', () => {
       render(
         <ShipmentDetailModal
           shipment={baseShipment}
@@ -207,7 +207,8 @@ describe('ShipmentDetailModal', () => {
           onOpenFile={noop}
         />
       );
-      expect(screen.getByText(/\+ 上传图片/)).toBeInTheDocument();
+      expect(screen.queryByText(/\+ 上传图片/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('drop-zone')).toHaveAttribute('role', 'button');
     });
 
     it('renders thumbnails for each image attachment', () => {
@@ -274,7 +275,7 @@ describe('ShipmentDetailModal', () => {
       window.api.webUtils.getPathForFile.mockImplementation((f) => f?.path || '');
     });
 
-    it('clicking "+ 上传图片" opens file picker and calls onUploadImages', async () => {
+    it('clicking 拖拽区 opens file picker and calls onUploadImages', async () => {
       window.api.file.selectFiles.mockResolvedValueOnce(['C:\\fake\\img.png']);
       const handleUploadImages = jest.fn();
       render(
@@ -291,7 +292,7 @@ describe('ShipmentDetailModal', () => {
           onOpenFile={noop}
         />
       );
-      fireEvent.click(screen.getByText(/\+ 上传图片/));
+      fireEvent.click(screen.getByTestId('drop-zone'));
       await new Promise(r => setTimeout(r, 0));
       expect(handleUploadImages).toHaveBeenCalledWith([{ name: 'img.png', path: 'C:\\fake\\img.png' }]);
     });

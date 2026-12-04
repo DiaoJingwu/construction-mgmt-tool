@@ -51,6 +51,37 @@
   --color-ring: #1e40af;
   --color-scrim: rgba(15, 23, 42, 0.5);
 
+  /* ---- 文本级语义色（浅底上的深字，保证 ≥4.5:1）---- */
+  --color-success-text: #1b5e20;       /* 绿底文字 */
+  --color-success-border: #c8e6c9;    /* 绿底描边 */
+  --color-warning-text: #8a4b00;       /* 黄底文字 */
+  --color-accent-orange-bg: #fff3e0;   /* 橙底（安装 / 外协标记）*/
+  --color-accent-orange-text: #a63e00; /* 橙底文字 */
+  --color-info-text: #075985;          /* 蓝底文字 */
+  --color-info-text-strong: #1565c0;   /* 蓝底强调文字（矩阵表 / 合同外）*/
+
+  /* ---- 清单项标记色（合同外 / 增补），与 utils/marker.js 同源 ---- */
+  --color-marker-outside-text: #1565c0;
+  --color-marker-outside-bg: #e3f2fd;
+  --color-marker-supplement-text: #f57f17;
+  --color-marker-supplement-bg: #fffde7;
+
+  /* ---- 焦点环 ---- */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-shadow: 0 0 0 3px rgba(30, 64, 175, 0.12);
+  --focus-ring-shadow-danger: 0 0 0 3px rgba(198, 40, 40, 0.12);
+
+  /* ---- 浮层 / 灯箱 ---- */
+  --color-overlay-light: rgba(255, 255, 255, 0.15);
+  --color-overlay-light-hover: rgba(255, 255, 255, 0.3);
+  --color-overlay-muted: rgba(255, 255, 255, 0.12);
+  --color-overlay-muted-hover: rgba(255, 255, 255, 0.28);
+  --color-overlay-scrim: rgba(0, 0, 0, 0.5);
+  --color-overlay-badge: rgba(15, 23, 42, 0.62);
+  --color-overlay-badge-hover: rgba(15, 23, 42, 0.78);
+  --color-overlay-error: #ff8a80;
+
   /* ---- 间距（4/8 节奏，密度档 = 仪表盘）---- */
   --space-1: 4px;
   --space-2: 8px;
@@ -84,6 +115,12 @@
   --text-lg: 16px;
   --text-xl: 20px;
   --text-2xl: 26px;
+
+  /* ---- 图标尺寸（与正文解耦：图标大小不随字号漂移）---- */
+  --icon-sm: 12px;
+  --icon-md: 14px;
+  --icon-lg: 20px;
+  --color-icon-placeholder: #64748b; /* 空态占位图标（可见但不抢眼）*/
 
   /* ---- 动效 ---- */
   --duration-fast: 120ms;
@@ -164,7 +201,7 @@ a:hover {
   height: 52px;
   padding: 0 var(--space-6);
   background: linear-gradient(180deg, var(--color-primary) 0%, var(--color-primary-active) 100%);
-  color: #fff;
+  color: var(--color-on-primary);
   box-shadow: var(--shadow-md);
 }
 
@@ -172,7 +209,7 @@ a:hover {
   font-size: var(--text-lg);
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: #fff;
+  color: var(--color-on-primary);
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -393,6 +430,9 @@ tbody tr:last-child td {
 }
 
 .modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -409,6 +449,9 @@ tbody tr:last-child td {
 }
 
 .modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
@@ -429,6 +472,18 @@ tbody tr:last-child td {
   padding: var(--space-3) 0 0;
   background: var(--color-surface);
   border-top: 1px solid var(--color-divider);
+}
+
+/* 表单弹窗（发货/安装/外协录入、选择器、导入预览）：
+   内容直接挂在 .modal-content 下，没有 .modal-body 包裹，
+   字段会贴着弹窗边缘。这里补左右内边距，header 与底部操作条保持满幅。*/
+.modal-content:not(:has(.modal-body)) > *:not(.modal-header):not(.form-actions) {
+  margin-left: var(--space-5);
+  margin-right: var(--space-5);
+}
+/* 表单弹窗的操作条贴底时按钮会压到弹窗边缘，这里补足上下内边距 */
+.modal-content:not(:has(.modal-body)) > .form-actions {
+  padding: var(--space-3) var(--space-5) var(--space-4);
 }
 
 .modal-sm {
@@ -505,11 +560,22 @@ tbody tr:last-child td {
 .form-group textarea:focus,
 .form-input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.12);
+  box-shadow: var(--focus-ring-shadow);
 }
 .form-group textarea {
   resize: vertical;
   min-height: 64px;
+}
+/* 勾选框不套用输入框尺寸：min-height:32px 会把行高撑到 32px，
+   同行文字被挤到下一行，视觉上像"复选框与文案分成两行"。*/
+.form-group input[type='checkbox'],
+.form-group input[type='radio'] {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  accent-color: var(--color-primary);
+  vertical-align: middle;
 }
 .form-group input:disabled,
 .form-group select:disabled,
@@ -553,7 +619,7 @@ tbody tr:last-child td {
 }
 .select-control:focus-visible {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.12);
+  box-shadow: var(--focus-ring-shadow);
 }
 
 /* ==========================================================================
@@ -608,15 +674,15 @@ tbody tr:last-child td {
 }
 .tag-green {
   background: var(--color-success-soft);
-  color: #1b5e20;
+  color: var(--color-success-text);
 }
 .tag-yellow {
   background: var(--color-warning-soft);
-  color: #8a4b00;
+  color: var(--color-warning-text);
 }
 .tag-orange {
-  background: #fff3e0;
-  color: #a63e00;
+  background: var(--color-accent-orange-bg);
+  color: var(--color-accent-orange-text);
 }
 .tag-gray {
   background: var(--color-surface-muted);
@@ -625,7 +691,7 @@ tbody tr:last-child td {
 }
 .tag-blue {
   background: var(--color-info-soft);
-  color: #075985;
+  color: var(--color-info-text);
 }
 .tag-red {
   background: var(--color-danger-soft);
@@ -650,6 +716,10 @@ tbody tr:last-child td {
   gap: var(--space-2);
   align-items: center;
   flex-wrap: wrap;
+}
+/* 只有一个子组时也要靠右（如报表页的「导出Excel」）*/
+.toolbar-right {
+  margin-left: auto;
 }
 
 /* ==========================================================================
@@ -704,7 +774,8 @@ tbody tr:last-child td {
 .stat-card .value.green {
   color: var(--color-success);
 }
-.stat-card .value.orange {
+/* 琥珀 = 成本/支出。红色（danger）只用于告警与危险操作，不表示普通指标。*/
+.stat-card .value.amber {
   color: var(--color-accent);
 }
 .stat-card .value.red {
@@ -712,6 +783,9 @@ tbody tr:last-child td {
 }
 
 .stat-card .value-alarm {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
   color: var(--color-danger);
   font-size: var(--text-xs);
   font-weight: 600;
@@ -738,6 +812,9 @@ tbody tr:last-child td {
   margin-bottom: var(--space-1);
 }
 .progress-label .progress-alarm {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   color: var(--color-danger);
   font-weight: 600;
 }
@@ -767,7 +844,7 @@ tbody tr:last-child td {
   margin-bottom: var(--space-3);
 }
 .empty-state .empty-icon {
-  color: var(--color-border-strong);
+  color: var(--color-icon-placeholder);
   margin-bottom: var(--space-2);
 }
 
@@ -779,6 +856,12 @@ tbody tr:last-child td {
   padding: var(--space-10);
   color: var(--color-text-muted);
   font-size: var(--text-base);
+}
+
+/* 空态 / 加载态嵌在 .card 里时，避免两套 padding 叠加（16px + 40px 过重）*/
+.card.empty-state,
+.card.loading-state {
+  padding: var(--space-6);
 }
 
 /* ==========================================================================
@@ -856,8 +939,8 @@ tbody tr:last-child td {
   right: var(--space-6);
   width: 40px;
   height: 40px;
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
+  background: var(--color-overlay-light);
+  color: var(--color-on-primary);
   border: none;
   border-radius: 50%;
   cursor: pointer;
@@ -868,7 +951,7 @@ tbody tr:last-child td {
   transition: background-color var(--duration-fast) var(--ease);
 }
 .image-viewer-close:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: var(--color-overlay-light-hover);
 }
 .image-viewer-nav {
   position: absolute;
@@ -876,8 +959,8 @@ tbody tr:last-child td {
   transform: translateY(-50%);
   width: 44px;
   height: 44px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  background: var(--color-overlay-muted);
+  color: var(--color-on-primary);
   border: none;
   border-radius: 50%;
   cursor: pointer;
@@ -888,7 +971,7 @@ tbody tr:last-child td {
   transition: background-color var(--duration-fast) var(--ease);
 }
 .image-viewer-nav:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: var(--color-overlay-muted-hover);
 }
 .image-viewer-nav:disabled {
   opacity: 0.25;
@@ -905,9 +988,9 @@ tbody tr:last-child td {
   top: var(--space-5);
   left: 50%;
   transform: translateX(-50%);
-  color: #fff;
+  color: var(--color-on-primary);
   font-size: var(--text-md);
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--color-overlay-scrim);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-pill);
   font-variant-numeric: tabular-nums;
@@ -918,7 +1001,7 @@ tbody tr:last-child td {
   font-size: var(--text-lg);
 }
 .image-viewer-error {
-  color: #ff8a80;
+  color: var(--color-overlay-error);
   font-size: var(--text-md);
   text-align: center;
 }
@@ -972,7 +1055,7 @@ tbody tr:last-child td {
 }
 .credential-search-input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.12);
+  box-shadow: var(--focus-ring-shadow);
 }
 .credential-count {
   font-size: var(--text-sm);
@@ -1240,7 +1323,42 @@ tbody tr:last-child td {
 }
 
 /* ==========================================================================
+   提示块（导入预览等处的告警 / 说明）
+   ========================================================================== */
+.alert-block {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-3);
+}
+.alert-block-danger {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger);
+}
+.alert-block-info {
+  background: var(--color-info-soft);
+  border-color: var(--color-info);
+}
+.alert-block-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+  margin-bottom: var(--space-1);
+}
+.alert-block-danger .alert-block-title {
+  color: var(--color-danger);
+}
+.alert-block-info .alert-block-title {
+  color: var(--color-info-text-strong);
+}
+
+/* ==========================================================================
    图标（内联 SVG，统一 1.5px 描边）
+   注意：.icon svg 用 1em 接管尺寸，所以放在 .icon 容器里的图标由
+   .icon-sm / .icon-md / .icon-lg 决定大小，SVG 自身的 size 属性不生效；
+   裸用（不在 .icon 内）时才由 size 属性决定。两者不要混用同一档位。
    ========================================================================== */
 .icon {
   display: inline-flex;
@@ -1255,13 +1373,13 @@ tbody tr:last-child td {
   height: 1em;
 }
 .icon-sm {
-  font-size: var(--text-sm);
+  font-size: var(--icon-sm);
 }
 .icon-md {
-  font-size: var(--text-md);
+  font-size: var(--icon-md);
 }
 .icon-lg {
-  font-size: var(--text-xl);
+  font-size: var(--icon-lg);
 }
 
 /* ==========================================================================
@@ -1346,12 +1464,16 @@ tbody tr:last-child td {
 .modal-divider {
   border: none;
   border-top: 1px solid var(--color-divider);
-  margin: var(--space-4) 0;
+  /* 段间距由 .modal-section 的 margin-bottom 提供，这里只补下半段，避免 32px 断层 */
+  margin: 0 0 var(--space-4);
 }
 
 .detail-table {
   width: 100%;
   font-size: var(--text-sm);
+  /* 固定列宽：auto 布局下长规格文本会把该列撑到整表一半，
+     fixed 后各列均分，比例可控（配合 .cell-ellipsis 截断超长文本）*/
+  table-layout: fixed;
 }
 .detail-table th,
 .detail-table td {
@@ -1361,16 +1483,17 @@ tbody tr:last-child td {
   position: static;
 }
 
+/* 附件容器：中性底（绿色是「已确认/已结算」的状态语义，不占用容器底色）*/
 .file-chip {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  background: var(--color-success-soft);
-  border: 1px solid #c8e6c9;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   font-size: var(--text-base);
-  color: #1b5e20;
+  color: var(--color-text);
   word-break: break-all;
 }
 
@@ -1400,7 +1523,7 @@ tbody tr:last-child td {
   height: 24px;
   border-radius: 50%;
   background: var(--color-danger-solid);
-  color: #fff;
+  color: var(--color-on-danger-solid);
   border: none;
   cursor: pointer;
   font-size: var(--text-md);
@@ -1423,9 +1546,18 @@ tbody tr:last-child td {
   text-align: center;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+  cursor: pointer;
   transition: border-color var(--duration-base) var(--ease),
     background-color var(--duration-base) var(--ease),
     color var(--duration-base) var(--ease);
+}
+.drop-zone:hover {
+  border-color: var(--color-primary-border);
+  color: var(--color-text-secondary);
+}
+.drop-zone:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 .drop-zone.is-over {
   border-color: var(--color-primary);
@@ -1475,7 +1607,7 @@ tbody tr:last-child td {
 .matrix-table th {
   background: var(--color-info-soft);
   text-align: center;
-  color: #075985;
+  color: var(--color-info-text);
 }
 .matrix-table td {
   text-align: center;
@@ -1498,7 +1630,7 @@ tbody tr:last-child td {
   background: transparent;
 }
 .cell-info {
-  color: #1565c0;
+  color: var(--color-info-text-strong);
 }
 
 /* ==========================================================================
@@ -1576,6 +1708,11 @@ tbody tr:last-child td {
   padding-top: var(--space-2);
   border-top: 1px solid var(--color-divider);
 }
+/* 缩略图下方已有分隔线，footer 不再重复画一条 */
+.card-thumbs + .record-card-footer {
+  border-top: none;
+  padding-top: var(--space-1);
+}
 .thumb {
   width: 56px;
   height: 56px;
@@ -1584,6 +1721,14 @@ tbody tr:last-child td {
   background: var(--color-surface-muted);
   cursor: pointer;
   flex-shrink: 0;
+  transition: box-shadow var(--duration-fast) var(--ease);
+}
+.thumb:hover {
+  box-shadow: 0 0 0 2px var(--color-primary-border);
+}
+.thumb:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 .thumb img {
   width: 100%;
@@ -1608,8 +1753,8 @@ tbody tr:last-child td {
   width: 56px;
   height: 56px;
   border-radius: var(--radius-sm);
-  background: rgba(15, 23, 42, 0.62);
-  color: #fff;
+  background: var(--color-overlay-badge);
+  color: var(--color-on-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1619,7 +1764,7 @@ tbody tr:last-child td {
   flex-shrink: 0;
 }
 .thumb-more:hover {
-  background: rgba(15, 23, 42, 0.78);
+  background: var(--color-overlay-badge-hover);
 }
 
 .record-card-footer {
@@ -1631,18 +1776,19 @@ tbody tr:last-child td {
 /* ==========================================================================
    合同详情页
    ========================================================================== */
+/* 返回总览：复用次级按钮外观（.btn .btn-sm：边框 + 圆角 + 中性文字），
+   与全站按钮语言一致；hover 变主色，不再用下划线做反馈 */
 .back-link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  color: var(--color-primary);
-  font-size: var(--text-base);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
   font-weight: 500;
-  transition: color var(--duration-fast) var(--ease);
 }
 .back-link:hover {
-  color: var(--color-primary-hover);
-  text-decoration: underline;
+  text-decoration: none;
+  opacity: 1;
 }
 
 .page-title-row {
@@ -1670,14 +1816,22 @@ tbody tr:last-child td {
 .item-table th.col-check,
 .item-table td.col-check,
 .mini-table th.col-check,
-.mini-table td.col-check {
+.mini-table td.col-check,
+.detail-table th.col-check,
+.detail-table td.col-check,
+.matrix-table th.col-check,
+.matrix-table td.col-check {
   width: 56px;
   text-align: center;
 }
 .item-table th.col-right,
 .item-table td.col-right,
 .mini-table th.col-right,
-.mini-table td.col-right {
+.mini-table td.col-right,
+.detail-table th.col-right,
+.detail-table td.col-right,
+.matrix-table th.col-right,
+.matrix-table td.col-right {
   text-align: right;
 }
 .item-table th.col-actions {
@@ -1703,17 +1857,32 @@ tbody tr:last-child td {
   color: var(--color-text-secondary);
 }
 
-.item-table td.cell-strong {
+.item-table td.cell-strong,
+.detail-table td.cell-strong,
+.mini-table td.cell-strong,
+.matrix-table td.cell-strong {
   font-weight: 500;
   color: var(--color-text);
 }
-.item-table td.cell-muted {
+.item-table td.cell-muted,
+.detail-table td.cell-muted,
+.mini-table td.cell-muted,
+.matrix-table td.cell-muted {
   color: var(--color-text-muted);
 }
-.item-table td.cell-ellipsis {
+/* 长文本列截断（规格型号 / 备注 / 设备名）——限制列宽，避免整表被撑宽、
+   单行行高暴涨到与其余行不一致 */
+.item-table td.cell-ellipsis,
+.detail-table td.cell-ellipsis,
+.mini-table td.cell-ellipsis,
+.matrix-table td.cell-ellipsis {
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 短分类不换行（避免长规格文本把窄列挤成两行）*/
+.cell-nowrap {
   white-space: nowrap;
 }
 
@@ -1736,8 +1905,8 @@ tbody tr:last-child td {
   color: var(--color-text);
 }
 .footer-row-outside {
-  background: #e3f2fd;
-  color: #1565c0;
+  background: var(--color-marker-outside-bg);
+  color: var(--color-marker-outside-text);
 }
 .footer-row-total {
   background: var(--color-surface-muted);
@@ -1784,7 +1953,7 @@ tbody tr:last-child td {
 }
 .confirm-input:focus {
   border-color: var(--color-danger);
-  box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.12);
+  box-shadow: var(--focus-ring-shadow-danger);
 }
 
 /* ==========================================================================

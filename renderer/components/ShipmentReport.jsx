@@ -170,8 +170,8 @@ export default function ShipmentReport({ contractId, items }) {
               return (
                 <tr key={item.id}>
                   <td>{idx + 1}</td>
-                  <td className="cell-name">{item.name}</td>
-                  <td className="cell-muted">{item.spec}</td>
+                  <td className="cell-name cell-ellipsis" title={item.name}>{item.name}</td>
+                  <td className="cell-muted cell-ellipsis" title={item.spec || ''}>{item.spec}</td>
                   <td>{item.unit}</td>
                   <td>{item.quantity}</td>
                   <td>{formatCurrency(item.unit_price)}</td>

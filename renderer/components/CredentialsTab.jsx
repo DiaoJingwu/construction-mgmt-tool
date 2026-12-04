@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { IconSearch, IconPlus, IconPencil, IconTrash, IconCopy, IconPaperclip, IconDownload, IconUpload, IconChevronRight } from './Icons';
+import { IconSearch, IconPlus, IconPencil, IconTrash, IconCopy, IconPaperclip, IconDownload, IconUpload, IconChevronRight, IconNote, IconFileText } from './Icons';
 
 export default function CredentialsTab({ contractId, onDataChange }) {
   const [platforms, setPlatforms] = useState([]);
@@ -502,7 +502,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
       <div>
         <div className="credential-toolbar">
           <div className="credential-search-wrap">
-            <span className="credential-search-icon"><IconSearch size={15} /></span>
+            <span className="credential-search-icon"><IconSearch size={16} /></span>
             <input
               className="credential-search-input"
               type="text"
@@ -514,7 +514,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
           <span className="credential-count">共 0 个平台 · 0 个账号</span>
           <div className="toolbar-spacer" />
           <button className="btn" onClick={handleDownloadTemplate}>
-            <span className="icon icon-sm"><IconDownload /></span>下载模板
+            <span className="icon icon-sm"><IconFileText /></span>下载模板
           </button>
           <button className="btn" onClick={handleImport}>
             <span className="icon icon-sm"><IconUpload /></span>导入Excel
@@ -522,9 +522,16 @@ export default function CredentialsTab({ contractId, onDataChange }) {
           <button className="btn" onClick={handleExport}>
             <span className="icon icon-sm"><IconDownload /></span>导出Excel
           </button>
+          <button className="btn btn-primary" onClick={openAddModal}>
+            <span className="icon icon-sm"><IconPlus /></span>新增平台
+          </button>
         </div>
         <div className="empty-state">
+          <div className="empty-icon icon icon-lg"><IconNote /></div>
           <p>暂无账号密码记录</p>
+          <button className="btn btn-primary" onClick={openAddModal}>
+            <span className="icon icon-sm"><IconPlus /></span>新增平台
+          </button>
         </div>
         {renderModal()}
         {renderDeleteConfirm()}
@@ -537,7 +544,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
       {/* Toolbar */}
       <div className="credential-toolbar">
         <div className="credential-search-wrap">
-          <span className="credential-search-icon"><IconSearch size={15} /></span>
+          <span className="credential-search-icon"><IconSearch size={16} /></span>
           <input
             className="credential-search-input"
             type="text"
@@ -549,7 +556,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
         <span className="credential-count">共 {platforms.length} 个平台 · {totalAccountCount} 个账号</span>
         <div className="toolbar-spacer" />
         <button className="btn" onClick={handleDownloadTemplate}>
-            <span className="icon icon-sm"><IconDownload /></span>下载模板
+            <span className="icon icon-sm"><IconFileText /></span>下载模板
           </button>
         <button className="btn" onClick={handleImport}>
             <span className="icon icon-sm"><IconUpload /></span>导入Excel

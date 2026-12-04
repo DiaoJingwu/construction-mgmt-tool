@@ -140,13 +140,13 @@ export default function OutsourceDetailModal({
                     <td>
                       <span className="tag tag-gray">{it.category}</span>
                     </td>
-                    <td>{it.name}</td>
+                    <td className="cell-ellipsis" title={it.name}>{it.name}</td>
                     <td className="col-right num">{it.quantity}</td>
                     <td className="col-right num">{formatCurrency(it.unit_price)}</td>
                     <td className="col-right num cell-strong">{formatCurrency(it.total_price)}</td>
-                    <td className="cell-muted">{it.spec || '-'}</td>
+                    <td className="cell-muted cell-ellipsis" title={it.spec || ''}>{it.spec || '-'}</td>
                     <td>{it.unit || '-'}</td>
-                    <td className="cell-muted">{it.remark || '-'}</td>
+                    <td className="cell-muted cell-ellipsis" title={it.remark || ''}>{it.remark || '-'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -214,12 +214,7 @@ export default function OutsourceDetailModal({
 
           {/* Section 4: 图片库 */}
           <section className="modal-section">
-            <div className="modal-section-title">
-              <h4>图片库</h4>
-              <button className="btn btn-sm" onClick={handleClickUpload}>
-                + 上传图片
-              </button>
-            </div>
+            <h4 className="modal-section-title">图片库</h4>
             {imageAttachments.length > 0 ? (
               <div className="gallery-grid">
                 {imageAttachments.map(img => (
@@ -247,6 +242,15 @@ export default function OutsourceDetailModal({
             ) : null}
             <div
               data-testid="drop-zone"
+              role="button"
+              tabIndex={0}
+              onClick={handleClickUpload}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleClickUpload();
+                }
+              }}
               onDrop={handleDrop}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}

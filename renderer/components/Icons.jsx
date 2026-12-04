@@ -128,6 +128,16 @@ export function IconAlert({ size }) {
   );
 }
 
+export function IconInfo({ size }) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5" />
+      <path d="M12 7.5h.01" />
+    </Svg>
+  );
+}
+
 export function IconChevronLeft({ size }) {
   return (
     <Svg size={size}>

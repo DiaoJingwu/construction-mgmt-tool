@@ -71,10 +71,10 @@ describe('场景 2.6 统计卡片 - 安装产值 / 外协成本', () => {
     const installLabel = screen.getByText('安装产值');
     expect(installLabel).toBeInTheDocument();
 
-    // 安装产值卡片 .value.orange 元素内文本应为 "250"
+    // 安装产值卡片 .value.green 元素内文本应为 "250"
     const installCard = installLabel.closest('.stat-card');
     expect(installCard).not.toBeNull();
-    const installValue = installCard.querySelector('.value.orange');
+    const installValue = installCard.querySelector('.value.green');
     expect(installValue).not.toBeNull();
     expect(installValue.textContent).toBe('250');
 
@@ -92,7 +92,7 @@ describe('场景 2.6 统计卡片 - 安装产值 / 外协成本', () => {
 
     const outsourceCard = outsourceLabel.closest('.stat-card');
     expect(outsourceCard).not.toBeNull();
-    const outsourceValue = outsourceCard.querySelector('.value.red');
+    const outsourceValue = outsourceCard.querySelector('.value.amber');
     expect(outsourceValue).not.toBeNull();
     expect(outsourceValue.textContent).toBe('800');
 
