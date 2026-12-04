@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { IconChevronLeft, IconChevronRight } from './Icons';
 
 const PRELOAD_ADJACENT = 1; // preload this many images ahead/behind
 
@@ -122,7 +123,7 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
           onClick={(e) => { e.stopPropagation(); goPrev(); }}
           disabled={currentIndex === 0}
           aria-label="上一张"
-        >‹</button>
+        ><IconChevronLeft size={22} /></button>
       )}
 
       {hasMultiple && (
@@ -131,17 +132,17 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
           onClick={(e) => { e.stopPropagation(); goNext(); }}
           disabled={currentIndex === images.length - 1}
           aria-label="下一张"
-        >›</button>
+        ><IconChevronRight size={22} /></button>
       )}
 
-      <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="image-viewer-stage" onClick={e => e.stopPropagation()}>
         {loading && !imageUrl && !hasError ? (
           <div className="image-viewer-loader">加载中...</div>
         ) : hasError ? (
           <div className="image-viewer-error">
             图片加载失败
             {images[currentIndex]?.name && (
-              <div style={{ marginTop: 4, fontSize: 12, opacity: 0.7 }}>{images[currentIndex].name}</div>
+              <div className="image-viewer-error-detail">{images[currentIndex].name}</div>
             )}
           </div>
         ) : imageUrl ? (

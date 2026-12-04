@@ -7,7 +7,7 @@
  * 成功判据：
  *   - 弹窗可见，输入框可输入
  *   - 点「取消」按钮可关闭弹窗
- *   - 点遮罩（弹窗外灰色区域）可关闭
+ *   - 点遮罩（弹窗外灰色区域）不关闭弹窗
  *   - 点弹窗右上角 ✕ 可关闭
  *   - 按 Esc 无效（已知行为，未监听 keydown）
  *
@@ -91,7 +91,7 @@ describe('场景 1.3：新建项目引导', () => {
     expect(screen.queryByPlaceholderText(/项目名称/)).not.toBeInTheDocument();
   });
 
-  test('1.3.6 点遮罩（modal-overlay）可关闭弹窗', async () => {
+  test('1.3.6 点遮罩（modal-overlay）不关闭弹窗', async () => {
     await openNewProjectModal();
     // 确认弹窗可见
     expect(screen.getByText(/请输入项目名称/)).toBeInTheDocument();
@@ -99,8 +99,9 @@ describe('场景 1.3：新建项目引导', () => {
     const overlay = document.querySelector('.modal-overlay');
     expect(overlay).toBeTruthy();
     fireEvent.click(overlay);
-    // 弹窗消失
-    expect(screen.queryByText(/请输入项目名称/)).not.toBeInTheDocument();
+    // 弹窗仍在：遮罩点击不再触发关闭，只有 ✕ 可关
+    expect(screen.getByText(/请输入项目名称/)).toBeInTheDocument();
+    expect(document.querySelector('.modal-overlay')).toBeTruthy();
   });
 
   test('1.3.7 点击 modal-content 内部不会关闭弹窗（事件 stopPropagation）', async () => {

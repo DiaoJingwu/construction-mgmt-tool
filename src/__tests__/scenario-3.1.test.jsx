@@ -8,7 +8,7 @@
  * 成功判据：
  *  - 空状态可见
  *  - 点「新增清单项」打开弹窗
- *  - 点弹窗遮罩可关闭弹窗（且未保存数据丢弃）
+ *  - 点弹窗遮罩不关闭弹窗（仅 ✕ 关闭按钮可关闭）
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -104,7 +104,7 @@ describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
     expect(screen.getByRole('button', { name: '✕' })).toBeInTheDocument();
   });
 
-  test('点击弹窗遮罩关闭弹窗，且未保存的数据被丢弃', async () => {
+  test('点击弹窗遮罩不关闭弹窗，未保存的数据保留', async () => {
     renderContractDetail();
     await screen.findByText(/暂无清单项/);
 
@@ -123,10 +123,49 @@ describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
       expect(screen.getByRole('button', { name: '保存' })).not.toBeDisabled();
     });
 
-    // 点击遮罩关闭弹窗（modal-overlay 上有 onClick={() => setShowItemModal(false)}）
+    // 点击遮罩：不应关闭弹窗
     const overlay = document.querySelector('.modal-overlay');
     expect(overlay).not.toBeNull();
     fireEvent.click(overlay);
+
+    // 弹窗应仍然保留
+    await waitFor(() => {
+      expect(document.querySelector('.modal-overlay')).not.toBeNull();
+    });
+    expect(document.querySelector('.modal-content')).not.toBeNull();
+
+    // 输入内容仍在（未被丢弃）
+    expect(screen.getByPlaceholderText(/请输入设备名称/).value).toBe('临时输入未保存');
+
+    // 数据库不应被写入任何 INSERT/UPDATE
+    const runCalls = window.api.db.run.mock.calls;
+    runCalls.forEach(([sql]) => {
+      expect(sql).not.toMatch(/INSERT INTO contract_items/i);
+      expect(sql).not.toMatch(/UPDATE contract_items/i);
+    });
+  });
+
+  test('点击 ✕ 关闭弹窗，未保存的数据被丢弃', async () => {
+    renderContractDetail();
+    await screen.findByText(/暂无清单项/);
+
+    // 打开弹窗
+    const addBtn = screen.getByRole('button', { name: '新增清单项' });
+    fireEvent.click(addBtn);
+
+    const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
+
+    // 在弹窗中输入设备名称（模拟用户输入了数据但未保存）
+    fireEvent.change(nameInput, { target: { value: '临时输入未保存' } });
+    expect(nameInput.value).toBe('临时输入未保存');
+
+    // 保存按钮应变为可点击（name 非空）
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '保存' })).not.toBeDisabled();
+    });
+
+    // 点击右上角 ✕ 关闭弹窗
+    fireEvent.click(screen.getByRole('button', { name: '✕' }));
 
     // 弹窗应被移除
     await waitFor(() => {

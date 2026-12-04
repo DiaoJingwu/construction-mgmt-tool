@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
+import { IconAlert } from '../components/Icons';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -39,7 +41,7 @@ export default function Dashboard() {
 
       const cid = selectedId || defaultId;
       if (cid) {
-        const [shipment, install, outsource, activity] = await Promise.all([
+        const [shipment, install, outsource, totalAll, activity] = await Promise.all([
           window.api.db.query(
             `SELECT COALESCE(SUM(si.quantity * ci.unit_price), 0) as total
              FROM shipment_items si JOIN contract_items ci ON si.item_id = ci.id
@@ -54,6 +56,9 @@ export default function Dashboard() {
             `SELECT COALESCE(SUM(total_amount), 0) as total FROM outsource_orders WHERE contract_id = ?`, [cid]
           ),
           window.api.db.query(
+            `SELECT COALESCE(SUM(total_price), 0) AS total FROM contract_items WHERE contract_id = ?`, [cid]
+          ),
+          window.api.db.query(
             `SELECT 'shipment' as type, record_date as date, doc_no as ref, created_at FROM shipments WHERE contract_id = ?
              UNION ALL SELECT 'installation' as type, record_date as date, '' as ref, created_at FROM installations WHERE contract_id = ?
              UNION ALL SELECT 'outsource' as type, order_date as date, outsourcer as ref, created_at FROM outsource_orders WHERE contract_id = ?
@@ -65,6 +70,7 @@ export default function Dashboard() {
           shipmentValue: shipment[0]?.total || 0,
           installValue: install[0]?.total || 0,
           outsourceCost: outsource[0]?.total || 0,
+          totalAmount: totalAll[0]?.total || 0,
         });
         setRecentActivity(activity);
       }
@@ -204,10 +210,16 @@ export default function Dashboard() {
 
   const selectedContract = contracts.find(c => c.id === selectedId);
 
+  // 发货产值 ≥ 合同金额 90% 触发告警（合同金额不含合同外项）
+  const shipmentAlarm = !!(
+    selectedContract?.contract_amount > 0 &&
+    stats.shipmentValue / selectedContract.contract_amount >= SHIPMENT_ALARM_THRESHOLD
+  );
+
   if (error) {
     return (
-      <div className="card" style={{ borderLeft: '4px solid #c62828' }}>
-        <p style={{ color: '#c62828' }}>数据库异常: {error}</p>
+      <div className="card card-danger">
+        <p className="card-error-text">数据库异常: {error}</p>
         <button className="btn btn-primary mt-8" onClick={loadData}>重试</button>
       </div>
     );
@@ -216,7 +228,7 @@ export default function Dashboard() {
   if (contracts.length === 0) {
     return (
       <div>
-        <div className="empty-state" style={{ marginTop: 60 }}>
+        <div className="empty-state">
           <p>暂无项目，点击新建</p>
           <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>新建项目</button>
         </div>
@@ -227,19 +239,18 @@ export default function Dashboard() {
 
   return (
     <div>
-      <div className="flex" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <div className="flex gap-8" style={{ alignItems: 'center' }}>
-          <select value={selectedId || ''} onChange={e => {
+      <div className="toolbar">
+        <div className="toolbar-left">
+          <select className="select-control" value={selectedId || ''} onChange={e => {
             const newId = Number(e.target.value);
             setSelectedId(newId);
             window.location.hash = `#/?contractId=${newId}`;
-          }}
-            style={{ padding: '6px 10px', border: '1px solid #d9d9d9', borderRadius: 4, fontSize: 14 }}>
+          }}>
             {contracts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <button className="btn btn-primary" onClick={() => navigate(`/contract/${selectedId}`)}>查看项目详情</button>
         </div>
-        <div className="flex gap-8">
+        <div className="toolbar-right">
           <button className="btn" onClick={handleExportReport}>导出项目报表</button>
           <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>新建项目</button>
         </div>
@@ -247,8 +258,25 @@ export default function Dashboard() {
 
       <div className="stat-cards">
         <div className="stat-card">
-          <div className="label">合同金额</div>
-          <div className="value blue">{formatCurrency(selectedContract?.contract_amount || 0)}</div>
+          <div className="label">
+            合同金额
+            <span className="label-sub">(不含合同外)</span>
+            {shipmentAlarm && (
+              <span className="value-alarm" title={`发货产值已达合同金额的 ${Math.round((stats.shipmentValue / selectedContract.contract_amount) * 100)}%`}>
+                <IconAlert size={13} />
+              </span>
+            )}
+          </div>
+          <div className={shipmentAlarm ? 'value red' : 'value blue'}>
+            {formatCurrency(selectedContract?.contract_amount || 0)}
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="label">
+            合同总额
+            <span className="label-sub">(含合同外)</span>
+          </div>
+          <div className="value blue">{formatCurrency(stats.totalAmount || 0)}</div>
         </div>
         <div className="stat-card">
           <div className="label">发货产值</div>
@@ -265,32 +293,50 @@ export default function Dashboard() {
       </div>
 
       <div className="card">
-        <h3 style={{ fontSize: 14, marginBottom: 8 }}>进度概览</h3>
-        <div style={{ marginBottom: 10 }}>
-          <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>发货进度: {formatCurrency(stats.shipmentValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}</div>
-          <div style={{ background: '#e0e0e0', borderRadius: 4, height: 8, overflow: 'hidden' }}>
-            <div style={{ background: '#2e7d32', height: '100%', borderRadius: 4, width: `${Math.min(100, (stats.shipmentValue / (selectedContract?.contract_amount || 1)) * 100)}%` }} />
+        <h3 className="card-title">进度概览</h3>
+        <div className="progress-row">
+          <div className="progress-label">
+            发货进度: {formatCurrency(stats.shipmentValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}
+            {shipmentAlarm && (
+              <span className="progress-alarm">
+                ⚠️ 已达 {Math.round((stats.shipmentValue / selectedContract.contract_amount) * 100)}%
+              </span>
+            )}
+          </div>
+          <div className="progress-track">
+            <div className="progress-fill" style={{
+              background: shipmentAlarm ? '#c62828' : '#2e7d32',
+              width: `${Math.min(100, (stats.shipmentValue / (selectedContract?.contract_amount || 1)) * 100)}%`
+            }} />
           </div>
         </div>
-        <div>
-          <div style={{ fontSize: 12, color: '#666', marginBottom: 4 }}>安装进度: {formatCurrency(stats.installValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}</div>
-          <div style={{ background: '#e0e0e0', borderRadius: 4, height: 8, overflow: 'hidden' }}>
-            <div style={{ background: '#e65100', height: '100%', borderRadius: 4, width: `${Math.min(100, (stats.installValue / (selectedContract?.contract_amount || 1)) * 100)}%` }} />
+        <div className="progress-row">
+          <div className="progress-label">
+            安装进度: {formatCurrency(stats.installValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}
+          </div>
+          <div className="progress-track">
+            <div className="progress-fill" style={{
+              background: '#e65100',
+              width: `${Math.min(100, (stats.installValue / (selectedContract?.contract_amount || 1)) * 100)}%`
+            }} />
           </div>
         </div>
       </div>
 
       {recentActivity.length > 0 && (
         <div className="card">
-          <h3 style={{ fontSize: 14, marginBottom: 8 }}>最近动态</h3>
-          {recentActivity.map((a, i) => (
-            <div key={i} style={{ padding: '4px 0', fontSize: 13, borderBottom: i < recentActivity.length - 1 ? '1px solid #f0f0f0' : 'none' }}>
-              <span className={`tag ${a.type === 'shipment' ? 'tag-green' : a.type === 'installation' ? 'tag-orange' : 'tag-gray'}`} style={{ marginRight: 8 }}>
-                {a.type === 'shipment' ? '发货' : a.type === 'installation' ? '安装' : '外协'}
-              </span>
-              {a.date}{a.ref && <span style={{ color: '#888', marginLeft: 8 }}>{a.ref}</span>}
-            </div>
-          ))}
+          <h3 className="card-title">最近动态</h3>
+          <div className="activity-list">
+            {recentActivity.map((a, i) => (
+              <div key={i} className="activity-item">
+                <span className={`tag ${a.type === 'shipment' ? 'tag-green' : a.type === 'installation' ? 'tag-orange' : 'tag-gray'}`}>
+                  {a.type === 'shipment' ? '发货' : a.type === 'installation' ? '安装' : '外协'}
+                </span>
+                {a.ref && <span className="activity-ref">{a.ref}</span>}
+                <span className="activity-date">{a.date}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -301,20 +347,22 @@ export default function Dashboard() {
   function renderNewModal() {
     if (!showNewModal) return null;
     return (
-      <div className="modal-overlay" onClick={() => setShowNewModal(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>新建项目</span>
-            <button className="btn btn-sm" onClick={() => setShowNewModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowNewModal(false)}>✕</button>
           </div>
-          <div className="form-group">
-            <label>请输入项目名称</label>
-            <input placeholder="项目名称" value={newName} onChange={e => setNewName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleCreateContract()} autoFocus />
-          </div>
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
-            <button className="btn" onClick={() => setShowNewModal(false)}>取消</button>
-            <button className="btn btn-primary" onClick={handleCreateContract} disabled={!newName.trim()}>确定</button>
+          <div className="modal-body">
+            <div className="form-group">
+              <label htmlFor="new-contract-name">请输入项目名称</label>
+              <input id="new-contract-name" placeholder="项目名称" value={newName} onChange={e => setNewName(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleCreateContract()} autoFocus />
+            </div>
+            <div className="form-actions">
+              <button className="btn" onClick={() => setShowNewModal(false)}>取消</button>
+              <button className="btn btn-primary" onClick={handleCreateContract} disabled={!newName.trim()}>确定</button>
+            </div>
           </div>
         </div>
       </div>

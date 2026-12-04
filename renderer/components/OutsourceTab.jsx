@@ -524,7 +524,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             style={{ marginRight: 8 }}>
             导出外协明细表
           </button>
-          <span style={{ fontSize: 13, color: '#888', marginRight: 8 }}>
+          <span style={{ fontSize: 13, color: 'var(--color-text-muted)', marginRight: 8 }}>
             外协总成本: <strong style={{ color: '#e65100' }}>{formatCurrency(orders.reduce((s, o) => s + o.total_amount, 0))}</strong>
           </span>
 </div>
@@ -584,7 +584,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
   function renderModal() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 900 }}>
+        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{editingId ? '编辑外协' : '外协录入'}</span>
             <button className="btn btn-sm" onClick={() => setShowModal(false)}>✕</button>
@@ -695,7 +695,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
 
           <button className="btn btn-sm" onClick={addLine}>+ 添加一行</button>
 
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSave}
               disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && l.quantity > 0).length === 0}>
@@ -709,14 +709,14 @@ export default function OutsourceTab({ contractId, onDataChange }) {
 
   function renderInstallSelector() {
     return (
-      <div className="modal-overlay" onClick={() => setShowInstallSelector(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 650 }}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择安装记录</span>
             <button className="btn btn-sm" onClick={() => setShowInstallSelector(false)}>✕</button>
           </div>
           {availableInstallations.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#999', padding: 20, fontSize: 13 }}>
+            <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 20, fontSize: 13 }}>
               暂无可选的安装记录
             </p>
           ) : (
@@ -734,7 +734,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
                     style={{ cursor: 'pointer' }}
                     onClick={() => handleConfirmInstallSelect(inst)}>
                     <td>{inst.record_date}</td>
-                    <td style={{ fontSize: 11, color: '#666' }}>{inst.deviceSummary}</td>
+                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
                     <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
                   </tr>
                 ))}
@@ -766,8 +766,8 @@ export default function OutsourceTab({ contractId, onDataChange }) {
       .reduce((sum, o) => sum + o.effectiveCount, 0);
 
     return (
-      <div className="modal-overlay" onClick={() => setShowBatchExportModal(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 700 }}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择外协记录 — 导出外协明细表</span>
             <button className="btn btn-sm" onClick={() => setShowBatchExportModal(false)}>✕</button>
@@ -815,11 +815,11 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             </tbody>
           </table>
 
-          <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
             已选 {selectedCount} 条，共 {selectedTotalItems} 项外协明细
           </div>
 
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowBatchExportModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleBatchExport}
               disabled={selectedCount === 0}>

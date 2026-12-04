@@ -197,7 +197,7 @@ describe('场景 3.5 删除清单项', () => {
 
       // 合计行当前显示 1,000 (因为 contract.contract_amount=1000)
       // 用 getAllByText 验证存在多条 1,000
-      await screen.findByText('合计');
+      await screen.findByText('合同内小计 (普通 + 增补)');
 
       fireEvent.click(screen.getByRole('button', { name: '删除' }));
 
@@ -208,7 +208,7 @@ describe('场景 3.5 删除清单项', () => {
       });
 
       // 合计行标签不应再存在
-      expect(screen.queryByText('合计')).not.toBeInTheDocument();
+      expect(screen.queryByText('合同内小计 (普通 + 增补)')).not.toBeInTheDocument();
 
       confirmSpy.mockRestore();
     });
@@ -279,7 +279,7 @@ describe('场景 3.5 删除清单项', () => {
       renderContractDetail();
       await screen.findByText('200万POE枪机');
       // 合计行的总价为 1,000
-      await screen.findByText('合计');
+      await screen.findByText('合同内小计 (普通 + 增补)');
 
       fireEvent.click(screen.getByRole('button', { name: '删除' }));
 
@@ -291,7 +291,7 @@ describe('场景 3.5 删除清单项', () => {
       expect(oneThousandCells.length).toBeGreaterThan(0);
 
       // 合计行还在
-      expect(screen.getByText('合计')).toBeInTheDocument();
+      expect(screen.getByText('合同内小计 (普通 + 增补)')).toBeInTheDocument();
 
       // 不应调用任何 UPDATE contracts SET contract_amount 的 SQL
       const allRuns = window.api.db.run.mock.calls;

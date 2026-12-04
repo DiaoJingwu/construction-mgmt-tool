@@ -772,8 +772,8 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       .reduce((sum, r) => sum + r.totalQty, 0);
 
     return (
-      <div className="modal-overlay" onClick={() => setShowAcceptanceModal(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 650 }}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择安装记录 — 导出项目验收单</span>
             <button className="btn btn-sm" onClick={() => setShowAcceptanceModal(false)}>✕</button>
@@ -821,11 +821,11 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
             </tbody>
           </table>
 
-          <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
             已选 {selectedCount} 条，共 {selectedTotalQty} 件设备
           </div>
 
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowAcceptanceModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleExportAcceptance}
               disabled={selectedCount === 0 || selectedTotalQty === 0}>
@@ -840,7 +840,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
   function renderModal() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 750 }}>
+        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{editingId ? '编辑安装' : '安装录入'}</span>
             <button className="btn btn-sm" onClick={() => setShowModal(false)}>✕</button>
@@ -897,7 +897,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
                           {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
                           {line.name}
                         </td>
-                        <td style={{ color: '#888' }}>{line.spec}</td>
+                        <td style={{ color: 'var(--color-text-muted)' }}>{line.spec}</td>
                         <td>{line.unit}</td>
                         <td style={{ textAlign: 'right' }}>{line.shipped}</td>
                         <td style={{ textAlign: 'right' }}>{line.installed}</td>
@@ -909,7 +909,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
                               setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
                             }}
                             min={0} />
-                          {exceed && <span style={{ color: '#c62828', fontSize: 11, marginLeft: 4 }}>超出!</span>}
+                          {exceed && <span style={{ color: '#c62828', fontSize: 12, marginLeft: 4 }}>超出!</span>}
                         </td>
                         <td>
                           <input type="text" style={{ width: 80 }}
@@ -928,7 +928,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
             </div>
           )}
 
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSave}
               disabled={!formDate || formLines.filter(l => l.item_id && l.quantity > 0).length === 0}>
@@ -958,7 +958,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>引用发货记录</span>
             <button className="btn btn-sm" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>✕</button>
@@ -994,7 +994,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
             </tbody>
           </table>
           {availableShipments.length === 0 && (
-            <p style={{ textAlign: 'center', color: '#999', padding: 20, fontSize: 13 }}>暂无发货记录</p>
+            <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 20, fontSize: 13 }}>暂无发货记录</p>
           )}
           <div style={{ textAlign: 'right', marginTop: 12 }}>
             <button className="btn" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }} style={{ marginRight: 8 }}>取消</button>
@@ -1055,7 +1055,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择合同清单项（仅显示已发货设备）</span>
             <button className="btn btn-sm" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
@@ -1098,7 +1098,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
                     {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
                     {item.name}
                   </td>
-                  <td style={{ color: '#888' }}>{item.spec}</td>
+                  <td style={{ color: 'var(--color-text-muted)' }}>{item.spec}</td>
                   <td>{item.unit}</td>
                   <td style={{ textAlign: 'right' }}>{item.shipped}</td>
                   <td style={{ textAlign: 'right' }}>{item.installed}</td>
@@ -1124,8 +1124,8 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     const nameWarnings = warnings.filter(w => w.type === 'name_mismatch');
 
     return (
-      <div className="modal-overlay" onClick={() => setShowImportPreview(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 680 }}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>预览导入数据 — 安装记录</span>
             <button className="btn btn-sm" onClick={() => setShowImportPreview(false)}>✕</button>
@@ -1172,7 +1172,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
                     <td><strong>{di.date}</strong></td>
                     <td style={{ textAlign: 'right' }}>{di.items.length}</td>
                     <td style={{ textAlign: 'right' }}>{di.items.reduce((s, it) => s + it.quantity, 0)}</td>
-                    <td style={{ fontSize: 11, color: '#666' }}>
+                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
                       {di.items.map(it => `${it.name}×${it.quantity}`).join('、')}
                     </td>
                   </tr>
@@ -1181,7 +1181,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
             </table>
           </div>
 
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowImportPreview(false)}>取消</button>
             {overflowWarnings.length === 0 && (
             <button className="btn btn-primary" onClick={handleConfirmImport}>确认导入</button>

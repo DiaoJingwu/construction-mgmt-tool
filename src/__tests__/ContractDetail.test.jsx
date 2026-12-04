@@ -32,12 +32,15 @@ function setupDefaultMocks() {
   window.api.db.query.mockImplementation((sql, params) => {
     if (sql.includes('SELECT * FROM contracts')) return [mockContract];
     if (sql.includes('SELECT * FROM contract_items')) return mockItems;
-    if (sql.includes('shipment_items')) return [
+    if (sql.includes('is_supplement = 1')) return [];
+    if (sql.includes('shipment_items') && sql.includes('GROUP BY')) return [
       { item_id: 1, total: 8 }, { item_id: 2, total: 5 }, { item_id: 3, total: 800 }
     ];
-    if (sql.includes('installation_items')) return [
+    if (sql.includes('shipment_items')) return [];
+    if (sql.includes('installation_items') && sql.includes('GROUP BY')) return [
       { item_id: 1, total: 8 }, { item_id: 2, total: 3 }
     ];
+    if (sql.includes('installation_items')) return [];
     if (sql.includes('shipments ORDER BY')) return [];
     if (sql.includes('installations ORDER BY')) return [];
     if (sql.includes('outsource_orders')) return [];

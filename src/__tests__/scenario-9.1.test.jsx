@@ -440,7 +440,7 @@ describe('场景 9.2 - 进度条联动', () => {
     // 「已发货」列应显示 50
     expect(screen.getByText('50')).toBeInTheDocument();
 
-    // 合计行的「已发货」产值 = 500
-    expect(screen.getByText('500')).toBeInTheDocument();
+    // 合计行的「已发货」产值 = 500 (合同内小计和总计行都包含 500)
+    expect(screen.getAllByText('500').length).toBeGreaterThan(0);
   });
 });

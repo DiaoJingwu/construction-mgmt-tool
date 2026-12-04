@@ -53,7 +53,7 @@ To run a single test file: `npx jest src/__tests__/database.test.js`
 └──────────────────────────────────────────────────────┘
 ```
 
-**Security**: `contextIsolation: true`, `nodeIntegration: false`. The renderer can only access `window.api.{db, file, dialog}` exposed via preload.
+**Security**: `contextIsolation: true`, `nodeIntegration: false`. The renderer never gets `require` or direct Node access — it can only call the named APIs exposed via preload (`window.api.{db, file, dialog, excel, contract, shipment, installation, word, shell, webUtils}`). **Any change in this area must satisfy the *Electron 安全红线* section at the end of this file.**
 
 ### Routes
 
@@ -163,6 +163,21 @@ Single `webpack.config.js` exports an array of **3 configs**:
 
 No Redux or external state library. Each component manages its own state via `useState`/`useCallback`. Parent-child communication uses prop callbacks (`onDataChange`) to trigger parent reloads.
 
+### UI 层约定（设计令牌 + 图标）
+
+- **样式唯一来源是 `renderer/styles/global.css`**：所有颜色/间距/圆角/阴影/动效都走 `:root` 里的 CSS 变量（`--color-primary`、`--space-2`、`--radius-md`、`--duration-base`…）。**新增样式不要写新的裸 hex**，先找语义令牌；确实没有再在 `:root` 加一个。
+- **风格定位**：Data-Dense Dashboard（数据密集型仪表盘）。主色 `#1e40af` 深蓝 + `#d97706` 琥珀强调，页面底 `#f1f5f9`、卡片白底 + 1px 边框 + 极淡阴影。
+- **字体**：纯系统栈（`-apple-system / Segoe UI / PingFang SC / Microsoft YaHei`）。**不要引 Google Fonts**——会违反 CSP 红线 R6（`default-src 'self'`）且离线不可用。
+- **可访问性基线**：正文与辅助文字对比度 ≥ 4.5:1（辅助色用 `--color-text-muted` `#475569`，不要用 `#888/#999`）；所有可交互元素有 `:focus-visible` 焦点环；`prefers-reduced-motion` 下自动关闭动画。
+- **弹窗关闭规则（2026-12-04 起）**：`.modal-overlay` **不得挂 `onClick`**——点蒙版/空白区域一律不关闭弹窗，避免误触丢失未保存的表单数据。唯一关闭入口是弹窗头部的 ✕ 按钮（`.modal-close` / `btn btn-sm`）。`.modal-content` 上的 `onClick={e => e.stopPropagation()}` 保留作为祖先点击的兜底防护。⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭（灯箱，无表单数据）。
+- **图标**：`renderer/components/Icons.jsx` 提供统一内联 SVG（1.5px 描边、`currentColor`）。**不要用 emoji 当结构性图标**。⚠️ 但带 emoji 的**按钮文案是测试钉死的**（`📋 请购单` / `📋 导出到货确认单` / `📋 导出项目验收单` / `📥 下载模板` / `📤 从Excel导入` / `💰 确认结算` / `✕` 关闭按钮），**不要动这些文案**。
+- ⚠️ **被测试钉死、必须保留行内 style 的位置**（改成 class 会挂测试）：
+  - Dashboard 进度条填充 div：行内 `width` + `background`（绿 `#2e7d32` / 橙 `#e65100`）——`scenario-2.7` 按 `div[style]` 含 `width:` 与 `background:` 过滤。
+  - 清单行 `<tr>` 的行内 `background: #fffde7`（增补）、`<span>` 的行内 `color: #f57f17`（`补:` 前缀）——`scenario-3.6`。
+  - 安装超量的「超出!」行内 `color: #c62828`——`scenario-5.3`。
+  - `tag-green` / `tag-orange` / `tag-gray` 类名必须保留（颜色可改）——`scenario-2.8`。
+- 常用语义类：`.card` `.toolbar` `.stat-card` `.tab-bar` `.modal-content` `.modal-body` `.modal-footer` `.form-actions`（弹窗底部吸底）`.table-wrap` `.matrix-table` `.record-card` `.detail-table` `.drop-zone` `.num`（右对齐 + 等宽数字）`.col-right` `.col-check` `.cell-muted`。
+
 ### Feature Implementation Status
 
 Working:
@@ -219,3 +234,77 @@ Design choice (not a bug):
 
 - **63 test suites / 485 tests** (as of 2026-08-06).
 - New since portable-data+release plan: `paths.test.js`, `migrate.test.js`, `database.migration-v8.test.js`.
+
+## Electron 安全红线
+
+> 改动 `src/main/`、`src/main/preload.js`、`renderer/` 中任何涉及进程边界、IPC、文件、网络的代码前，先读这一节。
+> 配套通用规范：`electron-development` 技能（`~/.minimax/skills/electron-development/`）。本节是该技能的**项目级落版**，与通用规范冲突时以本节为准。
+
+### 现状基线（已达标，不要回退）
+
+| 项 | 位置 | 状态 |
+|---|---|---|
+| `contextIsolation: true` / `nodeIntegration: false` | `src/main/main.js:16-20` | ✅ 保持 |
+| preload 只用 `contextBridge` 暴露具名方法 | `src/main/preload.js:3-44` | ✅ 保持 |
+| CSP `default-src 'self'`，无 `unsafe-eval` | `renderer/index.html:6` | ✅ 保持 |
+| 全部 IPC 走 `ipcMain.handle`（invoke/await），无裸事件通道 | `src/main/ipc-handlers.js`（19 个 handler） | ✅ 保持 |
+| 自动更新先问用户再下载、失败不阻塞使用 | `src/main/updater.js` | ✅ 保持 |
+
+### 红线清单
+
+**R1 · 渲染层不得执行任意 SQL**
+- 现状：`window.api.db.query(sql, params)` 与 `db.run(sql, params)` 把渲染层传来的 SQL 原样交给 sql.js（`src/main/ipc-handlers.js:16-22`），渲染层因此拥有整库读写权——XSS 等价于 `DROP TABLE`。
+- 红线：新增查询/写入一律走「主进程具名业务函数」——在 `src/main/` 里写 `getContracts()` / `insertShipment()` 这类函数，preload 只暴露这层薄封装，渲染层不出现 SQL 字符串。
+- 例外（仅存量）：`SELECT` 且参数化（`?` 占位 + params 数组）。任何 `INSERT/UPDATE/DELETE` 不得由渲染层直接发起。
+
+**R2 · IPC 入参一律在主进程校验**
+- 红线：每个 `ipcMain.handle` 的入参都必须在主进程做类型/枚举/边界校验后再使用，不通过就 reject，不要信任渲染层。
+- 重点：`shell:openExternal` 只允许 `http:` / `https:`（现状 `src/main/ipc-handlers.js:159-161` 完全不校验）。校验必须落在主进程——渲染层靠「自己拼 `https://` 前缀」不构成防护（现状 `renderer/components/CredentialsTab.jsx:631-633`）。
+
+**R3 · 文件路径必须限制在 data 目录内**
+- 现状：`paths.resolveAttachmentPath()`（`src/main/paths.js:26-29`）对绝对路径直接返回、对相对路径直接 `path.join`，`../` 可越出 `<installDir>/data/`；而 `file:deleteFile`（`src/main/ipc-handlers.js:58-66`）会直接 `unlinkSync`。
+- 红线：解析后必须 `path.resolve()` 并断言 `abs === base || abs.startsWith(base + path.sep)`，否则拒绝。
+- 适用范围：`file:readFile` / `file:deleteFile` / `shell:openPath` / `excel:parseWorkbook`（现状 `src/main/ipc-handlers.js:145-151` 直接 `readFileSync(filePath)`）。
+- 例外：`file:saveFile` 的 `src` 是用户经系统对话框选出的外部文件，本就在 data 目录外——它靠「对话框选出来」这一事实保证安全，不要误用 data 目录边界去卡它。
+
+**R4 · 不得放宽渲染进程的 Node 权限**
+- 红线：`webPreferences` 必须写死 `contextIsolation: true`、`nodeIntegration: false`；禁止 `enableRemoteModule`、`webSecurity: false`、`allowRunningInsecureContent`。
+- preload 暴露的每个方法都要是**具名**的，禁止「任意 channel 转发」式的通用 send/on。
+
+**R5 · 必须管控窗口导航与新开窗口**
+- 现状：`src/main/main.js` 创建窗口后没有 `setWindowOpenHandler` / `will-navigate` 拦截。HashRouter 不阻止 `window.open` 与 `<a target="_blank">`，新窗口会继承 preload，也就继承了全部 IPC 能力。
+- 红线：创建窗口后必须加
+  - `webContents.setWindowOpenHandler()` → 外部地址走 `shell.openExternal`（并遵守 R2 的协议白名单），其余一律 `return { action: 'deny' }`；
+  - `webContents.on('will-navigate')` → 只允许当前同源地址，其余拦截。
+
+**R6 · CSP 不得放宽**
+- 红线：`script-src` 保持 `'self'`，不得加 `unsafe-eval` / `unsafe-inline`；`style-src 'unsafe-inline'` 仅因 style-loader 运行时注入而保留，不得升级为全局 `unsafe-inline`。
+- 新增图片/字体/接口来源时按单项精确添加 `img-src` / `font-src` / `connect-src`，禁止 `*`。
+
+**R7 · 打包必须做代码签名**
+- 现状：`package.json` → `build.win` 只有 `target` 与 `icon`，没有证书配置 → 安装包被 Windows SmartScreen 拦截。
+- 红线：对外发布前配置 `certificateFile` / `signtoolOptions`；确未配置时必须在发布说明中明确告知用户需手动放行，不得默认「先发了再说」。
+
+**R8 · 自动更新的发布目标必须可匿名下载**
+- electron-updater 匿名拉取 release 资产，要求仓库公开，或开启 Settings → General → Features →「Allow users to download release assets without a GitHub account」。
+- ⚠️ 本文件现有描述自相矛盾：*在线更新* 一节先写 "The repo is **public**"，同节末尾又写 "(private)"。**以仓库实际设置为准**，改动更新链路前先人工核实一次，不要凭文档推断。
+
+**R9 · 新增或修改 IPC handler 必须配测试**
+- 现状：`src/__tests__/ipc-handlers.test.js` 只测了 `escapeXml`，没有针对 handler 本身的用例。
+- 红线：新增/修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。任何入参校验类改动必须有一条「拒绝」用例。
+
+### 改动本项目时的检查清单
+
+- [ ] 新增 `ipcMain.handle` → 入参在主进程校验了吗？（R2）
+- [ ] 涉及 `fs.*` / `shell.openPath` → 路径做过 data 目录边界断言吗？（R3）
+- [ ] 新增窗口或链接跳转 → `setWindowOpenHandler` / `will-navigate` 处理了吗？（R5）
+- [ ] 动过 `webPreferences` → `contextIsolation` / `nodeIntegration` 仍是原值吗？（R4）
+- [ ] 动过 `renderer/index.html` → CSP 是不是被放宽了？（R6）
+- [ ] 新增数据库读写 → 是不是把 SQL 字符串写回渲染层了？（R1）
+- [ ] 新增 handler → 测试补了吗？（R9）
+- [ ] 要发新版 → 代码签名配了吗？更新源能匿名下载吗？（R7 / R8）
+
+### 同源但非安全的两点（供参考，不强制）
+
+- `src/main/ipc-handlers.js` 已是 44 KB 单文件，继续加 handler 前先考虑按业务域拆到 `src/main/ipc/`。
+- 目前没有 Electron 层 E2E（Playwright / Spectron），迁移、`saveDb`、updater、NSIS 安装这几段没有自动化覆盖，改动风险目前靠人工兜底。

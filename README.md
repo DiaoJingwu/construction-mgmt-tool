@@ -14,21 +14,35 @@ npm run dev
 # 或生产模式启动
 npm run start
 
-# 打包为可分发的桌面应用
+# 打包为可分发的桌面应用（输出在 release/）
 npm run dist
 ```
 
 > 根目录的 `启动.bat` 用国内镜像源（`ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`）启动 Electron，适合国内网络环境。修改源码后需先 `npm run build` 再用 `启动.bat`。
 
+## 打包与分发
+
+- `npm run pack` → 仅打 unpacked 目录到 `release/win-unpacked/`
+- `npm run dist` → NSIS 安装包到 `release/智慧工地项目管理工具 Setup 1.0.0.exe`（约 113 MB）
+- 安装器默认目标 `D:\智慧工地项目管理工具`（D 盘不存在时回退到用户目录）
+- 安装范围为**当前用户**（无需管理员权限）
+- 官方分发渠道：GitHub Release（私有仓库 `DiaoJingwu/construction-mgmt-tool` 的 Releases 页面）
+
 ## 数据存储位置
 
-应用数据存于系统用户目录：
+应用数据与安装包**同目录**，方便整体迁移/分享：
 
 ```
-%APPDATA%/construction-mgmt-tool/db/construction.db
+<installDir>/
+├── 智慧工地项目管理工具.exe
+└── data/
+    ├── db/construction.db
+    └── files/<uuid>.<ext>     ← 图片/PDF 附件
 ```
 
-删除此文件可重置全部数据（首次启动时会自动重建）。
+- **首次启动**：如果旧版数据在 `%APPDATA%/construction-mgmt-tool/` 下，应用会自动弹模态询问是否迁移到新位置（保留旧数据 + 写迁移标记）。
+- **开发模式**（`npm run dev`）：`data/` 落在仓库根目录（已 `.gitignore`）。
+- 删除整个 `data/` 子目录可重置全部数据（首次启动会自动重建 schema）。
 
 ## 核心功能
 
@@ -45,8 +59,10 @@ npm run dist
 |---|---|---|
 | [CLAUDE.md](CLAUDE.md) | AI 助手 | 项目结构、命令速查、`window.api` 接口、stub 功能清单 |
 | [docs/测试场景与成功标准.md](docs/测试场景与成功标准.md) | 测试人员 / QA | 12 模块 / 69 个测试场景 + 已知未实现清单 (B1-B10) |
-| [docs/FINAL-SUMMARY-REPORT.md](docs/FINAL-SUMMARY-REPORT.md) | 项目管理者 | 2026-06-22 完整测试与修复总结（313 用例 / 7 bug 全修） |
+| [docs/FINAL-SUMMARY-REPORT.md](docs/FINAL-SUMMARY-REPORT.md) | 项目管理者 | 2026-06-22 完整测试与修复总结（313 用例 / 7 bug 全修；历史快照） |
 | [docs/fix-reports/](docs/fix-reports/) | 开发者 | 7 个 bug 的根因分析与修复记录 |
+| [docs/superpowers/specs/](docs/superpowers/specs/) | 开发者 | 各特性的设计文档（含 2026-08-05 可携数据+Release 设计） |
+| [docs/superpowers/plans/](docs/superpowers/plans/) | 开发者 | 各特性的实施计划 |
 
 ## 技术栈
 
@@ -72,4 +88,4 @@ npx jest src/__tests__/database.test.js
 npm run test:watch
 ```
 
-测试覆盖：60 套件 / 461 用例（截止 2026-06-26）。
+测试覆盖：63 套件 / 485 用例（截止 2026-08-06）。

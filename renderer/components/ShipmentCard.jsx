@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { IconPackage, IconImage } from './Icons';
 
 function formatDeviceLine(items, maxShow = 3) {
   if (!items || items.length === 0) return '暂无明细';
@@ -52,8 +53,7 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
 
   return (
     <div
-      className="card"
-      style={{ cursor: 'pointer', marginBottom: 8 }}
+      className="card record-card"
       onClick={() => onClick(shipment.id)}
       role="button"
       tabIndex={0}
@@ -64,16 +64,16 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
         }
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 600, marginBottom: 4 }}>
-            <span>📦</span>
-            <span style={{ marginRight: 12, marginLeft: 6 }}>{shipment.record_date}</span>
+      <div className="record-card-head">
+        <div className="record-card-main">
+          <div className="record-card-title">
+            <span className="icon icon-md"><IconPackage /></span>
+            <span className="record-card-date">{shipment.record_date}</span>
             {shipment.doc_no && (
-              <span style={{ color: '#888', fontWeight: 400 }}>{shipment.doc_no}</span>
+              <span className="record-card-ref">{shipment.doc_no}</span>
             )}
           </div>
-          <div style={{ fontSize: 12, color: '#666' }}>
+          <div className="record-card-sub">
             {items ? formatDeviceLine(items) : `${summary.itemCount} 项 · 共 ${summary.totalQty} 件`}
           </div>
         </div>
@@ -89,38 +89,30 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
       {/* Image thumbnails */}
       {images.length > 0 && (
         <div
-          style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #eee', display: 'flex', alignItems: 'center', gap: 6 }}
+          className="card-thumbs"
           onClick={e => e.stopPropagation()}
           onKeyDown={e => e.stopPropagation()}
         >
           {images.slice(0, 4).map((img, idx) => (
             <div
               key={img.id}
-              style={{
-                width: 56, height: 56, borderRadius: 4, overflow: 'hidden',
-                background: '#f0f0f0', cursor: 'pointer', flexShrink: 0,
-              }}
+              className="thumb"
               onClick={(e) => { e.stopPropagation(); onImageClick?.(images, idx); }}
             >
               {thumbnails[img.id] ? (
-                <img src={thumbnails[img.id]} alt={img.original_name}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <img src={thumbnails[img.id]} alt={img.original_name} />
               ) : thumbLoadError[img.id] ? (
-                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, color: '#999' }}>
-                  🖼
+                <div className="thumb-fallback">
+                  <span className="icon icon-lg"><IconImage /></span>
                 </div>
               ) : (
-                <div style={{ width: '100%', height: '100%', background: '#e8e8e8' }} />
+                <div className="thumb-skeleton" />
               )}
             </div>
           ))}
           {images.length > 4 && (
             <div
-              style={{
-                width: 56, height: 56, borderRadius: 4, background: 'rgba(0,0,0,0.6)',
-                color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 14, fontWeight: 600, cursor: 'pointer', flexShrink: 0,
-              }}
+              className="thumb-more"
               onClick={(e) => { e.stopPropagation(); onImageClick?.(images, 4); }}
             >
               +{images.length - 4}
@@ -130,7 +122,7 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
       )}
 
       <div
-        style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #eee' }}
+        className="record-card-footer"
         onClick={e => e.stopPropagation()}
         onKeyDown={e => e.stopPropagation()}
       >
@@ -139,8 +131,7 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
           onClick={(e) => { e.stopPropagation(); onExportRequisition?.(shipment.id); }}
         >
           📋 请购单
-        </button>
-      </div>
+        </button>      </div>
     </div>
   );
 }

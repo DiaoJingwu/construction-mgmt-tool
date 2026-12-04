@@ -141,49 +141,49 @@ export default function InstallReport({ contractId, items }) {
           </button>
         </div>
       </div>
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ fontSize: 12, minWidth: 750 }}>
+      <div className="matrix-wrap">
+        <table className="matrix-table">
           <thead>
-            <tr style={{ background: '#e3f2fd' }}>
-              <th style={{ textAlign: 'center', width: 32 }}>序号</th>
+            <tr>
+              <th style={{ width: 32 }}>序号</th>
               <th style={{ width: 110 }}>设备名称</th>
               <th style={{ width: 80 }}>规格型号</th>
-              <th style={{ textAlign: 'center', width: 32 }}>单位</th>
-              <th style={{ textAlign: 'center', width: 42 }}>合同量</th>
-              <th style={{ textAlign: 'center', width: 48 }}>单价</th>
-              <th style={{ textAlign: 'center', width: 55 }}>总价</th>
+              <th style={{ width: 32 }}>单位</th>
+              <th style={{ width: 42 }}>合同量</th>
+              <th style={{ width: 48 }}>单价</th>
+              <th style={{ width: 55 }}>总价</th>
               {dates.map(d => (
-                <th key={d} style={{ textAlign: 'center', width: 50 }}>{d}</th>
+                <th key={d} style={{ width: 50 }}>{d}</th>
               ))}
-              <th style={{ textAlign: 'center', width: 50 }}>已装合计</th>
-              <th style={{ textAlign: 'center', width: 55 }}>已装产值</th>
-              <th style={{ textAlign: 'center', width: 42 }}>剩余</th>
+              <th style={{ width: 50 }}>已装合计</th>
+              <th style={{ width: 55 }}>已装产值</th>
+              <th style={{ width: 42 }}>剩余</th>
             </tr>
           </thead>
           <tbody>
             {items.map((item, idx) => {
               let totalInstalled = 0;
               return (
-                <tr key={item.id} style={idx % 2 === 0 ? { background: '#f9f9f9' } : undefined}>
-                  <td style={{ textAlign: 'center' }}>{idx + 1}</td>
-                  <td>{item.name}</td>
-                  <td style={{ color: '#888' }}>{item.spec}</td>
-                  <td style={{ textAlign: 'center' }}>{item.unit}</td>
-                  <td style={{ textAlign: 'center' }}>{item.quantity}</td>
-                  <td style={{ textAlign: 'center' }}>{formatCurrency(item.unit_price)}</td>
-                  <td style={{ textAlign: 'center' }}>{formatCurrency(item.total_price)}</td>
+                <tr key={item.id}>
+                  <td>{idx + 1}</td>
+                  <td className="cell-name">{item.name}</td>
+                  <td className="cell-muted">{item.spec}</td>
+                  <td>{item.unit}</td>
+                  <td>{item.quantity}</td>
+                  <td>{formatCurrency(item.unit_price)}</td>
+                  <td>{formatCurrency(item.total_price)}</td>
                   {dates.map(d => {
                     const qty = dataMap[`${item.id}-${d}`] || 0;
                     if (qty > 0) totalInstalled += qty;
                     return (
-                      <td key={d} style={{ textAlign: 'center', fontWeight: qty ? 600 : undefined }}>
+                      <td key={d} className={qty ? 'cell-strong' : undefined}>
                         {qty || ''}
                       </td>
                     );
                   })}
-                  <td style={{ textAlign: 'center', fontWeight: 600 }}>{totalInstalled || 0}</td>
-                  <td style={{ textAlign: 'center' }}>{totalInstalled > 0 ? formatCurrency(totalInstalled * item.unit_price) : '-'}</td>
-                  <td style={{ textAlign: 'center', color: totalInstalled >= item.quantity ? '#888' : '#1565c0' }}>
+                  <td className="cell-strong">{totalInstalled || 0}</td>
+                  <td>{totalInstalled > 0 ? formatCurrency(totalInstalled * item.unit_price) : '-'}</td>
+                  <td className={totalInstalled >= item.quantity ? 'cell-muted' : 'cell-info'}>
                     {Math.max(0, item.quantity - totalInstalled) || 0}
                   </td>
                 </tr>
@@ -191,14 +191,14 @@ export default function InstallReport({ contractId, items }) {
             })}
           </tbody>
           <tfoot>
-            <tr style={{ background: '#fff8e1', fontWeight: 600 }}>
+            <tr>
               <td colSpan={4} style={{ textAlign: 'right' }}>合计</td>
-              <td style={{ textAlign: 'center' }}>{items.reduce((s, i) => s + i.quantity, 0)}</td>
+              <td>{items.reduce((s, i) => s + i.quantity, 0)}</td>
               <td></td>
-              <td style={{ textAlign: 'center' }}>{formatCurrency(items.reduce((s, i) => s + i.total_price, 0))}</td>
+              <td>{formatCurrency(items.reduce((s, i) => s + i.total_price, 0))}</td>
               {dates.map(d => {
                 const dayValue = items.reduce((sum, item) => sum + (dataMap[`${item.id}-${d}`] || 0) * item.unit_price, 0);
-                return <td key={d} style={{ textAlign: 'center' }}>{formatCurrency(dayValue)}</td>;
+                return <td key={d}>{formatCurrency(dayValue)}</td>;
               })}
               {(() => {
                 const grandValue = items.reduce((sum, item) => {
@@ -211,9 +211,9 @@ export default function InstallReport({ contractId, items }) {
                 }, 0);
                 return (
                   <>
-                    <td style={{ textAlign: 'center' }}>{formatCurrency(grandValue)}</td>
-                    <td style={{ textAlign: 'center' }}>{formatCurrency(grandValue)}</td>
-                    <td style={{ textAlign: 'center' }}>{formatCurrency(remainingValue)}</td>
+                    <td>{formatCurrency(grandValue)}</td>
+                    <td>{formatCurrency(grandValue)}</td>
+                    <td>{formatCurrency(remainingValue)}</td>
                   </>
                 );
               })()}

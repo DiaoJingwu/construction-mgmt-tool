@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { MARKER, getItemMarkerInfo } from '../utils/marker';
+import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
 import ShipmentsTab from '../components/ShipmentsTab';
 import InstallationsTab from '../components/InstallationsTab';
 import OutsourceTab from '../components/OutsourceTab';
@@ -29,6 +30,9 @@ export default function ContractDetail() {
   const [items, setItems] = useState([]);
   const [shippedMap, setShippedMap] = useState({});
   const [installedMap, setInstalledMap] = useState({});
+  const [outsideSubtotal, setOutsideSubtotal] = useState(0);
+  const [outsideShippedValue, setOutsideShippedValue] = useState(0);
+  const [outsideInstalledValue, setOutsideInstalledValue] = useState(0);
   const [activeTab, setActiveTab] = useState('items');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -88,6 +92,35 @@ export default function ContractDetail() {
       installed.forEach(r => { iMap[r.item_id] = r.total; });
       setInstalledMap(iMap);
 
+      // 合同外小计 (is_supplement = 1)
+      const outsideResult = await window.api.db.query(
+        'SELECT COALESCE(SUM(total_price), 0) AS total FROM contract_items WHERE contract_id = ? AND is_supplement = 1',
+        [contractId]
+      );
+      setOutsideSubtotal(outsideResult[0]?.total || 0);
+
+      // 合同外的已发货产值
+      const outsideShippedResult = await window.api.db.query(
+        `SELECT COALESCE(SUM(si.quantity * ci.unit_price), 0) AS total
+         FROM shipment_items si
+         JOIN contract_items ci ON si.item_id = ci.id
+         JOIN shipments s ON si.shipment_id = s.id
+         WHERE s.contract_id = ? AND ci.is_supplement = 1`,
+        [contractId]
+      );
+      setOutsideShippedValue(outsideShippedResult[0]?.total || 0);
+
+      // 合同外的已安装产值
+      const outsideInstalledResult = await window.api.db.query(
+        `SELECT COALESCE(SUM(ii.quantity * ci.unit_price), 0) AS total
+         FROM installation_items ii
+         JOIN contract_items ci ON ii.item_id = ci.id
+         JOIN installations i ON ii.installation_id = i.id
+         WHERE i.contract_id = ? AND ci.is_supplement = 1`,
+        [contractId]
+      );
+      setOutsideInstalledValue(outsideInstalledResult[0]?.total || 0);
+
       setLoading(false);
     } catch (e) {
       setError(e.message);
@@ -98,8 +131,9 @@ export default function ContractDetail() {
   useEffect(() => { loadData(); }, [loadData]);
 
   const recalcContractAmount = async () => {
+    // 合同金额 = 普通 + 增补项之和（is_supplement != 1，排除合同外）。
     const result = await window.api.db.query(
-      'SELECT SUM(total_price) as total FROM contract_items WHERE contract_id = ?',
+      'SELECT SUM(total_price) AS total FROM contract_items WHERE contract_id = ? AND is_supplement != 1',
       [contractId]
     );
     const total = result[0]?.total || 0;
@@ -344,9 +378,9 @@ export default function ContractDetail() {
   if (error) {
     return (
       <div>
-        <Link to={`/?contractId=${contractId}`} style={{ color: '#1a237e', fontSize: 13 }}>← 返回总览</Link>
-        <div className="card mt-8" style={{ borderLeft: '4px solid #c62828' }}>
-          <p style={{ color: '#c62828' }}>{error}</p>
+        <Link className="back-link" to={`/?contractId=${contractId}`}>← 返回总览</Link>
+        <div className="card card-danger mt-8">
+          <p className="card-error-text">{error}</p>
           <button className="btn btn-primary mt-8" onClick={loadData}>重试</button>
         </div>
       </div>
@@ -354,18 +388,27 @@ export default function ContractDetail() {
   }
 
   if (loading || !contract) {
-    return <div className="card"><p>加载中...</p></div>;
+    return <div className="card loading-state">加载中...</div>;
   }
 
-  const totalShippedValue = items.reduce((sum, item) => sum + (shippedMap[item.id] || 0) * item.unit_price, 0);
-  const totalInstalledValue = items.reduce((sum, item) => sum + (installedMap[item.id] || 0) * item.unit_price, 0);
+  // 合同内 (普通 + 增补) 已发货/已安装产值 — 只统计 is_supplement !== 1 的项
+  const totalShippedValue = items
+    .filter(item => item.is_supplement !== 1)
+    .reduce((sum, item) => sum + (shippedMap[item.id] || 0) * item.unit_price, 0);
+  const totalInstalledValue = items
+    .filter(item => item.is_supplement !== 1)
+    .reduce((sum, item) => sum + (installedMap[item.id] || 0) * item.unit_price, 0);
+  const contractShipmentAlarm = !!(
+    contract.contract_amount > 0 &&
+    totalShippedValue / contract.contract_amount >= SHIPMENT_ALARM_THRESHOLD
+  );
 
   return (
     <div>
-      <Link to={`/?contractId=${contractId}`} style={{ color: '#1a237e', fontSize: 13 }}>← 返回总览</Link>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '8px 0 16px' }}>
-        <h2 style={{ fontSize: 18 }}>{contract.name}</h2>
-        <div className="flex gap-8">
+      <Link className="back-link" to={`/?contractId=${contractId}`}>← 返回总览</Link>
+      <div className="page-title-row">
+        <h2 className="page-title">{contract.name}</h2>
+        <div className="toolbar-right">
           <button className="btn btn-sm" onClick={() => {
             setContractEditForm({
               name: contract.name || '',
@@ -389,10 +432,12 @@ export default function ContractDetail() {
       {showContractEditModal && renderContractEditModal()}
       {showDeleteModal && renderDeleteConfirmModal()}
 
-      <div className="tab-bar">
+      <div className="tab-bar" role="tablist">
         {TABS.map(tab => (
           <div
             key={tab.key}
+            role="tab"
+            aria-selected={activeTab === tab.key}
             className={`tab-item ${activeTab === tab.key ? 'active' : ''}`}
             onClick={() => setActiveTab(tab.key)}
           >
@@ -421,7 +466,7 @@ export default function ContractDetail() {
         <InstallReport contractId={contractId} items={items} />
       )}
       {activeTab !== 'items' && activeTab !== 'shipments' && activeTab !== 'installations' && activeTab !== 'outsource' && activeTab !== 'credentials' && activeTab !== 'shipment-report' && activeTab !== 'install-report' && (
-        <div className="card" style={{ textAlign: 'center', padding: 40, color: '#999' }}>
+        <div className="card empty-state">
           功能开发中...
         </div>
       )}
@@ -445,10 +490,10 @@ export default function ContractDetail() {
   function renderContractEditModal() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 520 }}>
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>编辑项目信息</span>
-            <button className="btn btn-sm" onClick={() => setShowContractEditModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowContractEditModal(false)}>✕</button>
           </div>
           <div className="modal-body">
             <div className="form-group">
@@ -492,7 +537,7 @@ export default function ContractDetail() {
                 onChange={e => setContractEditForm(prev => ({ ...prev, project_overview: e.target.value }))} />
             </div>
           </div>
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowContractEditModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSaveContractEdit}>保存</button>
           </div>
@@ -511,28 +556,28 @@ export default function ContractDetail() {
     }
 
     return (
-      <div className="modal-overlay" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 460 }}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-sm" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>⚠️ 删除项目</span>
-            <button className="btn btn-sm" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>✕</button>
+            <button className="modal-close" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>✕</button>
           </div>
           <div className="modal-body">
-            <p style={{ color: '#c62828', fontWeight: 500, marginBottom: 8 }}>
+            <p className="danger-text" style={{ marginBottom: 'var(--space-2)' }}>
               此操作不可恢复！删除项目将同时删除：
             </p>
-            <ul style={{ fontSize: 13, color: '#555', marginBottom: 16, paddingLeft: 18 }}>
+            <ul className="danger-list">
               <li>所有合同清单项</li>
               <li>所有发货记录及附件</li>
               <li>所有安装记录及附件</li>
               <li>所有外协记录及附件</li>
               <li>所有账号密码记录及附件</li>
             </ul>
-            <p style={{ fontSize: 13, marginBottom: 8 }}>
-              请输入项目名称 <strong style={{ color: '#c62828' }}>{contract.name}</strong> 以确认删除：
+            <p style={{ marginBottom: 'var(--space-2)' }}>
+              请输入项目名称 <strong className="danger-strong">{contract.name}</strong> 以确认删除：
             </p>
             <input
-              style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: 4, fontSize: 14 }}
+              className="confirm-input"
               placeholder={`请输入「${contract.name}」`}
               value={deleteConfirmInput}
               onChange={e => setDeleteConfirmInput(e.target.value)}
@@ -540,13 +585,12 @@ export default function ContractDetail() {
               autoFocus
             />
           </div>
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="modal-footer">
             <button className="btn" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>取消</button>
             <button
               className="btn btn-danger"
               disabled={!confirmed}
               onClick={handleConfirmDelete}
-              style={confirmed ? {} : { opacity: 0.45, cursor: 'not-allowed' }}
             >确认删除</button>
           </div>
         </div>
@@ -598,29 +642,29 @@ export default function ContractDetail() {
             <p>暂无清单项，点击导入Excel或手动添加</p>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table>
+          <div className="table-wrap">
+            <table className="item-table">
               <thead>
                 <tr>
-                  <th style={{ width: 40, textAlign: 'center' }}>
+                  <th className="col-check">
                     <input type="checkbox"
                       ref={el => { if (el) el.indeterminate = someSelectableChecked && !allSelectableChecked; }}
                       checked={allSelectableChecked}
                       onChange={handleToggleSelectAll}
                       style={{ width: 'auto', cursor: 'pointer' }} />
                   </th>
-                  <th style={{ width: 40, textAlign: 'center' }}>序号</th>
+                  <th className="col-check">序号</th>
                   <th>系统分类</th>
                   <th>设备名称</th>
                   <th>规格型号</th>
-                  <th>单位</th>
-                  <th style={{ textAlign: 'right' }}>合同数量</th>
-                  <th style={{ textAlign: 'right' }}>单价</th>
-                  <th style={{ textAlign: 'right' }}>总价</th>
-                  <th style={{ textAlign: 'center' }}>已发货</th>
-                  <th style={{ textAlign: 'center' }}>已安装</th>
+                  <th className="col-check">单位</th>
+                  <th className="col-right">合同数量</th>
+                  <th className="col-right">单价</th>
+                  <th className="col-right">总价</th>
+                  <th className="col-check">已发货</th>
+                  <th className="col-check">已安装</th>
                   <th>备注</th>
-                  <th style={{ width: 100 }}>操作</th>
+                  <th className="col-actions">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -633,7 +677,7 @@ export default function ContractDetail() {
                         ...(markerInfo.bgColor ? { background: markerInfo.bgColor } : undefined),
                         ...(batchDeleteSelected[item.id] ? { background: '#ffebee' } : undefined),
                       }}>
-                      <td style={{ textAlign: 'center' }}>
+                      <td className="col-check">
                         {shipped > 0 ? (
                           <input type="checkbox" disabled title="该设备已有发货记录，不能删除"
                             style={{ width: 'auto', cursor: 'not-allowed', opacity: 0.35 }} />
@@ -643,36 +687,66 @@ export default function ContractDetail() {
                             onChange={e => setBatchDeleteSelected(prev => ({ ...prev, [item.id]: e.target.checked }))} />
                         )}
                       </td>
-                      <td style={{ textAlign: 'center' }}>{idx + 1}</td>
+                      <td className="col-check">{idx + 1}</td>
                       <td>
                         {markerInfo.prefix && <span style={{ color: markerInfo.textColor }}>{markerInfo.prefix}</span>}
                         {item.category}
                       </td>
-                      <td>{item.name}</td>
-                      <td style={{ color: '#888' }}>{item.spec}</td>
-                      <td style={{ textAlign: 'center' }}>{item.unit}</td>
-                      <td style={{ textAlign: 'right' }}>{item.quantity}</td>
-                      <td style={{ textAlign: 'right' }}>{formatCurrency(item.unit_price)}</td>
-                      <td style={{ textAlign: 'right' }}>{formatCurrency(item.total_price)}</td>
-                      <td style={{ textAlign: 'center' }}>{shipped || '-'}</td>
-                      <td style={{ textAlign: 'center' }}>{installed || '-'}</td>
-                      <td style={{ color: '#888', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.remark || ''}>{item.remark || ''}</td>
+                      <td className="cell-strong">{item.name}</td>
+                      <td className="cell-muted">{item.spec}</td>
+                      <td className="col-check">{item.unit}</td>
+                      <td className="col-right num">{item.quantity}</td>
+                      <td className="col-right num">{formatCurrency(item.unit_price)}</td>
+                      <td className="col-right num">{formatCurrency(item.total_price)}</td>
+                      <td className="col-check num">{shipped || '-'}</td>
+                      <td className="col-check num">{installed || '-'}</td>
+                      <td className="cell-muted cell-ellipsis" title={item.remark || ''}>{item.remark || ''}</td>
                       <td>
-                        <button className="btn btn-sm" onClick={() => handleEditItem(item)}>编辑</button>
-                        <button className="btn btn-sm btn-danger" style={{ marginLeft: 4 }} onClick={() => handleDeleteItem(item)}>删除</button>
+                        <div className="row-actions">
+                          <button className="btn btn-sm" onClick={() => handleEditItem(item)}>编辑</button>
+                          <button className="btn btn-sm btn-danger" onClick={() => handleDeleteItem(item)}>删除</button>
+                        </div>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
               <tfoot>
-                <tr style={{ background: '#fff8e1', fontWeight: 600 }}>
-                  <td colSpan={6} style={{ textAlign: 'right' }}>合计</td>
-                  <td style={{ textAlign: 'right' }}>{items.reduce((s, i) => s + i.quantity, 0)}</td>
+                {/* 行 1: 合同内小计 (普通 + 增补) */}
+                <tr className="footer-row footer-row-inside">
+                  <td colSpan={6} className="col-right">合同内小计 (普通 + 增补)</td>
+                  <td className="col-right num">{items.filter(i => i.is_supplement !== 1).reduce((s, i) => s + i.quantity, 0)}</td>
                   <td></td>
-                  <td style={{ textAlign: 'right' }}>{formatCurrency(contract.contract_amount)}</td>
-                  <td style={{ textAlign: 'right', color: '#2e7d32' }}>{formatCurrency(totalShippedValue)}</td>
-                  <td style={{ textAlign: 'right', color: '#e65100' }}>{formatCurrency(totalInstalledValue)}</td>
+                  <td className="col-right num">{formatCurrency(contract.contract_amount)}</td>
+                  <td className="col-right num" style={{
+                    color: contractShipmentAlarm ? '#c62828' : '#2e7d32',
+                  }}>
+                    {contractShipmentAlarm && '⚠️ '}
+                    {formatCurrency(totalShippedValue)}
+                  </td>
+                  <td className="col-right num" style={{ color: '#e65100' }}>{formatCurrency(totalInstalledValue)}</td>
+                  <td></td>
+                  <td></td>
+                </tr>
+                {/* 行 2: 合同外小计 */}
+                <tr className="footer-row footer-row-outside">
+                  <td colSpan={6} className="col-right">合同外小计</td>
+                  <td className="col-right num">{items.filter(i => i.is_supplement === 1).reduce((s, i) => s + i.quantity, 0)}</td>
+                  <td></td>
+                  <td className="col-right num">{formatCurrency(outsideSubtotal)}</td>
+                  <td className="col-right num">{formatCurrency(outsideShippedValue)}</td>
+                  <td className="col-right num">{formatCurrency(outsideInstalledValue)}</td>
+                  <td></td>
+                  <td></td>
+                </tr>
+                {/* 行 3: 总计 (含合同外) */}
+                <tr className="footer-row footer-row-total">
+                  <td colSpan={6} className="col-right">总计 (含合同外)</td>
+                  <td className="col-right num">{items.reduce((s, i) => s + i.quantity, 0)}</td>
+                  <td></td>
+                  <td className="col-right num">{formatCurrency((contract.contract_amount || 0) + (outsideSubtotal || 0))}</td>
+                  <td className="col-right num">{formatCurrency(totalShippedValue + outsideShippedValue)}</td>
+                  <td className="col-right num">{formatCurrency(totalInstalledValue + outsideInstalledValue)}</td>
                   <td></td>
                   <td></td>
                 </tr>
@@ -690,12 +764,13 @@ export default function ContractDetail() {
     const title = editingItem ? '编辑清单项' : '新增清单项';
 
     return (
-      <div className="modal-overlay" onClick={() => setShowItemModal(false)}>
+      <div className="modal-overlay">
         <div className="modal-content" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{title}</span>
-            <button className="btn btn-sm" onClick={() => setShowItemModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowItemModal(false)}>✕</button>
           </div>
+          <div className="modal-body">
           <div className="form-row">
             <div className="form-group">
               <label>系统分类</label>
@@ -737,7 +812,7 @@ export default function ContractDetail() {
             </div>
             <div className="form-group">
               <label>总价</label>
-              <input type="number" value={itemForm.quantity * itemForm.unit_price} disabled style={{ background: '#f5f5f5' }} />
+              <input type="number" value={itemForm.quantity * itemForm.unit_price} disabled />
             </div>
           </div>
           <div className="form-group">
@@ -758,9 +833,10 @@ export default function ContractDetail() {
               <option value={2}>增补</option>
             </select>
           </div>
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowItemModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSaveItem} disabled={!itemForm.name.trim()}>保存</button>
+          </div>
           </div>
         </div>
       </div>
@@ -799,22 +875,26 @@ export default function ContractDetail() {
         );
       }
 
+      // 外→补后合同金额会变化（合同外→增补），必须重算合同金额。
+      await recalcContractAmount();
+
       setShowBatchMarkerModal(false);
       setBatchMarkerSelected({});
       loadData();
     };
 
     return (
-      <div className="modal-overlay" onClick={() => setShowBatchMarkerModal(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>批量更改标记 — 合同外 → 增补</span>
-            <button className="btn btn-sm" onClick={() => setShowBatchMarkerModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowBatchMarkerModal(false)}>✕</button>
           </div>
-          <table style={{ fontSize: 12 }}>
+          <div className="modal-body">
+          <table className="mini-table">
             <thead>
               <tr>
-                <th style={{ width: 40, textAlign: 'center' }}>
+                <th className="col-check">
                   <input type="checkbox"
                     ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
                     checked={allChecked}
@@ -823,29 +903,30 @@ export default function ContractDetail() {
                 </th>
                 <th>设备名称</th>
                 <th>规格</th>
-                <th style={{ textAlign: 'right' }}>数量</th>
+                <th className="col-right">数量</th>
               </tr>
             </thead>
             <tbody>
               {outsideItems.map(item => (
                 <tr key={item.id}>
-                  <td style={{ textAlign: 'center' }}>
+                  <td className="col-check">
                     <input type="checkbox" checked={!!batchMarkerSelected[item.id]}
                       style={{ width: 'auto' }}
                       onChange={e => setBatchMarkerSelected(prev => ({ ...prev, [item.id]: e.target.checked }))} />
                   </td>
                   <td>{item.name}</td>
-                  <td style={{ color: '#888' }}>{item.spec}</td>
-                  <td style={{ textAlign: 'right' }}>{item.quantity}</td>
+                  <td className="cell-muted">{item.spec}</td>
+                  <td className="col-right num">{item.quantity}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {outsideItems.length === 0 && <p style={{ textAlign: 'center', color: '#999', padding: 20 }}>暂无合同外设备</p>}
-          <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+          {outsideItems.length === 0 && <p className="empty-inline">暂无合同外设备</p>}
+          <div className="modal-hint">
             已选 {selectedCount} 项
           </div>
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          </div>
+          <div className="modal-footer">
             <button className="btn" onClick={() => setShowBatchMarkerModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleBatchConfirm} disabled={selectedCount === 0}>确定</button>
           </div>
@@ -861,53 +942,53 @@ export default function ContractDetail() {
     const skippedItems = items.filter(i => batchDeleteSelected[i.id] && shippedMap[i.id]);
 
     return (
-      <div className="modal-overlay" onClick={() => setShowBatchDeleteModal(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>批量删除清单项</span>
-            <button className="btn btn-sm" onClick={() => setShowBatchDeleteModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowBatchDeleteModal(false)}>✕</button>
           </div>
 
           <div className="modal-body">
-            <p style={{ color: '#c62828', fontWeight: 500, marginBottom: 8 }}>
+            <p className="danger-text" style={{ marginBottom: 'var(--space-2)' }}>
               确定要删除以下 {deletableItems.length} 项设备吗？此操作不可恢复。
             </p>
 
             {skippedItems.length > 0 && (
-              <p style={{ color: '#e65100', fontSize: 12, marginBottom: 8 }}>
+              <p className="warning-text" style={{ marginBottom: 'var(--space-2)' }}>
                 以下 {skippedItems.length} 项已有发货记录，将被自动跳过：{skippedItems.map(i => i.name).join('、')}
               </p>
             )}
 
-            <table style={{ fontSize: 12, marginTop: 8 }}>
+            <table className="mini-table">
               <thead>
                 <tr>
                   <th>设备名称</th>
                   <th>规格</th>
-                  <th style={{ textAlign: 'right' }}>数量</th>
-                  <th style={{ textAlign: 'right' }}>总价</th>
+                  <th className="col-right">数量</th>
+                  <th className="col-right">总价</th>
                 </tr>
               </thead>
               <tbody>
                 {deletableItems.map(item => (
                   <tr key={item.id}>
                     <td>{item.name}</td>
-                    <td style={{ color: '#888' }}>{item.spec || '-'}</td>
-                    <td style={{ textAlign: 'right' }}>{item.quantity}</td>
-                    <td style={{ textAlign: 'right' }}>{formatCurrency(item.total_price)}</td>
+                    <td className="cell-muted">{item.spec || '-'}</td>
+                    <td className="col-right num">{item.quantity}</td>
+                    <td className="col-right num">{formatCurrency(item.total_price)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
 
             {deletableItems.length === 0 && (
-              <p style={{ textAlign: 'center', color: '#999', padding: 20 }}>
+              <p className="empty-inline">
                 没有可删除的项目（所选项目均已有发货记录）
               </p>
             )}
           </div>
 
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="modal-footer">
             <button className="btn" onClick={() => setShowBatchDeleteModal(false)}>取消</button>
             <button
               className="btn btn-danger"

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { IconImage } from './Icons';
 
 /**
  * Renders an attachment image by loading it through the IPC bridge as a base64
@@ -9,7 +10,7 @@ import React, { useState, useEffect } from 'react';
  * only the main process knows the data directory it resolves against.
  * `window.api.file.readFile` does that resolution via `paths.resolveAttachmentPath`.
  */
-export default function AttachmentImage({ filePath, alt, style, onClick, placeholderStyle }) {
+export default function AttachmentImage({ filePath, alt, style, className, onClick, placeholderStyle }) {
   const [src, setSrc] = useState(null);
   const [failed, setFailed] = useState(false);
 
@@ -42,25 +43,25 @@ export default function AttachmentImage({ filePath, alt, style, onClick, placeho
   }, [filePath]);
 
   if (src) {
-    return <img src={src} alt={alt} style={style} onClick={onClick} />;
+    return <img src={src} alt={alt} style={style} className={className} onClick={onClick} />;
   }
 
   return (
     <div
       title={failed ? `图片文件缺失: ${alt || filePath}` : alt}
       onClick={onClick}
+      className={className}
       style={{
         ...style,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#f5f5f5',
-        color: '#999',
-        fontSize: 18,
+        background: '#f1f5f9',
+        color: '#94a3b8',
         ...placeholderStyle,
       }}
     >
-      {failed ? '🖼' : ''}
+      {failed ? <span className="icon icon-lg"><IconImage /></span> : ''}
     </div>
   );
 }

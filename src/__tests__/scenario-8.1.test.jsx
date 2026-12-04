@@ -74,11 +74,11 @@ function getDeleteContractsCall() {
  */
 async function performDeleteConfirm() {
   // 1. 点击「删除合同」按钮，打开确认弹窗
-  const deleteBtn = screen.getByRole('button', { name: '删除合同' });
+  const deleteBtn = screen.getByRole('button', { name: '删除项目' });
   fireEvent.click(deleteBtn);
 
   // 2. 等待弹窗出现
-  await screen.findByText('⚠️ 删除合同');
+  await screen.findByText('⚠️ 删除项目');
 
   // 3. 输入合同名称以启用「确认删除」按钮
   const input = screen.getByPlaceholderText('请输入「测试删除合同」');
@@ -138,7 +138,7 @@ describe('场景 8.1 - 删除合同按钮（确认）', () => {
     });
 
     renderContractDetail('1');
-    await screen.findByRole('button', { name: '删除合同' });
+    await screen.findByRole('button', { name: '删除项目' });
 
     await performDeleteConfirm();
 
@@ -244,11 +244,11 @@ describe('场景 8.3 - 删除二次确认（取消）', () => {
     expect(await screen.findByText('测试删除合同')).toBeInTheDocument();
 
     // 点击「删除合同」打开弹窗
-    const deleteBtn = screen.getByRole('button', { name: '删除合同' });
+    const deleteBtn = screen.getByRole('button', { name: '删除项目' });
     fireEvent.click(deleteBtn);
 
     // 等待弹窗出现
-    await screen.findByText('⚠️ 删除合同');
+    await screen.findByText('⚠️ 删除项目');
 
     // 点击「取消」按钮关闭弹窗
     const cancelBtn = screen.getByRole('button', { name: '取消' });
@@ -277,15 +277,16 @@ describe('场景 8.3 - 删除二次确认（取消）', () => {
     await screen.findByText('测试删除合同');
 
     // 点击「删除合同」打开弹窗
-    const deleteBtn = screen.getByRole('button', { name: '删除合同' });
+    const deleteBtn = screen.getByRole('button', { name: '删除项目' });
     fireEvent.click(deleteBtn);
 
     // 等待弹窗出现
-    await screen.findByText('⚠️ 删除合同');
+    await screen.findByText('⚠️ 删除项目');
 
-    // 点击 modal overlay 关闭弹窗（点弹窗外部区域）
-    const overlay = document.querySelector('.modal-overlay');
-    fireEvent.click(overlay);
+    // 点击右上角 ✕ 关闭弹窗（遮罩点击不再生效）
+    const modalCloseBtn = document.querySelector('.modal-close');
+    expect(modalCloseBtn).toBeTruthy();
+    fireEvent.click(modalCloseBtn);
 
     // 即使等一会儿，hash 也不应变
     await new Promise((r) => setTimeout(r, 50));

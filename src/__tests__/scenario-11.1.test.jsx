@@ -604,8 +604,9 @@ describe('场景 11.4：列表内部切换联动', () => {
       expect(modalContent.textContent).toContain('累计已发');
       expect(modalContent.textContent).toContain('5');
     });
-    // 关闭模态框以避免影响后续断言
-    fireEvent.click(document.querySelector('.modal-overlay'));
+    // 关闭模态框以避免影响后续断言（遮罩点击不再生效，改用 ✕ 关闭按钮）
+    const modalCloseBtn = document.querySelector('.modal-close');
+    if (modalCloseBtn) fireEvent.click(modalCloseBtn);
 
     // 4) 再切回清单 Tab → 仍显示 5
     fireEvent.click(screen.getByText('合同清单'));

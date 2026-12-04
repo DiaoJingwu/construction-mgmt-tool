@@ -104,7 +104,7 @@ describe('场景 3.2 - 新增清单项必填校验（留空设备名称）', () 
     expect(insertCalls.length).toBe(0);
   });
 
-  test('点遮罩可关闭弹窗', async () => {
+  test('点遮罩不关闭弹窗，只有 ✕ 关闭按钮可关闭', async () => {
     renderContractDetail();
     const addButtons = await screen.findAllByText(/新增清单项/);
     fireEvent.click(addButtons[0]);
@@ -114,10 +114,16 @@ describe('场景 3.2 - 新增清单项必填校验（留空设备名称）', () 
     const modalOverlay = document.querySelector('.modal-overlay');
     expect(modalOverlay).toBeTruthy();
 
-    // 点击遮罩（直接点击 overlay，事件会冒泡到 onClick handler）
+    // 点击遮罩不应关闭弹窗（modal-overlay 上没有 onClick）
     fireEvent.click(modalOverlay);
 
-    // 弹窗关闭：modal-overlay 应该不再存在
+    await waitFor(() => {
+      expect(document.querySelector('.modal-overlay')).not.toBeNull();
+    });
+    expect(document.querySelector('.modal-content')).not.toBeNull();
+
+    // 只有 ✕ 关闭按钮能关闭弹窗
+    fireEvent.click(document.querySelector('.modal-close'));
     await waitFor(() => {
       expect(document.querySelector('.modal-overlay')).toBeNull();
     });

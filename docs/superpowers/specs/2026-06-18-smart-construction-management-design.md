@@ -88,6 +88,8 @@
 | doc_no | TEXT | 发货单号（可选） |
 | customer_confirmed | INTEGER | 客户是否确认到货 (0/1) |
 | remark | TEXT | 备注 |
+| delivery_date | TEXT | 设备材料到货日期（可选） |
+| service_entry_date | TEXT | 施工服务进场日期（可选） |
 | created_at | TEXT | 创建时间 |
 | updated_at | TEXT | 最后修改时间 |
 

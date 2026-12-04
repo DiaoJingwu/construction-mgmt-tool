@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { IconSearch, IconPlus, IconPencil, IconTrash, IconCopy, IconPaperclip, IconDownload, IconUpload, IconChevronRight } from './Icons';
 
 export default function CredentialsTab({ contractId, onDataChange }) {
   const [platforms, setPlatforms] = useState([]);
@@ -259,7 +260,9 @@ export default function CredentialsTab({ contractId, onDataChange }) {
         });
       }
     }
-    await window.api.excel.generateWorkbook({ sheets: [{ name: '账号密码', rows }], defaultName: '账号密码' });
+    const [contract] = await window.api.db.query('SELECT name FROM contracts WHERE id = ?', [contractId]);
+    const projectName = contract ? contract.name : '未知项目';
+    await window.api.excel.generateWorkbook({ sheets: [{ name: '账号密码', rows }], defaultName: `账号密码-${projectName}.xlsx` });
   };
 
   // --- Download Template ---
@@ -388,7 +391,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
     const allDisplayAttachments = [...formAttachments, ...formNewAttachments];
 
     return (
-      <div className="modal-overlay" onClick={() => { setShowModal(false); resetForm(); }}>
+      <div className="modal-overlay">
         <div className="modal-content credential-modal" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <h3>{editingPlatform ? '编辑平台' : '新增平台'}</h3>
@@ -396,7 +399,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
           </div>
           <div className="modal-body">
             <div className="form-group">
-              <label>平台名称 <span style={{ color: '#ff4d4f' }}>*</span></label>
+              <label>平台名称 <span className="required-mark">*</span></label>
               <input
                 type="text"
                 className="form-input"
@@ -429,15 +432,17 @@ export default function CredentialsTab({ contractId, onDataChange }) {
             {/* Attachments */}
             <div className="form-group">
               <label>附件</label>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <button type="button" className="btn btn-sm" onClick={handleUploadAttachment}>📎 上传文件</button>
+              <div className="attachment-list">
+                <button type="button" className="btn btn-sm" onClick={handleUploadAttachment}>
+                  <span className="icon icon-sm"><IconPaperclip /></span>上传文件
+                </button>
                 {allDisplayAttachments.map((att, idx) => {
                   const isNew = idx >= formAttachments.length;
                   const fileId = isNew ? `new-${idx - formAttachments.length}` : att.id;
                   return (
                     <span key={fileId} className="attachment-tag">
                       <span
-                        style={{ cursor: 'pointer', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-block', verticalAlign: 'middle' }}
+                        className="attachment-name"
                         onClick={() => handleOpenFile(att.file_path)}
                         title={att.original_name || att.file_path}
                       >
@@ -455,12 +460,14 @@ export default function CredentialsTab({ contractId, onDataChange }) {
 
             {/* Account list */}
             <div className="form-group">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <label style={{ margin: 0 }}>账号列表</label>
-                <button type="button" className="btn btn-sm btn-primary" onClick={addAccountRow}>➕ 添加账号</button>
+              <div className="form-label-row">
+                <label className="form-label-plain">账号列表</label>
+                <button type="button" className="btn btn-sm btn-primary" onClick={addAccountRow}>
+                  <span className="icon icon-sm"><IconPlus /></span>添加账号
+                </button>
               </div>
               {formAccounts.length === 0 ? (
-                <p style={{ color: '#bbb', fontSize: 13, textAlign: 'center', padding: 16 }}>暂无账号，点击"添加账号"</p>
+                <p className="empty-inline">暂无账号，点击"添加账号"</p>
               ) : (
                 <div className="credential-account-list">
                   {formAccounts.map((a, idx) => (
@@ -513,7 +520,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
     if (!deleteConfirm) return null;
     const accs = accountsMap[deleteConfirm.id] || [];
     return (
-      <div className="modal-overlay" onClick={() => setDeleteConfirm(null)}>
+      <div className="modal-overlay">
         <div className="modal-content modal-sm" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <h3>确认删除</h3>
@@ -521,7 +528,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
           </div>
           <div className="modal-body">
             <p>确定删除平台 <strong>"{deleteConfirm.name}"</strong> 及其下的 <strong>{accs.length}</strong> 个账号和相关附件吗？</p>
-            <p style={{ color: '#ff4d4f', fontSize: 13 }}>此操作不可恢复。</p>
+            <p className="danger-text">此操作不可恢复。</p>
           </div>
           <div className="modal-footer">
             <button className="btn" onClick={() => setDeleteConfirm(null)}>取消</button>
@@ -538,7 +545,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
       <div>
         <div className="credential-toolbar">
           <div className="credential-search-wrap">
-            <span className="credential-search-icon">🔍</span>
+            <span className="credential-search-icon"><IconSearch size={15} /></span>
             <input
               className="credential-search-input"
               type="text"
@@ -548,10 +555,16 @@ export default function CredentialsTab({ contractId, onDataChange }) {
             />
           </div>
           <span className="credential-count">共 0 个平台 · 0 个账号</span>
-          <div style={{ flex: 1 }} />
-          <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
-          <button className="btn" onClick={handleImport}>📥 导入Excel</button>
-          <button className="btn" onClick={handleExport}>📤 导出Excel</button>
+          <div className="toolbar-spacer" />
+          <button className="btn" onClick={handleDownloadTemplate}>
+            <span className="icon icon-sm"><IconDownload /></span>下载模板
+          </button>
+          <button className="btn" onClick={handleImport}>
+            <span className="icon icon-sm"><IconUpload /></span>导入Excel
+          </button>
+          <button className="btn" onClick={handleExport}>
+            <span className="icon icon-sm"><IconDownload /></span>导出Excel
+          </button>
         </div>
         <div className="empty-state">
           <p>暂无账号密码记录</p>
@@ -567,7 +580,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
       {/* Toolbar */}
       <div className="credential-toolbar">
         <div className="credential-search-wrap">
-          <span className="credential-search-icon">🔍</span>
+          <span className="credential-search-icon"><IconSearch size={15} /></span>
           <input
             className="credential-search-input"
             type="text"
@@ -577,11 +590,19 @@ export default function CredentialsTab({ contractId, onDataChange }) {
           />
         </div>
         <span className="credential-count">共 {platforms.length} 个平台 · {totalAccountCount} 个账号</span>
-        <div style={{ flex: 1 }} />
-        <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
-        <button className="btn" onClick={handleImport}>📥 导入Excel</button>
-        <button className="btn" onClick={handleExport}>📤 导出Excel</button>
-        <button className="btn btn-primary" onClick={openAddModal}>➕ 新增平台</button>
+        <div className="toolbar-spacer" />
+        <button className="btn" onClick={handleDownloadTemplate}>
+            <span className="icon icon-sm"><IconDownload /></span>下载模板
+          </button>
+        <button className="btn" onClick={handleImport}>
+            <span className="icon icon-sm"><IconUpload /></span>导入Excel
+          </button>
+        <button className="btn" onClick={handleExport}>
+            <span className="icon icon-sm"><IconDownload /></span>导出Excel
+          </button>
+        <button className="btn btn-primary" onClick={openAddModal}>
+          <span className="icon icon-sm"><IconPlus /></span>新增平台
+        </button>
       </div>
 
       {/* Table */}
@@ -614,7 +635,7 @@ export default function CredentialsTab({ contractId, onDataChange }) {
                     <tr className="platform-row" onClick={() => toggleExpand(p.id)}>
                       <td>
                         <span className={`expand-icon${isExpanded ? ' expanded' : ''}`}>
-                          {isExpanded ? '▼' : '▶'}
+                          <IconChevronRight size={12} />
                         </span>
                         <span className="platform-name">{p.name}</span>
                         <span className="tag tag-accounts">{accs.length} 个账号</span>
@@ -631,27 +652,33 @@ export default function CredentialsTab({ contractId, onDataChange }) {
                               window.api.shell.openExternal(url);
                             }}
                           >{p.url}</a>
-                        ) : <span style={{ color: '#bbb' }}>—</span>}
+                        ) : <span className="cell-placeholder">—</span>}
                       </td>
-                      <td style={{ color: '#bbb' }}>—</td>
-                      <td style={{ color: '#bbb' }}>—</td>
+                      <td className="cell-placeholder">—</td>
+                      <td className="cell-placeholder">—</td>
                       <td>
                         <span className="remark-cell" title={p.remark || ''}>
-                          {p.remark || <span style={{ color: '#bbb' }}>—</span>}
+                          {p.remark || <span className="cell-placeholder">—</span>}
                         </span>
                       </td>
                       <td>
                         {atts.length > 0 ? (
                           <span className="att-badge" onClick={e => e.stopPropagation()}>
-                            📎 <span className="att-count">{atts.length}</span>
+                            <span className="icon icon-sm"><IconPaperclip /></span><span className="att-count">{atts.length}</span>
                           </span>
-                        ) : <span style={{ color: '#bbb' }}>—</span>}
+                        ) : <span className="cell-placeholder">—</span>}
                       </td>
                       <td onClick={e => e.stopPropagation()}>
                         <div className="table-actions">
-                          <button className="action-btn" onClick={() => openEditModal(p)} title="编辑平台">✏️</button>
-                          <button className="action-btn" onClick={() => openEditModal(p)} title="添加账号">➕</button>
-                          <button className="action-btn danger" onClick={() => setDeleteConfirm(p)} title="删除">🗑️</button>
+                          <button className="action-btn" onClick={() => openEditModal(p)} title="编辑平台" aria-label="编辑平台">
+                            <span className="icon icon-sm"><IconPencil /></span>
+                          </button>
+                          <button className="action-btn" onClick={() => openEditModal(p)} title="添加账号" aria-label="添加账号">
+                            <span className="icon icon-sm"><IconPlus /></span>
+                          </button>
+                          <button className="action-btn danger" onClick={() => setDeleteConfirm(p)} title="删除" aria-label="删除">
+                            <span className="icon icon-sm"><IconTrash /></span>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -662,31 +689,37 @@ export default function CredentialsTab({ contractId, onDataChange }) {
                           <span className="indent-line"></span>
                           {a.account}
                         </td>
-                        <td style={{ color: '#bbb' }}>—</td>
+                        <td className="cell-placeholder">—</td>
                         <td>
                           <div className="pwd-cell">
                             <span>{a.account}</span>
-                            <button className="copy-btn" onClick={e => handleCopyPwd(e, a.account)} title="复制账号">📋</button>
+                            <button className="copy-btn" onClick={e => handleCopyPwd(e, a.account)} title="复制账号" aria-label="复制账号">
+                              <span className="icon icon-sm"><IconCopy /></span>
+                            </button>
                           </div>
                         </td>
                         <td>
                           <div className="pwd-cell">
                             <span>{a.password}</span>
-                            <button className="copy-btn" onClick={e => handleCopyPwd(e, a.password)} title="复制密码">📋</button>
+                            <button className="copy-btn" onClick={e => handleCopyPwd(e, a.password)} title="复制密码" aria-label="复制密码">
+                              <span className="icon icon-sm"><IconCopy /></span>
+                            </button>
                           </div>
                         </td>
                         <td>
                           <span className="remark-cell" title={a.remark || ''}>
-                            {a.remark || <span style={{ color: '#bbb' }}>—</span>}
+                            {a.remark || <span className="cell-placeholder">—</span>}
                           </span>
                         </td>
-                        <td style={{ color: '#bbb' }}>—</td>
+                        <td className="cell-placeholder">—</td>
                         <td>
                           <div className="table-actions">
                             <button className="action-btn" onClick={() => {
                               // Edit single account: open platform edit modal and focus
                               openEditModal(p);
-                            }} title="编辑账号">✏️</button>
+                            }} title="编辑账号" aria-label="编辑账号">
+                              <span className="icon icon-sm"><IconPencil /></span>
+                            </button>
                             <button
                               className="action-btn danger"
                               onClick={async () => {
@@ -696,7 +729,8 @@ export default function CredentialsTab({ contractId, onDataChange }) {
                                 onDataChange?.();
                               }}
                               title="删除账号"
-                            >🗑️</button>
+                              aria-label="删除账号"
+                            ><span className="icon icon-sm"><IconTrash /></span></button>
                           </div>
                         </td>
                       </tr>

@@ -28,3 +28,6 @@ coverage/
 
 # Dev data
 data/
+
+# Publish script (contains GH_TOKEN)
+scripts/publish.sh

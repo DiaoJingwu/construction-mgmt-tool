@@ -1,6 +1,8 @@
 # 智慧工地项目管理工具 - 完整测试与修复总结报告
 
 > **⚠️ 历史报告**：本文档是 2026-06-22 的测试快照。后续变更：B1-B3 存根按钮已于 2026-06-25 移除（commit `023b90b`），测试覆盖已增至 60 套件 / 461 用例（2026-06-26）。
+>
+> 2026-08-06 追加：完成"可携数据目录 + 私密 GitHub 仓 + 可分享安装包"实施计划（10 个 task），新增 `src/main/paths.js` + `src/main/migrate.js`，数据库/附件路径改用安装目录 `data/`，首次启动自动迁移旧 APPDATA 数据，NSIS 打包并发布首个 Release `v1.0.0`。当前测试覆盖 63 套件 / 485 用例。详见 `docs/superpowers/specs/2026-08-05-portable-data-and-shareable-release-design.md` 与 `CLAUDE.md`。
 
 **日期**: 2026-06-22
 **测试文档**: `docs/测试场景与成功标准.md` (v2.1)

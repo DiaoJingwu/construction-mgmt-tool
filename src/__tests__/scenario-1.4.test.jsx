@@ -176,7 +176,7 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     // 检查合同金额卡片：紧邻的兄弟元素是 .value
     // 直接通过统计卡片 DOM 校验
     const statCards = document.querySelectorAll('.stat-card');
-    expect(statCards.length).toBe(4);
+    expect(statCards.length).toBe(5);
     // 第一个 stat-card 是「合同金额」
     const contractAmountCard = statCards[0];
     const valueEl = contractAmountCard.querySelector('.value');
@@ -276,7 +276,7 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
 
     // 9) 合同金额为 0
     const statCards = document.querySelectorAll('.stat-card');
-    expect(statCards.length).toBe(4);
+    expect(statCards.length).toBe(5);
     const valueEl = statCards[0].querySelector('.value');
     expect(valueEl.textContent.trim()).toBe('0');
   });

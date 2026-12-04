@@ -684,7 +684,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
   function renderModal() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 750 }}>
+        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{editingId ? '编辑发货' : '发货录入'}</span>
             <button className="btn btn-sm" onClick={() => setShowModal(false)}>✕</button>
@@ -748,7 +748,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                         {getItemMarkerInfo(line.is_supplement || 0).prefix && <span style={{ color: getItemMarkerInfo(line.is_supplement || 0).textColor }}>{getItemMarkerInfo(line.is_supplement || 0).prefix}</span>}
                         {line.name}
                       </td>
-                      <td style={{ color: '#888' }}>{line.spec}</td>
+                      <td style={{ color: 'var(--color-text-muted)' }}>{line.spec}</td>
                       <td>{line.unit}</td>
                       <td style={{ textAlign: 'right' }}>{line.contract_qty}</td>
                       <td style={{ textAlign: 'right' }}>{line.shipped}</td>
@@ -760,7 +760,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                             setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
                           }}
                           min={0} />
-                        {exceed && <span style={{ color: '#c62828', fontSize: 11, marginLeft: 4 }}>超出</span>}
+                        {exceed && <span style={{ color: '#c62828', fontSize: 12, marginLeft: 4 }}>超出</span>}
                       </td>
                       <td>
                         <button className="btn btn-sm" onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}>✕</button>
@@ -772,7 +772,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             </div>
           )}
 
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleSave}
               disabled={!formDate || formLines.filter(l => l.item_id && l.quantity > 0).length === 0}>
@@ -832,7 +832,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 600 }}>
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择合同清单项</span>
             <button className="btn btn-sm" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
@@ -875,7 +875,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                     {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
                     {item.name}
                   </td>
-                  <td style={{ color: '#888' }}>{item.spec}</td>
+                  <td style={{ color: 'var(--color-text-muted)' }}>{item.spec}</td>
                   <td>{item.unit}</td>
                   <td style={{ textAlign: 'right' }}>{item.contract_qty}</td>
                   <td style={{ textAlign: 'right' }}>{item.shipped}</td>
@@ -909,8 +909,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       .reduce((sum, s) => sum + s.totalQty, 0);
 
     return (
-      <div className="modal-overlay" onClick={() => setShowConfirmModal(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 650 }}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择发货记录 — 导出到货确认单</span>
             <button className="btn btn-sm" onClick={() => setShowConfirmModal(false)}>✕</button>
@@ -958,11 +958,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             </tbody>
           </table>
 
-          <div style={{ marginTop: 8, fontSize: 12, color: '#666' }}>
+          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
             已选 {selectedCount} 条，共 {selectedTotalQty} 件设备
           </div>
 
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowConfirmModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleExportConfirmation}
               disabled={selectedCount === 0 || selectedTotalQty === 0}>
@@ -984,8 +984,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     const nameWarnings = warnings.filter(w => w.type === 'name_mismatch');
 
     return (
-      <div className="modal-overlay" onClick={() => setShowImportPreview(false)}>
-        <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 680 }}>
+      <div className="modal-overlay">
+        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>预览导入数据 — 发货记录</span>
             <button className="btn btn-sm" onClick={() => setShowImportPreview(false)}>✕</button>
@@ -1032,7 +1032,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                     <td><strong>{di.date}</strong></td>
                     <td style={{ textAlign: 'right' }}>{di.items.length}</td>
                     <td style={{ textAlign: 'right' }}>{di.items.reduce((s, it) => s + it.quantity, 0)}</td>
-                    <td style={{ fontSize: 11, color: '#666' }}>
+                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
                       {di.items.map(it => `${it.name}×${it.quantity}`).join('、')}
                     </td>
                   </tr>
@@ -1041,7 +1041,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             </table>
           </div>
 
-          <div className="flex gap-8" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowImportPreview(false)}>取消</button>
             {overflowWarnings.length === 0 && (
             <button className="btn btn-primary" onClick={handleConfirmImport}>确认导入</button>

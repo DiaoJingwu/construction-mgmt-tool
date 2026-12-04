@@ -402,12 +402,11 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
 
     await new Promise((r) => setTimeout(r, 50));
 
-    // 关闭模态框（点击关闭按钮或遮罩）以便重新查找卡片
+    // 关闭模态框（遮罩点击不再生效，仅 ✕ / 「关闭」按钮可关闭）
     const closeBtns = screen.getAllByRole('button', { name: '关闭' });
     if (closeBtns.length > 0) fireEvent.click(closeBtns[0]);
-    // 或者点击遮罩关闭
-    const overlay = document.querySelector('.modal-overlay');
-    if (overlay) fireEvent.click(overlay);
+    const modalCloseBtn = document.querySelector('.modal-close');
+    if (modalCloseBtn) fireEvent.click(modalCloseBtn);
 
     // 卡片仍然存在
     await waitFor(() => {
@@ -440,9 +439,9 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
 
     await new Promise((r) => setTimeout(r, 50));
 
-    // 关闭模态框
-    const overlay = document.querySelector('.modal-overlay');
-    if (overlay) fireEvent.click(overlay);
+    // 关闭模态框（遮罩点击不再生效，改用 ✕ 关闭按钮）
+    const modalCloseBtn = document.querySelector('.modal-close');
+    if (modalCloseBtn) fireEvent.click(modalCloseBtn);
 
     const itemsTab = await screen.findByText(/^合同清单$/);
     fireEvent.click(itemsTab);
