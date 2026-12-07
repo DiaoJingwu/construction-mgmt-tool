@@ -81,6 +81,21 @@ describe('场景 B · 项目管理页', () => {
     });
   });
 
+  test('键盘可达：行获得焦点后按 Enter / Space 打开详情', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('阳光花园项目')).toBeInTheDocument();
+    });
+    const row = table().getByText('阳光花园项目').closest('tr');
+    // 删掉行内「打开」按钮后，行本身必须可聚焦
+    expect(row.getAttribute('tabindex')).toBe('0');
+
+    fireEvent.keyDown(row, { key: 'Enter' });
+    await waitFor(() => {
+      expect(screen.getByTestId('location').textContent).toBe('/contract/2');
+    });
+  });
+
   test('新建项目 → 先 create 再 update 补全元数据', async () => {
     renderPage();
     await waitFor(() => {

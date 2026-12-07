@@ -98,7 +98,7 @@ describe('ShipmentDetailModal', () => {
         onOpenFile={noop}
       />
     );
-    fireEvent.click(screen.getByText('关闭'));
+    fireEvent.click(screen.getByRole('button', { name: '✕' }));
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
 

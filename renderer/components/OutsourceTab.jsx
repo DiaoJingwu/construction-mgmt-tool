@@ -491,9 +491,6 @@ export default function OutsourceTab({ contractId, onDataChange, filter, onClear
           <div className="toolbar-left">
             <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>
           </div>
-          <div className="toolbar-right">
-            <button className="btn" disabled style={{ marginRight: 8 }}>导出外协明细表</button>
-          </div>
         </div>
         <div className="empty-state"><p>暂无外协记录</p></div>
       </div>

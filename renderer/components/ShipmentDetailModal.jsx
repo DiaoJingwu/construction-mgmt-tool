@@ -171,8 +171,7 @@ export default function ShipmentDetailModal({
           </section>
         </div>
 
-        <div className="modal-footer modal-footer-split">
-          <button className="btn" onClick={onClose}>关闭</button>
+        <div className="modal-footer">
           <div className="toolbar-right">
             <button className="btn btn-primary" onClick={() => onEdit?.(shipment.id)}>编辑</button>
             <button className="btn btn-danger" onClick={() => onDelete(shipment.id)}>删除发货记录</button>

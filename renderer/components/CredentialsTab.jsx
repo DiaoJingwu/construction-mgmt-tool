@@ -637,9 +637,6 @@ export default function CredentialsTab({ contractId, onDataChange }) {
                           <button className="action-btn" onClick={() => openEditModal(p)} title="编辑平台" aria-label="编辑平台">
                             <span className="icon icon-sm"><IconPencil /></span>
                           </button>
-                          <button className="action-btn" onClick={() => openEditModal(p)} title="添加账号" aria-label="添加账号">
-                            <span className="icon icon-sm"><IconPlus /></span>
-                          </button>
                           <button className="action-btn danger" onClick={() => setDeleteConfirm(p)} title="删除" aria-label="删除">
                             <span className="icon icon-sm"><IconTrash /></span>
                           </button>

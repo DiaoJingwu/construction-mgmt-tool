@@ -236,12 +236,12 @@ describe('Scenario: 外协记录tab页', () => {
     expect(screen.getByText('导出Excel')).toBeInTheDocument();
   });
 
-  it('详情模态框关闭按钮关闭弹窗', async () => {
+  it('详情模态框 ✕ 关闭按钮关闭弹窗', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    fireEvent.click(screen.getByText('关闭'));
+    fireEvent.click(screen.getByRole('button', { name: '✕' }));
     await waitFor(() => {
       expect(screen.queryByText(/外协详情/)).not.toBeInTheDocument();
     });

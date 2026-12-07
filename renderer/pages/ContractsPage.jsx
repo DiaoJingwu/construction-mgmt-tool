@@ -93,7 +93,14 @@ export default function ContractsPage() {
                   <tr
                     key={c.id}
                     style={{ cursor: 'pointer' }}
+                    tabIndex={0}
                     onClick={() => navigate(`/contract/${c.id}`)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate(`/contract/${c.id}`);
+                      }
+                    }}
                   >
                     <td className="cell-strong">{c.name}</td>
                     <td className="cell-muted">{c.contract_no || '-'}</td>
@@ -107,7 +114,6 @@ export default function ContractsPage() {
                     <td className="cell-muted cell-nowrap">{c.created_at || '-'}</td>
                     <td>
                       <div className="row-actions" onClick={e => e.stopPropagation()}>
-                        <button className="btn btn-sm" onClick={() => navigate(`/contract/${c.id}`)}>打开</button>
                         <button className="btn btn-sm" onClick={() => setEditingContract(c)}>编辑</button>
                         <button className="btn btn-sm btn-danger" onClick={() => setDeletingContract(c)}>删除</button>
                       </div>

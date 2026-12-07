@@ -30,6 +30,23 @@ describe('Dashboard - empty state', () => {
     renderDashboard();
     expect(await screen.findByText(/新建项目/)).toBeInTheDocument();
   });
+
+  test('creates a new contract from the empty state', async () => {
+    window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 2 });
+    renderDashboard();
+    await screen.findByText(/暂无项目/);
+    fireEvent.click(screen.getByRole('button', { name: /新建项目/ }));
+    const input = await screen.findByPlaceholderText(/项目名称/);
+    fireEvent.change(input, { target: { value: '新项目' } });
+    fireEvent.click(screen.getByText(/确定/));
+
+    await waitFor(() => {
+      expect(window.api.db.run).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO contracts'),
+        ['新项目']
+      );
+    });
+  });
 });
 
 describe('Dashboard - normal state', () => {
@@ -76,30 +93,10 @@ describe('Dashboard - normal state', () => {
     });
   });
 
-  test('new contract button opens modal', async () => {
+  test('新建入口已统一到项目管理页：总览页眉不再显示「新建项目」', async () => {
     renderDashboard();
     await screen.findByText('海怡英济项目');
-    const btns = await screen.findAllByText(/新建项目/);
-    fireEvent.click(btns[0]);
-    expect(await screen.findByText(/请输入项目名称/)).toBeInTheDocument();
-  });
-
-  test('creates a new contract', async () => {
-    window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 2 });
-    renderDashboard();
-    await screen.findByText('海怡英济项目');
-    const btns = await screen.findAllByText(/新建项目/);
-    fireEvent.click(btns[0]);
-    const input = await screen.findByPlaceholderText(/项目名称/);
-    fireEvent.change(input, { target: { value: '新项目' } });
-    fireEvent.click(screen.getByText(/确定/));
-
-    await waitFor(() => {
-      expect(window.api.db.run).toHaveBeenCalledWith(
-        expect.stringContaining('INSERT INTO contracts'),
-        ['新项目']
-      );
-    });
+    expect(screen.queryByText(/新建项目/)).not.toBeInTheDocument();
   });
 });
 

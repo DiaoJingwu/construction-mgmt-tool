@@ -197,16 +197,11 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
       created_at: '2026-06-22 10:00:00',
     };
     const seenSelectContracts = jest.fn();
+    // 首次拉取返空（空状态 → 有「新建项目」引导入口），写入后再拉一次才有数据
+    const baseQuery = makeContractsQuery(newContract);
     window.api.db.query.mockImplementation((sql) => {
-      if (sql.includes('SELECT * FROM contracts')) {
-        seenSelectContracts();
-        return [newContract];
-      }
-      if (sql.includes('UNION ALL')) return [];
-      if (sql.includes('shipment_items')) return [{ total: 0 }];
-      if (sql.includes('installation_items')) return [{ total: 0 }];
-      if (sql.includes('outsource_orders')) return [{ total: 0 }];
-      return [];
+      if (sql.includes('SELECT * FROM contracts')) seenSelectContracts();
+      return baseQuery(sql);
     });
 
     renderDashboard();

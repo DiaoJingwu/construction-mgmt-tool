@@ -261,8 +261,7 @@ export default function OutsourceDetailModal({
           </section>
         </div>
 
-        <div className="modal-footer modal-footer-split">
-          <button className="btn" onClick={onClose}>关闭</button>
+        <div className="modal-footer">
           <div className="toolbar-right">
             <button className="btn btn-primary" onClick={() => onEdit?.(order.id)}>编辑</button>
             <button className="btn btn-danger" onClick={() => onDelete(order.id)}>删除外协记录</button>

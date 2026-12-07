@@ -245,7 +245,6 @@ export default function Dashboard() {
           <>
             <button className="btn btn-primary" onClick={() => navigate(`/contract/${selectedId}`)}>查看项目详情</button>
             <button className="btn" onClick={handleExportReport}>导出项目报表</button>
-            <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>新建项目</button>
           </>
         }
       />

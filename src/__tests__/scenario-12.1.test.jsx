@@ -398,8 +398,8 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     const modalContent = document.querySelector('.modal-content');
     expect(modalContent).toBeTruthy();
     expect(within(modalContent).getByText(/上传 PDF 确认/)).toBeInTheDocument();
-    // 关闭模态框（点关闭按钮或遮罩）
-    fireEvent.click(within(modalContent).getByRole('button', { name: '关闭' }));
+    // 关闭模态框（仅 ✕ 可关闭）
+    fireEvent.click(within(modalContent).getByRole('button', { name: '✕' }));
 
     // 点击已确认卡片 → 打开模态框 → 模态框内同样有「📋 上传 PDF 确认」按钮
     // （此测试数据中已确认的 shipment 没有任何 attachment 记录，
@@ -411,7 +411,7 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     expect(modalContent1).toBeTruthy();
     // 模态框标题含有正确的日期+单号
     expect(modalContent1.textContent).toContain('SH-001');
-    fireEvent.click(within(modalContent1).getByRole('button', { name: '关闭' }));
+    fireEvent.click(within(modalContent1).getByRole('button', { name: '✕' }));
 
     unmount();
 

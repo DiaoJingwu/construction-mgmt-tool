@@ -402,9 +402,7 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
 
     await new Promise((r) => setTimeout(r, 50));
 
-    // 关闭模态框（遮罩点击不再生效，仅 ✕ / 「关闭」按钮可关闭）
-    const closeBtns = screen.getAllByRole('button', { name: '关闭' });
-    if (closeBtns.length > 0) fireEvent.click(closeBtns[0]);
+    // 关闭模态框（遮罩点击不再生效，仅 ✕ 按钮可关闭）
     const modalCloseBtn = document.querySelector('.modal-close');
     if (modalCloseBtn) fireEvent.click(modalCloseBtn);
 

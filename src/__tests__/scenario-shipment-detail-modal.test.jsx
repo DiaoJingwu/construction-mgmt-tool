@@ -50,12 +50,12 @@ describe('Scenario: 发货详情模态框', () => {
     expect(screen.getByText(/图片库/)).toBeInTheDocument();
   });
 
-  it('关闭按钮关闭模态框', async () => {
+  it('✕ 关闭按钮关闭模态框', async () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText('设备A ×5'));
     fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
-    fireEvent.click(screen.getByText('关闭'));
+    fireEvent.click(screen.getByRole('button', { name: '✕' }));
     await waitFor(() => {
       expect(screen.queryByText('发货详情 · 2026-06-20 · SH-001')).not.toBeInTheDocument();
     });

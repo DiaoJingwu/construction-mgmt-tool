@@ -249,8 +249,8 @@ describe('Bug F 回归 - loadData 必须等待所有子项查询完成', () => {
     // 用 findByText 等待：卡片先渲染，明细随子查询完成后再出现
     expect(await screen.findByText('枪机安装调试')).toBeInTheDocument();
 
-    // 关闭弹窗
-    fireEvent.click(screen.getByText('关闭'));
+    // 关闭弹窗（仅 ✕ 可关闭）
+    fireEvent.click(screen.getByRole('button', { name: '✕' }));
 
     // 点击宏达施工卡片
     fireEvent.click(screen.getByText('宏达施工'));

@@ -255,7 +255,14 @@ No Redux or external state library. Each component manages its own state via `us
 - **风格定位**：Data-Dense Dashboard（数据密集型仪表盘）。主色 `#1e40af` 深蓝 + `#d97706` 琥珀强调，页面底 `#f1f5f9`、卡片白底 + 1px 边框 + 极淡阴影。
 - **字体**：纯系统栈（`-apple-system / Segoe UI / PingFang SC / Microsoft YaHei`）。**不要引 Google Fonts**——会违反 CSP 红线 R6（`default-src 'self'`）且离线不可用。
 - **可访问性基线**：正文与辅助文字对比度 ≥ 4.5:1（辅助色用 `--color-text-muted` `#475569`，不要用 `#888/#999`）；所有可交互元素有 `:focus-visible` 焦点环；`prefers-reduced-motion` 下自动关闭动画。
-- **弹窗关闭规则（2026-12-04 起）**：`.modal-overlay` **不得挂 `onClick`**——点蒙版/空白区域一律不关闭弹窗，避免误触丢失未保存的表单数据。唯一关闭入口是弹窗头部的 ✕ 按钮（`.modal-close` / `btn btn-sm`）。`.modal-content` 上的 `onClick={e => e.stopPropagation()}` 保留作为祖先点击的兜底防护。⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭（灯箱，无表单数据）。
+- **弹窗关闭规则（2026-12-04 起）**：`.modal-overlay` **不得挂 `onClick`**——点蒙版/空白区域一律不关闭弹窗，避免误触丢失未保存的表单数据。唯一关闭入口是弹窗头部的 ✕ 按钮（`.modal-close` / `btn btn-sm`）。`.modal-content` 上的 `onClick={e => e.stopPropagation()}` 保留作为祖先点击的兜底防护。⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭（灯箱，无表单数据）。⚠️ 记录详情弹窗（发货 / 安装 / 外协）**页脚不再有「关闭」按钮**——同一弹窗只允许一个关闭入口。
+- **按钮入口收敛**（2026-12-07 定稿，改动前先读这段）：
+  - 同一功能全站**只保留一个主入口**；每个页面/区域**最多一个 `btn-primary`**；次要操作保持描边按钮（不做文字化）。
+  - 「新建项目」只在**项目管理页**（`ContractsPage`）；总览页页眉**不再提供**该入口，仅**空状态**保留引导按钮。
+  - 项目管理页行内**没有「打开」按钮**——整行点击打开，`<tr>` 带 `tabIndex={0}` + `onKeyDown`（Enter / Space）保证键盘可达。
+  - 账号管理平台行只剩「编辑」「删除」两个动作（原先「添加账号」与「编辑平台」绑同一个 `openEditModal`，已删）。
+  - 记录详情弹窗只有页头 ✕ 一个关闭入口（页脚「关闭」已删）；删除仍是页脚 `btn-danger`。
+  - ⚠️ 外协 Tab 空状态**不要**再放「导出外协明细表」——它原先是恒 `disabled` 的死按钮。
 - **图标**：`renderer/components/Icons.jsx` 提供统一内联 SVG（1.5px 描边、`currentColor`）。**不要用 emoji 当结构性图标**。⚠️ 但带 emoji 的**按钮文案是测试钉死的**（`📋 请购单` / `📋 导出到货确认单` / `📋 导出项目验收单` / `📥 下载模板` / `📤 从Excel导入` / `💰 确认结算` / `✕` 关闭按钮），**不要动这些文案**。
 - ⚠️ **被测试钉死、必须保留行内 style 的位置**（改成 class 会挂测试）：
   - Dashboard 进度条填充 div：行内 `width` + `background`（绿 `#2e7d32` / 橙 `#e65100`）——`scenario-2.7` 按 `div[style]` 含 `width:` 与 `background:` 过滤。
@@ -281,10 +288,11 @@ Working:
 - **Shipment 90% alarm** — When 发货产值 (includes 合同外) ≥ 90% of 合同金额 (excludes 合同外), three locations show red alarm: Dashboard 合同金额 card (red value + ⚠️), Dashboard 发货进度 bar (red fill + "⚠️ 已达 X%"), ContractDetail footer 合同内小计行 已发货 cell (red + ⚠️ prefix).
 - **R1 安全重构（2026-12-04）** — 写操作整体下沉主进程（`src/main/services/` + `src/main/ipc/`），渲染层零写通道、读通道受限只读；多表写改为单事务（失败整单回滚，修复场景 11.3 的部分写入缺陷）。详见本文件 *Electron 安全红线* R1–R9 与 `docs/重构说明-R1安全重构.md`。
 
-Stub (button exists, no `onClick` — see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
-- ShipmentReport / InstallReport "导出Excel" buttons (B4, B5)
+Stub (see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
 - Date range filtering on records (B9)
 - Contract status switching (进行中/已完成) — UI entirely missing (B7)
+
+Note: ShipmentReport / InstallReport "导出Excel" (B4, B5) is **implemented** (`handleExportExcel`) — 2026-12-07.
 
 Design choice (not a bug):
 - Installation > Shipped quantity: shows red "超出!" label but does **not** block save (B10 — needs product confirmation)
