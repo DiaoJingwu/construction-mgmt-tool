@@ -51,24 +51,29 @@ function setupDefaultMocks() {
 describe('ContractDetail - layout', () => {
   beforeEach(setupDefaultMocks);
 
-  test('shows contract name', async () => {
+  test('页眉已移除：直接渲染清单 Tab 内容（项目名不再作为页面标题出现）', async () => {
     renderContractDetail();
-    expect(await screen.findByText('海怡英济项目')).toBeInTheDocument();
+    expect(await screen.findByText('200万POE枪机')).toBeInTheDocument();
+    expect(document.querySelector('.page-header')).toBeNull();
   });
 
-  test('shows 6 tabs', async () => {
+  test('页内 Tab 条与「返回总览」已移除：模块切换由左侧导航接管', async () => {
     renderContractDetail();
-    expect(await screen.findByText('合同清单')).toBeInTheDocument();
-    expect(screen.getByText('发货记录')).toBeInTheDocument();
-    expect(screen.getByText('安装记录')).toBeInTheDocument();
-    expect(screen.getByText('外协记录')).toBeInTheDocument();
-    expect(screen.getByText('发货报表')).toBeInTheDocument();
-    expect(screen.getByText('安装报表')).toBeInTheDocument();
+    await screen.findByText('200万POE枪机');
+    expect(document.querySelector('.tab-bar')).toBeNull();
+    expect(screen.queryByText(/返回总览/)).not.toBeInTheDocument();
+  });
+
+  test('重复入口已移除：详情页不再有「编辑项目信息」「删除项目」', async () => {
+    renderContractDetail();
+    await screen.findByText('200万POE枪机');
+    expect(screen.queryByText('编辑项目信息')).not.toBeInTheDocument();
+    expect(screen.queryByText('删除项目')).not.toBeInTheDocument();
   });
 
   test('工具栏不再有「增补设备」按钮', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('200万POE枪机');
     expect(screen.queryByRole('button', { name: '增补设备' })).toBeNull();
   });
 });
@@ -202,83 +207,6 @@ describe('Contract items tab - import Excel', () => {
     );
     expect(inserts[0][1][9]).toBe(2);   // 第一个 item 是增补 (is_supplement = params[9]), '是' → 2
     expect(inserts[1][1][9]).toBe(0);   // 第二个 item 不是增补
-  });
-});
-
-describe('Contract metadata edit', () => {
-  beforeEach(setupDefaultMocks);
-
-  test('shows edit contract info button', async () => {
-    renderContractDetail();
-    expect(await screen.findByText('编辑项目信息')).toBeInTheDocument();
-  });
-
-  test('click edit opens modal with 7 metadata fields', async () => {
-    renderContractDetail();
-    await screen.findByText('海怡英济项目');
-    fireEvent.click(screen.getByText('编辑项目信息'));
-
-    expect(await screen.findByPlaceholderText('合同编号')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('甲方单位名称')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('签约单位')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('配送地址')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('收货联系人')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('乙方负责人')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('项目概况')).toBeInTheDocument();
-  });
-
-  test('saves contract metadata via contract.update', async () => {
-    window.api.contract.update.mockClear();
-    renderContractDetail();
-    await screen.findByText('海怡英济项目');
-
-    fireEvent.click(screen.getByText('编辑项目信息'));
-    await screen.findByPlaceholderText('合同编号');
-
-    fireEvent.change(screen.getByPlaceholderText('合同编号'), { target: { value: 'XM-2025-001' } });
-    fireEvent.change(screen.getByPlaceholderText('甲方单位名称'), { target: { value: '测试甲方' } });
-
-    fireEvent.click(screen.getByText('保存'));
-
-    await waitFor(() => {
-      expect(window.api.contract.update).toHaveBeenCalledWith({
-        id: 1,
-        fields: expect.objectContaining({
-          contract_no: 'XM-2025-001',
-          client_name: '测试甲方',
-        }),
-      });
-    });
-  });
-
-  test('edit button loads existing metadata into form', async () => {
-    // Mock contract with existing metadata
-    window.api.db.query.mockReset();
-    window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT * FROM contracts WHERE id = ?')) return [{
-        ...mockContract,
-        contract_no: 'OLD-001',
-        client_name: '老甲方',
-        our_rep: '老负责人',
-      }];
-      if (sql.includes('SELECT * FROM contract_items')) return mockItems;
-      if (sql.includes('shipment_items')) return [];
-      if (sql.includes('installation_items')) return [];
-      if (sql.includes('shipments ORDER BY')) return [];
-      if (sql.includes('installations ORDER BY')) return [];
-      if (sql.includes('outsource_orders')) return [];
-      return [];
-    });
-
-    renderContractDetail();
-    await screen.findByText('海怡英济项目');
-    fireEvent.click(screen.getByText('编辑项目信息'));
-    await screen.findByPlaceholderText('合同编号');
-
-    // Verify existing values are pre-filled
-    expect(screen.getByPlaceholderText('合同编号').value).toBe('OLD-001');
-    expect(screen.getByPlaceholderText('甲方单位名称').value).toBe('老甲方');
-    expect(screen.getByPlaceholderText('乙方负责人').value).toBe('老负责人');
   });
 });
 

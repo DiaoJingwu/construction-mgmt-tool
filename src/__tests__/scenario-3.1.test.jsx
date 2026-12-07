@@ -11,6 +11,7 @@
  *  - 点弹窗遮罩不关闭弹窗（仅 ✕ 关闭按钮可关闭）
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -18,6 +19,7 @@ import ContractDetail from '../../renderer/pages/ContractDetail';
 function renderContractDetail(contractId = '1') {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
       </Routes>
@@ -47,7 +49,7 @@ describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
     renderContractDetail();
 
     // 等待合同名加载
-    expect(await screen.findByText('空合同测试项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     // 「合同清单」Tab 应可见
     const itemsTab = screen.getByText('合同清单');

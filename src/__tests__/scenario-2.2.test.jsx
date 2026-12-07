@@ -1,23 +1,35 @@
 /**
  * @jest-environment jsdom
  *
- * 场景 2.2：「查看项目详情」按钮
- * 前置条件：下拉框已选中一个合同
- * 操作：点击「查看项目详情」
- * 预期结果：URL 变为 #/contract/<id>，进入合同详情页
- * 成功判据：显示合同名称、6 个 Tab
+ * 场景 2.2：从左侧导航进入合同详情页
+ *
+ * 前置条件：顶栏已选中一个合同
+ * 操作：点击左侧「合同清单」
+ * 预期结果：URL 变为 /contract/<id>?tab=items，进入合同详情页，直接渲染清单内容
+ * 成功判据：
+ *   - 左侧「合同清单」为选中态
+ *   - 清单数据直接可见（无页内 Tab 条中转）
+ *   - 页面不再出现页眉（项目名标题）/「返回总览」/「编辑项目信息」/「删除项目」
+ *     —— 这些与顶栏、侧栏、项目管理页重复，已按「同一功能全站只保留一个主入口」收敛
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import Dashboard from '../../renderer/pages/Dashboard';
 import ContractDetail from '../../renderer/pages/ContractDetail';
 import AppShell from '../../renderer/components/AppShell';
+
+/** 把当前路由（含查询串）暴露到 DOM，便于断言 URL */
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="location">{location.pathname + location.search}</span>;
+}
 
 // 用真实外壳（顶栏 + 侧栏 + 工作区），让 MemoryRouter 也能跨页面路由
 function Shell() {
   return (
     <AppShell>
+      <LocationProbe />
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/contract/:id" element={<ContractDetail />} />
@@ -34,7 +46,7 @@ function renderAppAt(initialPath) {
   );
 }
 
-describe('场景 2.2 - 「查看项目详情」按钮', () => {
+describe('场景 2.2 - 从左侧导航进入合同详情页', () => {
   const mockContract = {
     id: 42,
     name: '海怡英济项目',
@@ -50,11 +62,11 @@ describe('场景 2.2 - 「查看项目详情」按钮', () => {
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
     window.api.db.query.mockImplementation((sql, params) => {
-      // Dashboard 的 contracts 列表查询
+      // Dashboard / 顶栏切换器的合同列表查询
       if (sql === 'SELECT * FROM contracts ORDER BY created_at DESC') {
         return [mockContract];
       }
-      // Dashboard 单合同查询时（导出报表时也会用到 SELECT * FROM contracts WHERE id = ?）
+      // ContractDetail 的合同查询
       if (sql.includes('SELECT * FROM contracts') && sql.includes('WHERE id = ?')) {
         return [mockContract];
       }
@@ -96,78 +108,63 @@ describe('场景 2.2 - 「查看项目详情」按钮', () => {
     cleanup();
   });
 
-  test('下拉框显示该合同，且「查看项目详情」按钮可见', async () => {
+  /**
+   * 合同上下文选中项落定（列表加载完成）后，侧栏合同相关项才解除禁用态。
+   * 这是上下文 effect → 重渲染的时序，需要显式等待。
+   */
+  async function waitForSidebarReady() {
+    await waitFor(() => {
+      expect(screen.getByText('合同清单').closest('button')).not.toHaveAttribute('aria-disabled');
+    });
+  }
+
+  test('顶栏下拉框显示该合同', async () => {
     renderAppAt('/');
 
-    // 等待 Dashboard 渲染完成（下拉框出现）
     const select = await screen.findByRole('combobox');
     expect(select).toBeInTheDocument();
-    // 下拉框选项中包含该合同
     expect(screen.getByRole('option', { name: '海怡英济项目' })).toBeInTheDocument();
-    // 「查看项目详情」按钮可见
-    expect(screen.getByText('查看项目详情')).toBeInTheDocument();
-  });
-
-  test('点击「查看项目详情」按钮后，URL 变为 /contract/42', async () => {
-    const { container } = renderAppAt('/');
-
-    // 等待 Dashboard 渲染完成
-    const select = await screen.findByRole('combobox');
-    // 确认默认选中的是合同 42
+    // 默认选中唯一合同
     expect(select.value).toBe('42');
+  });
 
-    // 点击「查看项目详情」
-    const detailBtn = screen.getByText('查看项目详情');
-    fireEvent.click(detailBtn);
+  test('点击左侧「合同清单」→ URL 变为 /contract/42?tab=items', async () => {
+    renderAppAt('/');
+    await screen.findByRole('combobox');
+    await waitForSidebarReady();
 
-    // 等待 ContractDetail 加载 — 渲染合同名称「海怡英济项目」
+    fireEvent.click(screen.getByText('合同清单'));
+
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '海怡英济项目' })).toBeInTheDocument();
+      expect(screen.getByTestId('location').textContent).toBe('/contract/42?tab=items');
     });
   });
 
-  test('点击后渲染 ContractDetail 页面，显示合同名称与 6 个 Tab', async () => {
+  test('进入后直接渲染清单内容，左侧「合同清单」为选中态', async () => {
     renderAppAt('/');
+    await screen.findByRole('combobox');
+    await waitForSidebarReady();
 
-    // 等待 Dashboard 渲染完成
-    await screen.findByText('查看项目详情');
+    fireEvent.click(screen.getByText('合同清单'));
 
-    // 点击「查看项目详情」
-    fireEvent.click(screen.getByText('查看项目详情'));
-
-    // 等待 ContractDetail 的合同名称出现
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '海怡英济项目' })).toBeInTheDocument();
-    });
-
-    // 验证 6 个 Tab 全部渲染（限定在页内 Tab 条内，避免与左侧菜单同名项冲突）
-    const tabBar = within(document.querySelector('.tab-bar'));
-    expect(tabBar.getByText('合同清单')).toBeInTheDocument();
-    expect(tabBar.getByText('发货记录')).toBeInTheDocument();
-    expect(tabBar.getByText('安装记录')).toBeInTheDocument();
-    expect(tabBar.getByText('外协记录')).toBeInTheDocument();
-    expect(tabBar.getByText('发货报表')).toBeInTheDocument();
-    expect(tabBar.getByText('安装报表')).toBeInTheDocument();
+    expect(await screen.findByText('200万POE枪机')).toBeInTheDocument();
+    const active = document.querySelectorAll('.sidebar-item.active');
+    expect(active.length).toBe(1);
+    expect(active[0].textContent).toContain('合同清单');
   });
 
-  test('点击后 Dashboard 的「查看项目详情」按钮不再显示', async () => {
+  test('重复入口已移除：无页眉 / 无返回总览 / 无页内 Tab 条', async () => {
     renderAppAt('/');
+    await screen.findByRole('combobox');
+    await waitForSidebarReady();
 
-    // 等待 Dashboard 渲染完成
-    await screen.findByText('查看项目详情');
+    fireEvent.click(screen.getByText('合同清单'));
+    await screen.findByText('200万POE枪机');
 
-    // 点击「查看项目详情」
-    fireEvent.click(screen.getByText('查看项目详情'));
-
-    // 等待 ContractDetail 渲染完成
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: '海怡英济项目' })).toBeInTheDocument();
-    });
-
-    // Dashboard 的「查看项目详情」按钮应已消失（页面已切换）
-    expect(screen.queryByText('查看项目详情')).not.toBeInTheDocument();
-
-    // 同时 ContractDetail 上有「返回总览」链接
-    expect(screen.getByText(/返回总览/)).toBeInTheDocument();
+    expect(document.querySelector('.page-header')).toBeNull();
+    expect(document.querySelector('.tab-bar')).toBeNull();
+    expect(screen.queryByText(/返回总览/)).not.toBeInTheDocument();
+    expect(screen.queryByText('编辑项目信息')).not.toBeInTheDocument();
+    expect(screen.queryByText('删除项目')).not.toBeInTheDocument();
   });
 });

@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -9,6 +10,7 @@ import ContractDetail from '../../renderer/pages/ContractDetail';
 function renderContractDetail(contractId = '1') {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
       </Routes>

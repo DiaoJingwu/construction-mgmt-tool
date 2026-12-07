@@ -22,6 +22,7 @@
  *   成功判据：行数变化正确；无报错
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -57,6 +58,7 @@ const mockShipmentItems1 = [
 function renderContractDetail(contractId = '1') {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
       </Routes>

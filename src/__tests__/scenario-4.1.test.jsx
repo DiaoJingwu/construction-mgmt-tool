@@ -16,6 +16,7 @@
  *   成功判据：无法保存无日期的记录
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -40,6 +41,7 @@ const mockItems = [
 function renderContractDetail(contractId = '1') {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
       </Routes>
@@ -72,7 +74,7 @@ describe('场景 4.1 进入发货 Tab', () => {
   test('默认渲染「合同清单」Tab，不显示发货空状态', async () => {
     renderContractDetail();
     // 等待 ContractDetail 加载完成
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
     // 默认 activeTab === 'items'，应看到清单内容
     expect(screen.getByText('200万POE枪机')).toBeInTheDocument();
     // 不应显示发货 Tab 的「暂无发货记录」
@@ -81,7 +83,7 @@ describe('场景 4.1 进入发货 Tab', () => {
 
   test('点击「发货记录」Tab 切换正常，呈现空状态', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     // 1) 找到「发货记录」Tab
     const shipmentsTab = screen.getByText('发货记录');
@@ -99,9 +101,9 @@ describe('场景 4.1 进入发货 Tab', () => {
     expect(screen.getByText(/记录发货/)).toBeInTheDocument();
   });
 
-  test('切到「发货记录」Tab 后，Tab 项的 active 状态正确切换', async () => {
+  test('切到「发货记录」模块后，导航项的 active 状态正确切换', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     const shipmentsTab = screen.getByText('发货记录');
     fireEvent.click(shipmentsTab);
@@ -111,7 +113,7 @@ describe('场景 4.1 进入发货 Tab', () => {
     });
 
     // 切到 shipments tab 后，该 tab-item 应当被标记为 active
-    const tabItem = shipmentsTab.closest('.tab-item');
+    const tabItem = shipmentsTab.closest('.module-nav-item');
     expect(tabItem).not.toBeNull();
     expect(tabItem.className).toMatch(/active/);
   });
@@ -142,7 +144,7 @@ describe('场景 4.1 进入发货 Tab', () => {
     });
 
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByText('发货记录'));
 
@@ -166,7 +168,7 @@ describe('场景 4.2 记录发货 - 必填校验', () => {
 
   test('点「记录发货」打开弹窗，日期有默认值时保存按钮 enabled', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     // 切到发货 Tab
     fireEvent.click(screen.getByText('发货记录'));
@@ -187,7 +189,7 @@ describe('场景 4.2 记录发货 - 必填校验', () => {
 
   test('留空日期时保存按钮 disabled（核心必填校验）', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
@@ -217,7 +219,7 @@ describe('场景 4.2 记录发货 - 必填校验', () => {
 
   test('日期为空 + 即使清单有可选行，保存按钮仍 disabled', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
@@ -236,7 +238,7 @@ describe('场景 4.2 记录发货 - 必填校验', () => {
 
   test('恢复日期后保存按钮仍受「无有效明细」控制而 disabled', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);

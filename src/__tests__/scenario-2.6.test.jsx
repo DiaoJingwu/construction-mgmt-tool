@@ -65,7 +65,7 @@ describe('场景 2.6 统计卡片 - 安装产值 / 外协成本', () => {
     renderDashboard();
 
     // 等到合同被渲染出来再断言，避免在 loading 阶段就检查
-    expect(await screen.findByText('测试项目A')).toBeInTheDocument();
+    expect(await screen.findByText('合同金额')).toBeInTheDocument();
 
     // 找到"安装产值"标签所在的卡片，验证其数值
     const installLabel = screen.getByText('安装产值');
@@ -85,7 +85,7 @@ describe('场景 2.6 统计卡片 - 安装产值 / 外协成本', () => {
   test('外协成本卡片显示 800（outsource_orders.total_amount 求和）', async () => {
     renderDashboard();
 
-    expect(await screen.findByText('测试项目A')).toBeInTheDocument();
+    expect(await screen.findByText('合同金额')).toBeInTheDocument();
 
     const outsourceLabel = screen.getByText('外协成本');
     expect(outsourceLabel).toBeInTheDocument();
@@ -109,7 +109,7 @@ describe('场景 2.6 统计卡片 - 安装产值 / 外协成本', () => {
      *       我们 mock 出的聚合结果也是 250，证明前端只是把后端给的 total 显示出来。
      */
     renderDashboard();
-    await screen.findByText('测试项目A');
+    await screen.findByText('合同金额');
 
     // 找出 installation_items 的查询调用
     const installCall = window.api.db.query.mock.calls.find(
@@ -134,7 +134,7 @@ describe('场景 2.6 统计卡片 - 安装产值 / 外协成本', () => {
 
   test('选中合同渲染：四张统计卡片同时存在（含合同金额、发货产值、安装产值、外协成本）', async () => {
     renderDashboard();
-    await screen.findByText('测试项目A');
+    await screen.findByText('合同金额');
 
     // 确认 Dashboard 处于选中合同状态——所有四张卡片均渲染
     expect(screen.getByText('合同金额')).toBeInTheDocument();

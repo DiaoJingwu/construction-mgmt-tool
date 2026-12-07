@@ -92,7 +92,7 @@ describe('场景 2.7 - 进度条（正常值）', () => {
   test('进度概览显示两条进度条且文字标签正确（500/2000 与 250/2000）', async () => {
     renderDashboard();
     // 等待合同名称加载完成
-    expect(await screen.findByText('测试合同-2000')).toBeInTheDocument();
+    expect(await screen.findByText('合同金额')).toBeInTheDocument();
 
     // 进度条文字说明
     expect(screen.getByText(/发货进度:\s*500\s*\/\s*2,000/)).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('场景 2.7 - 进度条（正常值）', () => {
 
   test('发货进度条宽度 = 25% 且颜色为绿色 #2e7d32', async () => {
     renderDashboard();
-    await screen.findByText('测试合同-2000');
+    await screen.findByText('合同金额');
 
     await waitFor(() => {
       const bars = getProgressBars();
@@ -121,7 +121,7 @@ describe('场景 2.7 - 进度条（正常值）', () => {
 
   test('安装进度条宽度 = 12.5% 且颜色为橙色 #e65100', async () => {
     renderDashboard();
-    await screen.findByText('测试合同-2000');
+    await screen.findByText('合同金额');
 
     await waitFor(() => {
       const bars = getProgressBars();
@@ -139,7 +139,7 @@ describe('场景 2.7 - 进度条（正常值）', () => {
 
   test('进度条百分比与公式一致（数值精确）', async () => {
     renderDashboard();
-    await screen.findByText('测试合同-2000');
+    await screen.findByText('合同金额');
 
     await waitFor(() => {
       const bars = getProgressBars();
@@ -190,7 +190,7 @@ describe('场景 2.7b - 进度条（合同金额为 0 边界）', () => {
 
   test('合同金额为 0 时渲染不报错，进度条文字标签可见', async () => {
     renderDashboard();
-    expect(await screen.findByText('空合同')).toBeInTheDocument();
+    expect(await screen.findByText('合同金额')).toBeInTheDocument();
 
     // 两条进度条文字必须正常显示（不会出现 NaN / Infinity）
     expect(screen.getByText(/发货进度:\s*0\s*\/\s*0/)).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe('场景 2.7b - 进度条（合同金额为 0 边界）', () => {
 
   test('合同金额为 0 时，两条进度条宽度均为 0%（|| 1 fallback 生效）', async () => {
     renderDashboard();
-    await screen.findByText('空合同');
+    await screen.findByText('合同金额');
 
     await waitFor(() => {
       const bars = getProgressBars();
@@ -227,7 +227,7 @@ describe('场景 2.7b - 进度条（合同金额为 0 边界）', () => {
 
   test('合同金额为 0 时，渲染过程未产生 JS 错误', async () => {
     renderDashboard();
-    await screen.findByText('空合同');
+    await screen.findByText('合同金额');
     await waitFor(() => {
       const bars = getProgressBars();
       expect(bars.length).toBeGreaterThanOrEqual(2);

@@ -27,6 +27,7 @@
  *  - 成功判据：修改后所有联动更新
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -35,6 +36,7 @@ import Dashboard from '../../renderer/pages/Dashboard';
 function renderContractDetail(contractId = '1') {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
         <Route path="/" element={<Dashboard />} />
@@ -165,7 +167,7 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
 
   test('总价输入框根据数量×单价自动计算并 disabled', async () => {
     renderContractDetail();
-    await screen.findByText('暖通项目测试');
+    await screen.findByText('新增清单项');
 
     // 打开新增弹窗
     fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
@@ -197,7 +199,7 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
 
   test('保存后清单新增一行（数量=100，金额=80000）', async () => {
     renderContractDetail();
-    await screen.findByText('暖通项目测试');
+    await screen.findByText('新增清单项');
 
     // 打开新增弹窗
     fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
@@ -244,7 +246,7 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
 
   test('保存后 contract_amount 联动更新为 80000（mock 状态）', async () => {
     renderContractDetail();
-    await screen.findByText('暖通项目测试');
+    await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
 
@@ -274,7 +276,7 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
   test('保存后 tfoot 合计行 总金额立即显示 80,000（修复 race condition）', async () => {
     // Bug C：保存清单项后，tfoot 总金额应立即显示 80000，而非旧值 0
     renderContractDetail();
-    await screen.findByText('暖通项目测试');
+    await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
 
@@ -300,7 +302,7 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
   test('Dashboard 合同金额同步更新为 80,000', async () => {
     // 步骤 1: 在合同详情页添加清单项
     const detail = renderContractDetail();
-    await screen.findByText('暖通项目测试');
+    await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
 
@@ -327,7 +329,7 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
 
     // 重新渲染 Dashboard
     renderDashboard();
-    await screen.findByText('暖通项目测试');
+    await screen.findByText('合同金额');
 
     // 合同金额 stat-card 的值
     const allText = document.body.textContent;
@@ -480,7 +482,7 @@ describe('场景 3.4 - 编辑清单项 - 修改数量后联动更新', () => {
     // 卸载并渲染 Dashboard
     detail.unmount();
     renderDashboard();
-    await screen.findByText('暖通项目测试');
+    await screen.findByText('合同金额');
 
     // Dashboard 合同金额显示 40,000
     const allText = document.body.textContent;

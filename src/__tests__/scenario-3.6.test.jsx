@@ -25,6 +25,7 @@
  *   成功判据：导入行数与表格行数一致；增补项渲染正确；金额重算
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -32,6 +33,7 @@ import ContractDetail from '../../renderer/pages/ContractDetail';
 function renderContractDetail(contractId = '1') {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
       </Routes>
@@ -76,7 +78,7 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
   test('3.6.1 点「新增清单项」+ 选择「增补」标记：弹窗标题切换为「增补设备」', async () => {
     renderContractDetail();
     // 等待合同详情渲染
-    expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     // 点「新增清单项」按钮（toolbar 上的同名 button）
     const newItemBtn = screen.getByRole('button', { name: '新增清单项' });
@@ -100,7 +102,7 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
 
   test('3.6.2 填名称/数量/单价保存：触发 INSERT 且 is_supplement=2', async () => {
     renderContractDetail();
-    expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     // 打开「新增清单项」弹窗
     fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
@@ -200,7 +202,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     ]);
 
     renderContractDetail();
-    expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('导入Excel'));
 
@@ -220,7 +222,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     ]);
 
     renderContractDetail();
-    expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('导入Excel'));
 
@@ -271,7 +273,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     ]);
 
     renderContractDetail();
-    expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('导入Excel'));
 
@@ -303,7 +305,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     ]);
 
     renderContractDetail();
-    expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('导入Excel'));
 
@@ -343,7 +345,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     });
 
     renderContractDetail();
-    expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('导入Excel'));
 
@@ -372,7 +374,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     currentContractAmount = 81000;
 
     renderContractDetail();
-    expect(await screen.findByText('测试增补项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     // 「控制箱」是增补项，其所在 <tr> 应该有黄色背景与「补:」前缀
     expect(await screen.findByText('控制箱')).toBeInTheDocument();

@@ -122,15 +122,24 @@ describe('场景 B · 项目管理页', () => {
     });
   });
 
-  test('编辑项目 → 只发 contract.update', async () => {
+  test('编辑项目 → 弹窗含 7 个元数据字段、回填既有值，保存只发 contract.update', async () => {
     renderPage();
     await waitFor(() => {
       expect(table().getByText('海怡英济项目')).toBeInTheDocument();
     });
     fireEvent.click(table().getAllByText('编辑')[0]);
 
-    const noInput = await screen.findByPlaceholderText('合同编号');
+    // 7 个元数据字段（编辑入口已收敛到项目管理页行内）
+    expect(await screen.findByPlaceholderText('合同编号')).toBeInTheDocument();
+    ['甲方单位名称', '签约单位', '配送地址', '收货联系人', '乙方负责人', '项目概况'].forEach(ph => {
+      expect(screen.getByPlaceholderText(ph)).toBeInTheDocument();
+    });
+
+    // 既有值回填
+    const noInput = screen.getByPlaceholderText('合同编号');
     expect(noInput.value).toBe('XM-001');
+    expect(screen.getByPlaceholderText('甲方单位名称').value).toBe('海怡建设单位');
+
     fireEvent.change(noInput, { target: { value: 'XM-002' } });
     fireEvent.click(screen.getByText('保存'));
 
@@ -140,6 +149,21 @@ describe('场景 B · 项目管理页', () => {
         expect.arrayContaining(['XM-002'])
       );
     });
+  });
+
+  test('页眉已移除：「新建项目」按钮在列表左上方的工具条内', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    expect(document.querySelector('.page-header')).toBeNull();
+
+    const btn = screen.getByRole('button', { name: '新建项目' });
+    const toolbar = btn.closest('.toolbar');
+    expect(toolbar).toBeTruthy();
+    expect(toolbar.querySelector('.toolbar-left')).toBeTruthy();
+    // 按钮在工具条左侧（DOM 顺序 = 视觉左侧）
+    expect(toolbar.firstElementChild).toBe(btn.parentElement);
   });
 
   test('删除项目：必须键入完整项目名才能确认，确认后调用 contract.remove', async () => {

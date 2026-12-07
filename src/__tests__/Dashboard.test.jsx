@@ -68,34 +68,25 @@ describe('Dashboard - normal state', () => {
     });
   });
 
-  test('shows contract name and detail link', async () => {
+  test('渲染统计卡片（页眉已移除，页面直接从统计卡开始）', async () => {
     renderDashboard();
-    expect(await screen.findByText('海怡英济项目')).toBeInTheDocument();
-    expect(screen.getByText(/查看项目详情/)).toBeInTheDocument();
-  });
-
-  test('shows stat cards with correct values', async () => {
-    renderDashboard();
-    // contract amount, shipment value, install value, outsource cost
     expect(await screen.findByText('100,000')).toBeInTheDocument();
     expect(screen.getByText('45,000')).toBeInTheDocument();
     expect(screen.getByText('25,000')).toBeInTheDocument();
     expect(screen.getByText('15,000')).toBeInTheDocument();
   });
 
-  test('export report button calls generateWorkbook', async () => {
+  test('页眉已移除：不再出现「查看项目详情」「导出项目报表」与 .page-header', async () => {
     renderDashboard();
-    await screen.findByText('海怡英济项目');
-    const btn = screen.getByText('导出项目报表');
-    fireEvent.click(btn);
-    await waitFor(() => {
-      expect(window.api.excel.generateWorkbook).toHaveBeenCalled();
-    });
+    await screen.findByText('100,000');
+    expect(screen.queryByText(/查看项目详情/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/导出项目报表/)).not.toBeInTheDocument();
+    expect(document.querySelector('.page-header')).toBeNull();
   });
 
-  test('新建入口已统一到项目管理页：总览页眉不再显示「新建项目」', async () => {
+  test('新建入口已统一到项目管理页：总览页不再显示「新建项目」', async () => {
     renderDashboard();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('100,000');
     expect(screen.queryByText(/新建项目/)).not.toBeInTheDocument();
   });
 });

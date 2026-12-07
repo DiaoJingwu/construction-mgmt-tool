@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -29,6 +30,7 @@ const mockShipmentItems = {
 function renderContractDetail(contractId = '1') {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
       </Routes>
@@ -65,7 +67,7 @@ describe('ShipmentsTab — 导出到货确认单', () => {
 
   test('shows 导出到货确认单 button in toolbar when shipments exist', async () => {
     renderContractDetail();
-    await screen.findByText('测试项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
 
     expect(await screen.findByText('📋 导出到货确认单')).toBeInTheDocument();
@@ -73,7 +75,7 @@ describe('ShipmentsTab — 导出到货确认单', () => {
 
   test('clicking 导出到货确认单 opens multi-select modal', async () => {
     renderContractDetail();
-    await screen.findByText('测试项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText('📋 导出到货确认单');
 
@@ -83,7 +85,7 @@ describe('ShipmentsTab — 导出到货确认单', () => {
 
   test('modal shows shipments with checkboxes', async () => {
     renderContractDetail();
-    await screen.findByText('测试项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText('📋 导出到货确认单');
 
@@ -97,7 +99,7 @@ describe('ShipmentsTab — 导出到货确认单', () => {
 
   test('生成确认单 button disabled when nothing selected', async () => {
     renderContractDetail();
-    await screen.findByText('测试项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText('📋 导出到货确认单');
 
@@ -111,7 +113,7 @@ describe('ShipmentsTab — 导出到货确认单', () => {
   test('selecting shipments and clicking generate calls word.generateConfirmation', async () => {
     window.api.word.generateConfirmation.mockClear();
     renderContractDetail();
-    await screen.findByText('测试项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText('📋 导出到货确认单');
 
@@ -134,7 +136,7 @@ describe('ShipmentsTab — 导出到货确认单', () => {
 
   test('ShipmentCard renders 请购单 button when in shipments tab', async () => {
     renderContractDetail();
-    await screen.findByText('测试项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
 
     const btns = await screen.findAllByText('📋 请购单');
@@ -144,7 +146,7 @@ describe('ShipmentsTab — 导出到货确认单', () => {
   test('clicking 请购单 on a card calls excel.generateRequisition', async () => {
     window.api.excel.generateRequisition.mockClear();
     renderContractDetail();
-    await screen.findByText('测试项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
 
     const btns = await screen.findAllByText('📋 请购单');

@@ -72,7 +72,7 @@ describe('场景 2.4 统计卡片 - 合同金额', () => {
     renderDashboard();
 
     // 4. 等待 Dashboard 加载完成（contract 渲染出来）
-    await screen.findByText('测试项目A');
+    await screen.findByText('合同金额');
 
     // 5. 验证合同金额卡片显示为 "2,000"
     //    - 通过 className 锁定「合同金额」标签下的 value 元素，避免和其他卡片混淆

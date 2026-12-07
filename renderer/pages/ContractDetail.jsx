@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { MARKER, getItemMarkerInfo } from '../utils/marker';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
 import ShipmentsTab from '../components/ShipmentsTab';
@@ -8,10 +8,6 @@ import OutsourceTab from '../components/OutsourceTab';
 import ShipmentReport from '../components/ShipmentReport';
 import InstallReport from '../components/InstallReport';
 import CredentialsTab from '../components/CredentialsTab';
-import { IconChevronLeft } from '../components/Icons';
-import PageHeader from '../components/PageHeader';
-import ContractMetadataModal from '../components/ContractMetadataModal';
-import ContractDeleteModal from '../components/ContractDeleteModal';
 
 const TABS = [
   { key: 'items', label: '合同清单' },
@@ -56,8 +52,6 @@ export default function ContractDetail() {
   const [error, setError] = useState(null);
   const [showItemModal, setShowItemModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
-  const [showContractEditModal, setShowContractEditModal] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showBatchMarkerModal, setShowBatchMarkerModal] = useState(false);
   const [batchMarkerSelected, setBatchMarkerSelected] = useState({});
   const [batchDeleteSelected, setBatchDeleteSelected] = useState({});
@@ -73,15 +67,6 @@ export default function ContractDetail() {
   useEffect(() => {
     if (tabParam && TABS.some(t => t.key === tabParam)) setActiveTab(tabParam);
   }, [tabParam]);
-
-  // 切换 Tab：更新本地状态 + 同步 URL（页内 Tab 条 = 全部记录，故清掉上传视图筛选）
-  const handleSelectTab = (key) => {
-    setActiveTab(key);
-    const params = new URLSearchParams(searchParams);
-    params.set('tab', key);
-    params.delete('filter');
-    setSearchParams(params, { replace: true });
-  };
 
   // 清除上传视图筛选（发货/安装/外协 Tab 上的筛选标记）
   const handleClearFilter = () => {
@@ -404,9 +389,6 @@ export default function ContractDetail() {
   if (error) {
     return (
       <div className="page-content">
-        <Link className="btn btn-sm back-link" to={`/?contractId=${contractId}`}>
-          <span className="icon icon-sm"><IconChevronLeft /></span>返回总览
-        </Link>
         <div className="card card-danger mt-8">
           <p className="card-error-text">{error}</p>
           <button className="btn btn-primary mt-8" onClick={loadData}>重试</button>
@@ -432,91 +414,36 @@ export default function ContractDetail() {
   );
 
   return (
-    <>
-      <PageHeader
-        title={contract.name}
-        actions={
-          <>
-            <button className="btn btn-sm" onClick={() => setShowContractEditModal(true)}>编辑项目信息</button>
-            <button className="btn btn-danger btn-sm" onClick={() => setShowDeleteModal(true)}>删除项目</button>
-          </>
-        }
-      />
-      <div className="page-content">
-        <Link className="btn btn-sm back-link" to={`/?contractId=${contractId}`}>
-          <span className="icon icon-sm"><IconChevronLeft /></span>返回总览
-        </Link>
-
-        {showContractEditModal && (
-          <ContractMetadataModal
-            contract={contract}
-            mode="edit"
-            onClose={() => setShowContractEditModal(false)}
-            onSaved={() => loadData()}
-          />
-        )}
-        {showDeleteModal && (
-          <ContractDeleteModal
-            contract={contract}
-            onClose={() => setShowDeleteModal(false)}
-            onDeleted={() => {
-              setShowDeleteModal(false);
-              window.location.hash = '#/?contractId=' + contractId;
-            }}
-          />
-        )}
-
-        <div className="tab-bar" role="tablist">
-          {TABS.map(tab => (
-            <div
-              key={tab.key}
-              role="tab"
-              tabIndex={0}
-              aria-selected={activeTab === tab.key}
-              className={`tab-item ${activeTab === tab.key ? 'active' : ''}`}
-              onClick={() => handleSelectTab(tab.key)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleSelectTab(tab.key);
-                }
-              }}
-            >
-              {tab.label}
-            </div>
-          ))}
+    <div className="page-content">
+      {activeTab === 'items' && renderItemsTab()}
+      {activeTab === 'shipments' && (
+        <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
+      )}
+      {activeTab === 'installations' && (
+        <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
+      )}
+      {activeTab === 'outsource' && (
+        <OutsourceTab contractId={contractId} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
+      )}
+      {activeTab === 'credentials' && (
+        <CredentialsTab contractId={contractId} onDataChange={loadData} />
+      )}
+      {activeTab === 'shipment-report' && (
+        <ShipmentReport contractId={contractId} items={items} />
+      )}
+      {activeTab === 'install-report' && (
+        <InstallReport contractId={contractId} items={items} />
+      )}
+      {activeTab !== 'items' && activeTab !== 'shipments' && activeTab !== 'installations' && activeTab !== 'outsource' && activeTab !== 'credentials' && activeTab !== 'shipment-report' && activeTab !== 'install-report' && (
+        <div className="card empty-state">
+          功能开发中...
         </div>
+      )}
 
-        {activeTab === 'items' && renderItemsTab()}
-        {activeTab === 'shipments' && (
-          <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
-        )}
-        {activeTab === 'installations' && (
-          <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
-        )}
-        {activeTab === 'outsource' && (
-          <OutsourceTab contractId={contractId} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
-        )}
-        {activeTab === 'credentials' && (
-          <CredentialsTab contractId={contractId} onDataChange={loadData} />
-        )}
-        {activeTab === 'shipment-report' && (
-          <ShipmentReport contractId={contractId} items={items} />
-        )}
-        {activeTab === 'install-report' && (
-          <InstallReport contractId={contractId} items={items} />
-        )}
-        {activeTab !== 'items' && activeTab !== 'shipments' && activeTab !== 'installations' && activeTab !== 'outsource' && activeTab !== 'credentials' && activeTab !== 'shipment-report' && activeTab !== 'install-report' && (
-          <div className="card empty-state">
-            功能开发中...
-          </div>
-        )}
-
-        {renderItemModal()}
-        {renderBatchMarkerModal()}
-        {renderBatchDeleteConfirmModal()}
-      </div>
-    </>
+      {renderItemModal()}
+      {renderBatchMarkerModal()}
+      {renderBatchDeleteConfirmModal()}
+    </div>
   );
 
   function renderItemsTab() {

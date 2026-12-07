@@ -13,6 +13,7 @@
  *   - 成功判据：进度条百分比与实际比例一致
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Dashboard from '../../renderer/pages/Dashboard';
@@ -21,6 +22,7 @@ import ContractDetail from '../../renderer/pages/ContractDetail';
 function renderDashboard() {
   return render(
     <MemoryRouter>
+      <ModuleNav />
       <Dashboard />
     </MemoryRouter>
   );
@@ -121,7 +123,7 @@ describe('场景 9.1 - 合同金额联动', () => {
   test('步骤 1：合同初始金额 = 0（Dashboard）', async () => {
     renderDashboard();
     // 等待合同加载
-    await screen.findByText('联动测试项目');
+    await screen.findByText('合同金额');
     // 初始 contract_amount = 0, formatCurrency(0) = "0"
     await waitFor(() => {
       expect(screen.getAllByText('0').length).toBeGreaterThan(0);
@@ -131,7 +133,7 @@ describe('场景 9.1 - 合同金额联动', () => {
   test('步骤 2：新增清单项（数量 1 × 单价 1000）→ Dashboard 合同金额 = 1,000', async () => {
     renderContractDetail();
     // 等待合同详情加载
-    expect(await screen.findByText('联动测试项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     // 打开「新增清单项」弹窗
     const addButtons = await screen.findAllByText(/^新增清单项$/);
@@ -258,7 +260,7 @@ describe('场景 9.1 - 合同金额联动', () => {
     window.confirm = jest.fn(() => true);
 
     renderContractDetail();
-    expect(await screen.findByText('联动测试项目')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     // ---- 新增清单项：1 × 1000 = 1000 ----
     const addButtons1 = await screen.findAllByText(/^新增清单项$/);
@@ -377,7 +379,7 @@ describe('场景 9.2 - 进度条联动', () => {
   test('Dashboard 发货进度条宽度 = 50%（500/1000）', async () => {
     renderDashboard();
     // 等待合同名加载
-    await screen.findByText('进度联动测试项目');
+    await screen.findByText('合同金额');
 
     // 等待发货产值 500 出现
     await waitFor(() => {
@@ -396,7 +398,7 @@ describe('场景 9.2 - 进度条联动', () => {
 
   test('Dashboard 安装进度条宽度 = 0%（0/1000）', async () => {
     renderDashboard();
-    await screen.findByText('进度联动测试项目');
+    await screen.findByText('合同金额');
 
     // 安装产值文字
     await waitFor(() => {
@@ -413,7 +415,7 @@ describe('场景 9.2 - 进度条联动', () => {
 
   test('Dashboard 进度条两端并存：发货 50% + 安装 0% 同时出现', async () => {
     renderDashboard();
-    await screen.findByText('进度联动测试项目');
+    await screen.findByText('合同金额');
 
     // 同时等待两个进度文字出现
     await waitFor(() => {

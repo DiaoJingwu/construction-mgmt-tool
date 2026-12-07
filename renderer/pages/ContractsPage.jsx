@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import PageHeader from '../components/PageHeader';
 import ContractMetadataModal from '../components/ContractMetadataModal';
 import ContractDeleteModal from '../components/ContractDeleteModal';
 import { useContractScope } from '../context/ContractContext';
@@ -34,97 +33,97 @@ export default function ContractsPage() {
   };
 
   return (
-    <>
-      <PageHeader
-        title="项目管理"
-        actions={
-          <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>新建项目</button>
-        }
-      />
-      <div className="page-content">
-        {showCreateModal && (
-          <ContractMetadataModal
-            contract={null}
-            mode="create"
-            onClose={() => setShowCreateModal(false)}
-            onSaved={async ({ id }) => {
-              await reloadContracts();
-              if (id) setSelectedId(id);
-            }}
-          />
-        )}
-        {editingContract && (
-          <ContractMetadataModal
-            contract={editingContract}
-            mode="edit"
-            onClose={() => setEditingContract(null)}
-            onSaved={async () => { await reloadContracts(); }}
-          />
-        )}
-        {deletingContract && (
-          <ContractDeleteModal
-            contract={deletingContract}
-            onClose={() => setDeletingContract(null)}
-            onDeleted={handleDeleted}
-          />
-        )}
+    <div className="page-content">
+      {showCreateModal && (
+        <ContractMetadataModal
+          contract={null}
+          mode="create"
+          onClose={() => setShowCreateModal(false)}
+          onSaved={async ({ id }) => {
+            await reloadContracts();
+            if (id) setSelectedId(id);
+          }}
+        />
+      )}
+      {editingContract && (
+        <ContractMetadataModal
+          contract={editingContract}
+          mode="edit"
+          onClose={() => setEditingContract(null)}
+          onSaved={async () => { await reloadContracts(); }}
+        />
+      )}
+      {deletingContract && (
+        <ContractDeleteModal
+          contract={deletingContract}
+          onClose={() => setDeletingContract(null)}
+          onDeleted={handleDeleted}
+        />
+      )}
 
-        {contracts.length === 0 ? (
-          <div className="empty-state">
-            <p>暂无项目，点击新建</p>
+      {contracts.length > 0 && (
+        <div className="toolbar">
+          <div className="toolbar-left">
             <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>新建项目</button>
           </div>
-        ) : (
-          <div className="table-wrap">
-            <table className="detail-table">
-              <thead>
-                <tr>
-                  <th>项目名称</th>
-                  <th>合同编号</th>
-                  <th>甲方单位</th>
-                  <th className="col-right">合同金额</th>
-                  <th>状态</th>
-                  <th>创建时间</th>
-                  <th className="col-actions">操作</th>
+        </div>
+      )}
+
+      {contracts.length === 0 ? (
+        <div className="empty-state">
+          <p>暂无项目，点击新建</p>
+          <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>新建项目</button>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="detail-table">
+            <thead>
+              <tr>
+                <th>项目名称</th>
+                <th>合同编号</th>
+                <th>甲方单位</th>
+                <th className="col-right">合同金额</th>
+                <th>状态</th>
+                <th>创建时间</th>
+                <th className="col-actions">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {contracts.map(c => (
+                <tr
+                  key={c.id}
+                  style={{ cursor: 'pointer' }}
+                  tabIndex={0}
+                  onClick={() => navigate(`/contract/${c.id}`)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      navigate(`/contract/${c.id}`);
+                    }
+                  }}
+                >
+                  <td className="cell-strong">{c.name}</td>
+                  <td className="cell-muted">{c.contract_no || '-'}</td>
+                  <td className="cell-muted">{c.client_name || '-'}</td>
+                  <td className="col-right num">{formatCurrency(c.contract_amount)}</td>
+                  <td>
+                    <span className={`tag ${c.status === '进行中' ? 'tag-green' : 'tag-gray'}`}>
+                      {c.status || '进行中'}
+                    </span>
+                  </td>
+                  <td className="cell-muted cell-nowrap">{c.created_at || '-'}</td>
+                  <td>
+                    <div className="row-actions" onClick={e => e.stopPropagation()}>
+                      <button className="btn btn-sm" onClick={() => setEditingContract(c)}>编辑</button>
+                      <button className="btn btn-sm btn-danger" onClick={() => setDeletingContract(c)}>删除</button>
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {contracts.map(c => (
-                  <tr
-                    key={c.id}
-                    style={{ cursor: 'pointer' }}
-                    tabIndex={0}
-                    onClick={() => navigate(`/contract/${c.id}`)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        navigate(`/contract/${c.id}`);
-                      }
-                    }}
-                  >
-                    <td className="cell-strong">{c.name}</td>
-                    <td className="cell-muted">{c.contract_no || '-'}</td>
-                    <td className="cell-muted">{c.client_name || '-'}</td>
-                    <td className="col-right num">{formatCurrency(c.contract_amount)}</td>
-                    <td>
-                      <span className={`tag ${c.status === '进行中' ? 'tag-green' : 'tag-gray'}`}>
-                        {c.status || '进行中'}
-                      </span>
-                    </td>
-                    <td className="cell-muted cell-nowrap">{c.created_at || '-'}</td>
-                    <td>
-                      <div className="row-actions" onClick={e => e.stopPropagation()}>
-                        <button className="btn btn-sm" onClick={() => setEditingContract(c)}>编辑</button>
-                        <button className="btn btn-sm btn-danger" onClick={() => setDeletingContract(c)}>删除</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }

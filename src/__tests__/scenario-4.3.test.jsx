@@ -29,6 +29,7 @@
  *     - DB 中对应 shipment 的 customer_confirmed 字段从 0 变为 1（M-7）
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -56,6 +57,7 @@ let lastShipmentId = 0;
 function renderContractDetail(contractId = '1') {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
       </Routes>
@@ -192,7 +194,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     renderContractDetail();
 
     // 等 ContractDetail 加载完成
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     // 切到「发货记录」Tab
     fireEvent.click(screen.getByText('发货记录'));
@@ -300,7 +302,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
 
   test('点发货弹窗的关闭按钮可关闭弹窗', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
 
@@ -321,7 +323,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
 
   test('M-11 嵌套弹窗：内层关闭按钮仅关闭内层，外层保留', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
 
@@ -358,7 +360,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
 
   test('合同清单对应项「已发货」列变为 10（联动 loadData → shippedMap）', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     // 切到「发货记录」Tab 完成一次发货
     fireEvent.click(screen.getByText('发货记录'));
@@ -528,7 +530,7 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
 
   test('点「📋 上传 PDF 确认」按钮，状态从「待确认」变为「已确认」', async () => {
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
 
     // 切到「发货记录」Tab
     fireEvent.click(screen.getByText('发货记录'));
@@ -574,7 +576,7 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
     expect(mockShipments[0].customer_confirmed).toBe(0);
 
     renderContractDetail();
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText('2026-06-10');
 

@@ -10,6 +10,7 @@
  * 验证"已发货"列在切回清单 Tab 后仍能正确显示累计数量；并验证 11.1 连续新增 3 条子项的最终一致性。
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -218,6 +219,7 @@ function makeRunHandler() {
 function renderContractDetail(contractId = '1') {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
       </Routes>
@@ -245,7 +247,7 @@ describe('场景 11.1：连续录入后立即刷新 - 子项渲染', () => {
     renderContractDetail('1');
 
     // 等待合同加载完
-    expect(await screen.findByText('测试合同A')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     // 空状态文案
     expect(await screen.findByText(/暂无清单项/)).toBeInTheDocument();
@@ -310,7 +312,7 @@ describe('场景 11.1：连续录入后立即刷新 - 子项渲染', () => {
   test('11.1.2 模拟"重启"后 reload, 三条记录依然存在', async () => {
     // 第一阶段：连续录入 3 条
     const { unmount } = renderContractDetail('1');
-    expect(await screen.findByText('测试合同A')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     for (const name of ['批量A', '批量B', '批量C']) {
       const addBtns = await screen.findAllByText(/^新增清单项$/);
@@ -336,7 +338,7 @@ describe('场景 11.1：连续录入后立即刷新 - 子项渲染', () => {
     renderContractDetail('1');
 
     // 等待合同加载
-    expect(await screen.findByText('测试合同A')).toBeInTheDocument();
+    expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
     // 重新加载后应看到 3 条记录
     await waitFor(() => {

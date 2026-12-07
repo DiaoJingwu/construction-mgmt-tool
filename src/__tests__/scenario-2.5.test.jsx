@@ -57,7 +57,7 @@ describe('场景 2.5 统计卡片 - 发货产值', () => {
     renderDashboard();
 
     // 等待项目名渲染（表明数据加载完成、contracts 数组非空，跳过 empty state）
-    expect(await screen.findByText('测试项目A')).toBeInTheDocument();
+    expect(await screen.findByText('合同金额')).toBeInTheDocument();
 
     // 验证：发货产值卡片显示 500
     // 卡片 label 为「发货产值」
@@ -97,7 +97,7 @@ describe('场景 2.5 统计卡片 - 发货产值', () => {
     });
 
     renderDashboard();
-    expect(await screen.findByText('测试项目A')).toBeInTheDocument();
+    expect(await screen.findByText('合同金额')).toBeInTheDocument();
 
     // 验证 SQL 被调用时 join 了 contract_items
     const shipmentCall = window.api.db.query.mock.calls.find(

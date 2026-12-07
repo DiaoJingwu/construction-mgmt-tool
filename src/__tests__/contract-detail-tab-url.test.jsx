@@ -7,6 +7,7 @@
  *  - ?filter=pending-confirm → 发货记录只显示待确认记录，且工具条出现可清除的筛选标记
  */
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -39,6 +40,7 @@ function LocationProbe() {
 function renderDetail(search = '') {
   return render(
     <MemoryRouter initialEntries={[`/contract/1${search}`]}>
+      <ModuleNav />
       <LocationProbe />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
@@ -47,8 +49,8 @@ function renderDetail(search = '') {
   );
 }
 
-function activeTabLabel() {
-  const active = document.querySelector('.tab-item.active');
+function activeModuleLabel() {
+  const active = document.querySelector('.module-nav-item.active');
   return active ? active.textContent : null;
 }
 
@@ -56,30 +58,30 @@ describe('场景 C · 合同详情 Tab 可寻址', () => {
   beforeEach(() => setupMocks());
   afterEach(() => { window.api.db.query.mockReset(); });
 
-  test('?tab=shipments → 直接落在发货记录 Tab', async () => {
+  test('?tab=shipments → 直接落在发货记录模块', async () => {
     renderDetail('?tab=shipments');
-    await screen.findByText('海怡英济项目');
+    await screen.findByText(/暂无发货记录/);
     await waitFor(() => {
-      expect(activeTabLabel()).toBe('发货记录');
+      expect(activeModuleLabel()).toBe('发货记录');
     });
   });
 
   test('?tab=非法值 → 回落「合同清单」', async () => {
     renderDetail('?tab=not-exist');
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
     await waitFor(() => {
-      expect(activeTabLabel()).toBe('合同清单');
+      expect(activeModuleLabel()).toBe('合同清单');
     });
   });
 
-  test('点 Tab → URL 同步 ?tab=', async () => {
+  test('点模块入口 → URL 同步 ?tab=', async () => {
     renderDetail('');
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('安装记录'));
     await waitFor(() => {
       expect(screen.getByTestId('location').textContent).toContain('tab=installations');
     });
-    expect(activeTabLabel()).toBe('安装记录');
+    expect(activeModuleLabel()).toBe('安装记录');
   });
 
   test('?filter=pending-confirm → 只显示待确认记录 + 工具条出现可清除的筛选标记', async () => {
@@ -89,7 +91,7 @@ describe('场景 C · 合同详情 Tab 可寻址', () => {
     ];
     setupMocks(shipments);
     renderDetail('?tab=shipments&filter=pending-confirm');
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('SH-001');
 
     // 只剩待确认的那条
     await waitFor(() => {
@@ -109,7 +111,7 @@ describe('场景 C · 合同详情 Tab 可寻址', () => {
 
   test('合同详情页内不出现原生 select（合同切换器只在顶栏）', async () => {
     renderDetail('');
-    await screen.findByText('海怡英济项目');
+    await screen.findByText('新增清单项');
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 });

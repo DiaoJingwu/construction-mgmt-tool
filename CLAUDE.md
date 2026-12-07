@@ -88,7 +88,7 @@ To run a single test file: `npx jest src/__tests__/database.test.js`
 | Path | Component | Description |
 |------|-----------|-------------|
 | `#/` | Dashboard | Project overview with stats, progress bars, recent activity |
-| `#/contract/:id` | ContractDetail | 6-tab contract detail page |
+| `#/contract/:id` | ContractDetail | Contract detail — **modules switch via the left sidebar** (no in-page tab bar). `?tab=` selects the module, `?filter=` the upload view |
 
 ### Database (sql.js — NOT better-sqlite3)
 
@@ -243,6 +243,9 @@ Single `webpack.config.js` exports an array of **3 configs**:
 - 所有 mock 都是「可复位」的：`mockReset()` 会自动恢复默认实现
   （Jest 30 的 `mockReset()` 会把实现整个清掉，不还原 `jest.fn(impl)` 的初始实现）。
 - `global.resetWriteMocks()` 复位全部业务域 mock；`global.writeApiMock('contract.create')` 取 mock。
+- **模块切换替身**：合同详情页没有页内 Tab 条了，场景测试里用根目录 `jest-module-nav.jsx`
+  （`<ModuleNav />`）模拟左侧导航栏的切换动作（点击 → `navigate(/contract/<id>?tab=xxx)`，
+  同一路由实例、不重挂载）——场景测试原有的 `fireEvent.click(screen.getByText('发货记录'))` 断言照常可用。
 
 
 ### State Management
@@ -258,18 +261,27 @@ No Redux or external state library. Each component manages its own state via `us
 - **弹窗关闭规则（2026-12-04 起）**：`.modal-overlay` **不得挂 `onClick`**——点蒙版/空白区域一律不关闭弹窗，避免误触丢失未保存的表单数据。唯一关闭入口是弹窗头部的 ✕ 按钮（`.modal-close` / `btn btn-sm`）。`.modal-content` 上的 `onClick={e => e.stopPropagation()}` 保留作为祖先点击的兜底防护。⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭（灯箱，无表单数据）。⚠️ 记录详情弹窗（发货 / 安装 / 外协）**页脚不再有「关闭」按钮**——同一弹窗只允许一个关闭入口。
 - **按钮入口收敛**（2026-12-07 定稿，改动前先读这段）：
   - 同一功能全站**只保留一个主入口**；每个页面/区域**最多一个 `btn-primary`**；次要操作保持描边按钮（不做文字化）。
-  - 「新建项目」只在**项目管理页**（`ContractsPage`）；总览页页眉**不再提供**该入口，仅**空状态**保留引导按钮。
+  - **导航入口唯一 = 左侧导航栏**：顶栏放品牌名 + 项目切换器，侧栏放全部模块入口。
+    页面内**不再有页眉条**（`.page-header` 已删除），也**不再有页内 Tab 条**（`.tab-bar` 已删除）——
+    合同详情页的模块切换一律走左侧导航（`?tab=`，非法值回落「合同清单」）。
+  - 「新建项目」只在**项目管理页**（`ContractsPage`）：按钮放在**列表左上方的工具条**里（`.toolbar > .toolbar-left`），
+    不再是页眉右上角；空状态另有引导按钮，二者互斥渲染。
   - 项目管理页行内**没有「打开」按钮**——整行点击打开，`<tr>` 带 `tabIndex={0}` + `onKeyDown`（Enter / Space）保证键盘可达。
   - 账号管理平台行只剩「编辑」「删除」两个动作（原先「添加账号」与「编辑平台」绑同一个 `openEditModal`，已删）。
   - 记录详情弹窗只有页头 ✕ 一个关闭入口（页脚「关闭」已删）；删除仍是页脚 `btn-danger`。
+  - 合同详情页**不再有**「编辑项目信息」「删除项目」「返回总览」「查看项目详情」「导出项目报表」——
+    前两个收敛到项目管理页行内，后两个与侧栏/顶栏重复。
   - ⚠️ 外协 Tab 空状态**不要**再放「导出外协明细表」——它原先是恒 `disabled` 的死按钮。
+- **侧栏视觉约定**：菜单项用 `grid-template-columns: auto 1fr auto`（图标列固定 → 文字左对齐，分组标题不再被顶到中间）；
+  选中态 = 左侧 3px 高亮条 + 淡蓝底（**不是**整块实心蓝）；子项缩进 + 左侧 1px 引导线；
+  三段分隔线（概览与清单 │ 业务数据 │ 工具与项目）；深底上的焦点环用 `--color-sidebar-active-bar`（全局蓝环在深底上看不见）。
 - **图标**：`renderer/components/Icons.jsx` 提供统一内联 SVG（1.5px 描边、`currentColor`）。**不要用 emoji 当结构性图标**。⚠️ 但带 emoji 的**按钮文案是测试钉死的**（`📋 请购单` / `📋 导出到货确认单` / `📋 导出项目验收单` / `📥 下载模板` / `📤 从Excel导入` / `💰 确认结算` / `✕` 关闭按钮），**不要动这些文案**。
 - ⚠️ **被测试钉死、必须保留行内 style 的位置**（改成 class 会挂测试）：
   - Dashboard 进度条填充 div：行内 `width` + `background`（绿 `#2e7d32` / 橙 `#e65100`）——`scenario-2.7` 按 `div[style]` 含 `width:` 与 `background:` 过滤。
   - 清单行 `<tr>` 的行内 `background: #fffde7`（增补）、`<span>` 的行内 `color: #f57f17`（`补:` 前缀）——`scenario-3.6`。
   - 安装超量的「超出!」行内 `color: #c62828`——`scenario-5.3`。
   - `tag-green` / `tag-orange` / `tag-gray` 类名必须保留（颜色可改）——`scenario-2.8`。
-- 常用语义类：`.card` `.toolbar` `.stat-card` `.tab-bar` `.modal-content` `.modal-body` `.modal-footer` `.form-actions`（弹窗底部吸底）`.table-wrap` `.matrix-table` `.record-card` `.detail-table` `.drop-zone` `.num`（右对齐 + 等宽数字）`.col-right` `.col-check` `.cell-muted`。
+- 常用语义类：`.card` `.toolbar` `.toolbar-left` `.stat-card` `.modal-content` `.modal-body` `.modal-footer` `.form-actions`（弹窗底部吸底）`.table-wrap` `.matrix-table` `.record-card` `.detail-table` `.drop-zone` `.num`（右对齐 + 等宽数字）`.col-right` `.col-check` `.cell-muted`。
 
 ### Feature Implementation Status
 
@@ -334,7 +346,7 @@ Design choice (not a bug):
 
 ### Test Suite
 
-- **74 test suites / 654 tests**（R1 重构后，2026-12-04 复测全绿）。
+- **76 test suites / 679 tests**（2026-12-07 复测全绿）。
 - R1 重构新增的专项单测：
   `ipc-db-readonly.test.js`（只读白名单）、`ipc-validate.test.js`（入参校验）、
   `ipc-paths-boundary.test.js`（R3 路径边界）、`ipc-files-handlers.test.js`（R2/R3/R9）、

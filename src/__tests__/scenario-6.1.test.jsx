@@ -32,6 +32,7 @@
  */
 
 import React from 'react';
+import ModuleNav from '../../jest-module-nav';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
@@ -40,6 +41,7 @@ import ContractDetail from '../../renderer/pages/ContractDetail';
 function renderContractDetail(contractId = 1) {
   return render(
     <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
+      <ModuleNav />
       <Routes>
         <Route path="/contract/:id" element={<ContractDetail />} />
       </Routes>
@@ -66,16 +68,16 @@ describe('场景 6.1 - 进入外协 Tab', () => {
   });
 
   // React Testing Library 在 text 没有专属元素包裹时会返回 TextNode，
-  // 因此通过 closest('.tab-item') 找到真正的 tab-item div。
+  // 因此通过 closest('.module-nav-item') 找到真正的 tab-item div。
   function getTabItem(label) {
     const text = screen.getByText(label);
-    return text.closest('.tab-item');
+    return text.closest('.module-nav-item');
   }
 
-  test('默认显示「合同清单」Tab，「外协记录」Tab 可见但未激活', async () => {
+  test('默认显示「合同清单」模块，「外协记录」模块可见但未激活', async () => {
     renderContractDetail();
     // 等待 ContractDetail 加载完成（"加载中..." 消失）
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
 
     const itemsTab = getTabItem('合同清单');
     const outsourceTab = getTabItem('外协记录');
@@ -88,9 +90,9 @@ describe('场景 6.1 - 进入外协 Tab', () => {
     expect(outsourceTab).not.toHaveClass('active');
   });
 
-  test('点击「外协记录」Tab 后激活态切换，显示空状态', async () => {
+  test('点击「外协记录」模块后激活态切换，显示空状态', async () => {
     renderContractDetail();
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
 
     const outsourceTab = getTabItem('外协记录');
     expect(outsourceTab).not.toHaveClass('active');
@@ -107,9 +109,9 @@ describe('场景 6.1 - 进入外协 Tab', () => {
     expect(screen.getByText(/记录外协/)).toBeInTheDocument();
   });
 
-  test('点击「外协记录」Tab 时，其他 Tab 不再处于 active', async () => {
+  test('点击「外协记录」模块时，其他模块不再处于 active', async () => {
     renderContractDetail();
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
 
     const itemsTab = getTabItem('合同清单');
     const outsourceTab = getTabItem('外协记录');
@@ -144,7 +146,7 @@ describe('场景 6.2 - 必填校验', () => {
 
   test('打开外协录入弹窗时，初始保存按钮 disabled（无外协单位、无项目名称）', async () => {
     renderContractDetail();
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
 
     // 切到外协 Tab
     fireEvent.click(screen.getByText('外协记录'));
@@ -159,7 +161,7 @@ describe('场景 6.2 - 必填校验', () => {
 
   test('仅清空外协单位（保留日期）保存按钮应保持 disabled', async () => {
     renderContractDetail();
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('外协记录'));
     fireEvent.click(screen.getByText(/记录外协/));
     await screen.findByText(/外协录入/);
@@ -177,7 +179,7 @@ describe('场景 6.2 - 必填校验', () => {
 
   test('仅清空日期（保留外协单位但无项目名称）保存按钮仍 disabled', async () => {
     renderContractDetail();
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('外协记录'));
     fireEvent.click(screen.getByText(/记录外协/));
     await screen.findByText(/外协录入/);
@@ -267,7 +269,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
 
   test('完整填写外协单：日期 + 外协单位 + 2 行明细，保存后卡片显示 1,300', async () => {
     renderContractDetail();
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
 
     // 1) 切到外协 Tab
     fireEvent.click(screen.getByText('外协记录'));
@@ -368,7 +370,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     });
 
     renderContractDetail();
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('外协记录'));
 
     // 等卡片渲染
@@ -390,7 +392,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
 
   test('M-2：点击外协弹窗的关闭按钮可关闭弹窗', async () => {
     renderContractDetail();
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByText('外协记录'));
     await screen.findByText(/暂无外协记录/);
@@ -418,7 +420,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
 
   test('M-2 补充：点击弹窗内容（modal-content）不会关闭弹窗（stopPropagation）', async () => {
     renderContractDetail();
-    await screen.findByText('测试合同');
+    await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByText('外协记录'));
     await screen.findByText(/暂无外协记录/);
