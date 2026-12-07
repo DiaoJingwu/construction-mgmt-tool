@@ -1,0 +1,177 @@
+/**
+ * @jest-environment jsdom
+ *
+ * 场景 B：项目管理页（合同列表 + 新建 + 编辑 + 删除）
+ *  - 列表来自 ContractContext（与顶栏切换器同源）
+ *  - 新建：contract.create → contract.update 补全元数据
+ *  - 编辑：contract.update
+ *  - 删除：需键入完整项目名 → contract.remove → 刷新列表
+ *
+ * 注：合同名在顶栏切换器（option）与列表行里都会出现，
+ *     所以列表相关断言一律限定在 .detail-table 内。
+ */
+import React from 'react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
+import AppShell from '../../renderer/components/AppShell';
+import ContractsPage from '../../renderer/pages/ContractsPage';
+
+const CONTRACTS = [
+  { id: 1, name: '海怡英济项目', contract_no: 'XM-001', client_name: '海怡建设单位', contract_amount: 100000, status: '进行中', created_at: '2026-01-15' },
+  { id: 2, name: '阳光花园项目', contract_no: '', client_name: '', contract_amount: 200000, status: '已完工', created_at: '2026-02-10' },
+];
+
+function setupMocks(contracts = CONTRACTS) {
+  window.api.db.query.mockReset();
+  window.api.db.run.mockReset();
+  window.api.db.query.mockImplementation((sql) => {
+    if (sql.includes('SELECT * FROM contracts')) return contracts;
+    return [];
+  });
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="location">{location.pathname + location.search}</span>;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/contracts']}>
+      <AppShell>
+        <LocationProbe />
+        <Routes>
+          <Route path="/contracts" element={<ContractsPage />} />
+          <Route path="/contract/:id" element={<div>合同详情页</div>} />
+        </Routes>
+      </AppShell>
+    </MemoryRouter>
+  );
+}
+
+/** 列表区域（排除顶栏切换器里的同名 option） */
+function table() {
+  return within(document.querySelector('.detail-table'));
+}
+
+describe('场景 B · 项目管理页', () => {
+  beforeEach(() => setupMocks());
+  afterEach(() => { window.api.db.query.mockReset(); });
+
+  test('列表渲染合同名称 / 编号 / 甲方 / 金额 / 状态', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    expect(table().getByText('XM-001')).toBeInTheDocument();
+    expect(table().getByText('海怡建设单位')).toBeInTheDocument();
+    expect(table().getByText('100,000')).toBeInTheDocument();
+    expect(table().getByText('进行中')).toBeInTheDocument();
+    expect(table().getByText('已完工')).toBeInTheDocument();
+  });
+
+  test('点击行 → 进入该合同详情', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('阳光花园项目')).toBeInTheDocument();
+    });
+    fireEvent.click(table().getByText('阳光花园项目'));
+    await waitFor(() => {
+      expect(screen.getByTestId('location').textContent).toBe('/contract/2');
+    });
+  });
+
+  test('新建项目 → 先 create 再 update 补全元数据', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '新建项目' }));
+
+    const nameInput = await screen.findByPlaceholderText('项目名称');
+    fireEvent.change(nameInput, { target: { value: '新项目C' } });
+    fireEvent.change(await screen.findByPlaceholderText('合同编号'), { target: { value: 'XM-009' } });
+    fireEvent.click(screen.getByText('保存'));
+
+    await waitFor(() => {
+      expect(window.api.db.run).toHaveBeenCalledWith(
+        'INSERT INTO contracts (name) VALUES (?)',
+        ['新项目C']
+      );
+    });
+    await waitFor(() => {
+      expect(window.api.db.run).toHaveBeenCalledWith(
+        expect.stringContaining('UPDATE contracts SET'),
+        expect.arrayContaining(['XM-009'])
+      );
+    });
+  });
+
+  test('编辑项目 → 只发 contract.update', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    fireEvent.click(table().getAllByText('编辑')[0]);
+
+    const noInput = await screen.findByPlaceholderText('合同编号');
+    expect(noInput.value).toBe('XM-001');
+    fireEvent.change(noInput, { target: { value: 'XM-002' } });
+    fireEvent.click(screen.getByText('保存'));
+
+    await waitFor(() => {
+      expect(window.api.db.run).toHaveBeenCalledWith(
+        expect.stringContaining('UPDATE contracts SET'),
+        expect.arrayContaining(['XM-002'])
+      );
+    });
+  });
+
+  test('删除项目：必须键入完整项目名才能确认，确认后调用 contract.remove', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    fireEvent.click(table().getAllByText('删除')[0]);
+
+    const confirmBtn = await screen.findByText('确认删除');
+    expect(confirmBtn).toBeDisabled();
+
+    const input = await screen.findByPlaceholderText('请输入「海怡英济项目」');
+    fireEvent.change(input, { target: { value: '海怡英济项目' } });
+    await waitFor(() => expect(screen.getByText('确认删除')).toBeEnabled());
+    fireEvent.click(screen.getByText('确认删除'));
+
+    await waitFor(() => {
+      expect(window.api.db.run).toHaveBeenCalledWith(
+        'DELETE FROM contracts WHERE id = ?',
+        [1]
+      );
+    });
+  });
+
+  test('删除弹窗：蒙版点击不关闭，只有 ✕ 关闭', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    fireEvent.click(table().getAllByText('删除')[0]);
+    await screen.findByPlaceholderText('请输入「海怡英济项目」');
+
+    fireEvent.click(document.querySelector('.modal-overlay'));
+    expect(document.querySelector('.modal-overlay')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    await waitFor(() => {
+      expect(document.querySelector('.modal-overlay')).toBeNull();
+    });
+  });
+
+  test('空列表 → 空状态 + 新建入口', async () => {
+    setupMocks([]);
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getAllByText('暂无项目，点击新建').length).toBeGreaterThan(0);
+    });
+  });
+});

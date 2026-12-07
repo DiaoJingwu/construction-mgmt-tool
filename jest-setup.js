@@ -99,6 +99,7 @@ const { contracts, contractItems, shipments, installations, outsource, credentia
 
 /** 写域业务 API 的默认返回值（业务语义上的"成功"形状）。 */
 const WRITE_API_DEFAULTS = {
+  'contract.list': [],
   'contract.create': { id: 1 },
   'contract.remove': { changes: 1 },
   'contract.recalcAmount': { amount: 0 },
@@ -140,6 +141,7 @@ const WRITE_API_DEFAULTS = {
  * 渲染层传的是单个对象参数，这里拆成 service 的位置参数。
  */
 const WRITE_API_IMPLS = {
+  'contract.list': () => contracts.list(),
   'contract.create': (o) => contracts.create(o.name),
   'contract.remove': (o) => contracts.remove(o.id),
   'contract.recalcAmount': (o) => contracts.recalcAmount(o.contractId),

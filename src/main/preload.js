@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   contract: {
+    list: () => ipcRenderer.invoke('contract:list'),
     create: (opts) => ipcRenderer.invoke('contract:create', opts),
     remove: (opts) => ipcRenderer.invoke('contract:remove', opts),
     recalcAmount: (opts) => ipcRenderer.invoke('contract:recalcAmount', opts),

@@ -17,11 +17,14 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 import Dashboard from '../../renderer/pages/Dashboard';
+import AppShell from '../../renderer/components/AppShell';
 
 function renderDashboard() {
   return render(
     <MemoryRouter>
-      <Dashboard />
+      <AppShell>
+        <Dashboard />
+      </AppShell>
     </MemoryRouter>
   );
 }

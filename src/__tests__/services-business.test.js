@@ -65,6 +65,20 @@ describe('services/contracts', () => {
     expect(query('SELECT name FROM contracts WHERE id = ?', [r.id])[0].name).toBe('项目A');
   });
 
+  test('list 返回合同列表，按 created_at 倒序', async () => {
+    const a = await contracts.create('项目A');
+    await new Promise(r => setTimeout(r, 1100)); // created_at 精度到秒，保证排序稳定
+    const b = await contracts.create('项目B');
+
+    const rows = await contracts.list();
+    expect(rows.map(r => r.id)).toEqual([b.id, a.id]);
+    expect(rows[0].name).toBe('项目B');
+  });
+
+  test('list 空库时返回空数组', async () => {
+    expect(await contracts.list()).toEqual([]);
+  });
+
   test('remove 级联删除子表', async () => {
     const c = await contracts.create('项目A');
     await contractItems.create(c.id, item());

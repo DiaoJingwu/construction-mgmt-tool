@@ -1,22 +1,20 @@
 import React from 'react';
-import { HashRouter, Routes, Route, Link } from 'react-router-dom';
+import { HashRouter, Routes, Route } from 'react-router-dom';
+import AppShell from './components/AppShell';
 import Dashboard from './pages/Dashboard';
 import ContractDetail from './pages/ContractDetail';
+import ContractsPage from './pages/ContractsPage';
 
 export default function App() {
   return (
     <HashRouter>
-      <div className="app">
-        <header className="app-header">
-          <Link to="/" className="app-title">智慧工地项目管理工具</Link>
-        </header>
-        <main className="app-main">
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/contract/:id" element={<ContractDetail />} />
-          </Routes>
-        </main>
-      </div>
+      <AppShell>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/contracts" element={<ContractsPage />} />
+          <Route path="/contract/:id" element={<ContractDetail />} />
+        </Routes>
+      </AppShell>
     </HashRouter>
   );
 }

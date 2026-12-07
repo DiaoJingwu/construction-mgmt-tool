@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { MARKER, getItemMarkerInfo } from '../utils/marker';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
 import ShipmentsTab from '../components/ShipmentsTab';
@@ -9,6 +9,9 @@ import ShipmentReport from '../components/ShipmentReport';
 import InstallReport from '../components/InstallReport';
 import CredentialsTab from '../components/CredentialsTab';
 import { IconChevronLeft } from '../components/Icons';
+import PageHeader from '../components/PageHeader';
+import ContractMetadataModal from '../components/ContractMetadataModal';
+import ContractDeleteModal from '../components/ContractDeleteModal';
 
 const TABS = [
   { key: 'items', label: '合同清单' },
@@ -20,6 +23,13 @@ const TABS = [
   { key: 'install-report', label: '安装报表' },
 ];
 
+/** 各 Tab 支持的上传视图筛选值（侧栏「…验收上传 / …结算上传」入口用它） */
+const TAB_FILTERS = {
+  shipments: 'pending-confirm',
+  installations: 'pending-confirm',
+  outsource: 'pending-settle',
+};
+
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
@@ -27,6 +37,11 @@ function formatCurrency(n) {
 export default function ContractDetail() {
   const { id } = useParams();
   const contractId = Number(id);
+  // Tab / 筛选 与 URL 双向同步：?tab= 指向当前 Tab，?filter= 指向上传视图筛选。
+  // 左侧菜单可直接深链到某个 Tab（如 /contract/12?tab=shipments&filter=pending-confirm）。
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const filterParam = searchParams.get('filter') || '';
   const [contract, setContract] = useState(null);
   const [items, setItems] = useState([]);
   const [shippedMap, setShippedMap] = useState({});
@@ -34,15 +49,15 @@ export default function ContractDetail() {
   const [outsideSubtotal, setOutsideSubtotal] = useState(0);
   const [outsideShippedValue, setOutsideShippedValue] = useState(0);
   const [outsideInstalledValue, setOutsideInstalledValue] = useState(0);
-  const [activeTab, setActiveTab] = useState('items');
+  const [activeTab, setActiveTab] = useState(
+    () => (TABS.some(x => x.key === tabParam) ? tabParam : 'items')
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showItemModal, setShowItemModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [showContractEditModal, setShowContractEditModal] = useState(false);
-  const [contractEditForm, setContractEditForm] = useState({});
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
   const [showBatchMarkerModal, setShowBatchMarkerModal] = useState(false);
   const [batchMarkerSelected, setBatchMarkerSelected] = useState({});
   const [batchDeleteSelected, setBatchDeleteSelected] = useState({});
@@ -53,6 +68,27 @@ export default function ContractDetail() {
     category: '', name: '', spec: '', unit: '', quantity: 0,
     unit_price: 0, total_price: 0, remark: '', is_supplement: 0,
   });
+
+  // URL 里的 ?tab= 变化时同步到 Tab（左侧菜单深链进来即生效）
+  useEffect(() => {
+    if (tabParam && TABS.some(t => t.key === tabParam)) setActiveTab(tabParam);
+  }, [tabParam]);
+
+  // 切换 Tab：更新本地状态 + 同步 URL（页内 Tab 条 = 全部记录，故清掉上传视图筛选）
+  const handleSelectTab = (key) => {
+    setActiveTab(key);
+    const params = new URLSearchParams(searchParams);
+    params.set('tab', key);
+    params.delete('filter');
+    setSearchParams(params, { replace: true });
+  };
+
+  // 清除上传视图筛选（发货/安装/外协 Tab 上的筛选标记）
+  const handleClearFilter = () => {
+    const params = new URLSearchParams(searchParams);
+    params.delete('filter');
+    setSearchParams(params, { replace: true });
+  };
 
   const loadData = useCallback(async () => {
     try {
@@ -367,7 +403,7 @@ export default function ContractDetail() {
 
   if (error) {
     return (
-      <div>
+      <div className="page-content">
         <Link className="btn btn-sm back-link" to={`/?contractId=${contractId}`}>
           <span className="icon icon-sm"><IconChevronLeft /></span>返回总览
         </Link>
@@ -380,7 +416,7 @@ export default function ContractDetail() {
   }
 
   if (loading || !contract) {
-    return <div className="card loading-state">加载中...</div>;
+    return <div className="page-content"><div className="card loading-state">加载中...</div></div>;
   }
 
   // 合同内 (普通 + 增补) 已发货/已安装产值 — 只统计 is_supplement !== 1 的项
@@ -396,208 +432,92 @@ export default function ContractDetail() {
   );
 
   return (
-    <div>
-      <Link className="btn btn-sm back-link" to={`/?contractId=${contractId}`}>
-        <span className="icon icon-sm"><IconChevronLeft /></span>返回总览
-      </Link>
-      <div className="page-title-row">
-        <h2 className="page-title">{contract.name}</h2>
-        <div className="toolbar-right">
-          <button className="btn btn-sm" onClick={() => {
-            setContractEditForm({
-              name: contract.name || '',
-              contract_no: contract.contract_no || '',
-              client_name: contract.client_name || '',
-              signing_org: contract.signing_org || '',
-              delivery_address: contract.delivery_address || '',
-              contact_person: contract.contact_person || '',
-              our_rep: contract.our_rep || '',
-              project_overview: contract.project_overview || '',
-            });
-            setShowContractEditModal(true);
-          }}>编辑项目信息</button>
-          <button className="btn btn-danger btn-sm" onClick={() => {
-            setDeleteConfirmInput('');
-            setShowDeleteModal(true);
-          }}>删除项目</button>
-        </div>
-      </div>
+    <>
+      <PageHeader
+        title={contract.name}
+        actions={
+          <>
+            <button className="btn btn-sm" onClick={() => setShowContractEditModal(true)}>编辑项目信息</button>
+            <button className="btn btn-danger btn-sm" onClick={() => setShowDeleteModal(true)}>删除项目</button>
+          </>
+        }
+      />
+      <div className="page-content">
+        <Link className="btn btn-sm back-link" to={`/?contractId=${contractId}`}>
+          <span className="icon icon-sm"><IconChevronLeft /></span>返回总览
+        </Link>
 
-      {showContractEditModal && renderContractEditModal()}
-      {showDeleteModal && renderDeleteConfirmModal()}
-
-      <div className="tab-bar" role="tablist">
-        {TABS.map(tab => (
-          <div
-            key={tab.key}
-            role="tab"
-            tabIndex={0}
-            aria-selected={activeTab === tab.key}
-            className={`tab-item ${activeTab === tab.key ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab.key)}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActiveTab(tab.key);
-              }
+        {showContractEditModal && (
+          <ContractMetadataModal
+            contract={contract}
+            mode="edit"
+            onClose={() => setShowContractEditModal(false)}
+            onSaved={() => loadData()}
+          />
+        )}
+        {showDeleteModal && (
+          <ContractDeleteModal
+            contract={contract}
+            onClose={() => setShowDeleteModal(false)}
+            onDeleted={() => {
+              setShowDeleteModal(false);
+              window.location.hash = '#/?contractId=' + contractId;
             }}
-          >
-            {tab.label}
-          </div>
-        ))}
-      </div>
+          />
+        )}
 
-      {activeTab === 'items' && renderItemsTab()}
-      {activeTab === 'shipments' && (
-        <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} />
-      )}
-      {activeTab === 'installations' && (
-        <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} />
-      )}
-      {activeTab === 'outsource' && (
-        <OutsourceTab contractId={contractId} onDataChange={loadData} />
-      )}
-      {activeTab === 'credentials' && (
-        <CredentialsTab contractId={contractId} onDataChange={loadData} />
-      )}
-      {activeTab === 'shipment-report' && (
-        <ShipmentReport contractId={contractId} items={items} />
-      )}
-      {activeTab === 'install-report' && (
-        <InstallReport contractId={contractId} items={items} />
-      )}
-      {activeTab !== 'items' && activeTab !== 'shipments' && activeTab !== 'installations' && activeTab !== 'outsource' && activeTab !== 'credentials' && activeTab !== 'shipment-report' && activeTab !== 'install-report' && (
-        <div className="card empty-state">
-          功能开发中...
+        <div className="tab-bar" role="tablist">
+          {TABS.map(tab => (
+            <div
+              key={tab.key}
+              role="tab"
+              tabIndex={0}
+              aria-selected={activeTab === tab.key}
+              className={`tab-item ${activeTab === tab.key ? 'active' : ''}`}
+              onClick={() => handleSelectTab(tab.key)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleSelectTab(tab.key);
+                }
+              }}
+            >
+              {tab.label}
+            </div>
+          ))}
         </div>
-      )}
 
-      {renderItemModal()}
-      {renderBatchMarkerModal()}
-      {renderBatchDeleteConfirmModal()}
-    </div>
+        {activeTab === 'items' && renderItemsTab()}
+        {activeTab === 'shipments' && (
+          <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
+        )}
+        {activeTab === 'installations' && (
+          <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
+        )}
+        {activeTab === 'outsource' && (
+          <OutsourceTab contractId={contractId} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
+        )}
+        {activeTab === 'credentials' && (
+          <CredentialsTab contractId={contractId} onDataChange={loadData} />
+        )}
+        {activeTab === 'shipment-report' && (
+          <ShipmentReport contractId={contractId} items={items} />
+        )}
+        {activeTab === 'install-report' && (
+          <InstallReport contractId={contractId} items={items} />
+        )}
+        {activeTab !== 'items' && activeTab !== 'shipments' && activeTab !== 'installations' && activeTab !== 'outsource' && activeTab !== 'credentials' && activeTab !== 'shipment-report' && activeTab !== 'install-report' && (
+          <div className="card empty-state">
+            功能开发中...
+          </div>
+        )}
+
+        {renderItemModal()}
+        {renderBatchMarkerModal()}
+        {renderBatchDeleteConfirmModal()}
+      </div>
+    </>
   );
-
-  async function handleSaveContractEdit() {
-    try {
-      await window.api.contract.update({ id: contractId, fields: contractEditForm });
-      setShowContractEditModal(false);
-      loadData();
-    } catch (e) {
-      alert('保存失败: ' + (e.message || e));
-    }
-  };
-
-  function renderContractEditModal() {
-    return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>编辑项目信息</span>
-            <button className="modal-close" onClick={() => setShowContractEditModal(false)}>✕</button>
-          </div>
-          <div className="modal-body">
-            <div className="form-group">
-              <label>项目名称</label>
-              <input placeholder="项目名称" value={contractEditForm.name || ''}
-                onChange={e => setContractEditForm(prev => ({ ...prev, name: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>合同编号</label>
-              <input placeholder="合同编号" value={contractEditForm.contract_no || ''}
-                onChange={e => setContractEditForm(prev => ({ ...prev, contract_no: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>甲方单位名称</label>
-              <input placeholder="甲方单位名称" value={contractEditForm.client_name || ''}
-                onChange={e => setContractEditForm(prev => ({ ...prev, client_name: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>签约单位</label>
-              <input placeholder="签约单位" value={contractEditForm.signing_org || ''}
-                onChange={e => setContractEditForm(prev => ({ ...prev, signing_org: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>配送地址</label>
-              <textarea placeholder="配送地址" rows={2} value={contractEditForm.delivery_address || ''}
-                onChange={e => setContractEditForm(prev => ({ ...prev, delivery_address: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>收货联系人</label>
-              <input placeholder="收货联系人" value={contractEditForm.contact_person || ''}
-                onChange={e => setContractEditForm(prev => ({ ...prev, contact_person: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>乙方负责人</label>
-              <input placeholder="乙方负责人" value={contractEditForm.our_rep || ''}
-                onChange={e => setContractEditForm(prev => ({ ...prev, our_rep: e.target.value }))} />
-            </div>
-            <div className="form-group">
-              <label>项目概况</label>
-              <textarea placeholder="项目概况" rows={2} value={contractEditForm.project_overview || ''}
-                onChange={e => setContractEditForm(prev => ({ ...prev, project_overview: e.target.value }))} />
-            </div>
-          </div>
-          <div className="form-actions">
-            <button className="btn" onClick={() => setShowContractEditModal(false)}>取消</button>
-            <button className="btn btn-primary" onClick={handleSaveContractEdit}>保存</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function renderDeleteConfirmModal() {
-    const confirmed = deleteConfirmInput === contract.name;
-
-    async function handleConfirmDelete() {
-      if (!confirmed) return;
-      await window.api.contract.remove({ id: contractId });
-      window.location.hash = '#/?contractId=' + contractId;
-    }
-
-    return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-sm" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>⚠️ 删除项目</span>
-            <button className="modal-close" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>✕</button>
-          </div>
-          <div className="modal-body">
-            <p className="danger-text" style={{ marginBottom: 'var(--space-2)' }}>
-              此操作不可恢复！删除项目将同时删除：
-            </p>
-            <ul className="danger-list">
-              <li>所有合同清单项</li>
-              <li>所有发货记录及附件</li>
-              <li>所有安装记录及附件</li>
-              <li>所有外协记录及附件</li>
-              <li>所有账号密码记录及附件</li>
-            </ul>
-            <p style={{ marginBottom: 'var(--space-2)' }}>
-              请输入项目名称 <strong className="danger-strong">{contract.name}</strong> 以确认删除：
-            </p>
-            <input
-              className="confirm-input"
-              placeholder={`请输入「${contract.name}」`}
-              value={deleteConfirmInput}
-              onChange={e => setDeleteConfirmInput(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && confirmed) handleConfirmDelete(); }}
-              autoFocus
-            />
-          </div>
-          <div className="modal-footer">
-            <button className="btn" onClick={() => { setShowDeleteModal(false); setDeleteConfirmInput(''); }}>取消</button>
-            <button
-              className="btn btn-danger"
-              disabled={!confirmed}
-              onClick={handleConfirmDelete}
-            >确认删除</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   function renderItemsTab() {
     const hasItems = items.length > 0;

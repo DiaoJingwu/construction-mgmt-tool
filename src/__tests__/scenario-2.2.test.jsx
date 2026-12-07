@@ -8,30 +8,28 @@
  * 成功判据：显示合同名称、6 个 Tab
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Dashboard from '../../renderer/pages/Dashboard';
 import ContractDetail from '../../renderer/pages/ContractDetail';
+import AppShell from '../../renderer/components/AppShell';
 
-// 复刻 App.jsx 的结构，让 MemoryRouter 也能跨页面路由
-function AppShell() {
+// 用真实外壳（顶栏 + 侧栏 + 工作区），让 MemoryRouter 也能跨页面路由
+function Shell() {
   return (
-    <div className="app">
-      <header className="app-header" />
-      <main className="app-main">
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/contract/:id" element={<ContractDetail />} />
-        </Routes>
-      </main>
-    </div>
+    <AppShell>
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/contract/:id" element={<ContractDetail />} />
+      </Routes>
+    </AppShell>
   );
 }
 
 function renderAppAt(initialPath) {
   return render(
     <MemoryRouter initialEntries={[initialPath]}>
-      <AppShell />
+      <Shell />
     </MemoryRouter>
   );
 }
@@ -142,13 +140,14 @@ describe('场景 2.2 - 「查看项目详情」按钮', () => {
       expect(screen.getByRole('heading', { name: '海怡英济项目' })).toBeInTheDocument();
     });
 
-    // 验证 6 个 Tab 全部渲染
-    expect(screen.getByText('合同清单')).toBeInTheDocument();
-    expect(screen.getByText('发货记录')).toBeInTheDocument();
-    expect(screen.getByText('安装记录')).toBeInTheDocument();
-    expect(screen.getByText('外协记录')).toBeInTheDocument();
-    expect(screen.getByText('发货报表')).toBeInTheDocument();
-    expect(screen.getByText('安装报表')).toBeInTheDocument();
+    // 验证 6 个 Tab 全部渲染（限定在页内 Tab 条内，避免与左侧菜单同名项冲突）
+    const tabBar = within(document.querySelector('.tab-bar'));
+    expect(tabBar.getByText('合同清单')).toBeInTheDocument();
+    expect(tabBar.getByText('发货记录')).toBeInTheDocument();
+    expect(tabBar.getByText('安装记录')).toBeInTheDocument();
+    expect(tabBar.getByText('外协记录')).toBeInTheDocument();
+    expect(tabBar.getByText('发货报表')).toBeInTheDocument();
+    expect(tabBar.getByText('安装报表')).toBeInTheDocument();
   });
 
   test('点击后 Dashboard 的「查看项目详情」按钮不再显示', async () => {

@@ -11,11 +11,14 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Dashboard from '../../renderer/pages/Dashboard';
+import AppShell from '../../renderer/components/AppShell';
 
 function renderDashboard() {
   return render(
     <MemoryRouter>
-      <Dashboard />
+      <AppShell>
+        <Dashboard />
+      </AppShell>
     </MemoryRouter>
   );
 }

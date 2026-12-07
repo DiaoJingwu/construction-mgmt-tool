@@ -1,0 +1,151 @@
+import React, { useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  IconChart,
+  IconChevronRight,
+  IconFileText,
+  IconFolder,
+  IconGauge,
+  IconKey,
+  IconPackage,
+  IconToolbox,
+  IconWrench,
+} from './Icons';
+import { useContractScope } from '../context/ContractContext';
+
+/**
+ * Sidebar — 左侧固定深色模块栏
+ *
+ * 菜单树（用户给定）：
+ *   总览 / 合同清单 / 发货管理▾(发货记录、发货验收上传) / 安装管理▾(安装记录、安装验收上传)
+ *   / 外协管理▾(外协记录、外协结算上传) / 项目账号管理 / 发货报表 / 安装报表 / 项目管理
+ *
+ * 合同相关的菜单项需要「当前合同」：取路由路径 /contract/:id，其次取上下文选中合同；
+ * 都没有时渲染为禁用态（aria-disabled），提示先在顶栏选择项目。
+ */
+const NAV = [
+  { key: 'overview', label: '总览', icon: IconGauge, to: '/' },
+  { key: 'items', label: '合同清单', icon: IconFileText, contract: true, tab: 'items' },
+  {
+    key: 'shipment', label: '发货管理', icon: IconPackage, group: true,
+    children: [
+      { key: 'shipments', label: '发货记录', contract: true, tab: 'shipments' },
+      { key: 'shipment-accept', label: '发货验收上传', contract: true, tab: 'shipments', filter: 'pending-confirm' },
+    ],
+  },
+  {
+    key: 'installation', label: '安装管理', icon: IconWrench, group: true,
+    children: [
+      { key: 'installations', label: '安装记录', contract: true, tab: 'installations' },
+      { key: 'installation-accept', label: '安装验收上传', contract: true, tab: 'installations', filter: 'pending-confirm' },
+    ],
+  },
+  {
+    key: 'outsource', label: '外协管理', icon: IconToolbox, group: true,
+    children: [
+      { key: 'outsource', label: '外协记录', contract: true, tab: 'outsource' },
+      { key: 'outsource-settle', label: '外协结算上传', contract: true, tab: 'outsource', filter: 'pending-settle' },
+    ],
+  },
+  { key: 'credentials', label: '项目账号管理', icon: IconKey, contract: true, tab: 'credentials' },
+  { key: 'shipment-report', label: '发货报表', icon: IconChart, contract: true, tab: 'shipment-report' },
+  { key: 'install-report', label: '安装报表', icon: IconChart, contract: true, tab: 'install-report' },
+  { key: 'contracts', label: '项目管理', icon: IconFolder, to: '/contracts' },
+];
+
+/** 由当前路由推导出应高亮的菜单项 */
+function activeKeyOf(pathname, search) {
+  if (pathname === '/') return 'overview';
+  if (pathname === '/contracts') return 'contracts';
+  const params = new URLSearchParams(search);
+  const tab = params.get('tab') || 'items';
+  const filter = params.get('filter');
+  if (tab === 'shipments') return filter === 'pending-confirm' ? 'shipment-accept' : 'shipments';
+  if (tab === 'installations') return filter === 'pending-confirm' ? 'installation-accept' : 'installations';
+  if (tab === 'outsource') return filter === 'pending-settle' ? 'outsource-settle' : 'outsource';
+  return tab;
+}
+
+/** 菜单项的目标地址 */
+function targetOf(item, cid) {
+  if (item.to) return item.to;
+  const params = new URLSearchParams();
+  if (item.tab) params.set('tab', item.tab);
+  if (item.filter) params.set('filter', item.filter);
+  return `/contract/${cid}?${params.toString()}`;
+}
+
+export default function Sidebar() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { selectedId } = useContractScope();
+  const [expanded, setExpanded] = useState({ shipment: true, installation: true, outsource: true });
+
+  const activeKey = useMemo(
+    () => activeKeyOf(location.pathname, location.search),
+    [location.pathname, location.search]
+  );
+
+  // 当前合同：详情页取路径 id，其余取上下文选中合同
+  const routeCid = (location.pathname.match(/^\/contract\/(\d+)/) || [])[1];
+  const cid = routeCid ? Number(routeCid) : (selectedId || null);
+
+  const renderItem = (item, isSub) => {
+    const Icon = item.icon;
+    const isActive = activeKey === item.key;
+    const disabled = !!item.contract && !cid;
+    const label = (
+      <>
+        {Icon ? <span className="sidebar-icon icon icon-sm"><Icon /></span> : null}
+        <span>{item.label}</span>
+      </>
+    );
+
+    return (
+      <button
+        key={item.key}
+        type="button"
+        className={`sidebar-item${isSub ? ' sub' : ''}${isActive ? ' active' : ''}`}
+        aria-current={isActive ? 'page' : undefined}
+        aria-disabled={disabled ? 'true' : undefined}
+        title={disabled ? '请先在顶栏选择项目' : undefined}
+        onClick={() => {
+          if (disabled) return;
+          navigate(targetOf(item, cid));
+        }}
+      >
+        {label}
+      </button>
+    );
+  };
+
+  return (
+    <nav className="sidebar" aria-label="主导航">
+      {NAV.map(item => {
+        if (!item.group) return renderItem(item, false);
+        const open = !!expanded[item.key];
+        const Icon = item.icon;
+        const groupActive = item.children.some(c => c.key === activeKey);
+        return (
+          <div key={item.key}>
+            <button
+              type="button"
+              className={`sidebar-item sidebar-group-toggle${groupActive ? ' group-active' : ''}`}
+              aria-expanded={open}
+              onClick={() => setExpanded(prev => ({ ...prev, [item.key]: !prev[item.key] }))}
+            >
+              <span className="sidebar-icon icon icon-sm"><Icon /></span>
+              <span>{item.label}</span>
+              <span className={`icon icon-sm sidebar-chevron${open ? ' expanded' : ''}`}>
+                <IconChevronRight />
+              </span>
+            </button>
+            {open ? item.children.map(child => renderItem(child, true)) : null}
+          </div>
+        );
+      })}
+
+      {!cid ? <p className="sidebar-hint">请先在顶栏选择项目</p> : null}
+    </nav>
+  );
+}

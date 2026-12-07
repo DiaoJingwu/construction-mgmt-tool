@@ -22,6 +22,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Dashboard from '../../renderer/pages/Dashboard';
+import AppShell from '../../renderer/components/AppShell';
 import ContractDetail from '../../renderer/pages/ContractDetail';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 
@@ -164,7 +165,9 @@ describe('场景 12.3 - 合同名含特殊字符', () => {
 
     render(
       <MemoryRouter>
-        <Dashboard />
+        <AppShell>
+          <Dashboard />
+        </AppShell>
       </MemoryRouter>
     );
 
@@ -188,7 +191,9 @@ describe('场景 12.3 - 合同名含特殊字符', () => {
 
     render(
       <MemoryRouter>
-        <Dashboard />
+        <AppShell>
+          <Dashboard />
+        </AppShell>
       </MemoryRouter>
     );
 

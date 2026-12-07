@@ -218,3 +218,34 @@ export function IconClock({ size }) {
     </Svg>
   );
 }
+
+/** 侧栏：总览（仪表盘） */
+export function IconGauge({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M4 17a8 8 0 1 1 16 0" />
+      <path d="M12 17l3.5-4.5" />
+      <circle cx="12" cy="17" r="1.2" />
+    </Svg>
+  );
+}
+
+/** 侧栏：项目账号管理（钥匙） */
+export function IconKey({ size }) {
+  return (
+    <Svg size={size}>
+      <circle cx="8" cy="8" r="3.5" />
+      <path d="M10.5 10.5L19 19M16 16l1.8-1.8M18.4 18.4l1.6-1.6" />
+    </Svg>
+  );
+}
+
+/** 侧栏：报表（柱状图） */
+export function IconChart({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M4 20h16" />
+      <path d="M7 20v-6M12 20V6M17 20v-9" />
+    </Svg>
+  );
+}

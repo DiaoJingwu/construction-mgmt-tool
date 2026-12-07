@@ -43,6 +43,9 @@ function validateItem(item, name) {
 }
 
 function registerContractHandlers() {
+  // 合同列表（只读）——全应用唯一一处加载合同列表（渲染层不再自己查）
+  ipcMain.handle('contract:list', () => contractService.list());
+
   ipcMain.handle('contract:create', (_event, { name }) => {
     const n = requireString(name, 'name', { max: 200 });
     return contractService.create(n);

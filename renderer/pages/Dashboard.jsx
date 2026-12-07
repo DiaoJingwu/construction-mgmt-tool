@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
 import { IconAlert } from '../components/Icons';
+import PageHeader from '../components/PageHeader';
+import { useContractScope } from '../context/ContractContext';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -9,37 +11,32 @@ function formatCurrency(n) {
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // 当前项目来自 URL ?contractId=（顶栏切换器写入），无则取合同列表第一个
+  const urlContractId = Number(searchParams.get('contractId')) || null;
+  // 合同列表由页面自己读（具名读 API）；上下文只用于刷新顶栏列表 / 切换选中项目
+  const scope = useContractScope();
+  const { reloadContracts, setSelectedId, error: scopeError, hasSwitcher } = scope;
+
   const [contracts, setContracts] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
-  const [stats, setStats] = useState({ shipmentValue: 0, installValue: 0, outsourceCost: 0 });
+  const [selectedId, setSelectedIdState] = useState(null);
+  const [stats, setStats] = useState({ shipmentValue: 0, installValue: 0, outsourceCost: 0, totalAmount: 0 });
   const [recentActivity, setRecentActivity] = useState([]);
   const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [showNewModal, setShowNewModal] = useState(false);
   const [newName, setNewName] = useState('');
 
+  // 合同行与统计数据同链加载：一次渲染出全部数字（不会出现先 0 后真值的闪烁）
   const loadData = useCallback(async () => {
     try {
       setError(null);
-      setLoading(true);
-
-      const contractsData = await window.api.db.query('SELECT * FROM contracts ORDER BY created_at DESC');
+      const contractsData = await window.api.contract.list();
       setContracts(contractsData);
 
-      // Restore contractId from URL hash param (preserves selection across navigation)
-      let defaultId = contractsData[0]?.id;
-      const hashMatch = window.location.hash.match(/[?&]contractId=(\d+)/);
-      if (hashMatch) {
-        const urlId = Number(hashMatch[1]);
-        if (contractsData.some(c => c.id === urlId)) {
-          defaultId = urlId;
-        }
-      }
-      if (contractsData.length > 0 && !selectedId) {
-        setSelectedId(defaultId);
-      }
+      let cid = urlContractId;
+      if (!cid || !contractsData.some(c => c.id === cid)) cid = contractsData[0]?.id ?? null;
+      setSelectedIdState(cid);
 
-      const cid = selectedId || defaultId;
       if (cid) {
         const [shipment, install, outsource, totalAll, activity] = await Promise.all([
           window.api.db.query(
@@ -74,16 +71,12 @@ export default function Dashboard() {
         });
         setRecentActivity(activity);
       }
-
-      setLoading(false);
     } catch (e) {
       setError(e.message || '数据库连接失败');
-      setLoading(false);
     }
-  }, [selectedId]);
+  }, [urlContractId]);
 
-  useEffect(() => { loadData(); }, []);
-  useEffect(() => { if (selectedId) loadData(); }, [selectedId]);
+  useEffect(() => { loadData(); }, [loadData]);
 
   const handleCreateContract = async () => {
     if (!newName.trim()) return;
@@ -91,6 +84,7 @@ export default function Dashboard() {
       const result = await window.api.contract.create({ name: newName.trim() });
       setShowNewModal(false);
       setNewName('');
+      await reloadContracts();
       setSelectedId(result.id);
       loadData();
     } catch (e) {
@@ -111,7 +105,7 @@ export default function Dashboard() {
         ),
         window.api.db.query(
           `SELECT i.record_date, ii.item_id, ii.quantity, ii.remark as position, ci.name, ci.spec, ci.unit, ci.unit_price
-           FROM installations i JOIN installation_items ii ON i.id = ii.installation_id
+           FROM installations i JOIN installation_items ii ON ii.installation_id = i.id
            JOIN contract_items ci ON ii.item_id = ci.id WHERE i.contract_id = ? ORDER BY i.record_date, i.id`, [selectedId]
         ),
         window.api.db.query(
@@ -216,18 +210,23 @@ export default function Dashboard() {
     stats.shipmentValue / selectedContract.contract_amount >= SHIPMENT_ALARM_THRESHOLD
   );
 
-  if (error) {
+  const displayError = error || scopeError;
+
+  if (displayError) {
     return (
-      <div className="card card-danger">
-        <p className="card-error-text">数据库异常: {error}</p>
-        <button className="btn btn-primary mt-8" onClick={loadData}>重试</button>
+      <div className="page-content">
+        <div className="card card-danger">
+          <p className="card-error-text">数据库异常: {displayError}</p>
+          <button className="btn btn-primary mt-8" onClick={() => { reloadContracts(); loadData(); }}>重试</button>
+        </div>
       </div>
     );
   }
 
+  // 空状态：不渲染页眉操作区（避免与空状态里的「新建项目」按钮重名）
   if (contracts.length === 0) {
     return (
-      <div>
+      <div className="page-content">
         <div className="empty-state">
           <p>暂无项目，点击新建</p>
           <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>新建项目</button>
@@ -238,111 +237,107 @@ export default function Dashboard() {
   }
 
   return (
-    <div>
-      <div className="toolbar">
-        <div className="toolbar-left">
-          <select className="select-control" value={selectedId || ''} onChange={e => {
-            const newId = Number(e.target.value);
-            setSelectedId(newId);
-            window.location.hash = `#/?contractId=${newId}`;
-          }}>
-            {contracts.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <button className="btn btn-primary" onClick={() => navigate(`/contract/${selectedId}`)}>查看项目详情</button>
-        </div>
-        <div className="toolbar-right">
-          <button className="btn" onClick={handleExportReport}>导出项目报表</button>
-          <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>新建项目</button>
-        </div>
-      </div>
-
-      <div className="stat-cards">
-        <div className="stat-card">
-          <div className="label">
-            合同金额
-            <span className="label-sub">(不含合同外)</span>
-            {shipmentAlarm && (
-              <span className="value-alarm" title={`发货产值已达合同金额的 ${Math.round((stats.shipmentValue / selectedContract.contract_amount) * 100)}%`}>
-                <IconAlert size={12} />
-              </span>
-            )}
-          </div>
-          <div className={shipmentAlarm ? 'value red' : 'value blue'}>
-            {formatCurrency(selectedContract?.contract_amount || 0)}
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="label">
-            合同总额
-            <span className="label-sub">(含合同外)</span>
-          </div>
-          <div className="value blue">{formatCurrency(stats.totalAmount || 0)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">发货产值</div>
-          <div className="value green">{formatCurrency(stats.shipmentValue)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">安装产值</div>
-          <div className="value green">{formatCurrency(stats.installValue)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">外协成本</div>
-          <div className="value amber">{formatCurrency(stats.outsourceCost)}</div>
-        </div>
-      </div>
-
-      <div className="card">
-        <h3 className="card-title">进度概览</h3>
-        <div className="progress-row">
-          <div className="progress-label">
-            发货进度: {formatCurrency(stats.shipmentValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}
-            {shipmentAlarm && (
-              <span className="progress-alarm">
-                <span className="icon icon-sm"><IconAlert /></span>
-                已达 {Math.round((stats.shipmentValue / selectedContract.contract_amount) * 100)}%
-              </span>
-            )}
-          </div>
-          <div className="progress-track">
-            <div className="progress-fill" style={{
-              background: shipmentAlarm ? '#c62828' : '#2e7d32',
-              width: `${Math.min(100, (stats.shipmentValue / (selectedContract?.contract_amount || 1)) * 100)}%`
-            }} />
-          </div>
-        </div>
-        <div className="progress-row">
-          <div className="progress-label">
-            安装进度: {formatCurrency(stats.installValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}
-          </div>
-          <div className="progress-track">
-            <div className="progress-fill" style={{
-              background: '#e65100',
-              width: `${Math.min(100, (stats.installValue / (selectedContract?.contract_amount || 1)) * 100)}%`
-            }} />
-          </div>
-        </div>
-      </div>
-
-      {recentActivity.length > 0 && (
-        <div className="card">
-          <h3 className="card-title">最近动态</h3>
-          <div className="activity-list">
-            {recentActivity.map((a, i) => (
-              <div key={i} className="activity-item">
-                <span className={`tag ${a.type === 'shipment' ? 'tag-green' : a.type === 'installation' ? 'tag-orange' : 'tag-gray'}`}>
-                  {a.type === 'shipment' ? '发货' : a.type === 'installation' ? '安装' : '外协'}
+    <>
+      <PageHeader
+        title="项目总览"
+        subtitle={!hasSwitcher && selectedContract ? selectedContract.name : null}
+        actions={
+          <>
+            <button className="btn btn-primary" onClick={() => navigate(`/contract/${selectedId}`)}>查看项目详情</button>
+            <button className="btn" onClick={handleExportReport}>导出项目报表</button>
+            <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>新建项目</button>
+          </>
+        }
+      />
+      <div className="page-content">
+        <div className="stat-cards">
+          <div className="stat-card">
+            <div className="label">
+              合同金额
+              <span className="label-sub">(不含合同外)</span>
+              {shipmentAlarm && (
+                <span className="value-alarm" title={`发货产值已达合同金额的 ${Math.round((stats.shipmentValue / selectedContract.contract_amount) * 100)}%`}>
+                  <IconAlert size={12} />
                 </span>
-                {a.ref && <span className="activity-ref">{a.ref}</span>}
-                <span className="activity-date">{a.date}</span>
-              </div>
-            ))}
+              )}
+            </div>
+            <div className={shipmentAlarm ? 'value red' : 'value blue'}>
+              {formatCurrency(selectedContract?.contract_amount || 0)}
+            </div>
+          </div>
+          <div className="stat-card">
+            <div className="label">
+              合同总额
+              <span className="label-sub">(含合同外)</span>
+            </div>
+            <div className="value blue">{formatCurrency(stats.totalAmount || 0)}</div>
+          </div>
+          <div className="stat-card">
+            <div className="label">发货产值</div>
+            <div className="value green">{formatCurrency(stats.shipmentValue)}</div>
+          </div>
+          <div className="stat-card">
+            <div className="label">安装产值</div>
+            <div className="value green">{formatCurrency(stats.installValue)}</div>
+          </div>
+          <div className="stat-card">
+            <div className="label">外协成本</div>
+            <div className="value amber">{formatCurrency(stats.outsourceCost)}</div>
           </div>
         </div>
-      )}
 
-      {renderNewModal()}
-    </div>
+        <div className="card">
+          <h3 className="card-title">进度概览</h3>
+          <div className="progress-row">
+            <div className="progress-label">
+              发货进度: {formatCurrency(stats.shipmentValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}
+              {shipmentAlarm && (
+                <span className="progress-alarm">
+                  <span className="icon icon-sm"><IconAlert /></span>
+                  已达 {Math.round((stats.shipmentValue / selectedContract.contract_amount) * 100)}%
+                </span>
+              )}
+            </div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{
+                background: shipmentAlarm ? '#c62828' : '#2e7d32',
+                width: `${Math.min(100, (stats.shipmentValue / (selectedContract?.contract_amount || 1)) * 100)}%`
+              }} />
+            </div>
+          </div>
+          <div className="progress-row">
+            <div className="progress-label">
+              安装进度: {formatCurrency(stats.installValue)} / {formatCurrency(selectedContract?.contract_amount || 0)}
+            </div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{
+                background: '#e65100',
+                width: `${Math.min(100, (stats.installValue / (selectedContract?.contract_amount || 1)) * 100)}%`
+              }} />
+            </div>
+          </div>
+        </div>
+
+        {recentActivity.length > 0 && (
+          <div className="card">
+            <h3 className="card-title">最近动态</h3>
+            <div className="activity-list">
+              {recentActivity.map((a, i) => (
+                <div key={i} className="activity-item">
+                  <span className={`tag ${a.type === 'shipment' ? 'tag-green' : a.type === 'installation' ? 'tag-orange' : 'tag-gray'}`}>
+                    {a.type === 'shipment' ? '发货' : a.type === 'installation' ? '安装' : '外协'}
+                  </span>
+                  {a.ref && <span className="activity-ref">{a.ref}</span>}
+                  <span className="activity-date">{a.date}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {renderNewModal()}
+      </div>
+    </>
   );
 
   function renderNewModal() {

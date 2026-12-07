@@ -41,6 +41,7 @@ const EXPECTED_CHANNELS = [
   'excel:generateRequisition', 'excel:generateOutsourceDetail',
   'word:generateConfirmation', 'word:generateAcceptance',
   // 业务域写
+  'contract:list',
   'contract:create', 'contract:remove', 'contract:recalcAmount', 'contract:update',
   'contractItem:create', 'contractItem:update', 'contractItem:remove',
   'contractItem:bulkDelete', 'contractItem:bulkMarkSupplement',
@@ -77,6 +78,11 @@ describe('R9 · IPC handler 注册表', () => {
 
   test('没有 db:run 通道（渲染层拿不到写通道）', () => {
     expect(mockHandlers.has('db:run')).toBe(false);
+  });
+
+  test('contract:list 返回合同列表（只读，无入参）', async () => {
+    const rows = await invoke('contract:list');
+    expect(Array.isArray(rows)).toBe(true);
   });
 
   describe('非法入参被拒（R2）', () => {

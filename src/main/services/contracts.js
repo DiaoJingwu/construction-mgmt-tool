@@ -10,6 +10,17 @@
 
 const { query, runInTransaction, transaction } = require('./db');
 
+/**
+ * 合同列表（只读）。
+ *
+ * ⚠️ SQL 字面量必须逐字保持不变：渲染层与既有测试都用这个字符串匹配查询
+ *    （scenario-2.2 用 `sql === '...'` 全等匹配，其余用 includes）。
+ *    改动会导致那批用例直接失效。
+ */
+async function list() {
+  return query('SELECT * FROM contracts ORDER BY created_at DESC');
+}
+
 /** 合同可编辑元数据字段白名单（R2：防止键名被拼进 SQL）。 */
 const CONTRACT_METADATA_FIELDS = [
   'name',
@@ -91,6 +102,7 @@ async function updateMetadata(id, fields) {
 
 module.exports = {
   CONTRACT_METADATA_FIELDS,
+  list,
   create,
   remove,
   recalcAmount,
