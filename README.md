@@ -23,7 +23,7 @@ npm run dist
 ## 打包与分发
 
 - `npm run pack` → 仅打 unpacked 目录到 `release/win-unpacked/`
-- `npm run dist` → NSIS 安装包到 `release/智慧工地项目管理工具 Setup 1.0.0.exe`（约 113 MB）
+- `npm run dist` → NSIS 安装包到 `release/智慧工地项目管理工具 Setup <version>.exe`（当前 1.0.5，约 113 MB）
 - `npm run dist:signed` → **签名版**安装包到 `release-signed/`（需先设好 `$env:WIN_CERT_FILE` / `$env:WIN_CERT_PASSWORD`，详见 [`scripts/sign-release.md`](scripts/sign-release.md)）
 - 安装器默认目标 `D:\智慧工地项目管理工具`（D 盘不存在时回退到用户目录）
 - 安装范围为**当前用户**（无需管理员权限）
@@ -58,14 +58,19 @@ npm run dist
 
 ## 文档导航
 
+**入口：[docs/README.md](docs/README.md)**（按角色选文档）
+
 | 文件 | 受众 | 内容 |
 |---|---|---|
-| [CLAUDE.md](CLAUDE.md) | AI 助手 | 项目结构、命令速查、`window.api` 接口、stub 功能清单 |
+| [CLAUDE.md](CLAUDE.md) | AI 助手 | 规则手册：分层约定、业务不变量、安全红线 R1–R9、踩坑警示 |
+| [docs/architecture.md](docs/architecture.md) | 新人 / 开发者 | 系统怎么搭的：进程模型、R1 分层、数据目录、14 张表与迁移 v1–v9、技术债 |
+| [docs/api-reference.md](docs/api-reference.md) | 开发者 | `window.api` 完整接口 + 52 个 IPC channel 注册表 + 入参校验工具 |
+| [docs/release-and-distribution.md](docs/release-and-distribution.md) | 运维 / 发版人 | 打包、代码签名、发版、自动更新、用户常见问题 |
+| [docs/重构说明-R1安全重构.md](docs/重构说明-R1安全重构.md) | 开发者 / 审计 | 2026-12-04 R1 安全重构的来龙去脉（分层决策、事务回滚、测试改造） |
 | [docs/测试场景与成功标准.md](docs/测试场景与成功标准.md) | 测试人员 / QA | 12 模块 / 69 个测试场景 + 已知未实现清单 (B1-B10) |
-| [docs/FINAL-SUMMARY-REPORT.md](docs/FINAL-SUMMARY-REPORT.md) | 项目管理者 | 2026-06-22 完整测试与修复总结（313 用例 / 7 bug 全修；历史快照） |
-| [docs/fix-reports/](docs/fix-reports/) | 开发者 | 7 个 bug 的根因分析与修复记录 |
-| [docs/superpowers/specs/](docs/superpowers/specs/) | 开发者 | 各特性的设计文档（含 2026-08-05 可携数据+Release 设计） |
-| [docs/superpowers/plans/](docs/superpowers/plans/) | 开发者 | 各特性的实施计划 |
+| [docs/FINAL-SUMMARY-REPORT.md](docs/FINAL-SUMMARY-REPORT.md) | 项目管理者 | 2026-06-22 完整测试与修复总结（313 用例 / 7 bug 全修；**历史快照**） |
+| [docs/fix-reports/](docs/fix-reports/) | 开发者 | 2026-06 那批 7 个 bug（A–G）的根因分析与修复记录（历史存档） |
+| [docs/superpowers/specs/](docs/superpowers/specs/)、[plans/](docs/superpowers/plans/) | 开发者 | 各特性的设计文档与实施计划（历史存档） |
 
 ## 技术栈
 
@@ -91,4 +96,4 @@ npx jest src/__tests__/database.test.js
 npm run test:watch
 ```
 
-测试覆盖：63 套件 / 485 用例（截止 2026-08-06）。
+测试覆盖：**81 套件 / 735 用例**（2026-12-08 复测全绿）。
