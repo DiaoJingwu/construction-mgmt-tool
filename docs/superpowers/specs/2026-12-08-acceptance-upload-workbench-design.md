@@ -39,6 +39,9 @@
 - 不动图片库。现场照片仍按**单条记录**上传，留在三个详情弹窗里。
 - 不动 Word 导出。「📋 导出到货确认单」「📋 导出项目验收单」留在记录 Tab 的工具栏。
 - 不改状态标签文案。发货 / 安装仍是「已确认 / 待确认」，外协仍是「已结算 / 未结算」。
+
+  > 需求最初的口径是「标记为『已安装』或『已发货确认』」，逐条确认时用户明确改选
+  > 「已确认 / 待确认」与「已结算 / 未结算」，以保持与现有卡片一致。本文档以后者为准。
 - 不做验收记录这种新记录类型。库里只有发货、安装、外协三类。
 
 ---
@@ -89,6 +92,13 @@ CREATE INDEX idx_acc_items_source ON acceptance_upload_items(source_id);
 「一条记录同时只能被一张上传单关联」由 **service 层校验**保证，不靠数据库唯一索引
 ——因为 `source_id` 在三张主表里 id 空间会重叠，跨表建唯一索引会误判。
 
+### 3.1.1 `init.sql` 必须同步加这两张表
+
+`database.js` 的 `initDatabase()` 对**新库只跑 `init.sql`、不跑 `runMigrations()`**
+（`database.js:48-55`），`initInMemory()`（单测基座）同样只跑 `init.sql`。
+所以这两张表**既要在 v9 迁移里建，也要在 `init.sql` 里建**——只写迁移的话，
+全新安装的库和内存测试库都会缺表。
+
 ### 3.2 附件
 
 复用现有多态表 `attachments`，新增一个 `source_type` 取值：
@@ -113,6 +123,33 @@ source_type = 'acceptance_upload'   source_id = acceptance_uploads.id
 
 保留字段的好处：卡片、报表、Dashboard 读状态的代码**一行都不用改**，现有断言也不用动。
 上传单是唯一写入口，不存在双写不一致。
+
+### 3.3.1 两个必须同时做的配套改动
+
+**① 编辑记录不能重置确认状态**
+
+`services/shipments.js:39-58` 与 `services/installations.js:38-55` 的 `update` 现在会写
+`customer_confirmed = ?`（值来自表单）。录入表单的「客户已确认到货」勾选框被删掉后，
+`header.customerConfirmed` 不存在 → 已确认的记录**每次编辑都会被重置为 0**。
+
+处理：`update` 的 SQL 里**去掉 `customer_confirmed` 字段**（连同参数），
+`create` 恒写入 0。确认状态从此只由上传单写。
+
+**② 三个状态 IPC 通道与 service 函数要删掉**
+
+`shipment:setConfirmed` / `installation:setConfirmed` / `outsource:setSettled` 的**唯一调用方**
+就是本次要删掉的那几个渲染层入口（`ShipmentsTab.jsx:228,281`、`InstallationsTab.jsx:257,310`、
+`OutsourceTab.jsx:460`）。删完即成死代码。
+
+而且**必须删**：`database.js:228` 的 `transaction()` 用 `db.exec('BEGIN')` 实现，**不可重入**。
+`acceptanceUploads` service 要在自己的事务里直接写状态字段，不能调用
+`shipments.setConfirmed()`（那会再开一个事务 → BEGIN 嵌套报错）。
+service 里的 `setConfirmed` / `setSettled` 同步删除。
+
+删除清单：`src/main/ipc/shipments.js`、`src/main/ipc/installations.js`、
+`src/main/ipc/outsource.js` 的对应 handler；`src/main/preload.js` 的对应方法；
+`services/shipments.js` / `services/installations.js` / `services/outsource.js` 的对应函数；
+`jest-setup.js` 的替身条目。
 
 ### 3.4 记录被删除时的连带处理
 
@@ -212,9 +249,10 @@ source_type = 'acceptance_upload'   source_id = acceptance_uploads.id
 
 - **关联记录用引用弹窗选择**（复用「从合同清单选择」的选择器模式）。选择弹窗内**只列出未被
   其它上传单占用的记录**——已被占用的连行都不出现。
-- **文件用拖拽方式移入**，同时支持点击选择。接受 `pdf` / `doc` / `docx` / 图片；
-  按扩展名映射 `file_type`（`.pdf`→`pdf`，`.doc/.docx`→`word`，图片→`image`）；
-  其它扩展名拒绝并提示。
+- **文件用拖拽方式移入**，同时支持点击选择。接受的类型 = `attachments.file_type` 枚举的
+  三类：**PDF**（`.pdf`→`pdf`）、**Word**（`.doc`/`.docx`→`word`）、**图片**（→`image`）。
+  其它扩展名（含 `.xls/.xlsx`）拒绝并提示——`file.saveFile` 虽然放行 Excel 扩展名，
+  但 `attachments.file_type` 只有 image/pdf/word 三个值，存不进去。
 - 拖拽取真实路径沿用既有做法：`window.api.webUtils.getPathForFile(file)`（preload 内部同步
   `file:authorizeDropped` 授权路径）。
 - 校验：至少 1 条关联记录 + 至少 1 个文件，否则「确定」不可用。
@@ -255,10 +293,12 @@ source_type = 'acceptance_upload'   source_id = acceptance_uploads.id
 
 - 二次确认，提示文案包含将回退的记录条数，例如：
   `确定删除此上传单？关联的 3 条发货记录将回退为「待确认」。`
-- 事务内依次：删 `acceptance_upload_items` → 删 `attachments` 行 **+ 删物理文件** →
-  关联记录状态置 0 → 删 `acceptance_uploads`
-- 物理文件删除在主进程完成（`fs.unlinkSync` + `paths.resolveAttachmentPathSafe` 边界校验），
-  渲染层不直接碰 fs。
+- **事务内**：删 `acceptance_upload_items` → 删 `attachments` 行 → 关联记录状态置 0 →
+  删 `acceptance_uploads`
+- **事务提交成功后**再删物理文件（`fs.unlinkSync` + `paths.resolveAttachmentPathSafe` 边界校验）。
+  顺序不能反：先删文件再提交事务，一旦事务回滚就会出现「文件没了、记录还在」的不一致。
+  文件已不存在时静默跳过。
+- 渲染层不直接碰 fs。
 
 ---
 
@@ -272,6 +312,11 @@ source_type = 'acceptance_upload'   source_id = acceptance_uploads.id
 | `ShipmentsTab.jsx` | 删 `formConfirmed` 勾选框及其状态；删 `handleConfirm`（PDF 上传）；`handleDeleteAttachment` 去掉 PDF 分支的 `setConfirmed(false)` 回退逻辑 |
 | `InstallationsTab.jsx` | 同上 |
 | `OutsourceTab.jsx` | 删 `handleUploadConfirmation`、`handleToggleSettlement`；外协卡片的结算状态标签保留（只读展示） |
+| `src/main/services/shipments.js` / `installations.js` | `update` 的 SQL 去掉 `customer_confirmed`；删 `setConfirmed` 函数（§3.3.1） |
+| `src/main/services/outsource.js` | 删 `setSettled` 函数（§3.3.1） |
+| `src/main/ipc/shipments.js` / `installations.js` / `outsource.js` | 删三个状态 handler（§3.3.1） |
+| `src/main/preload.js` | 删三个状态方法；新增 `window.api.acceptanceUpload.*` 五个具名方法 |
+| `jest-setup.js` | 删三个状态替身；新增五个 acceptanceUpload 替身（接真实 service） |
 | `Sidebar.jsx` | 三个入口的 `tab` 改为新的独立 tab key，移除 `filter` 参数 |
 | `ContractDetail.jsx` | 新增三个模块分支，渲染 `AcceptanceWorkbench`；`MODULE_KEYS` 增补三个 key |
 
@@ -335,8 +380,14 @@ source_type = 'acceptance_upload'   source_id = acceptance_uploads.id
 - `transaction()` 回调内用 `runInTransaction`（不是 `run`）
 - 文件复制在事务**外**先做（`fs.copyFileSync` 到 `data/files/<uuid>.<ext>`），
   事务失败时由 catch 分支删除已复制文件（沿用 `ShipmentsTab.handleConfirm` 的回滚模式）
+- **删文件一律在事务提交成功之后执行**（删除上传单 / 编辑时移除附件都遵守）：
+  事务内只改数据库记录；提交成功后再 unlink 物理文件。反过来做会在事务回滚时留下
+  「文件没了、记录还在」的不一致。文件已不存在时静默跳过。
 
-### 8.2 新增 IPC 通道（5 个，channel 总数 50 → 55）
+### 8.2 新增 IPC 通道（5 个，channel 总数 50 − 3 + 5 = **52**）
+
+删除 `shipment:setConfirmed` / `installation:setConfirmed` / `outsource:setSettled` 三个通道
+（死代码，见 §3.3.1），新增 5 个：
 
 | 通道 | 入参 | 出参 |
 |---|---|---|
@@ -354,6 +405,9 @@ source_type = 'acceptance_upload'   source_id = acceptance_uploads.id
 - `remark` → `optionalString`
 - `sources[].path` / `addSources[].path` → 必须是**本会话内经对话框选中或拖拽授权**的绝对路径
   （沿用 `ipc/files.js` 的 `isAuthorizedPath` 机制，在主进程校验）
+
+`ipc-handlers-registry.test.js` 的 `EXPECTED_CHANNELS` 清单与 `EXPECTED_CHANNELS.length`
+断言同步更新（50 → 52）。
 
 ### 8.3 preload
 
@@ -385,7 +439,8 @@ source_type = 'acceptance_upload'   source_id = acceptance_uploads.id
 | `scenario-12.1.test.jsx` / `scenario-12.3.test.jsx` | 钉死 `customer_confirmed` 的持久化与 INSERT 形态 |
 | `ShipmentDetailModal.test.jsx` / `scenario-shipment-detail-modal.test.jsx` | 钉死详情弹窗的上传 PDF 按钮 |
 | `detail-modal-image-paths.test.jsx` | 图片库部分保留，仅需摘掉确认单区的断言 |
-| `ipc-handlers-registry.test.js` | 断言 channel 总数 50 → 55，并补 5 个通道的拒绝路径用例 |
+| `ipc-handlers-registry.test.js` | `EXPECTED_CHANNELS` 清单增删（50 → 52）；补 5 个新通道的拒绝路径用例；删三个旧通道的用例 |
+| `services-business.test.js` | 删 `setConfirmed` / `setSettled` 的用例（函数已删）；补「update 不再写 customer_confirmed」的用例 |
 | `r1-renderer-no-write.test.js` | 工作台的读（单据列表、候选记录）全部走 `window.api.acceptanceUpload.*` 具名 API，渲染层**不新增任何 SQL 字符串**，这条断言应保持通过 |
 
 **改写原则**：老测试里「从详情弹窗上传 → 置状态」的断言，改成「从工作台建单 → 置状态」，
@@ -397,8 +452,8 @@ source_type = 'acceptance_upload'   source_id = acceptance_uploads.id
 
 | 文档 | 改动 |
 |---|---|
-| `docs/api-reference.md` | §5 通道注册表 50 → 55；§3 新增 acceptanceUpload 业务域小节；§7 说明新增接口的规矩已遵守 |
-| `docs/architecture.md` | §5.1 表结构 12 张 → **14 张**；§5.2 迁移补 v9；§5.3 业务不变量补「状态只由上传单驱动」 |
+| `docs/api-reference.md` | §5 通道注册表 50 → **52**；§3 新增 acceptanceUpload 业务域小节；§7 说明新增接口的规矩已遵守 |
+| `docs/architecture.md` | §5.1 表结构 12 张 → **14 张**；§5.2 迁移补 v9；§5.3 业务不变量补「状态只由上传单驱动」与「编辑记录不重置确认状态」 |
 | `CLAUDE.md` | 进程模型补第 8 个业务域；表数量；业务不变量补状态归属规则；按钮入口收敛段落补「确认单上传入口唯一 = 工作台」 |
 | `docs/测试场景与成功标准.md` | 补验收上传工作台的验收标准 |
 
