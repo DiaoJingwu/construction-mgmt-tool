@@ -165,7 +165,7 @@ window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出�
 - **模块切换替身**：合同详情页没有页内 Tab 条了，场景测试里用根目录 `jest-module-nav.jsx`
   （`<ModuleNav />`）模拟左侧导航栏的切换动作（点击 → `navigate(/contract/<id>?tab=xxx)`，
   同一路由实例、不重挂载）——场景测试原有的 `fireEvent.click(screen.getByText('发货记录'))` 断言照常可用。
-- 当前：**81 套件 / 733 用例**（2026-12-08 复测全绿）。
+- 当前：**82 套件 / 741 用例**（2026-12-08 复测全绿）。
 
 ### 状态管理
 
@@ -189,6 +189,12 @@ window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出�
   `.modal-content` 上的 `onClick={e => e.stopPropagation()}` 保留作兜底。
   ⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭（灯箱，无表单数据）。
   ⚠️ 记录详情弹窗（发货 / 安装 / 外协）**页脚不再有「关闭」按钮**——同一弹窗只允许一个关闭入口。
+- **弹窗底部操作条**（2026-12-08 定稿）：底部按钮**不得贴弹窗边缘**，否则会被圆角裁切。
+  两种 DOM 形态各有一条 CSS 规则，**不要写裸 `.form-actions` 规则**（会把内边距打回 0）：
+  - **满幅通栏**（`.modal-content` 的直接子元素：`.modal-footer` 与 `.form-actions`）：
+    左右 `--space-5`、底部 `--space-4`，与 `.modal-body` 内容栏对齐。
+  - **正文内嵌**（`.modal-body` 内部的 `.form-actions`）：左右与底部由 `.modal-body` 的内边距提供，不重复加宽。
+  契约由 `src/__tests__/modal-action-bar.test.jsx` 锁住（改 CSS 后必须跑）。
 - **按钮入口收敛**（2026-12-07 定稿，改动前先读这段）：
   - 同一功能全站**只保留一个主入口**；每个页面/区域**最多一个 `btn-primary`**；次要操作保持描边按钮（不做文字化）。
   - **导航入口唯一 = 左侧导航栏**：顶栏放品牌名 + 项目切换器，侧栏放全部模块入口。

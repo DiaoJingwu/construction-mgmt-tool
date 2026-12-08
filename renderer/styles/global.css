@@ -633,25 +633,40 @@ tbody tr:last-child td {
   padding: var(--space-5);
 }
 
-.modal-footer {
+/* ==========================================================================
+   弹窗底部操作条
+   --------------------------------------------------------------------------
+   两种 DOM 形态共用同一套规格：
+   A. 满幅通栏 —— .modal-content 的直接子元素（.modal-footer / .form-actions）
+      · 顶部一条分隔线 + 浅底，与正文区明确分层
+      · 左右内边距 --space-5，与 .modal-body 的内容栏对齐（按钮不贴弹窗边缘）
+      · 底部留 --space-4 呼吸空间，按钮不被弹窗圆角裁切
+      · 按钮右对齐，彼此间距 --space-2
+   B. 正文内嵌 —— .modal-body 内部的轻量操作条（新建项目 / 清单项弹窗）
+      · 左右由 .modal-body 的内边距提供，不重复加宽
+   ========================================================================== */
+.modal-footer,
+.modal-content > .form-actions {
   position: sticky;
   bottom: 0;
   z-index: 2;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-5);
-  border-top: 1px solid var(--color-divider);
+  padding: var(--space-3) var(--space-5) var(--space-4);
   background: var(--color-surface-sunken);
+  border-top: 1px solid var(--color-divider);
 }
 
-/* 弹窗底部操作条（无 modal-footer 时的轻量版）*/
-.form-actions {
+/* 正文内嵌的轻量操作条 */
+.modal-body > .form-actions {
   position: sticky;
   bottom: 0;
   z-index: 2;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: var(--space-2);
   margin-top: var(--space-4);
   padding: var(--space-3) 0 0;
@@ -662,13 +677,18 @@ tbody tr:last-child td {
 /* 表单弹窗（发货/安装/外协录入、选择器、导入预览）：
    内容直接挂在 .modal-content 下，没有 .modal-body 包裹，
    字段会贴着弹窗边缘。这里补左右内边距，header 与底部操作条保持满幅。*/
-.modal-content:not(:has(.modal-body)) > *:not(.modal-header):not(.form-actions) {
+.modal-content:not(:has(> .modal-body)) > *:not(.modal-header):not(.form-actions) {
   margin-left: var(--space-5);
   margin-right: var(--space-5);
 }
-/* 表单弹窗的操作条贴底时按钮会压到弹窗边缘，这里补足上下内边距 */
-.modal-content:not(:has(.modal-body)) > .form-actions {
-  padding: var(--space-3) var(--space-5) var(--space-4);
+/* 同形态的操作条：上方没有 .modal-body 的下内边距兜底，
+   补一段 margin-top，避免操作条紧贴表格/字段。 */
+.modal-content:not(:has(> .modal-body)) > .form-actions {
+  margin-top: var(--space-4);
+}
+/* 有 .modal-body 的弹窗：正文自带下内边距，操作条不再叠加 margin。 */
+.modal-content:has(> .modal-body) > .form-actions {
+  margin-top: 0;
 }
 
 .modal-sm {

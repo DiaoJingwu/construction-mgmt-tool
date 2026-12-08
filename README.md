@@ -96,4 +96,4 @@ npx jest src/__tests__/database.test.js
 npm run test:watch
 ```
 
-测试覆盖：**81 套件 / 735 用例**（2026-12-08 复测全绿）。
+测试覆盖：**82 套件 / 741 用例**（2026-12-08 复测全绿）。
