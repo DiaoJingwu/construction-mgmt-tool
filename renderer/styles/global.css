@@ -65,6 +65,7 @@
   --color-success-text: #1b5e20;       /* 绿底文字 */
   --color-success-border: #c8e6c9;    /* 绿底描边 */
   --color-warning-text: #8a4b00;       /* 黄底文字 */
+  --color-warning-border: #fde68a;     /* 黄底描边 */
   --color-accent-orange-bg: #fff3e0;   /* 橙底（安装 / 外协标记）*/
   --color-accent-orange-text: #a63e00; /* 橙底文字 */
   --color-info-text: #075985;          /* 蓝底文字 */
@@ -2169,4 +2170,63 @@ tbody tr:last-child td {
   .credential-account-fields {
     grid-template-columns: 1fr;
   }
+}
+
+/* ============================================================
+   项目归档状态（进行中 / 归档）
+   ============================================================ */
+
+/* 归档项目：整行置灰，只读 */
+.row-archived td {
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
+}
+.row-archived td .cell-strong {
+  color: var(--color-text-muted);
+}
+.row-archived .tag {
+  opacity: 0.85;
+}
+
+/* 状态筛选分段控件（项目管理页） */
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+.segmented-item {
+  padding: 6px 14px;
+  border: 0;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 13px;
+  font-family: inherit;
+}
+.segmented-item + .segmented-item {
+  border-left: 1px solid var(--color-border);
+}
+.segmented-item:hover {
+  background: var(--color-surface-muted);
+}
+.segmented-item.active {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+.segmented-item:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
+/* 归档项目只读提示条（合同详情页） */
+.readonly-banner {
+  margin-bottom: var(--space-4);
+  padding: 10px 14px;
+  border: 1px solid var(--color-warning-border);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-text);
+  border-radius: var(--radius-md);
+  font-size: 13px;
 }

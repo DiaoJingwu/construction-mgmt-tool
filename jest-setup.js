@@ -104,6 +104,7 @@ const WRITE_API_DEFAULTS = {
   'contract.remove': { changes: 1 },
   'contract.recalcAmount': { amount: 0 },
   'contract.update': { changes: 1 },
+  'contract.setStatus': { changes: 1 },
   'contractItems.create': { id: 1, sortOrder: 1 },
   'contractItems.update': { changes: 1 },
   'contractItems.remove': { changes: 1 },
@@ -148,6 +149,7 @@ const WRITE_API_IMPLS = {
   'contract.remove': (o) => contracts.remove(o.id),
   'contract.recalcAmount': (o) => contracts.recalcAmount(o.contractId),
   'contract.update': (o) => contracts.updateMetadata(o.id, o.fields),
+  'contract.setStatus': (o) => contracts.setStatus(o.id, o.status),
 
   'contractItems.create': (o) => contractItems.create(o.contractId, o.item),
   'contractItems.update': (o) => contractItems.update(o.id, o.contractId, o.fields),

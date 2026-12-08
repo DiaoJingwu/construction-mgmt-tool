@@ -2,18 +2,29 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ContractMetadataModal from '../components/ContractMetadataModal';
 import ContractDeleteModal from '../components/ContractDeleteModal';
-import { useContractScope } from '../context/ContractContext';
+import ContractStatusModal from '../components/ContractStatusModal';
+import { useContractScope, ARCHIVED_STATUS } from '../context/ContractContext';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
+/** 状态筛选（全部 / 进行中 / 归档）。 */
+const STATUS_FILTERS = [
+  { key: 'all', label: '全部' },
+  { key: 'active', label: '进行中' },
+  { key: 'archived', label: '归档' },
+];
+
 /**
  * ContractsPage — 项目管理（合同列表）
  *
- * 能力：列表 + 新建 + 编辑 + 删除。
- * 弹窗与合同详情页共用（ContractMetadataModal / ContractDeleteModal）。
+ * 能力：列表 + 新建 + 编辑 + 删除 + 状态变更（归档 / 恢复）。
+ * 弹窗与合同详情页共用（ContractMetadataModal / ContractDeleteModal / ContractStatusModal）。
  * 合同列表来自 ContractContext（顶栏切换器同源），增删改后刷新。
+ *
+ * 归档口径：**仅** '归档' 视为已归档（与主进程 contractGuard 一致）。
+ * 归档行整行置灰，且只剩「恢复」一个操作（编辑 / 删除禁用）。
  */
 export default function ContractsPage() {
   const navigate = useNavigate();
@@ -22,6 +33,8 @@ export default function ContractsPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingContract, setEditingContract] = useState(null);
   const [deletingContract, setDeletingContract] = useState(null);
+  const [statusTarget, setStatusTarget] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
 
   const handleDeleted = async (contract) => {
     setDeletingContract(null);
@@ -31,6 +44,17 @@ export default function ContractsPage() {
       navigate('/');
     }
   };
+
+  const handleStatusChanged = async () => {
+    setStatusTarget(null);
+    await reloadContracts();
+  };
+
+  const filtered = contracts.filter(c => {
+    if (statusFilter === 'active') return c.status !== ARCHIVED_STATUS;
+    if (statusFilter === 'archived') return c.status === ARCHIVED_STATUS;
+    return true;
+  });
 
   return (
     <div className="page-content">
@@ -60,11 +84,34 @@ export default function ContractsPage() {
           onDeleted={handleDeleted}
         />
       )}
+      {statusTarget && (
+        <ContractStatusModal
+          contract={statusTarget.contract}
+          mode={statusTarget.mode}
+          onClose={() => setStatusTarget(null)}
+          onDone={handleStatusChanged}
+        />
+      )}
 
       {contracts.length > 0 && (
         <div className="toolbar">
           <div className="toolbar-left">
             <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>新建项目</button>
+          </div>
+          <div className="toolbar-right">
+            <div className="segmented" role="group" aria-label="状态筛选">
+              {STATUS_FILTERS.map(f => (
+                <button
+                  key={f.key}
+                  type="button"
+                  className={`segmented-item${statusFilter === f.key ? ' active' : ''}`}
+                  aria-pressed={statusFilter === f.key}
+                  onClick={() => setStatusFilter(f.key)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -89,9 +136,12 @@ export default function ContractsPage() {
               </tr>
             </thead>
             <tbody>
-              {contracts.map(c => (
+              {filtered.map(c => {
+                const isArchived = c.status === ARCHIVED_STATUS;
+                return (
                 <tr
                   key={c.id}
+                  className={isArchived ? 'row-archived' : undefined}
                   style={{ cursor: 'pointer' }}
                   tabIndex={0}
                   onClick={() => navigate(`/contract/${c.id}`)}
@@ -107,19 +157,27 @@ export default function ContractsPage() {
                   <td className="cell-muted">{c.client_name || '-'}</td>
                   <td className="col-right num">{formatCurrency(c.contract_amount)}</td>
                   <td>
-                    <span className={`tag ${c.status === '进行中' ? 'tag-green' : 'tag-gray'}`}>
+                    <span className={`tag ${isArchived ? 'tag-gray' : 'tag-green'}`}>
                       {c.status || '进行中'}
                     </span>
                   </td>
                   <td className="cell-muted cell-nowrap">{c.created_at || '-'}</td>
                   <td>
                     <div className="row-actions" onClick={e => e.stopPropagation()}>
-                      <button className="btn btn-sm" onClick={() => setEditingContract(c)}>编辑</button>
-                      <button className="btn btn-sm btn-danger" onClick={() => setDeletingContract(c)}>删除</button>
+                      {isArchived ? (
+                        <button className="btn btn-sm" onClick={() => setStatusTarget({ contract: c, mode: 'restore' })}>恢复</button>
+                      ) : (
+                        <>
+                          <button className="btn btn-sm" onClick={() => setEditingContract(c)}>编辑</button>
+                          <button className="btn btn-sm" onClick={() => setStatusTarget({ contract: c, mode: 'archive' })}>归档</button>
+                          <button className="btn btn-sm btn-danger" onClick={() => setDeletingContract(c)}>删除</button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

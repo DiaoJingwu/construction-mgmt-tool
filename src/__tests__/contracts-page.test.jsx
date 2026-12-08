@@ -214,3 +214,139 @@ describe('场景 B · 项目管理页', () => {
     });
   });
 });
+
+/**
+ * 项目归档状态（进行中 / 归档）
+ *
+ *  - 归档行整行置灰，只剩「恢复」（编辑 / 删除禁用）
+ *  - 点「归档」走确认弹窗，确认后写 contracts.status
+ *  - 顶部状态筛选：全部 / 进行中 / 归档
+ *  - 归档行仍可整行点击进入项目（只读查看）
+ */
+describe('场景 B · 归档状态', () => {
+  const ARCHIVED_CONTRACTS = [
+    { id: 1, name: '海怡英济项目', contract_no: 'XM-001', client_name: '海怡建设单位', contract_amount: 100000, status: '进行中', created_at: '2026-01-15' },
+    { id: 3, name: '已归档项目', contract_no: 'XM-003', client_name: '某建设单位', contract_amount: 300000, status: '归档', created_at: '2026-03-01' },
+  ];
+
+  beforeEach(() => setupMocks(ARCHIVED_CONTRACTS));
+  afterEach(() => { window.api.db.query.mockReset(); });
+
+  test('进行中的行有「归档」入口，归档行只剩「恢复」', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+
+    const activeRow = table().getByText('海怡英济项目').closest('tr');
+    const activeActions = within(activeRow.querySelector('.row-actions'));
+    expect(activeActions.getByText('归档')).toBeInTheDocument();
+    expect(activeActions.getByText('编辑')).toBeInTheDocument();
+    expect(activeActions.getByText('删除')).toBeInTheDocument();
+
+    const archivedRow = table().getByText('已归档项目').closest('tr');
+    const archivedActions = within(archivedRow.querySelector('.row-actions'));
+    expect(archivedActions.getByText('恢复')).toBeInTheDocument();
+    expect(archivedActions.queryByText('编辑')).toBeNull();
+    expect(archivedActions.queryByText('删除')).toBeNull();
+    expect(archivedActions.queryByText('归档')).toBeNull();
+  });
+
+  test('归档行整行置灰（row-archived）', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('已归档项目')).toBeInTheDocument();
+    });
+    expect(table().getByText('已归档项目').closest('tr').className).toContain('row-archived');
+    expect(table().getByText('海怡英济项目').closest('tr').className).not.toContain('row-archived');
+  });
+
+  test('点「归档」→ 确认弹窗 → 确认后写入 status = 归档', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    fireEvent.click(within(table().getByText('海怡英济项目').closest('tr')).getByText('归档'));
+
+    const confirmBtn = await screen.findByText('确认归档');
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(window.api.db.run).toHaveBeenCalledWith(
+        'UPDATE contracts SET status = ? WHERE id = ?',
+        ['归档', 1]
+      );
+    });
+  });
+
+  test('点「恢复」→ 确认弹窗 → 确认后写入 status = 进行中', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('已归档项目')).toBeInTheDocument();
+    });
+    fireEvent.click(within(table().getByText('已归档项目').closest('tr')).getByText('恢复'));
+
+    fireEvent.click(await screen.findByText('确认恢复'));
+
+    await waitFor(() => {
+      expect(window.api.db.run).toHaveBeenCalledWith(
+        'UPDATE contracts SET status = ? WHERE id = ?',
+        ['进行中', 3]
+      );
+    });
+  });
+
+  test('归档弹窗：蒙版点击不关闭，只有 ✕ 关闭', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    fireEvent.click(within(table().getByText('海怡英济项目').closest('tr')).getByText('归档'));
+    await screen.findByText('确认归档');
+
+    fireEvent.click(document.querySelector('.modal-overlay'));
+    expect(document.querySelector('.modal-overlay')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    await waitFor(() => {
+      expect(document.querySelector('.modal-overlay')).toBeNull();
+    });
+  });
+
+  test('状态筛选：切到「归档」只显示归档项目', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    fireEvent.click(within(document.querySelector('.segmented')).getByText('归档'));
+
+    await waitFor(() => {
+      expect(table().queryByText('海怡英济项目')).toBeNull();
+    });
+    expect(table().getByText('已归档项目')).toBeInTheDocument();
+  });
+
+  test('状态筛选：切到「进行中」只显示进行中项目', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+    });
+    fireEvent.click(within(document.querySelector('.segmented')).getByText('进行中'));
+
+    await waitFor(() => {
+      expect(table().queryByText('已归档项目')).toBeNull();
+    });
+    expect(table().getByText('海怡英济项目')).toBeInTheDocument();
+  });
+
+  test('归档项目仍可整行点击进入详情（只读查看）', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(table().getByText('已归档项目')).toBeInTheDocument();
+    });
+    fireEvent.click(table().getByText('已归档项目'));
+    await waitFor(() => {
+      expect(screen.getByTestId('location').textContent).toBe('/contract/3');
+    });
+  });
+});
