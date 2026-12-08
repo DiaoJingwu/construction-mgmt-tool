@@ -18,6 +18,9 @@ export const TAB_MODULES = [
   { key: 'credentials', label: '账号密码' },
   { key: 'shipment-report', label: '发货报表' },
   { key: 'install-report', label: '安装报表' },
+  { key: 'shipment-accept', label: '发货验收上传' },
+  { key: 'installation-accept', label: '安装验收上传' },
+  { key: 'outsource-accept', label: '外协结算上传' },
 ];
 
 export default function ModuleNav() {

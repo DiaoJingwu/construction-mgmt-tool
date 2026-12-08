@@ -13,7 +13,7 @@ function emptyLine() {
   return { category: '设备安装费', name: '', spec: '', unit: '', quantity: 0, unit_price: 0, total_price: 0, remark: '' };
 }
 
-export default function OutsourceTab({ contractId, onDataChange, filter, onClearFilter }) {
+export default function OutsourceTab({ contractId, onDataChange }) {
   const [orders, setOrders] = useState([]);
   const [orderItems, setOrderItems] = useState({});
   const [attachmentsMap, setAttachments] = useState({});
@@ -497,23 +497,12 @@ export default function OutsourceTab({ contractId, onDataChange, filter, onClear
     );
   }
 
-  // 「外协结算上传」视图：只看未结算的外协单
-  const onlyPending = filter === 'pending-settle';
-  const visibleOrders = onlyPending
-    ? orders.filter(o => !o.is_settled)
-    : orders;
-
+  // 「外协结算上传」是独立模块（?tab=outsource-accept），这里只看全部外协记录。
   return (
     <div>
       <div className="toolbar">
         <div className="toolbar-left">
           <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>
-          {onlyPending ? (
-            <span className="filter-chip">
-              仅未结算
-              <button type="button" className="filter-chip-clear" onClick={onClearFilter} aria-label="清除筛选">✕</button>
-            </span>
-          ) : null}
         </div>
         <div className="toolbar-right">
           <button className="btn" onClick={() => { setBatchExportSelected({}); setShowBatchExportModal(true); }}
@@ -526,11 +515,7 @@ export default function OutsourceTab({ contractId, onDataChange, filter, onClear
 </div>
       </div>
 
-      {onlyPending && visibleOrders.length === 0 ? (
-        <div className="empty-state"><p>没有未结算的外协记录</p></div>
-      ) : null}
-
-      {visibleOrders.map(o => {
+      {orders.map(o => {
         const oItems = orderItems[o.id] || [];
         return (
           <OutsourceCard

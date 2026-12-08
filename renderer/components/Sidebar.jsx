@@ -33,21 +33,21 @@ const NAV = [
     key: 'shipment', label: '发货管理', icon: IconPackage, group: true, sep: true,
     children: [
       { key: 'shipments', label: '发货记录', contract: true, tab: 'shipments' },
-      { key: 'shipment-accept', label: '发货验收上传', contract: true, tab: 'shipments', filter: 'pending-confirm' },
+      { key: 'shipment-accept', label: '发货验收上传', contract: true, tab: 'shipment-accept' },
     ],
   },
   {
     key: 'installation', label: '安装管理', icon: IconWrench, group: true,
     children: [
       { key: 'installations', label: '安装记录', contract: true, tab: 'installations' },
-      { key: 'installation-accept', label: '安装验收上传', contract: true, tab: 'installations', filter: 'pending-confirm' },
+      { key: 'installation-accept', label: '安装验收上传', contract: true, tab: 'installation-accept' },
     ],
   },
   {
     key: 'outsource', label: '外协管理', icon: IconToolbox, group: true,
     children: [
       { key: 'outsource', label: '外协记录', contract: true, tab: 'outsource' },
-      { key: 'outsource-settle', label: '外协结算上传', contract: true, tab: 'outsource', filter: 'pending-settle' },
+      { key: 'outsource-accept', label: '外协结算上传', contract: true, tab: 'outsource-accept' },
     ],
   },
   { key: 'credentials', label: '项目账号管理', icon: IconKey, contract: true, tab: 'credentials', sep: true },
@@ -57,7 +57,10 @@ const NAV = [
 ];
 
 /** 合同详情页的模块 key（与 ?tab= 取值一致） */
-const MODULE_KEYS = ['items', 'shipments', 'installations', 'outsource', 'credentials', 'shipment-report', 'install-report'];
+const MODULE_KEYS = [
+  'items', 'shipments', 'installations', 'outsource', 'credentials', 'shipment-report', 'install-report',
+  'shipment-accept', 'installation-accept', 'outsource-accept',
+];
 
 /** 由当前路由推导出应高亮的菜单项 */
 function activeKeyOf(pathname, search) {
@@ -65,10 +68,12 @@ function activeKeyOf(pathname, search) {
   if (pathname === '/contracts') return 'contracts';
   const params = new URLSearchParams(search);
   const tab = params.get('tab') || 'items';
-  const filter = params.get('filter');
-  if (tab === 'shipments') return filter === 'pending-confirm' ? 'shipment-accept' : 'shipments';
-  if (tab === 'installations') return filter === 'pending-confirm' ? 'installation-accept' : 'installations';
-  if (tab === 'outsource') return filter === 'pending-settle' ? 'outsource-settle' : 'outsource';
+  if (tab === 'shipments') return 'shipments';
+  if (tab === 'installations') return 'installations';
+  if (tab === 'outsource') return 'outsource';
+  if (tab === 'shipment-accept') return 'shipment-accept';
+  if (tab === 'installation-accept') return 'installation-accept';
+  if (tab === 'outsource-accept') return 'outsource-accept';
   // 非法 tab 回落「合同清单」（与 ContractDetail 的模块回落保持一致）
   return MODULE_KEYS.includes(tab) ? tab : 'items';
 }

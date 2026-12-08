@@ -8,6 +8,7 @@ import OutsourceTab from '../components/OutsourceTab';
 import ShipmentReport from '../components/ShipmentReport';
 import InstallReport from '../components/InstallReport';
 import CredentialsTab from '../components/CredentialsTab';
+import AcceptanceWorkbench from '../components/AcceptanceWorkbench';
 
 const TABS = [
   { key: 'items', label: '合同清单' },
@@ -17,14 +18,10 @@ const TABS = [
   { key: 'credentials', label: '账号密码' },
   { key: 'shipment-report', label: '发货报表' },
   { key: 'install-report', label: '安装报表' },
+  { key: 'shipment-accept', label: '发货验收上传' },
+  { key: 'installation-accept', label: '安装验收上传' },
+  { key: 'outsource-accept', label: '外协结算上传' },
 ];
-
-/** 各 Tab 支持的上传视图筛选值（侧栏「…验收上传 / …结算上传」入口用它） */
-const TAB_FILTERS = {
-  shipments: 'pending-confirm',
-  installations: 'pending-confirm',
-  outsource: 'pending-settle',
-};
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -33,11 +30,10 @@ function formatCurrency(n) {
 export default function ContractDetail() {
   const { id } = useParams();
   const contractId = Number(id);
-  // Tab / 筛选 与 URL 双向同步：?tab= 指向当前 Tab，?filter= 指向上传视图筛选。
-  // 左侧菜单可直接深链到某个 Tab（如 /contract/12?tab=shipments&filter=pending-confirm）。
+  // Tab 与 URL 双向同步：?tab= 指向当前 Tab。
+  // 左侧菜单可直接深链到某个 Tab（如 /contract/12?tab=shipment-accept）。
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const filterParam = searchParams.get('filter') || '';
   const [contract, setContract] = useState(null);
   const [items, setItems] = useState([]);
   const [shippedMap, setShippedMap] = useState({});
@@ -67,13 +63,6 @@ export default function ContractDetail() {
   useEffect(() => {
     if (tabParam && TABS.some(t => t.key === tabParam)) setActiveTab(tabParam);
   }, [tabParam]);
-
-  // 清除上传视图筛选（发货/安装/外协 Tab 上的筛选标记）
-  const handleClearFilter = () => {
-    const params = new URLSearchParams(searchParams);
-    params.delete('filter');
-    setSearchParams(params, { replace: true });
-  };
 
   const loadData = useCallback(async () => {
     try {
@@ -417,13 +406,13 @@ export default function ContractDetail() {
     <div className="page-content">
       {activeTab === 'items' && renderItemsTab()}
       {activeTab === 'shipments' && (
-        <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
+        <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} />
       )}
       {activeTab === 'installations' && (
-        <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
+        <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} />
       )}
       {activeTab === 'outsource' && (
-        <OutsourceTab contractId={contractId} onDataChange={loadData} filter={filterParam} onClearFilter={handleClearFilter} />
+        <OutsourceTab contractId={contractId} onDataChange={loadData} />
       )}
       {activeTab === 'credentials' && (
         <CredentialsTab contractId={contractId} onDataChange={loadData} />
@@ -434,7 +423,16 @@ export default function ContractDetail() {
       {activeTab === 'install-report' && (
         <InstallReport contractId={contractId} items={items} />
       )}
-      {activeTab !== 'items' && activeTab !== 'shipments' && activeTab !== 'installations' && activeTab !== 'outsource' && activeTab !== 'credentials' && activeTab !== 'shipment-report' && activeTab !== 'install-report' && (
+      {activeTab === 'shipment-accept' && (
+        <AcceptanceWorkbench contractId={contractId} sourceType="shipment" onDataChange={loadData} />
+      )}
+      {activeTab === 'installation-accept' && (
+        <AcceptanceWorkbench contractId={contractId} sourceType="installation" onDataChange={loadData} />
+      )}
+      {activeTab === 'outsource-accept' && (
+        <AcceptanceWorkbench contractId={contractId} sourceType="outsource" onDataChange={loadData} />
+      )}
+      {!TABS.some(t => t.key === activeTab) && (
         <div className="card empty-state">
           功能开发中...
         </div>

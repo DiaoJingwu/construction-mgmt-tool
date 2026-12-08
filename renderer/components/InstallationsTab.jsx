@@ -5,7 +5,7 @@ import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { IconAlert, IconInfo } from './Icons';
 
-export default function InstallationsTab({ contractId, items, onDataChange, filter, onClearFilter }) {
+export default function InstallationsTab({ contractId, items, onDataChange }) {
   const [records, setRecords] = useState([]);
   const [recordItems, setRecordItems] = useState({});
   const [attachmentsMap, setAttachments] = useState({});
@@ -669,23 +669,12 @@ export default function InstallationsTab({ contractId, items, onDataChange, filt
     );
   }
 
-  // 「安装验收上传」视图：只看待确认（未上传验收单）的记录
-  const onlyPending = filter === 'pending-confirm';
-  const visibleRecords = onlyPending
-    ? records.filter(r => !r.customer_confirmed)
-    : records;
-
+  // 「安装验收上传」是独立模块（?tab=installation-accept），这里只看全部安装记录。
   return (
     <div>
       <div className="toolbar">
         <div className="toolbar-left">
           <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>
-          {onlyPending ? (
-            <span className="filter-chip">
-              仅待确认
-              <button type="button" className="filter-chip-clear" onClick={onClearFilter} aria-label="清除筛选">✕</button>
-            </span>
-          ) : null}
         </div>
         <div className="toolbar-right">
           <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
@@ -694,11 +683,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, filt
         </div>
       </div>
 
-      {onlyPending && visibleRecords.length === 0 ? (
-        <div className="empty-state"><p>没有待确认的安装记录</p></div>
-      ) : null}
-
-      {visibleRecords.map(r => {
+      {records.map(r => {
         const rItems = recordItems[r.id] || [];
         const atts = attachmentsMap[r.id] || [];
         const imageAtts = atts.filter(a => a.file_type === 'image');

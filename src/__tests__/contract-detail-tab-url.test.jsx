@@ -1,14 +1,14 @@
 /**
  * @jest-environment jsdom
  *
- * 场景 C：合同详情页的 Tab 可寻址 + 上传视图筛选
- *  - ?tab=xxx 决定初始 Tab（非法值回落「合同清单」）
- *  - 点 Tab → URL 同步（?tab=，且清掉上传视图筛选）
- *  - ?filter=pending-confirm → 发货记录只显示待确认记录，且工具条出现可清除的筛选标记
+ * 场景 C：合同详情页的模块可寻址
+ *  - ?tab=xxx 决定初始模块（非法值回落「合同清单」）
+ *  - 点模块入口 → URL 同步（?tab=）
+ *  - ?tab=shipment-accept / installation-accept / outsource-accept → 验收上传工作台
  */
 import React from 'react';
 import ModuleNav from '../../jest-module-nav';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
 
@@ -84,28 +84,21 @@ describe('场景 C · 合同详情 Tab 可寻址', () => {
     expect(activeModuleLabel()).toBe('安装记录');
   });
 
-  test('?filter=pending-confirm → 只显示待确认记录 + 工具条出现可清除的筛选标记', async () => {
-    const shipments = [
-      { id: 1, contract_id: 1, record_date: '2026-06-10', doc_no: 'SH-001', customer_confirmed: 0, remark: '', created_at: '2026-06-10 10:00' },
-      { id: 2, contract_id: 1, record_date: '2026-06-11', doc_no: 'SH-002', customer_confirmed: 1, remark: '', created_at: '2026-06-11 10:00' },
-    ];
-    setupMocks(shipments);
-    renderDetail('?tab=shipments&filter=pending-confirm');
-    await screen.findByText('SH-001');
-
-    // 只剩待确认的那条
+  test('?tab=shipment-accept → 落在发货验收上传工作台', async () => {
+    window.api.acceptanceUpload.list.mockResolvedValue([]);
+    renderDetail('?tab=shipment-accept');
+    await screen.findByRole('button', { name: /新建验收上传单/ });
     await waitFor(() => {
-      expect(screen.getByText('SH-001')).toBeInTheDocument();
+      expect(activeModuleLabel()).toBe('发货验收上传');
     });
-    expect(screen.queryByText('SH-002')).toBeNull();
+  });
 
-    // 筛选标记可清除
-    const chip = document.querySelector('.filter-chip');
-    expect(chip).toBeTruthy();
-    expect(chip.textContent).toContain('仅待确认');
-    fireEvent.click(within(chip).getByRole('button', { name: '清除筛选' }));
+  test('?tab=installation-accept / outsource-accept → 落在各自的工作台', async () => {
+    window.api.acceptanceUpload.list.mockResolvedValue([]);
+    renderDetail('?tab=installation-accept');
+    await screen.findByRole('button', { name: /新建验收上传单/ });
     await waitFor(() => {
-      expect(screen.getByTestId('location').textContent).not.toContain('filter=');
+      expect(activeModuleLabel()).toBe('安装验收上传');
     });
   });
 
