@@ -8,6 +8,7 @@
  */
 
 const { query, runInTransaction, transaction } = require('./db');
+const { assertContractWritable, assertEntityWritable } = require('./contractGuard');
 
 /**
  * 新建发货单 + 明细。
@@ -20,6 +21,7 @@ const { query, runInTransaction, transaction } = require('./db');
  * @param {Array<{item_id:number, quantity:number}>} items
  */
 async function create(contractId, header, items) {
+  await assertContractWritable(contractId);
   return transaction(async () => {
     const result = await runInTransaction(
       `INSERT INTO shipments (contract_id, record_date, doc_no, customer_confirmed, delivery_date, service_entry_date)
@@ -46,6 +48,7 @@ async function create(contractId, header, items) {
  *    早前这里写 header.customerConfirmed，勾选框下线后会把已确认记录重置为 0。
  */
 async function update(shipmentId, header, items) {
+  await assertEntityWritable('shipment', shipmentId);
   return transaction(async () => {
     await runInTransaction(
       `UPDATE shipments SET record_date = ?, doc_no = ?,
@@ -72,6 +75,7 @@ async function update(shipmentId, header, items) {
  * 顺带清掉验收上传单里指向它的关联行（多态引用没有 FK，需手工清理）。
  */
 async function remove(shipmentId) {
+  await assertEntityWritable('shipment', shipmentId);
   const { detachRecords } = require('./acceptanceUploads');
   await detachRecords('shipment', shipmentId);
   return transaction(async () => {
@@ -85,6 +89,7 @@ async function remove(shipmentId) {
  * 校验：累计发货量不得超过合同量，超了整批拒绝并报明细。
  */
 async function batchImport(contractId, imports) {
+  await assertContractWritable(contractId);
   return transaction(async () => {
     const shippedAcc = {};
     const contractQtyMap = {};

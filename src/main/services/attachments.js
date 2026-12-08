@@ -8,6 +8,7 @@
  */
 
 const { query, runInTransaction, transaction } = require('./db');
+const { assertAttachmentWritable } = require('./contractGuard');
 
 /** 允许的 source_type。 */
 const SOURCE_TYPES = ['shipment', 'installation', 'outsource', 'credential_platform', 'acceptance_upload'];
@@ -26,6 +27,7 @@ const FILE_TYPES = ['image', 'pdf', 'word'];
  *    三种形态入库结果完全一致，区别只在 SQL 文本。
  */
 async function create(sourceType, sourceId, fileType, filePath, originalName) {
+  await assertAttachmentWritable(sourceType, sourceId);
   return transaction(async () => {
     let result;
     if (sourceType === 'credential_platform') {
@@ -52,6 +54,11 @@ async function create(sourceType, sourceId, fileType, filePath, originalName) {
 
 /** 按 id 删除附件记录。 */
 async function remove(id) {
+  // 归档项目只读：先按附件行的多态来源反查所属记录，再判定
+  const rows = await query('SELECT source_type, source_id FROM attachments WHERE id = ?', [id]);
+  if (rows.length > 0) {
+    await assertAttachmentWritable(rows[0].source_type, rows[0].source_id);
+  }
   return transaction(async () => {
     const result = await runInTransaction('DELETE FROM attachments WHERE id = ?', [id]);
     return { changes: result.changes };
@@ -68,6 +75,7 @@ async function removeByPath(sourceType, sourceId, filePath) {
   if (!SOURCE_TYPES.includes(sourceType)) {
     throw new Error(`未知的附件来源类型: ${sourceType}`);
   }
+  await assertAttachmentWritable(sourceType, sourceId);
   return transaction(async () => {
     const result = await runInTransaction(
       `DELETE FROM attachments WHERE source_type = '${sourceType}' AND source_id = ? AND file_path = ?`,
