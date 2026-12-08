@@ -78,13 +78,14 @@ describe('场景 5.1 - 进入安装 Tab', () => {
     expect(screen.queryByText(/客户确认并上传PDF/)).toBeNull();
     expect(screen.queryByText('删除')).toBeNull();
 
-    // 点击卡片打开详情弹窗，弹窗内应有操作按钮
+    // 点击卡片打开详情弹窗，弹窗内不再有确认单上传入口（已收敛到验收上传工作台）
     const card = screen.getByText('2026-06-15').closest('.card');
     fireEvent.click(card);
     await screen.findByText(/安装详情/);
     const modal = document.querySelector('.modal-content');
     expect(modal).toBeTruthy();
-    expect(within(modal).getByText(/上传 PDF 确认/)).toBeInTheDocument();
+    expect(within(modal).queryByText(/上传 PDF 确认/)).toBeNull();
+    expect(within(modal).getByText(/图片库/)).toBeInTheDocument();
     expect(within(modal).getByText(/删除安装记录/)).toBeInTheDocument();
   });
 

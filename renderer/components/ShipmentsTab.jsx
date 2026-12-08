@@ -19,7 +19,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
   // Form state
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
   const [formDocNo, setFormDocNo] = useState('');
-  const [formConfirmed, setFormConfirmed] = useState(false);
   const [formLines, setFormLines] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [formDeliveryDate, setFormDeliveryDate] = useState('');
@@ -129,10 +128,10 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     }
 
     // 主表 + 明细在主进程同一事务内落库（替换明细不再有中间态）
+    // ⚠️ header 不带 customerConfirmed —— 确认状态只由验收上传单驱动
     const header = {
       recordDate: formDate,
       docNo: formDocNo,
-      customerConfirmed: formConfirmed,
       deliveryDate: formDeliveryDate,
       serviceEntryDate: formServiceEntryDate,
     };
@@ -157,7 +156,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
   const resetForm = () => {
     setFormDate(new Date().toISOString().slice(0, 10));
     setFormDocNo('');
-    setFormConfirmed(false);
     setFormLines([]);
     setEditingId(null);
     setFormDeliveryDate('');
@@ -173,7 +171,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     // Pre-fill form state
     setFormDate(shipment.record_date);
     setFormDocNo(shipment.doc_no || '');
-    setFormConfirmed(!!shipment.customer_confirmed);
     setFormDeliveryDate(shipment.delivery_date || '');
     setFormServiceEntryDate(shipment.service_entry_date || '');
 
@@ -208,44 +205,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     setShowModal(true);
   };
 
-  const handleConfirm = async (shipmentId) => {
-    const files = await window.api.file.selectFiles('pdf');
-    if (!files || files.length === 0) return;
-
-    const src = files[0];
-    const originalName = src.split(/[\\/]/).pop();
-
-    let dest = null;
-    try {
-      dest = await window.api.file.saveFile(src);
-      await window.api.attachment.create({
-        sourceType: 'shipment',
-        sourceId: shipmentId,
-        fileType: 'pdf',
-        filePath: dest,
-        originalName,
-      });
-      await window.api.shipment.setConfirmed({ shipmentId, confirmed: true });
-      try {
-        await Promise.all([loadData(), onDataChange?.()]);
-      } catch (e) {
-        alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
-      }
-    } catch (e) {
-      if (dest) {
-        try { await window.api.file.deleteFile(dest); } catch {}
-      }
-      try {
-        await window.api.attachment.removeByPath({
-          sourceType: 'shipment',
-          sourceId: shipmentId,
-          filePath: dest,
-        });
-      } catch {}
-      alert('上传失败: ' + (e.message || e));
-    }
-  };
-
   const handleDelete = async (shipmentId) => {
     if (!window.confirm('确定删除此发货记录？所有附件（PDF 和图片）将一并删除。')) return;
 
@@ -276,18 +235,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     } catch {}
 
     await window.api.attachment.remove({ id: attachment.id });
-
-    if (attachment.file_type === 'pdf') {
-      await window.api.shipment.setConfirmed({
-        shipmentId: attachment.source_id,
-        confirmed: false,
-      });
-      const data = await window.api.db.query(
-        'SELECT * FROM shipments WHERE contract_id = ? ORDER BY record_date DESC, created_at DESC',
-        [contractId]
-      );
-      setShipments(data);
-    }
 
     setAttachments(prev => ({
       ...prev,
@@ -641,8 +588,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             onClose={() => setDetailId(null)}
             onDelete={handleDelete}
             onEdit={handleEdit}
-            onUploadPdf={handleConfirm}
-            onDeletePdf={handleDeleteAttachment}
             onUploadImages={(imgs) => handleUploadImages(detailId, imgs)}
             onDeleteImage={handleDeleteAttachment}
             onOpenFile={handleOpenFile}
@@ -693,15 +638,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
                 onChange={e => setFormServiceEntryDate(e.target.value)} />
             </div>
           </div>
-          <div className="form-group">
-            <label>
-              <input type="checkbox" checked={formConfirmed}
-                onChange={e => setFormConfirmed(e.target.checked)}
-                style={{ width: 'auto', marginRight: 6 }} />
-              客户已确认到货
-            </label>
-          </div>
-
           <div style={{ marginBottom: 8 }}>
             <button className="btn btn-sm" onClick={openSelectItems}>从合同清单选择</button>
           </div>

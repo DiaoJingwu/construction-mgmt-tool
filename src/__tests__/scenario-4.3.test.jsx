@@ -145,7 +145,8 @@ function setupDefaultMocks() {
         contract_id: params[0],
         record_date: params[1],
         doc_no: params[2],
-        customer_confirmed: params[3],
+        // 新建记录恒为未确认（确认状态只由验收上传单驱动，SQL 里写死 0）
+        customer_confirmed: 0,
         created_at: new Date().toISOString(),
       };
       mockShipments.push(newShipment);
@@ -190,7 +191,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
   });
   afterEach(() => cleanup());
 
-  test('完整填写发货单：日期+单号+客户确认+2 项各 10，保存后列表新增「已确认」卡片', async () => {
+  test('完整填写发货单：日期+单号+2 项各 10，保存后列表新增卡片（状态由验收上传单驱动）', async () => {
     renderContractDetail();
 
     // 等 ContractDetail 加载完成
@@ -214,14 +215,10 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     expect(docNoInput).toBeTruthy();
     fireEvent.change(docNoInput, { target: { value: 'FH-001' } });
 
-    // 4) 勾选「客户已确认到货」
-    const confirmedCheckbox = document.querySelector('input[type="checkbox"]');
-    expect(confirmedCheckbox).toBeTruthy();
-    expect(confirmedCheckbox.checked).toBe(false);
-    fireEvent.click(confirmedCheckbox);
-    expect(confirmedCheckbox.checked).toBe(true);
+    // 3.5) 录入表单里没有「客户已确认到货」勾选框了 —— 确认状态只由验收上传单驱动
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
 
-    // 5) 点「从合同清单选择」打开内层弹窗
+    // 4) 点「从合同清单选择」打开内层弹窗
     fireEvent.click(screen.getByText(/从合同清单选择/));
 
     // 内层弹窗标题
@@ -271,10 +268,9 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     await screen.findByText('2026-06-18');
     expect(screen.getByText('FH-001')).toBeInTheDocument();
 
-    // 11) 验证状态 tag「已确认」（绿色）
-    expect(screen.getByText(/^已确认$/)).toBeInTheDocument();
-    // 不应该有「待确认」tag
-    expect(screen.queryByText(/^待确认$/)).not.toBeInTheDocument();
+    // 11) 验证状态 tag「待确认」—— 新建记录一律未确认，确认要靠验收上传单
+    expect(screen.getByText(/^待确认$/)).toBeInTheDocument();
+    expect(screen.queryByText(/^已确认$/)).not.toBeInTheDocument();
 
     // 12) 验证卡片显示「设备1×10, 设备2×10」
     // 注意：ShipmentsTab.jsx 的 loadData 存在 source code bug —
@@ -288,11 +284,11 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     expect(item1?.quantity).toBe(10);
     expect(item2?.quantity).toBe(10);
 
-    // 13) 验证 DB 中存在该发货单 + customer_confirmed=1
+    // 13) 验证 DB 中存在该发货单，且 customer_confirmed=0（状态由验收上传单写）
     expect(mockShipments.length).toBe(1);
     expect(mockShipments[0].record_date).toBe('2026-06-18');
     expect(mockShipments[0].doc_no).toBe('FH-001');
-    expect(mockShipments[0].customer_confirmed).toBe(1);
+    expect(mockShipments[0].customer_confirmed).toBe(0);
 
     // 14) 验证 shipment_items 写入了 2 条
     expect(mockShipmentItems.length).toBe(2);
@@ -372,20 +368,13 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     const docNoInput = document.querySelector('input[placeholder="可选"]');
     fireEvent.change(docNoInput, { target: { value: 'FH-001' } });
 
-    // 勾选客户确认
-    const confirmedCheckbox = document.querySelector('input[type="checkbox"]');
-    fireEvent.click(confirmedCheckbox);
+    // 录入表单里已无「客户已确认到货」勾选框（状态由验收上传单驱动）
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
 
     // 从合同清单选择
     fireEvent.click(screen.getByText(/从合同清单选择/));
     await screen.findByText(/选择合同清单项/);
     // 默认未勾选，需手动勾选所有项
-    const innerCheckboxes2 = document.querySelectorAll('.modal-content input[type="checkbox"]');
-    // 过滤掉"客户已确认"复选框（位于外层模态）
-    const selectorCheckboxes = Array.from(innerCheckboxes2).filter(cb => {
-      return cb.closest('.modal-content')?.querySelector('span')?.textContent === '选择合同清单项' || true;
-    });
-    // 简单方法：点击 selector 模态里的所有 checkbox
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
     const sels = selectorModal.querySelectorAll('input[type="checkbox"]');
     // 点击表头全选复选框（index 0）即可全选所有项目
@@ -528,7 +517,7 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
   });
   afterEach(() => cleanup());
 
-  test('点「📋 上传 PDF 确认」按钮，状态从「待确认」变为「已确认」', async () => {
+  test('发货详情弹窗不再有确认入口（确认状态改由验收上传单驱动）', async () => {
     renderContractDetail();
     await screen.findByText('新增清单项');
 
@@ -539,81 +528,72 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
     await screen.findByText('2026-06-10');
     expect(screen.getByText(/^待确认$/)).toBeInTheDocument();
 
-    // 验证初始 DB 中 customer_confirmed = 0
+    // 初始 DB 中 customer_confirmed = 0
     expect(mockShipments[0].customer_confirmed).toBe(0);
 
-    // Task 7 后：点击摘要卡片打开 ShipmentDetailModal
+    // 点摘要卡片打开 ShipmentDetailModal
     const card = screen.getByText('2026-06-10').closest('.card');
     expect(card).toBeTruthy();
     fireEvent.click(card);
-
-    // 模态框标题应出现
     await screen.findByText(/发货详情/);
 
-    // 找到「📋 上传 PDF 确认」按钮（在模态框 PDF 段）
-    const confirmBtn = await screen.findByText(/上传 PDF 确认/);
-    expect(confirmBtn).toBeInTheDocument();
+    // 弹窗里没有「上传 PDF 确认」按钮了
+    expect(screen.queryByText(/上传 PDF 确认/)).not.toBeInTheDocument();
 
-    // 点确认按钮
-    fireEvent.click(confirmBtn);
-
-    // 等待异步更新完成（modal 自动刷新数据 → 关闭模态框后已确认 tag 出现）
-    await waitFor(() => {
-      expect(screen.getByText(/^已确认$/)).toBeInTheDocument();
-    });
-
-    // 状态切换：现在显示「已确认」tag
-    expect(screen.getByText(/^已确认$/)).toBeInTheDocument();
-    // 「待确认」tag 不再显示
-    expect(screen.queryByText(/^待确认$/)).not.toBeInTheDocument();
-
-    // 验证 DB 中 customer_confirmed 从 0 变为 1（M-7）
-    expect(mockShipments[0].customer_confirmed).toBe(1);
+    // 整个发货 Tab 不会写确认状态
+    const updateCalls = window.api.db.run.mock.calls.filter(
+      call => call[0] && call[0].includes('UPDATE shipments SET customer_confirmed')
+    );
+    expect(updateCalls.length).toBe(0);
+    expect(mockShipments[0].customer_confirmed).toBe(0);
   });
 
-  test('DB 中 shipment 的 customer_confirmed 字段从 0 变为 1（M-7）', async () => {
-    // 初始值校验
-    expect(mockShipments[0].customer_confirmed).toBe(0);
+  test('在验收上传工作台新建上传单 → 关联记录状态变为「已确认」', async () => {
+    // 工作台读接口：空列表 + 一条可选候选记录
+    window.api.acceptanceUpload.list.mockResolvedValue([]);
+    window.api.acceptanceUpload.candidates.mockResolvedValue([
+      { id: 1, record_date: '2026-06-10', label: 'FH-OLD', item_count: 1, status_label: '待确认' },
+    ]);
+    window.api.acceptanceUpload.create.mockImplementation(async ({ recordIds }) => {
+      recordIds.forEach(id => {
+        const s = mockShipments.find(x => x.id === id);
+        if (s) s.customer_confirmed = 1;
+      });
+      return { id: 99 };
+    });
+    window.api.file.selectFiles.mockResolvedValue(['C:\\fake\\confirm.pdf']);
 
     renderContractDetail();
     await screen.findByText('新增清单项');
-    fireEvent.click(screen.getByText('发货记录'));
-    await screen.findByText('2026-06-10');
 
-    // 找到 UPDATE shipments SET customer_confirmed 的调用
-    const beforeUpdateCalls = window.api.db.run.mock.calls.filter(
-      call => call[0] && call[0].includes('UPDATE shipments SET customer_confirmed')
-    );
-    expect(beforeUpdateCalls.length).toBe(0);
+    // 切到「发货验收上传」模块
+    fireEvent.click(screen.getByText('发货验收上传'));
+    await screen.findByRole('button', { name: /新建验收上传单/ });
 
-    // Task 7 后：点击摘要卡片打开模态框，在模态框内点确认按钮
-    const card = screen.getByText('2026-06-10').closest('.card');
-    expect(card).toBeTruthy();
-    fireEvent.click(card);
-    await screen.findByText(/发货详情/);
-    const confirmBtn = await screen.findByText(/上传 PDF 确认/);
-    fireEvent.click(confirmBtn);
+    fireEvent.click(screen.getByRole('button', { name: /新建验收上传单/ }));
+    // 打开引用弹窗并勾选那条记录
+    await screen.findByRole('button', { name: /选择记录/ });
+    fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
+    await screen.findByText('选择要关联的记录');
+    const checkboxes = document.querySelectorAll('.modal-content input[type="checkbox"]');
+    fireEvent.click(checkboxes[checkboxes.length - 1]);
+    fireEvent.click(screen.getByRole('button', { name: /确定（已选/ }));
 
-    // 等待 db.run 被调用
+    // 选文件后确定
+    await screen.findByTestId('acc-drop-zone');
+    fireEvent.click(screen.getByTestId('acc-drop-zone'));
     await waitFor(() => {
-      const updateCalls = window.api.db.run.mock.calls.filter(
-        call => call[0] && call[0].includes('UPDATE shipments SET customer_confirmed')
-      );
-      expect(updateCalls.length).toBeGreaterThan(0);
+      expect(window.api.file.selectFiles).toHaveBeenCalled();
     });
+    // 等文件进入待上传列表（否则「确定」还是禁用态）
+    await screen.findByText('confirm.pdf');
+    fireEvent.click(screen.getByRole('button', { name: '确定' }));
 
-    // 验证 UPDATE 语句参数：shipment_id=1
-    //   SQL: 'UPDATE shipments SET customer_confirmed = 1 WHERE id = ?'
-    //   params: [shipmentId]
-    //   customer_confirmed=1 是 SQL 字面量（非参数），shipmentId 是 params[0]
-    const updateCall = window.api.db.run.mock.calls.find(
-      call => call[0] && call[0].includes('UPDATE shipments SET customer_confirmed')
-    );
-    expect(updateCall).toBeTruthy();
-    expect(updateCall[0]).toContain('customer_confirmed = 1');
-    expect(updateCall[1][0]).toBe(1); // shipment id = 1
-
-    // 验证 mock 中存储的状态
+    // 确认状态由上传单驱动 → 记录变「已确认」
+    await waitFor(() => {
+      expect(window.api.acceptanceUpload.create).toHaveBeenCalled();
+    });
+    expect(window.api.acceptanceUpload.create.mock.calls[0][0].recordIds).toEqual([1]);
     expect(mockShipments[0].customer_confirmed).toBe(1);
   });
 });

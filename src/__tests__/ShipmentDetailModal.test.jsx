@@ -29,8 +29,6 @@ describe('ShipmentDetailModal', () => {
         attachments={baseAttachments}
         onClose={noop}
         onDelete={noop}
-        onUploadPdf={noop}
-        onDeletePdf={noop}
         onUploadImages={noop}
         onDeleteImage={noop}
         onOpenFile={noop}
@@ -41,7 +39,7 @@ describe('ShipmentDetailModal', () => {
     expect(screen.getByText(/SH-001/)).toBeInTheDocument();
   });
 
-  it('renders three sections: items, PDF, image gallery', () => {
+  it('renders two sections: items and image gallery（确认单区已收敛到验收上传工作台）', () => {
     render(
       <ShipmentDetailModal
         shipment={baseShipment}
@@ -49,16 +47,15 @@ describe('ShipmentDetailModal', () => {
         attachments={baseAttachments}
         onClose={noop}
         onDelete={noop}
-        onUploadPdf={noop}
-        onDeletePdf={noop}
         onUploadImages={noop}
         onDeleteImage={noop}
         onOpenFile={noop}
       />
     );
     expect(screen.getByText(/发货明细/)).toBeInTheDocument();
-    expect(screen.getByText(/客户确认单/)).toBeInTheDocument();
     expect(screen.getByText(/图片库/)).toBeInTheDocument();
+    expect(screen.queryByText(/客户确认单/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/上传 PDF 确认/)).not.toBeInTheDocument();
   });
 
   it('renders items table with name, spec, contract_qty, cumulative, quantity columns', () => {
@@ -69,8 +66,6 @@ describe('ShipmentDetailModal', () => {
         attachments={baseAttachments}
         onClose={noop}
         onDelete={noop}
-        onUploadPdf={noop}
-        onDeletePdf={noop}
         onUploadImages={noop}
         onDeleteImage={noop}
         onOpenFile={noop}
@@ -91,8 +86,6 @@ describe('ShipmentDetailModal', () => {
         attachments={baseAttachments}
         onClose={handleClose}
         onDelete={noop}
-        onUploadPdf={noop}
-        onDeletePdf={noop}
         onUploadImages={noop}
         onDeleteImage={noop}
         onOpenFile={noop}
@@ -102,26 +95,8 @@ describe('ShipmentDetailModal', () => {
     expect(handleClose).toHaveBeenCalledTimes(1);
   });
 
-  describe('PDF section', () => {
-    it('shows "上传 PDF 确认" button when no PDF uploaded', () => {
-      render(
-        <ShipmentDetailModal
-          shipment={baseShipment}
-          items={baseItems}
-          attachments={baseAttachments}
-          onClose={noop}
-          onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
-          onUploadImages={noop}
-          onDeleteImage={noop}
-          onOpenFile={noop}
-        />
-      );
-      expect(screen.getByText(/上传 PDF 确认/)).toBeInTheDocument();
-    });
-
-    it('shows 查看/重传/删除 buttons when PDF is uploaded', () => {
+  describe('确认单区已移除', () => {
+    it('即使记录上有 PDF 附件，弹窗里也不再出现确认单区', () => {
       const attachments = [{ id: 10, file_type: 'pdf', file_path: '/path/to/file.pdf', original_name: '确认单.pdf' }];
       render(
         <ShipmentDetailModal
@@ -130,59 +105,15 @@ describe('ShipmentDetailModal', () => {
           attachments={attachments}
           onClose={noop}
           onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
           onUploadImages={noop}
           onDeleteImage={noop}
           onOpenFile={noop}
         />
       );
-      expect(screen.getByText(/确认单.pdf/)).toBeInTheDocument();
-      expect(screen.getByText('查看')).toBeInTheDocument();
-      expect(screen.getByText('重传')).toBeInTheDocument();
-      expect(screen.getByText('删除')).toBeInTheDocument();
-    });
-
-    it('calls onUploadPdf with shipment id when upload button clicked', () => {
-      const handleUpload = jest.fn();
-      render(
-        <ShipmentDetailModal
-          shipment={baseShipment}
-          items={baseItems}
-          attachments={baseAttachments}
-          onClose={noop}
-          onDelete={noop}
-          onUploadPdf={handleUpload}
-          onDeletePdf={noop}
-          onUploadImages={noop}
-          onDeleteImage={noop}
-          onOpenFile={noop}
-        />
-      );
-      fireEvent.click(screen.getByText(/上传 PDF 确认/));
-      expect(handleUpload).toHaveBeenCalledWith(1);
-    });
-
-    it('calls onDeletePdf when PDF section 删除 button clicked', () => {
-      const handleDelete = jest.fn();
-      const pdfAtt = { id: 10, file_type: 'pdf', file_path: '/p.pdf', original_name: 'x.pdf' };
-      render(
-        <ShipmentDetailModal
-          shipment={{ ...baseShipment, customer_confirmed: 1 }}
-          items={baseItems}
-          attachments={[pdfAtt]}
-          onClose={noop}
-          onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={handleDelete}
-          onUploadImages={noop}
-          onDeleteImage={noop}
-          onOpenFile={noop}
-        />
-      );
-      const deleteButtons = screen.queryAllByText('删除');
-      fireEvent.click(deleteButtons[0]);
-      expect(handleDelete).toHaveBeenCalledWith(pdfAtt);
+      expect(screen.queryByText(/客户确认单/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/上传 PDF 确认/)).not.toBeInTheDocument();
+      expect(screen.queryByText('重传')).not.toBeInTheDocument();
+      expect(screen.queryByText(/确认单\.pdf/)).not.toBeInTheDocument();
     });
   });
 
@@ -200,8 +131,6 @@ describe('ShipmentDetailModal', () => {
           attachments={baseAttachments}
           onClose={noop}
           onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
           onUploadImages={noop}
           onDeleteImage={noop}
           onOpenFile={noop}
@@ -219,8 +148,6 @@ describe('ShipmentDetailModal', () => {
           attachments={imageAttachments}
           onClose={noop}
           onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
           onUploadImages={noop}
           onDeleteImage={noop}
           onOpenFile={noop}
@@ -239,8 +166,6 @@ describe('ShipmentDetailModal', () => {
           attachments={imageAttachments}
           onClose={noop}
           onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
           onUploadImages={noop}
           onDeleteImage={handleDeleteImage}
           onOpenFile={noop}
@@ -259,8 +184,6 @@ describe('ShipmentDetailModal', () => {
           attachments={baseAttachments}
           onClose={noop}
           onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
           onUploadImages={noop}
           onDeleteImage={noop}
           onOpenFile={noop}
@@ -285,8 +208,6 @@ describe('ShipmentDetailModal', () => {
           attachments={baseAttachments}
           onClose={noop}
           onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
           onUploadImages={handleUploadImages}
           onDeleteImage={noop}
           onOpenFile={noop}
@@ -306,8 +227,6 @@ describe('ShipmentDetailModal', () => {
           attachments={baseAttachments}
           onClose={noop}
           onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
           onUploadImages={handleUploadImages}
           onDeleteImage={noop}
           onOpenFile={noop}
@@ -330,8 +249,6 @@ describe('ShipmentDetailModal', () => {
           attachments={baseAttachments}
           onClose={noop}
           onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
           onUploadImages={handleUploadImages}
           onDeleteImage={noop}
           onOpenFile={noop}
@@ -355,8 +272,6 @@ describe('ShipmentDetailModal', () => {
           attachments={baseAttachments}
           onClose={noop}
           onDelete={noop}
-          onUploadPdf={noop}
-          onDeletePdf={noop}
           onUploadImages={handleUploadImages}
           onDeleteImage={noop}
           onOpenFile={noop}

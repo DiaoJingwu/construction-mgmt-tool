@@ -358,51 +358,6 @@ export default function OutsourceTab({ contractId, onDataChange }) {
   };
 
   // Attachment handlers
-  const handleUploadConfirmation = async (orderId) => {
-    const files = await window.api.file.selectFiles('document');
-    if (!files || files.length === 0) return;
-
-    const newAttachments = [];
-    for (const src of files) {
-      const originalName = src.split(/[\\/]/).pop();
-      try {
-        const dest = await window.api.file.saveFile(src);
-        const ext = originalName.split('.').pop().toLowerCase();
-        let fileType;
-        if (ext === 'pdf') {
-          fileType = 'pdf';
-        } else if (ext === 'doc' || ext === 'docx') {
-          fileType = 'word';
-        } else {
-          fileType = 'image';
-        }
-        const result = await window.api.attachment.create({
-          sourceType: 'outsource',
-          sourceId: orderId,
-          fileType,
-          filePath: dest,
-          originalName,
-        });
-        newAttachments.push({
-          id: result.id,
-          source_type: 'outsource',
-          source_id: orderId,
-          file_type: fileType,
-          file_path: dest,
-          original_name: originalName,
-        });
-      } catch (e) {
-        alert(`上传 ${originalName} 失败: ${e.message || e}`);
-      }
-    }
-    if (newAttachments.length > 0) {
-      setAttachments(prev => ({
-        ...prev,
-        [orderId]: [...(prev[orderId] || []), ...newAttachments],
-      }));
-    }
-  };
-
   const handleUploadImages = async (orderId, items) => {
     const newAttachments = [];
     for (const item of items) {
@@ -453,12 +408,6 @@ export default function OutsourceTab({ contractId, onDataChange }) {
   const handleOpenFile = async (path) => {
     const err = await window.api.shell.openPath(path);
     if (err) alert('打开失败: ' + err);
-  };
-
-  // Settlement toggle
-  const handleToggleSettlement = async (orderId, current) => {
-    await window.api.outsource.setSettled({ orderId, settled: !current });
-    loadData();
   };
 
   // Delete with attachment cleanup
@@ -552,13 +501,11 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             onClose={() => setDetailId(null)}
             onDelete={handleDelete}
             onEdit={handleEdit}
-            onUploadConfirmation={handleUploadConfirmation}
             onDeleteAttachment={handleDeleteAttachment}
             onUploadImages={(items) => handleUploadImages(detailId, items)}
             onDeleteImage={handleDeleteAttachment}
             onOpenFile={handleOpenFile}
             onImageClick={handleImageClick}
-            onToggleSettlement={handleToggleSettlement}
             onExportItems={() => handleExportItems(detailId)}
           />
         );

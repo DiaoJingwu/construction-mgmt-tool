@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import AttachmentImage from './AttachmentImage';
-import { IconPaperclip } from './Icons';
 
 export default function ShipmentDetailModal({
   shipment,
@@ -9,8 +8,6 @@ export default function ShipmentDetailModal({
   onClose,
   onDelete,
   onEdit,
-  onUploadPdf,
-  onDeletePdf,
   onUploadImages,
   onDeleteImage,
   onOpenFile,
@@ -57,8 +54,6 @@ export default function ShipmentDetailModal({
     setIsDragOver(false);
   };
 
-  const confirmed = !!shipment.customer_confirmed;
-  const pdfAttachment = attachments.find(a => a.file_type === 'pdf');
   const imageAttachments = attachments.filter(a => a.file_type === 'image');
 
   return (
@@ -102,27 +97,7 @@ export default function ShipmentDetailModal({
 
           <hr className="modal-divider" />
 
-          {/* Section 2: 客户确认单 */}
-          <section className="modal-section">
-            <h4 className="modal-section-title">客户确认单</h4>
-            {pdfAttachment ? (
-              <div className="file-chip">
-                <span className="icon icon-sm"><IconPaperclip /></span>
-                <span>{pdfAttachment.original_name}</span>
-                <button className="btn btn-sm" onClick={() => onOpenFile(pdfAttachment.file_path)}>查看</button>
-                <button className="btn btn-sm" onClick={() => onUploadPdf(shipment.id)}>重传</button>
-                <button className="btn btn-sm btn-danger" onClick={() => onDeletePdf(pdfAttachment)}>删除</button>
-              </div>
-            ) : (
-              <button className="btn btn-primary" onClick={() => onUploadPdf(shipment.id)}>
-                📋 上传 PDF 确认
-              </button>
-            )}
-          </section>
-
-          <hr className="modal-divider" />
-
-          {/* Section 3: 图片库 */}
+          {/* 图片库（现场照片，按单条记录上传；确认单上传已收敛到「验收上传」工作台） */}
           <section className="modal-section">
             <h4 className="modal-section-title">图片库</h4>
             {imageAttachments.length > 0 ? (

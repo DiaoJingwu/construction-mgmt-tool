@@ -23,7 +23,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
   // Form state
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
   const [formRemark, setFormRemark] = useState('');
-  const [formConfirmed, setFormConfirmed] = useState(false);
   const [formLines, setFormLines] = useState([]);
   const [editingId, setEditingId] = useState(null);
 
@@ -148,9 +147,9 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     }
 
     // 主表 + 明细在主进程同一事务内落库（替换明细不再有中间态）
+    // ⚠️ header 不带 customerConfirmed —— 确认状态只由验收上传单驱动
     const header = {
       recordDate: formDate,
-      customerConfirmed: formConfirmed,
       remark: formRemark,
     };
     const lines = validLines.map(l => ({
@@ -178,7 +177,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
   const resetForm = () => {
     setFormDate(new Date().toISOString().slice(0, 10));
     setFormRemark('');
-    setFormConfirmed(false);
     setFormLines([]);
     setEditingId(null);
   };
@@ -192,7 +190,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     // Pre-fill form state
     setFormDate(record.record_date);
     setFormRemark(record.remark || '');
-    setFormConfirmed(!!record.customer_confirmed);
 
     // Build formLines with shipped & cumulative installed excluding current record
     const lines = [];
@@ -237,44 +234,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     setShowModal(true);
   };
 
-  const handleConfirm = async (recordId) => {
-    const files = await window.api.file.selectFiles('pdf');
-    if (!files || files.length === 0) return;
-
-    const src = files[0];
-    const originalName = src.split(/[\\/]/).pop();
-
-    let dest = null;
-    try {
-      dest = await window.api.file.saveFile(src);
-      await window.api.attachment.create({
-        sourceType: 'installation',
-        sourceId: recordId,
-        fileType: 'pdf',
-        filePath: dest,
-        originalName,
-      });
-      await window.api.installation.setConfirmed({ recordId, confirmed: true });
-      try {
-        await Promise.all([loadData(), onDataChange?.()]);
-      } catch (e) {
-        alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
-      }
-    } catch (e) {
-      if (dest) {
-        try { await window.api.file.deleteFile(dest); } catch {}
-      }
-      try {
-        await window.api.attachment.removeByPath({
-          sourceType: 'installation',
-          sourceId: recordId,
-          filePath: dest,
-        });
-      } catch {}
-      alert('上传失败: ' + (e.message || e));
-    }
-  };
-
   const handleDelete = async (recordId) => {
     if (!window.confirm('确定删除此安装记录？所有附件（PDF 和图片）将一并删除。')) return;
 
@@ -305,18 +264,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     } catch {}
 
     await window.api.attachment.remove({ id: attachment.id });
-
-    if (attachment.file_type === 'pdf') {
-      await window.api.installation.setConfirmed({
-        recordId: attachment.source_id,
-        confirmed: false,
-      });
-      const data = await window.api.db.query(
-        'SELECT * FROM installations WHERE contract_id = ? ORDER BY record_date DESC, created_at DESC',
-        [contractId]
-      );
-      setRecords(data);
-    }
 
     setAttachments(prev => ({
       ...prev,
@@ -721,8 +668,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
             onClose={() => setDetailId(null)}
             onDelete={handleDelete}
             onEdit={handleEdit}
-            onUploadPdf={handleConfirm}
-            onDeletePdf={handleDeleteAttachment}
             onUploadImages={(imgs) => handleUploadImages(detailId, imgs)}
             onDeleteImage={handleDeleteAttachment}
             onOpenFile={handleOpenFile}
@@ -842,14 +787,6 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
               <label>备注</label>
               <input value={formRemark} onChange={e => setFormRemark(e.target.value)} placeholder="可选" />
             </div>
-          </div>
-          <div className="form-group">
-            <label>
-              <input type="checkbox" checked={formConfirmed}
-                onChange={e => setFormConfirmed(e.target.checked)}
-                style={{ width: 'auto', marginRight: 6 }} />
-              客户已确认安装
-            </label>
           </div>
 
           <div style={{ marginBottom: 8 }}>

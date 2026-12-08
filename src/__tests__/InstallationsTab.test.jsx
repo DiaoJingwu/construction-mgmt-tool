@@ -51,14 +51,15 @@ describe('InstallationsTab - with records', () => {
     expect(screen.getByText('2026-04-10')).toBeInTheDocument();
   });
 
-  test('shows confirm button for unconfirmed', async () => {
+  test('详情弹窗里不再有上传确认单按钮（已收敛到验收上传工作台）', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 卡片上无操作按钮，需先点击待确认卡片打开详情弹窗
     const pendingCard = (await screen.findByText('2026-04-10')).closest('.card');
     fireEvent.click(pendingCard);
     await screen.findByText(/安装详情/);
     const modal = document.querySelector('.modal-content');
-    expect(within(modal).getByText(/上传 PDF 确认/)).toBeInTheDocument();
+    expect(within(modal).queryByText(/上传 PDF 确认/)).toBeNull();
+    expect(within(modal).getByText(/图片库/)).toBeInTheDocument();
   });
 });
 

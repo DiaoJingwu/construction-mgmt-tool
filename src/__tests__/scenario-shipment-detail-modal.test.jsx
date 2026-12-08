@@ -40,14 +40,14 @@ describe('Scenario: 发货详情模态框', () => {
     });
   });
 
-  it('模态框渲染 3 个 section（明细/PDF/图片库）', async () => {
+  it('模态框渲染 2 个 section（明细/图片库），确认单区已移除', async () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText('设备A ×5'));
     fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
     expect(screen.getByText(/发货明细/)).toBeInTheDocument();
-    expect(screen.getByText(/客户确认单/)).toBeInTheDocument();
     expect(screen.getByText(/图片库/)).toBeInTheDocument();
+    expect(screen.queryByText(/客户确认单/)).not.toBeInTheDocument();
   });
 
   it('✕ 关闭按钮关闭模态框', async () => {

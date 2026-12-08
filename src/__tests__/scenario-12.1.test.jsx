@@ -392,23 +392,23 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     // 卡片内也不再有按钮（移到模态框）
     expect(within(card2).queryByText(/上传 PDF 确认/)).toBeNull();
 
-    // 点击待确认卡片 → 打开模态框 → 模态框内仍有「📋 上传 PDF 确认」按钮
+    // 点击待确认卡片 → 打开模态框 → 模态框内不再有「📋 上传 PDF 确认」按钮
+    // （确认单上传已收敛到「发货验收上传」工作台）
     fireEvent.click(card2);
     await screen.findByText(/发货详情/);
     const modalContent = document.querySelector('.modal-content');
     expect(modalContent).toBeTruthy();
-    expect(within(modalContent).getByText(/上传 PDF 确认/)).toBeInTheDocument();
+    expect(within(modalContent).queryByText(/上传 PDF 确认/)).toBeNull();
     // 关闭模态框（仅 ✕ 可关闭）
     fireEvent.click(within(modalContent).getByRole('button', { name: '✕' }));
 
-    // 点击已确认卡片 → 打开模态框 → 模态框内同样有「📋 上传 PDF 确认」按钮
-    // （此测试数据中已确认的 shipment 没有任何 attachment 记录，
-    //  所以模态框 PDF 段仍显示「📋 上传 PDF 确认」按钮。
-    //  关键断言：模态框能正常打开，「已确认」标签仍存在 —— 由前面 card1 断言保证）
+    // 点击已确认卡片 → 打开模态框 → 关键断言：模态框能正常打开，
+    // 「已确认」标签仍存在 —— 由前面 card1 断言保证
     fireEvent.click(card1);
     await screen.findByText(/发货详情/);
     const modalContent1 = document.querySelector('.modal-content');
     expect(modalContent1).toBeTruthy();
+    expect(within(modalContent1).queryByText(/上传 PDF 确认/)).toBeNull();
     // 模态框标题含有正确的日期+单号
     expect(modalContent1.textContent).toContain('SH-001');
     fireEvent.click(within(modalContent1).getByRole('button', { name: '✕' }));
@@ -454,12 +454,14 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     });
     expect(pendingCardEl).toBeTruthy();
 
-    // 点击待确认卡片 → 打开详情弹窗 → 弹窗内应有「📋 上传 PDF 确认」按钮
+    // 点击待确认卡片 → 打开详情弹窗 → 弹窗内不再有「📋 上传 PDF 确认」按钮
+    // （确认单上传已收敛到「安装验收上传」工作台；重启后状态标签仍在，已由上面的断言保证）
     fireEvent.click(pendingCardEl);
     await screen.findByText(/安装详情/);
     const instModalContent = document.querySelector('.modal-content');
     expect(instModalContent).toBeTruthy();
-    expect(within(instModalContent).getByText(/上传 PDF 确认/)).toBeInTheDocument();
+    expect(within(instModalContent).queryByText(/上传 PDF 确认/)).toBeNull();
+    expect(within(instModalContent).getByText(/图片库/)).toBeInTheDocument();
 
     unmount2();
   });

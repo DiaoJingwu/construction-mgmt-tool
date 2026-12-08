@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import AttachmentImage from './AttachmentImage';
-import { IconPaperclip } from './Icons';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -14,13 +13,11 @@ export default function OutsourceDetailModal({
   onClose,
   onDelete,
   onEdit,
-  onUploadConfirmation,
   onDeleteAttachment,
   onUploadImages,
   onDeleteImage,
   onOpenFile,
   onImageClick,
-  onToggleSettlement,
   onExportItems,
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
@@ -64,10 +61,6 @@ export default function OutsourceDetailModal({
     setIsDragOver(false);
   };
 
-  const settled = !!order.is_settled;
-  const confirmationAttachments = attachments.filter(
-    a => a.file_type === 'pdf' || a.file_type === 'word' || a.file_type === 'image'
-  );
   const imageAttachments = attachments.filter(a => a.file_type === 'image');
 
   return (
@@ -164,55 +157,7 @@ export default function OutsourceDetailModal({
 
           <hr className="modal-divider" />
 
-          {/* Section 2: 结算状态 */}
-          <section className="modal-section">
-            <h4 className="modal-section-title">结算状态</h4>
-            {settled ? (
-              <div className="file-chip">
-                <span className="tag tag-green">✓ 已结算</span>
-                <button className="btn btn-sm" onClick={() => onToggleSettlement(order.id, 1)}>
-                  取消结算
-                </button>
-              </div>
-            ) : (
-              <button className="btn btn-primary" onClick={() => onToggleSettlement(order.id, 0)}>
-                💰 确认结算
-              </button>
-            )}
-          </section>
-
-          <hr className="modal-divider" />
-
-          {/* Section 3: 确认单附件 */}
-          <section className="modal-section">
-            <div className="modal-section-title">
-              <h4>确认单</h4>
-              <button className="btn btn-sm" onClick={() => onUploadConfirmation(order.id)}>
-                {confirmationAttachments.length > 0 ? '+ 添加更多' : '📋 上传确认附件 (PDF/Word/图片)'}
-              </button>
-            </div>
-            {confirmationAttachments.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
-                {confirmationAttachments.map(att => (
-                  <div key={att.id} className="file-chip">
-                    <span className="icon icon-sm"><IconPaperclip /></span>
-                    <span>{att.original_name}</span>
-                    <button className="btn btn-sm" onClick={() => onOpenFile(att.file_path)}>查看</button>
-                    <button
-                      className="btn btn-sm btn-danger"
-                      onClick={() => onDeleteAttachment(att)}
-                    >
-                      删除
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </section>
-
-          <hr className="modal-divider" />
-
-          {/* Section 4: 图片库 */}
+          {/* 图片库（现场照片，按单条记录上传；确认单与结算状态已收敛到「外协结算上传」工作台） */}
           <section className="modal-section">
             <h4 className="modal-section-title">图片库</h4>
             {imageAttachments.length > 0 ? (

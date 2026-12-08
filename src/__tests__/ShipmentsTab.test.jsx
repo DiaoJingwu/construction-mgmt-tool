@@ -115,15 +115,17 @@ describe('ShipmentsTab - with shipments', () => {
     expect(screen.getByText(/待确认/)).toBeInTheDocument();
   });
 
-  test('shows confirm button for unconfirmed shipments', async () => {
+  test('详情弹窗里不再有上传确认单按钮（已收敛到验收上传工作台）', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 等待卡片出现
     await screen.findByText('2026-03-15');
     // 点击未确认卡片打开 modal（2026-03-15 是 customer_confirmed=0）
     fireEvent.click(screen.getByRole('button', { name: /2026-03-15/ }));
-    // modal 内显示「上传 PDF 确认」按钮
-    const confirmBtns = await screen.findAllByText(/上传 PDF 确认/);
-    expect(confirmBtns.length).toBe(1);
+    // modal 内不再有「上传 PDF 确认」按钮
+    await waitFor(() => {
+      expect(screen.getByText(/发货明细/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/上传 PDF 确认/)).not.toBeInTheDocument();
   });
 
   test('shows record shipment button', () => {
@@ -203,7 +205,7 @@ describe('ShipmentsTab - with shipments', () => {
   });
 });
 
-describe('ShipmentsTab - handleConfirm PDF upload', () => {
+describe('ShipmentsTab - 确认单上传已收敛到验收上传工作台', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
@@ -229,64 +231,18 @@ describe('ShipmentsTab - handleConfirm PDF upload', () => {
     window.api.db.run.mockResolvedValue({ changes: 1, lastInsertRowid: 1 });
   });
 
-  test('handleConfirm 流程：selectFiles → saveFile → attachment insert → customer_confirmed update', async () => {
+  test('发货 Tab 里不再有上传确认单的入口，也不写 customer_confirmed', async () => {
     window.api.file.selectFiles.mockResolvedValue(['C:\\fake\\confirm.pdf']);
-    window.api.file.saveFile.mockResolvedValue('C:\\Users\\Test\\AppData\\files\\uuid.pdf');
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    // 等待卡片出现
     await screen.findByText('2026-01-15');
-    // 点击未确认卡片打开 detail modal
     fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
-    await screen.findByText(/上传 PDF 确认/);
+    await screen.findByText(/发货明细/);
 
-    fireEvent.click(screen.getByText(/上传 PDF 确认/));
+    expect(screen.queryByText(/上传 PDF 确认/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/重传/)).not.toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(window.api.file.selectFiles).toHaveBeenCalledWith('pdf');
-      expect(window.api.file.saveFile).toHaveBeenCalledWith('C:\\fake\\confirm.pdf');
-    });
-
-    // Verify attachment insert
-    const insertAttCalls = window.api.db.run.mock.calls.filter(([sql]) =>
-      sql.includes('INSERT INTO attachments')
-    );
-    expect(insertAttCalls.length).toBeGreaterThan(0);
-    expect(insertAttCalls[0][0]).toContain("'pdf'");
-    expect(insertAttCalls[0][1]).toEqual(expect.arrayContaining([
-      'shipment', 1, 'C:\\Users\\Test\\AppData\\files\\uuid.pdf', 'confirm.pdf'
-    ]));
-
-    // Verify customer_confirmed update
-    const updateCalls = window.api.db.run.mock.calls.filter(([sql]) =>
-      sql.includes('UPDATE shipments SET customer_confirmed = 1')
-    );
-    expect(updateCalls.length).toBeGreaterThan(0);
-    expect(updateCalls[0][1]).toEqual([1]);
-  });
-
-  test('用户取消 PDF 选择时不报错，customer_confirmed 不变', async () => {
-    window.api.file.selectFiles.mockResolvedValue([]);
-
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    // 等待卡片出现
-    await screen.findByText('2026-01-15');
-    // 点击未确认卡片打开 detail modal
-    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
-    await screen.findByText(/上传 PDF 确认/);
-
-    fireEvent.click(screen.getByText(/上传 PDF 确认/));
-
-    await waitFor(() => {
-      expect(window.api.file.selectFiles).toHaveBeenCalled();
-    });
-
-    // No attachment insert, no update
-    const insertAttCalls = window.api.db.run.mock.calls.filter(([sql]) =>
-      sql.includes('INSERT INTO attachments')
-    );
-    expect(insertAttCalls.length).toBe(0);
-
+    // 整个 Tab 不再写确认状态
     const updateCalls = window.api.db.run.mock.calls.filter(([sql]) =>
       sql.includes('UPDATE shipments SET customer_confirmed')
     );
@@ -299,7 +255,7 @@ describe('ShipmentsTab - attachment link', () => {
     window.api.db.query.mockReset();
   });
 
-  test('已确认且有附件的发货卡片打开 detail modal 后显示 PDF 附件', async () => {
+  test('发货详情弹窗里不再展示确认单 PDF 附件（已属验收上传单）', async () => {
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM shipments WHERE')) {
         return [{ id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: '', customer_confirmed: 1 }];
@@ -316,34 +272,9 @@ describe('ShipmentsTab - attachment link', () => {
     await screen.findByText('2026-01-15');
     // 点击卡片打开 detail modal
     fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
-    const link = await screen.findByText(/confirm\.pdf/);
-    expect(link).toBeInTheDocument();
-  });
-
-  test('点击「查看」调用 shell.openPath', async () => {
-    window.api.shell.openPath.mockResolvedValue('');
-    window.api.db.query.mockImplementation((sql) => {
-      if (sql.includes('SELECT * FROM shipments WHERE')) {
-        return [{ id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: '', customer_confirmed: 1 }];
-      }
-      if (sql.includes('FROM attachments')) {
-        return [{ id: 1, source_type: 'shipment', source_id: 1, file_type: 'pdf',
-                 file_path: 'C:\\fake\\uuid.pdf', original_name: 'confirm.pdf' }];
-      }
-      return [];
-    });
-
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    // 等待卡片出现
-    await screen.findByText('2026-01-15');
-    // 点击卡片打开 detail modal
-    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
-    const viewBtn = await screen.findByRole('button', { name: '查看' });
-    fireEvent.click(viewBtn);
-
-    await waitFor(() => {
-      expect(window.api.shell.openPath).toHaveBeenCalledWith('C:\\fake\\uuid.pdf');
-    });
+    await screen.findByText(/发货明细/);
+    expect(screen.queryByText(/confirm\.pdf/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '查看' })).not.toBeInTheDocument();
   });
 });
 

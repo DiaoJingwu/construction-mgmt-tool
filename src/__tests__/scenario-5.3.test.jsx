@@ -112,19 +112,15 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     const positionInput = screen.getByPlaceholderText('安装位置');
     fireEvent.change(positionInput, { target: { value: '1号楼3层' } });
 
-    // 4) Tick "客户已确认安装" — find checkbox by its sibling label text
-    const confirmCheckbox = document.querySelector('label input[type="checkbox"]');
-    expect(confirmCheckbox).toBeTruthy();
-    expect(confirmCheckbox.checked).toBe(false);
-    fireEvent.click(confirmCheckbox);
-    expect(confirmCheckbox.checked).toBe(true);
+    // 4) 录入表单里已无「客户已确认安装」勾选框 —— 确认状态只由验收上传单驱动
+    expect(document.querySelector('label input[type="checkbox"]')).toBeNull();
 
     // Click 保存
     const saveBtn = screen.getByText('保存');
     expect(saveBtn).not.toBeDisabled();
     fireEvent.click(saveBtn);
 
-    // Verify db.run called INSERT INTO installations with date=2026-06-18 and customer_confirmed=1
+    // Verify db.run called INSERT INTO installations with date=2026-06-18
     await waitFor(() => {
       const insertInstallations = window.api.db.run.mock.calls.filter(
         (call) => call[0] && call[0].includes('INSERT INTO installations')
@@ -134,10 +130,9 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     const insertInstallation = window.api.db.run.mock.calls.find(
       (call) => call[0] && call[0].includes('INSERT INTO installations')
     );
-    // [contractId, record_date, customer_confirmed, remark]
+    // [contractId, record_date, remark] —— customer_confirmed 由 SQL 写死 0
     expect(insertInstallation[1][0]).toBe(1);
     expect(insertInstallation[1][1]).toBe('2026-06-18');
-    expect(insertInstallation[1][2]).toBe(1);
 
     // Verify db.run called INSERT INTO installation_items with quantity=10
     await waitFor(() => {
@@ -281,7 +276,7 @@ describe('场景 5.5 - 客户确认', () => {
     window.api.db.run.mockReset();
   });
 
-  test('对未确认安装点确认 → 状态变「已确认」+ DB 中 customer_confirmed 从 0 变 1', async () => {
+  test('安装详情弹窗不再有确认入口（确认状态改由验收上传工作台驱动）', async () => {
     // Initial state: one unconfirmed installation
     const mockInstallations = [
       { id: 1, contract_id: 1, record_date: '2026-06-18', customer_confirmed: 0, remark: '', created_at: '2026-06-18 10:00' },
@@ -290,32 +285,15 @@ describe('场景 5.5 - 客户确认', () => {
       1: [{ id: 1, item_id: 1, quantity: 10, remark: '1号楼3层', name: '枪机', spec: 'DS-2CD', unit: '台' }],
     };
 
-    let confirmUpdateCalled = false;
     window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.includes('SELECT * FROM installations WHERE')) {
-        // After confirm, the row should appear as confirmed=1
-        if (confirmUpdateCalled) {
-          return [{ ...mockInstallations[0], customer_confirmed: 1 }];
-        }
-        return mockInstallations;
-      }
+      if (sql.includes('SELECT * FROM installations WHERE')) return mockInstallations;
       if (sql.includes('FROM installation_items ii')) {
         return mockInstallItems[params?.[0]] || [];
       }
       if (sql.includes('attachments')) return [];
       return [];
     });
-    window.api.db.run.mockImplementation((sql, params) => {
-      if (sql.includes('UPDATE installations SET customer_confirmed = 1')) {
-        confirmUpdateCalled = true;
-        expect(params[0]).toBe(1); // record id
-        return { changes: 1, lastInsertRowid: 1 };
-      }
-      return { changes: 0, lastInsertRowid: 0 };
-    });
-    // Mock file API for PDF upload
-    window.api.file.selectFiles.mockResolvedValue(['test/confirm.pdf']);
-    window.api.file.saveFile.mockResolvedValue('dest/confirm.pdf');
+    window.api.db.run.mockImplementation(() => ({ changes: 0, lastInsertRowid: 0 }));
 
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
 
@@ -331,29 +309,15 @@ describe('场景 5.5 - 客户确认', () => {
     await screen.findByText(/安装详情/);
     const modal = document.querySelector('.modal-content');
 
-    // 弹窗内有「📋 上传 PDF 确认」按钮
-    const uploadBtn = within(modal).getByText(/上传 PDF 确认/);
-    expect(uploadBtn).toBeInTheDocument();
+    // 弹窗内已无「📋 上传 PDF 确认」按钮
+    expect(within(modal).queryByText(/上传 PDF 确认/)).toBeNull();
+    expect(within(modal).getByText(/图片库/)).toBeInTheDocument();
 
-    // 点击上传按钮 → 触发 PDF 上传流程
-    fireEvent.click(uploadBtn);
-
-    // Verify db.run was called with UPDATE installations SET customer_confirmed = 1
-    await waitFor(() => {
-      const updates = window.api.db.run.mock.calls.filter(
-        (call) => call[0] && call[0].includes('UPDATE installations SET customer_confirmed = 1')
-      );
-      expect(updates.length).toBeGreaterThan(0);
-    });
-    const updateCall = window.api.db.run.mock.calls.find(
-      (call) => call[0] && call[0].includes('UPDATE installations SET customer_confirmed = 1')
+    // 整个安装 Tab 不再写确认状态
+    const updates = window.api.db.run.mock.calls.filter(
+      (call) => call[0] && call[0].includes('UPDATE installations SET customer_confirmed')
     );
-    expect(updateCall[1][0]).toBe(1); // record id
-
-    // After loadData reload, the card should now show "已确认" tag
-    await waitFor(() => {
-      expect(screen.getByText('已确认')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('待确认')).toBeNull();
+    expect(updates.length).toBe(0);
+    expect(screen.getByText('待确认')).toBeInTheDocument();
   });
 });

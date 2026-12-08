@@ -200,15 +200,15 @@ describe('Scenario: 外协记录tab页', () => {
     });
   });
 
-  it('详情模态框渲染4个section（明细/结算/确认单/图片库）', async () => {
+  it('详情模态框渲染2个section（明细/图片库），结算区与确认单区已移除', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
     expect(screen.getByText(/费用明细/)).toBeInTheDocument();
-    expect(screen.getByText(/结算状态/)).toBeInTheDocument();
-    expect(screen.getByText(/确认单/)).toBeInTheDocument();
     expect(screen.getByText(/图片库/)).toBeInTheDocument();
+    expect(screen.queryByText(/结算状态/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/上传确认附件/)).not.toBeInTheDocument();
   });
 
   it('详情模态框显示订单级备注', async () => {
@@ -247,34 +247,18 @@ describe('Scenario: 外协记录tab页', () => {
     });
   });
 
-  // === Settlement Toggle Tests ===
+  // === 结算与确认单入口已收敛到「外协结算上传」工作台 ===
 
-  it('未结算时显示确认结算按钮', async () => {
+  it('详情模态框里不再有确认结算 / 取消结算按钮', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText('💰 确认结算')).toBeInTheDocument();
+    expect(screen.queryByText('💰 确认结算')).not.toBeInTheDocument();
+    expect(screen.queryByText('取消结算')).not.toBeInTheDocument();
   });
 
-  it('点击确认结算切换状态', async () => {
-    window.confirm = jest.fn(() => true);
-
-    render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('施工单位A'));
-    fireEvent.click(screen.getByText('施工单位A'));
-    await waitFor(() => screen.getByText(/外协详情/));
-
-    fireEvent.click(screen.getByText('💰 确认结算'));
-    await waitFor(() => {
-      expect(window.api.db.run).toHaveBeenCalledWith(
-        expect.stringContaining('UPDATE outsource_orders SET is_settled'),
-        expect.any(Array)
-      );
-    });
-  });
-
-  it('已结算时显示取消结算按钮', async () => {
+  it('已结算的外协单在详情模态框里也不再有取消结算按钮', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.includes('FROM outsource_orders')) {
         return [
@@ -290,20 +274,20 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText('取消结算')).toBeInTheDocument();
+    expect(screen.queryByText('取消结算')).not.toBeInTheDocument();
   });
 
-  // === Attachment: Confirmation Tests ===
+  // === 确认单附件：入口已移到工作台，弹窗里只剩图片库 ===
 
-  it('无确认附件时显示上传按钮', async () => {
+  it('无确认附件时不再显示上传确认附件按钮', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText(/上传确认附件/)).toBeInTheDocument();
+    expect(screen.queryByText(/上传确认附件/)).not.toBeInTheDocument();
   });
 
-  it('有PDF附件时显示文件名和添加更多', async () => {
+  it('PDF / Word 附件不再出现在详情模态框里（已属验收上传单）', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.includes('FROM outsource_orders')) {
         return [
@@ -314,30 +298,6 @@ describe('Scenario: 外协记录tab页', () => {
       if (sql.includes('SELECT * FROM attachments')) {
         return [
           { id: 1, source_type: 'outsource', source_id: 1, file_type: 'pdf', file_path: 'C:\\test\\confirm.pdf', original_name: '确认单.pdf' },
-        ];
-      }
-      return [];
-    });
-
-    render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('施工单位A'));
-    fireEvent.click(screen.getByText('施工单位A'));
-    await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText(/确认单\.pdf/)).toBeInTheDocument();
-    expect(screen.getByText('查看')).toBeInTheDocument();
-    expect(screen.getByText(/添加更多/)).toBeInTheDocument();
-  });
-
-  it('有Word附件时同样显示', async () => {
-    window.api.db.query.mockImplementation(async (sql) => {
-      if (sql.includes('FROM outsource_orders')) {
-        return [
-          { id: 1, contract_id: contractId, outsourcer: '施工单位A', order_date: '2026-06-20', remark: '', total_amount: 500, is_settled: 0 },
-        ];
-      }
-      if (sql.startsWith('SELECT * FROM outsource_items')) return buildMockItems(1);
-      if (sql.includes('SELECT * FROM attachments')) {
-        return [
           { id: 2, source_type: 'outsource', source_id: 1, file_type: 'word', file_path: 'C:\\test\\confirm.docx', original_name: '确认单.docx' },
         ];
       }
@@ -348,10 +308,11 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText(/确认单\.docx/)).toBeInTheDocument();
+    expect(screen.queryByText(/确认单\.pdf/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/确认单\.docx/)).not.toBeInTheDocument();
   });
 
-  it('有图片附件时同样显示', async () => {
+  it('图片附件仍显示在图片库里', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.includes('FROM outsource_orders')) {
         return [
@@ -371,10 +332,13 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText(/现场照片\.jpg/)).toBeInTheDocument();
+    // 图片库里的图片以缩略图呈现（文件名在缩略图的 title / alt 上）
+    const thumb = document.querySelector('[data-testid="thumbnail-3"]');
+    expect(thumb).toBeTruthy();
+    expect(thumb.innerHTML).toContain('现场照片');
   });
 
-  it('多个混合附件同时显示', async () => {
+  it('混合附件里只有图片进入图片库', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.includes('FROM outsource_orders')) {
         return [
@@ -396,11 +360,11 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText(/确认单\.pdf/)).toBeInTheDocument();
-    expect(screen.getByText(/说明\.docx/)).toBeInTheDocument();
-    expect(screen.getByText(/照片\.jpg/)).toBeInTheDocument();
-    const deleteButtons = screen.getAllByText('删除');
-    expect(deleteButtons.length).toBeGreaterThanOrEqual(3);
+    expect(screen.queryByText(/确认单\.pdf/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/说明\.docx/)).not.toBeInTheDocument();
+    // 只有图片进了图片库
+    const thumbs = document.querySelectorAll('[data-testid^="thumbnail-"]');
+    expect(thumbs.length).toBe(1);
   });
 
   // === Attachment: Image Tests ===
