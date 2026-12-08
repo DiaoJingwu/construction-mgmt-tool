@@ -63,7 +63,7 @@ npm run dist:signed   # 签名打包，产物在 release-signed\
 ## 四、验证签名是否生效
 
 ```powershell
-Get-AuthenticodeSignature 'release-signed\智慧工地项目管理工具 Setup 1.0.5.exe' |
+Get-AuthenticodeSignature 'release-signed\智慧工地项目管理工具 Setup 1.1.0.exe' |
   Select-Object Status, StatusMessage, SignerCertificate
 ```
 
