@@ -12,15 +12,19 @@ const { query, runInTransaction, transaction } = require('./db');
 
 /**
  * 新建安装单 + 明细。
+ *
+ * ⚠️ customer_confirmed 恒为 0：确认状态只由验收上传单驱动
+ *    （见 services/acceptanceUploads.js）。
+ *
  * @param {number} contractId
- * @param {object} header { recordDate, customerConfirmed, remark }
+ * @param {object} header { recordDate, remark }
  * @param {Array<{item_id:number, quantity:number, position?:string}>} items
  */
 async function create(contractId, header, items) {
   return transaction(async () => {
     const result = await runInTransaction(
-      'INSERT INTO installations (contract_id, record_date, customer_confirmed, remark) VALUES (?, ?, ?, ?)',
-      [contractId, header.recordDate, header.customerConfirmed ? 1 : 0, header.remark || '']
+      'INSERT INTO installations (contract_id, record_date, customer_confirmed, remark) VALUES (?, ?, 0, ?)',
+      [contractId, header.recordDate, header.remark || '']
     );
     const recordId = result.lastInsertRowid;
 
@@ -34,13 +38,17 @@ async function create(contractId, header, items) {
   });
 }
 
-/** 编辑安装单：更新主表 + 替换明细。 */
+/**
+ * 编辑安装单：更新主表 + 替换明细。
+ *
+ * ⚠️ **不写 customer_confirmed** —— 确认状态只由验收上传单驱动。
+ */
 async function update(recordId, header, items) {
   return transaction(async () => {
     await runInTransaction(
-      `UPDATE installations SET record_date = ?, customer_confirmed = ?, remark = ?,
+      `UPDATE installations SET record_date = ?, remark = ?,
        updated_at = datetime('now','localtime') WHERE id = ?`,
-      [header.recordDate, header.customerConfirmed ? 1 : 0, header.remark || '', recordId]
+      [header.recordDate, header.remark || '', recordId]
     );
 
     await runInTransaction('DELETE FROM installation_items WHERE installation_id = ?', [recordId]);
@@ -54,24 +62,16 @@ async function update(recordId, header, items) {
   });
 }
 
-/** 删除安装单（明细经 FK ON DELETE CASCADE 删除）。 */
+/**
+ * 删除安装单（明细经 FK ON DELETE CASCADE 删除）。
+ *
+ * 顺带清掉验收上传单里指向它的关联行（多态引用没有 FK，需手工清理）。
+ */
 async function remove(recordId) {
+  const { detachRecords } = require('./acceptanceUploads');
+  await detachRecords('installation', recordId);
   return transaction(async () => {
     const result = await runInTransaction('DELETE FROM installations WHERE id = ?', [recordId]);
-    return { changes: result.changes };
-  });
-}
-
-/**
- * 设置客户确认状态。
- * ⚠️ 0/1 以字面量内联，与重构前渲染层的 SQL 完全一致（既有断言按字面量匹配）。
- */
-async function setConfirmed(recordId, confirmed) {
-  return transaction(async () => {
-    const result = await runInTransaction(
-      `UPDATE installations SET customer_confirmed = ${confirmed ? 1 : 0} WHERE id = ?`,
-      [recordId]
-    );
     return { changes: result.changes };
   });
 }
@@ -151,6 +151,5 @@ module.exports = {
   create,
   update,
   remove,
-  setConfirmed,
   batchImport,
 };

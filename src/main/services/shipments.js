@@ -11,16 +11,20 @@ const { query, runInTransaction, transaction } = require('./db');
 
 /**
  * 新建发货单 + 明细。
+ *
+ * ⚠️ customer_confirmed 恒为 0：确认状态只由验收上传单驱动
+ *    （见 services/acceptanceUploads.js）。
+ *
  * @param {number} contractId
- * @param {object} header { recordDate, docNo, customerConfirmed, deliveryDate, serviceEntryDate }
+ * @param {object} header { recordDate, docNo, deliveryDate, serviceEntryDate }
  * @param {Array<{item_id:number, quantity:number}>} items
  */
 async function create(contractId, header, items) {
   return transaction(async () => {
     const result = await runInTransaction(
       `INSERT INTO shipments (contract_id, record_date, doc_no, customer_confirmed, delivery_date, service_entry_date)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [contractId, header.recordDate, header.docNo || '', header.customerConfirmed ? 1 : 0,
+       VALUES (?, ?, ?, 0, ?, ?)`,
+      [contractId, header.recordDate, header.docNo || '',
        header.deliveryDate || null, header.serviceEntryDate || null]
     );
     const shipmentId = result.lastInsertRowid;
@@ -35,14 +39,19 @@ async function create(contractId, header, items) {
   });
 }
 
-/** 编辑发货单：更新主表 + 替换明细。 */
+/**
+ * 编辑发货单：更新主表 + 替换明细。
+ *
+ * ⚠️ **不写 customer_confirmed** —— 确认状态只由验收上传单驱动。
+ *    早前这里写 header.customerConfirmed，勾选框下线后会把已确认记录重置为 0。
+ */
 async function update(shipmentId, header, items) {
   return transaction(async () => {
     await runInTransaction(
-      `UPDATE shipments SET record_date = ?, doc_no = ?, customer_confirmed = ?,
+      `UPDATE shipments SET record_date = ?, doc_no = ?,
        delivery_date = ?, service_entry_date = ?,
        updated_at = datetime('now','localtime') WHERE id = ?`,
-      [header.recordDate, header.docNo || '', header.customerConfirmed ? 1 : 0,
+      [header.recordDate, header.docNo || '',
        header.deliveryDate || null, header.serviceEntryDate || null, shipmentId]
     );
 
@@ -57,24 +66,16 @@ async function update(shipmentId, header, items) {
   });
 }
 
-/** 删除发货单（明细经 FK ON DELETE CASCADE 删除）。 */
+/**
+ * 删除发货单（明细经 FK ON DELETE CASCADE 删除）。
+ *
+ * 顺带清掉验收上传单里指向它的关联行（多态引用没有 FK，需手工清理）。
+ */
 async function remove(shipmentId) {
+  const { detachRecords } = require('./acceptanceUploads');
+  await detachRecords('shipment', shipmentId);
   return transaction(async () => {
     const result = await runInTransaction('DELETE FROM shipments WHERE id = ?', [shipmentId]);
-    return { changes: result.changes };
-  });
-}
-
-/**
- * 设置客户确认状态。
- * ⚠️ 0/1 以字面量内联，与重构前渲染层的 SQL 完全一致（既有断言按字面量匹配）。
- */
-async function setConfirmed(shipmentId, confirmed) {
-  return transaction(async () => {
-    const result = await runInTransaction(
-      `UPDATE shipments SET customer_confirmed = ${confirmed ? 1 : 0} WHERE id = ?`,
-      [shipmentId]
-    );
     return { changes: result.changes };
   });
 }
@@ -147,6 +148,5 @@ module.exports = {
   create,
   update,
   remove,
-  setConfirmed,
   batchImport,
 };

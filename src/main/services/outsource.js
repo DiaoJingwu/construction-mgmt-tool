@@ -57,21 +57,16 @@ async function update(orderId, header, items) {
   });
 }
 
-/** 删除外协单（明细经 FK ON DELETE CASCADE 删除）。 */
+/**
+ * 删除外协单（明细经 FK ON DELETE CASCADE 删除）。
+ *
+ * 顺带清掉验收上传单里指向它的关联行（多态引用没有 FK，需手工清理）。
+ */
 async function remove(orderId) {
+  const { detachRecords } = require('./acceptanceUploads');
+  await detachRecords('outsource', orderId);
   return transaction(async () => {
     const result = await runInTransaction('DELETE FROM outsource_orders WHERE id = ?', [orderId]);
-    return { changes: result.changes };
-  });
-}
-
-/** 切换结算状态。 */
-async function setSettled(orderId, settled) {
-  return transaction(async () => {
-    const result = await runInTransaction(
-      `UPDATE outsource_orders SET is_settled = ?, updated_at = datetime('now','localtime') WHERE id = ?`,
-      [settled ? 1 : 0, orderId]
-    );
     return { changes: result.changes };
   });
 }
@@ -80,5 +75,4 @@ module.exports = {
   create,
   update,
   remove,
-  setSettled,
 };

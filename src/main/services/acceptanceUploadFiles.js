@@ -1,0 +1,72 @@
+/**
+ * services/acceptanceUploadFiles.js — 验收上传单的物理文件工具
+ *
+ * 只做两件事：把外部文件复制进 data/files/，把 data 内的附件文件删掉。
+ * 路径边界一律走 paths.resolveAttachmentPathSafe（R3）。
+ */
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { getFilesDir, resolveAttachmentPathSafe } = require('../paths');
+
+/** 扩展名 → attachments.file_type（与 attachments.file_type 的三个枚举值对齐）。 */
+const EXT_TO_FILE_TYPE = {
+  '.pdf': 'pdf',
+  '.doc': 'word',
+  '.docx': 'word',
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.png': 'image',
+  '.gif': 'image',
+  '.webp': 'image',
+  '.bmp': 'image',
+};
+
+const ALLOWED_EXTENSIONS = Object.keys(EXT_TO_FILE_TYPE);
+
+/** 由扩展名判定 file_type；不支持的扩展名返回 null。 */
+function fileTypeOf(srcPath) {
+  if (typeof srcPath !== 'string') return null;
+  return EXT_TO_FILE_TYPE[path.extname(srcPath).toLowerCase()] || null;
+}
+
+/** 复制外部文件进 data/files/<uuid>.<ext>，返回 { filePath, fileType, originalName }。 */
+function copyIntoDataDir(srcPath) {
+  const fileType = fileTypeOf(srcPath);
+  if (!fileType) throw new Error('只支持 PDF / Word / 图片文件');
+  if (!path.isAbsolute(srcPath)) throw new Error('src 必须是绝对路径');
+  if (!fs.existsSync(srcPath) || !fs.statSync(srcPath).isFile()) {
+    throw new Error('源文件不存在');
+  }
+  const filesDir = getFilesDir();
+  if (!fs.existsSync(filesDir)) fs.mkdirSync(filesDir, { recursive: true });
+  const ext = path.extname(srcPath).toLowerCase();
+  const filename = crypto.randomUUID() + ext;
+  fs.copyFileSync(srcPath, path.join(filesDir, filename));
+  return {
+    filePath: path.posix.join('files', filename),
+    fileType,
+    originalName: path.basename(srcPath),
+  };
+}
+
+/** 删掉 data 内的附件文件（路径越界直接跳过）。文件不存在时静默跳过。 */
+function removePhysicalFiles(filePaths) {
+  for (const p of filePaths || []) {
+    try {
+      const abs = resolveAttachmentPathSafe(p);
+      if (fs.existsSync(abs)) fs.unlinkSync(abs);
+    } catch {
+      // 路径越界或文件不存在 → 跳过
+    }
+  }
+}
+
+module.exports = {
+  ALLOWED_EXTENSIONS,
+  EXT_TO_FILE_TYPE,
+  fileTypeOf,
+  copyIntoDataDir,
+  removePhysicalFiles,
+};

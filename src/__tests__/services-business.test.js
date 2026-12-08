@@ -29,6 +29,7 @@ const installations = require('../main/services/installations');
 const outsource = require('../main/services/outsource');
 const credentials = require('../main/services/credentials');
 const attachments = require('../main/services/attachments');
+const acceptanceUploads = require('../main/services/acceptanceUploads');
 
 const { query } = database;
 
@@ -212,7 +213,7 @@ describe('services/shipments', () => {
     expect(rows[0].quantity).toBe(4);
   });
 
-  test('update 替换明细：旧明细清空后写新明细', async () => {
+  test('update 替换明细：旧明细清空后写新明细（不写 customer_confirmed）', async () => {
     const c = await contracts.create('项目A');
     const it = await contractItems.create(c.id, item());
     const s = await shipments.create(c.id, {
@@ -228,15 +229,13 @@ describe('services/shipments', () => {
     expect(rows[0].quantity).toBe(9);
     const head = query('SELECT * FROM shipments WHERE id = ?', [s.id])[0];
     expect(head.doc_no).toBe('SH-002');
-    expect(head.customer_confirmed).toBe(1);
+    // 确认状态只由验收上传单驱动 —— 即使表单带了 customerConfirmed: true 也不写
+    expect(head.customer_confirmed).toBe(0);
   });
 
-  test('setConfirmed 切换客户确认状态', async () => {
+  test('发货确认状态由验收上传单驱动（create 恒为 0）', async () => {
     const c = await contracts.create('项目A');
-    const s = await shipments.create(c.id, { recordDate: '2026-06-18', customerConfirmed: false }, []);
-    await shipments.setConfirmed(s.id, true);
-    expect(query('SELECT customer_confirmed FROM shipments WHERE id = ?', [s.id])[0].customer_confirmed).toBe(1);
-    await shipments.setConfirmed(s.id, false);
+    const s = await shipments.create(c.id, { recordDate: '2026-06-18', customerConfirmed: true }, []);
     expect(query('SELECT customer_confirmed FROM shipments WHERE id = ?', [s.id])[0].customer_confirmed).toBe(0);
   });
 
@@ -286,7 +285,7 @@ describe('services/shipments', () => {
 });
 
 describe('services/installations', () => {
-  test('create / update / setConfirmed', async () => {
+  test('create / update（不写 customer_confirmed）', async () => {
     const c = await contracts.create('项目A');
     const it = await contractItems.create(c.id, item());
 
@@ -296,9 +295,7 @@ describe('services/installations', () => {
 
     expect(r.id).toBeGreaterThan(0);
     expect(query('SELECT * FROM installation_items WHERE installation_id = ?', [r.id])[0].remark).toBe('A');
-
-    await installations.setConfirmed(r.id, true);
-    expect(query('SELECT customer_confirmed FROM installations WHERE id = ?', [r.id])[0].customer_confirmed).toBe(1);
+    expect(query('SELECT customer_confirmed FROM installations WHERE id = ?', [r.id])[0].customer_confirmed).toBe(0);
   });
 
   test('batchImport 累计安装量超已发货量 → 整批拒绝', async () => {
@@ -324,12 +321,16 @@ describe('services/outsource', () => {
     expect(rows[0].total_price).toBe(1000);
   });
 
-  test('update 不碰 is_settled（结算状态由 setSettled 单独控制）', async () => {
+  test('update 不碰 is_settled（结算状态由验收上传单驱动）', async () => {
     const c = await contracts.create('项目A');
     const o = await outsource.create(c.id, {
       outsourcer: 'XX 公司', orderDate: '2026-06-18', remark: '', totalAmount: 100,
     }, []);
-    await outsource.setSettled(o.id, true);
+    // 结算状态由验收上传单置位
+    await acceptanceUploads.create({
+      contractId: c.id, sourceType: 'outsource', uploadDate: '2026-06-19', remark: '',
+      recordIds: [o.id], files: [{ filePath: 'files/x.pdf', fileType: 'pdf', originalName: 'a.pdf' }],
+    });
 
     await outsource.update(o.id, {
       outsourcer: 'YY 公司', orderDate: '2026-06-20', remark: '', totalAmount: 200,
@@ -338,15 +339,6 @@ describe('services/outsource', () => {
     const row = query('SELECT * FROM outsource_orders WHERE id = ?', [o.id])[0];
     expect(row.outsourcer).toBe('YY 公司');
     expect(row.is_settled).toBe(1);
-  });
-
-  test('setSettled 切换结算状态', async () => {
-    const c = await contracts.create('项目A');
-    const o = await outsource.create(c.id, {
-      outsourcer: 'XX', orderDate: '2026-06-18', remark: '', totalAmount: 0,
-    }, []);
-    await outsource.setSettled(o.id, true);
-    expect(query('SELECT is_settled FROM outsource_orders WHERE id = ?', [o.id])[0].is_settled).toBe(1);
   });
 });
 

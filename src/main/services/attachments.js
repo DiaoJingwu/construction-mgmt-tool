@@ -10,7 +10,7 @@
 const { query, runInTransaction, transaction } = require('./db');
 
 /** 允许的 source_type。 */
-const SOURCE_TYPES = ['shipment', 'installation', 'outsource', 'credential_platform'];
+const SOURCE_TYPES = ['shipment', 'installation', 'outsource', 'credential_platform', 'acceptance_upload'];
 
 /** 允许的 file_type。 */
 const FILE_TYPES = ['image', 'pdf', 'word'];

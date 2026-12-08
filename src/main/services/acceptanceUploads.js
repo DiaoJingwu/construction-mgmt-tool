@@ -1,0 +1,311 @@
+/**
+ * services/acceptanceUploads.js — 验收上传单业务函数
+ *
+ * 一张上传单 = 一次上传动作 = 一次多记录关联。
+ * 关联记录的确认状态（customer_confirmed / is_settled）由本 service 独家驱动。
+ *
+ * ⚠️ transaction() 不可重入（db.exec('BEGIN')），所以这里**直接**写状态字段，
+ *    不能调用 shipments.setConfirmed / outsource.setSettled。
+ * ⚠️ source_id 在三张主表里 id 空间重叠，任何按 source_id 查关联的 SQL
+ *    都必须 join acceptance_uploads 并限定 au.source_type。
+ */
+
+const { query, runInTransaction, transaction } = require('./db');
+const { removePhysicalFiles } = require('./acceptanceUploadFiles');
+
+const SOURCE_TYPES = ['shipment', 'installation', 'outsource'];
+
+/** 各类型的状态字段与置位 SQL（%ID% 替换成 id 占位符）。 */
+const STATUS_SQL = {
+  shipment: 'UPDATE shipments SET customer_confirmed = ? WHERE id IN (%ID%)',
+  installation: 'UPDATE installations SET customer_confirmed = ? WHERE id IN (%ID%)',
+  outsource: 'UPDATE outsource_orders SET is_settled = ? WHERE id IN (%ID%)',
+};
+
+/** 金额 / 日期汇总 SQL（%ID% 替换成 id 占位符）。 */
+const SUMMARY_SQL = {
+  shipment: `SELECT aui.upload_id,
+       COALESCE(SUM(si.quantity * ci.unit_price), 0) AS total_amount,
+       MIN(s.record_date) AS date_from, MAX(s.record_date) AS date_to
+     FROM acceptance_upload_items aui
+     JOIN acceptance_uploads au ON au.id = aui.upload_id AND au.source_type = 'shipment'
+     JOIN shipments s ON s.id = aui.source_id AND s.contract_id = au.contract_id
+     JOIN shipment_items si ON si.shipment_id = s.id
+     JOIN contract_items ci ON ci.id = si.item_id
+     WHERE aui.upload_id IN (%ID%)
+     GROUP BY aui.upload_id`,
+  installation: `SELECT aui.upload_id,
+       COALESCE(SUM(ii.quantity * ci.unit_price), 0) AS total_amount,
+       MIN(i.record_date) AS date_from, MAX(i.record_date) AS date_to
+     FROM acceptance_upload_items aui
+     JOIN acceptance_uploads au ON au.id = aui.upload_id AND au.source_type = 'installation'
+     JOIN installations i ON i.id = aui.source_id AND i.contract_id = au.contract_id
+     JOIN installation_items ii ON ii.installation_id = i.id
+     JOIN contract_items ci ON ci.id = ii.item_id
+     WHERE aui.upload_id IN (%ID%)
+     GROUP BY aui.upload_id`,
+  outsource: `SELECT aui.upload_id,
+       COALESCE(SUM(o.total_amount), 0) AS total_amount,
+       MIN(o.order_date) AS date_from, MAX(o.order_date) AS date_to
+     FROM acceptance_upload_items aui
+     JOIN acceptance_uploads au ON au.id = aui.upload_id AND au.source_type = 'outsource'
+     JOIN outsource_orders o ON o.id = aui.source_id AND o.contract_id = au.contract_id
+     WHERE aui.upload_id IN (%ID%)
+     GROUP BY aui.upload_id`,
+};
+
+/** 候选记录 SQL：只列该合同该类型的记录（占用情况由 service 过滤）。 */
+const CANDIDATE_SQL = {
+  shipment: `SELECT s.id, s.record_date, s.doc_no, s.customer_confirmed,
+       (SELECT COUNT(*) FROM shipment_items si WHERE si.shipment_id = s.id) AS item_count
+     FROM shipments s WHERE s.contract_id = ? ORDER BY s.record_date DESC, s.id DESC`,
+  installation: `SELECT i.id, i.record_date, i.remark AS doc_no, i.customer_confirmed,
+       (SELECT COUNT(*) FROM installation_items ii WHERE ii.installation_id = i.id) AS item_count
+     FROM installations i WHERE i.contract_id = ? ORDER BY i.record_date DESC, i.id DESC`,
+  outsource: `SELECT o.id, o.order_date AS record_date, o.outsourcer AS doc_no, o.is_settled AS customer_confirmed,
+       (SELECT COUNT(*) FROM outsource_items oi WHERE oi.order_id = o.id) AS item_count
+     FROM outsource_orders o WHERE o.contract_id = ? ORDER BY o.order_date DESC, o.id DESC`,
+};
+
+function placeholders(n) {
+  return new Array(n).fill('?').join(',');
+}
+
+/** 写状态字段。ids 为空时什么都不做。 */
+function writeStatus(sourceType, ids, value) {
+  if (!ids || ids.length === 0) return null;
+  const sql = STATUS_SQL[sourceType].replace('%ID%', placeholders(ids.length));
+  return runInTransaction(sql, [value, ...ids]);
+}
+
+/** 查出被占用的记录 id（限定 source_type 消歧；exceptUploadId 编辑自己那张单时排除）。 */
+function findOccupied(sourceType, ids, exceptUploadId) {
+  if (!ids || ids.length === 0) return [];
+  const rows = query(
+    `SELECT aui.source_id FROM acceptance_upload_items aui
+     JOIN acceptance_uploads au ON au.id = aui.upload_id
+     WHERE au.source_type = ? AND aui.source_id IN (${placeholders(ids.length)})
+       AND au.id != ?`,
+    [sourceType, ...ids, exceptUploadId || 0]
+  );
+  return rows.map(r => r.source_id);
+}
+
+/** 列出上传单（含汇总金额 / 日期区间 / 附件 / 关联记录 id）。 */
+async function list(contractId, sourceType) {
+  const uploads = query(
+    `SELECT id, contract_id, source_type, upload_date, remark, created_at
+     FROM acceptance_uploads WHERE contract_id = ? AND source_type = ?
+     ORDER BY upload_date DESC, id DESC`,
+    [contractId, sourceType]
+  );
+  if (uploads.length === 0) return [];
+
+  const ids = uploads.map(u => u.id);
+  const ph = placeholders(ids.length);
+
+  const summaryRows = query(SUMMARY_SQL[sourceType].replace('%ID%', ph), ids);
+  const summaryMap = new Map(summaryRows.map(r => [r.upload_id, r]));
+
+  const attRows = query(
+    `SELECT id, source_id, file_type, file_path, original_name FROM attachments
+     WHERE source_type = 'acceptance_upload' AND source_id IN (${ph}) ORDER BY id`,
+    ids
+  );
+  const attMap = new Map();
+  for (const a of attRows) {
+    if (!attMap.has(a.source_id)) attMap.set(a.source_id, []);
+    attMap.get(a.source_id).push(a);
+  }
+
+  const itemRows = query(
+    `SELECT aui.upload_id, aui.source_id FROM acceptance_upload_items aui
+     JOIN acceptance_uploads au ON au.id = aui.upload_id
+     WHERE aui.upload_id IN (${ph}) AND au.source_type = ? ORDER BY aui.id`,
+    [...ids, sourceType]
+  );
+  const itemMap = new Map();
+  for (const r of itemRows) {
+    if (!itemMap.has(r.upload_id)) itemMap.set(r.upload_id, []);
+    itemMap.get(r.upload_id).push(r.source_id);
+  }
+
+  return uploads.map(u => {
+    const s = summaryMap.get(u.id) || {};
+    return {
+      id: u.id,
+      contract_id: u.contract_id,
+      source_type: u.source_type,
+      upload_date: u.upload_date,
+      remark: u.remark || '',
+      created_at: u.created_at,
+      total_amount: s.total_amount || 0,
+      date_from: s.date_from || null,
+      date_to: s.date_to || null,
+      attachments: attMap.get(u.id) || [],
+      record_ids: itemMap.get(u.id) || [],
+    };
+  });
+}
+
+/** 候选记录：未被其它上传单占用的。 */
+async function candidates(contractId, sourceType, uploadId) {
+  const rows = query(CANDIDATE_SQL[sourceType], [contractId]);
+  const occupied = new Set(findOccupied(sourceType, rows.map(r => r.id), uploadId));
+  return rows
+    .filter(r => !occupied.has(r.id))
+    .map(r => ({
+      id: r.id,
+      record_date: r.record_date,
+      label: r.doc_no || '',
+      item_count: r.item_count,
+      status_label: r.customer_confirmed ? '已确认' : '待确认',
+    }));
+}
+
+/** 新建上传单：建单 + 建关联 + 置状态 + 建附件行（同一事务）。 */
+async function create({ contractId, sourceType, uploadDate, remark, recordIds, files }) {
+  const occupied = findOccupied(sourceType, recordIds, 0);
+  if (occupied.length > 0) {
+    throw new Error(`记录 ${occupied.join('、')} 已被其它上传单关联`);
+  }
+  return transaction(async () => {
+    const ins = await runInTransaction(
+      'INSERT INTO acceptance_uploads (contract_id, source_type, upload_date, remark) VALUES (?, ?, ?, ?)',
+      [contractId, sourceType, uploadDate, remark || '']
+    );
+    const uploadId = ins.lastInsertRowid;
+    for (const rid of recordIds) {
+      await runInTransaction(
+        'INSERT INTO acceptance_upload_items (upload_id, source_id) VALUES (?, ?)',
+        [uploadId, rid]
+      );
+    }
+    await writeStatus(sourceType, recordIds, 1);
+    for (const f of files || []) {
+      await runInTransaction(
+        `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
+         VALUES ('acceptance_upload', ?, ?, ?, ?)`,
+        [uploadId, f.fileType, f.filePath, f.originalName]
+      );
+    }
+    return { id: uploadId };
+  });
+}
+
+/**
+ * 编辑上传单：日期 / 备注 / 关联记录（替换语义）/ 附件（保留 + 新增）。
+ *
+ * recordIds 是**完整**的关联记录列表：新增的置 1，移除的回退 0。
+ * keepAttachmentIds 是要保留的已有附件 id；不在其中的现有附件连同物理文件一起删除。
+ */
+async function update({ uploadId, uploadDate, remark, recordIds, keepAttachmentIds, addFiles }) {
+  const [upload] = query('SELECT * FROM acceptance_uploads WHERE id = ?', [uploadId]);
+  if (!upload) throw new Error('上传单不存在');
+  const sourceType = upload.source_type;
+
+  const occupied = findOccupied(sourceType, recordIds, uploadId);
+  if (occupied.length > 0) {
+    throw new Error(`记录 ${occupied.join('、')} 已被其它上传单关联`);
+  }
+
+  const oldRows = query('SELECT source_id FROM acceptance_upload_items WHERE upload_id = ?', [uploadId]);
+  const oldIds = oldRows.map(r => r.source_id);
+  const added = recordIds.filter(id => !oldIds.includes(id));
+  const removed = oldIds.filter(id => !recordIds.includes(id));
+
+  const existingAtts = query(
+    "SELECT id, file_path FROM attachments WHERE source_type = 'acceptance_upload' AND source_id = ?",
+    [uploadId]
+  );
+  const keep = keepAttachmentIds || [];
+  const dropped = existingAtts.filter(a => !keep.includes(a.id));
+
+  await transaction(async () => {
+    await runInTransaction(
+      'UPDATE acceptance_uploads SET upload_date = ?, remark = ? WHERE id = ?',
+      [uploadDate, remark || '', uploadId]
+    );
+    for (const id of added) {
+      await runInTransaction(
+        'INSERT INTO acceptance_upload_items (upload_id, source_id) VALUES (?, ?)',
+        [uploadId, id]
+      );
+    }
+    for (const id of removed) {
+      await runInTransaction(
+        'DELETE FROM acceptance_upload_items WHERE upload_id = ? AND source_id = ?',
+        [uploadId, id]
+      );
+    }
+    await writeStatus(sourceType, added, 1);
+    await writeStatus(sourceType, removed, 0);
+    for (const f of addFiles || []) {
+      await runInTransaction(
+        `INSERT INTO attachments (source_type, source_id, file_type, file_path, original_name)
+         VALUES ('acceptance_upload', ?, ?, ?, ?)`,
+        [uploadId, f.fileType, f.filePath, f.originalName]
+      );
+    }
+    for (const a of dropped) {
+      await runInTransaction('DELETE FROM attachments WHERE id = ?', [a.id]);
+    }
+  });
+
+  // 物理文件删除放在事务提交之后（顺序反了会在回滚时留下「文件没了、记录还在」）
+  removePhysicalFiles(dropped.map(a => a.file_path));
+
+  return { id: uploadId };
+}
+
+/** 删除上传单：删关联 + 删附件行 + 状态回退 + 删单（同一事务）。 */
+async function remove(uploadId) {
+  const [upload] = query('SELECT * FROM acceptance_uploads WHERE id = ?', [uploadId]);
+  if (!upload) return { changes: 0 };
+  const sourceType = upload.source_type;
+  const rows = query('SELECT source_id FROM acceptance_upload_items WHERE upload_id = ?', [uploadId]);
+  const ids = rows.map(r => r.source_id);
+  const atts = query(
+    "SELECT id, file_path FROM attachments WHERE source_type = 'acceptance_upload' AND source_id = ?",
+    [uploadId]
+  );
+
+  await transaction(async () => {
+    await runInTransaction('DELETE FROM acceptance_upload_items WHERE upload_id = ?', [uploadId]);
+    await writeStatus(sourceType, ids, 0);
+    for (const a of atts) {
+      await runInTransaction('DELETE FROM attachments WHERE id = ?', [a.id]);
+    }
+    await runInTransaction('DELETE FROM acceptance_uploads WHERE id = ?', [uploadId]);
+  });
+
+  removePhysicalFiles(atts.map(a => a.file_path));
+  return { changes: 1 };
+}
+
+/**
+ * 记录被删除时清理指向它的关联行（避免悬挂关联）。
+ *
+ * ⚠️ 自己会开事务，调用方**不能**在事务回调里调它。
+ */
+async function detachRecords(sourceType, sourceId) {
+  return transaction(async () => {
+    const result = await runInTransaction(
+      `DELETE FROM acceptance_upload_items
+       WHERE source_id = ?
+         AND upload_id IN (SELECT id FROM acceptance_uploads WHERE source_type = ?)`,
+      [sourceId, sourceType]
+    );
+    return { changes: result.changes };
+  });
+}
+
+module.exports = {
+  SOURCE_TYPES,
+  list,
+  candidates,
+  create,
+  update,
+  remove,
+  detachRecords,
+};
