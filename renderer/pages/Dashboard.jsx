@@ -32,7 +32,11 @@ export default function Dashboard() {
       setContracts(contractsData);
 
       let cid = urlContractId;
-      if (!cid || !contractsData.some(c => c.id === cid)) cid = contractsData[0]?.id ?? null;
+      if (!cid || !contractsData.some(c => c.id === cid)) {
+        // 默认选中第一个进行中项目；一个都没有时才选第一个归档项目
+        const active = contractsData.find(c => c.status !== '归档');
+        cid = (active || contractsData[0])?.id ?? null;
+      }
       setSelectedIdState(cid);
 
       if (cid) {

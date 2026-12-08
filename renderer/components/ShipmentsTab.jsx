@@ -5,7 +5,7 @@ import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { IconAlert, IconInfo } from './Icons';
 
-export default function ShipmentsTab({ contractId, items, onDataChange }) {
+export default function ShipmentsTab({ contractId, items, onDataChange, readOnly = false }) {
   const [shipments, setShipments] = useState([]);
   const [shipmentItems, setShipmentItems] = useState({});
   const [attachmentsMap, setAttachments] = useState({});
@@ -524,11 +524,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
       <div>
         <div className="toolbar">
           <div className="toolbar-left">
-            <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</button>
+            {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</button>}
           </div>
           <div className="toolbar-right">
             <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
-            <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>
+            {!readOnly && <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>}
           </div>
         </div>
         <div className="empty-state"><p>暂无发货记录</p></div>
@@ -541,11 +541,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
     <div>
       <div className="toolbar">
         <div className="toolbar-left">
-          <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</button>
+          {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</button>}
         </div>
         <div className="toolbar-right">
           <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
-          <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>
+          {!readOnly && <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>}
           <button className="btn" onClick={openConfirmExport}>📋 导出到货确认单</button>
         </div>
       </div>
@@ -592,6 +592,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange }) {
             onDeleteImage={handleDeleteAttachment}
             onOpenFile={handleOpenFile}
             onImageClick={handleImageClick}
+            readOnly={readOnly}
           />
         );
       })()}

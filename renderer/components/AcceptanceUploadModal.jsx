@@ -24,6 +24,7 @@ export default function AcceptanceUploadModal({
   sourceType,
   onClose,
   onSaved,
+  readOnly = false,
 }) {
   const isEdit = mode === 'edit';
 
@@ -155,7 +156,7 @@ export default function AcceptanceUploadModal({
           <section className="modal-section">
             <div className="modal-section-title">
               <h4>关联记录</h4>
-              <button className="btn btn-sm" onClick={() => setShowPicker(true)}>🔗 选择记录</button>
+              {!readOnly && <button className="btn btn-sm" onClick={() => setShowPicker(true)}>🔗 选择记录</button>}
             </div>
             {recordIds.length === 0 ? (
               <div className="cell-muted">尚未选择关联记录</div>
@@ -204,7 +205,7 @@ export default function AcceptanceUploadModal({
               </div>
             )}
 
-            <div
+            {!readOnly && (<div
               data-testid="acc-drop-zone"
               role="button"
               tabIndex={0}
@@ -220,8 +221,8 @@ export default function AcceptanceUploadModal({
               onDragLeave={e => { e.preventDefault(); e.stopPropagation(); setIsDragOver(false); }}
               className={`drop-zone${isDragOver ? ' is-over' : ''}`}
             >
-              拖拽文件到此处，或点击选择
-            </div>
+                拖拽文件到此处，或点击选择
+            </div>)}
 
             {newFiles.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', marginTop: 'var(--space-2)' }}>
@@ -247,9 +248,9 @@ export default function AcceptanceUploadModal({
 
         <div className="form-actions">
           <button className="btn" onClick={onClose}>取消</button>
-          <button className="btn btn-primary" onClick={handleSave} disabled={!canSave || saving}>
+          {!readOnly && <button className="btn btn-primary" onClick={handleSave} disabled={!canSave || saving}>
             {saving ? '保存中...' : '确定'}
-          </button>
+          </button>}
         </div>
 
         {showPicker && (

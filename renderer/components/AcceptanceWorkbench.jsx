@@ -25,7 +25,7 @@ function formatRange(from, to) {
   return `${from}~${to}`;
 }
 
-export default function AcceptanceWorkbench({ contractId, sourceType, onDataChange }) {
+export default function AcceptanceWorkbench({ contractId, sourceType, onDataChange, readOnly = false }) {
   const [uploads, setUploads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -82,12 +82,14 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
     <div>
       <div className="toolbar">
         <div className="toolbar-left">
-          <button
-            className="btn btn-primary"
-            onClick={() => { setEditing(null); setShowModal(true); }}
-          >
-            📋 新建验收上传单
-          </button>
+          {!readOnly && (
+            <button
+              className="btn btn-primary"
+              onClick={() => { setEditing(null); setShowModal(true); }}
+            >
+              📋 新建验收上传单
+            </button>
+          )}
         </div>
       </div>
 
@@ -98,7 +100,9 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       {loading ? (
         <div className="card loading-state">加载中...</div>
       ) : uploads.length === 0 ? (
-        <div className="empty-state"><p>还没有上传单，点击「新建验收上传单」开始</p></div>
+        <div className="empty-state">
+          <p>{readOnly ? '还没有上传单' : '还没有上传单，点击「新建验收上传单」开始'}</p>
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="matrix-table">
@@ -132,8 +136,12 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
                   <td>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                       <button className="btn btn-sm" onClick={() => setViewing(u)}>查看附件</button>
-                      <button className="btn btn-sm" onClick={() => openEdit(u)}>编辑</button>
-                      <button className="btn btn-sm btn-danger" onClick={() => handleDelete(u)}>删除</button>
+                      {!readOnly && (
+                        <>
+                          <button className="btn btn-sm" onClick={() => openEdit(u)}>编辑</button>
+                          <button className="btn btn-sm btn-danger" onClick={() => handleDelete(u)}>删除</button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -151,6 +159,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           sourceType={sourceType}
           onClose={() => { setShowModal(false); setEditing(null); }}
           onSaved={handleSaved}
+          readOnly={readOnly}
         />
       )}
 

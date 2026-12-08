@@ -390,6 +390,10 @@ export default function ContractDetail() {
     return <div className="page-content"><div className="card loading-state">加载中...</div></div>;
   }
 
+  // 归档项目只读：status === '归档' 时禁止一切新增 / 修改 / 删除，只保留查看与导出。
+  // 判定规则与主进程 contractGuard 一致（仅 '归档' 视为归档）。
+  const readOnly = contract?.status === '归档';
+
   // 合同内 (普通 + 增补) 已发货/已安装产值 — 只统计 is_supplement !== 1 的项
   const totalShippedValue = items
     .filter(item => item.is_supplement !== 1)
@@ -404,18 +408,23 @@ export default function ContractDetail() {
 
   return (
     <div className="page-content">
+      {readOnly && (
+        <div className="readonly-banner" role="status">
+          该项目已归档，仅可查看与导出数据。新增、修改、删除操作已停用。
+        </div>
+      )}
       {activeTab === 'items' && renderItemsTab()}
       {activeTab === 'shipments' && (
-        <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} />
+        <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'installations' && (
-        <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} />
+        <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'outsource' && (
-        <OutsourceTab contractId={contractId} onDataChange={loadData} />
+        <OutsourceTab contractId={contractId} onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'credentials' && (
-        <CredentialsTab contractId={contractId} onDataChange={loadData} />
+        <CredentialsTab contractId={contractId} onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'shipment-report' && (
         <ShipmentReport contractId={contractId} items={items} />
@@ -424,13 +433,13 @@ export default function ContractDetail() {
         <InstallReport contractId={contractId} items={items} />
       )}
       {activeTab === 'shipment-accept' && (
-        <AcceptanceWorkbench contractId={contractId} sourceType="shipment" onDataChange={loadData} />
+        <AcceptanceWorkbench contractId={contractId} sourceType="shipment" onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'installation-accept' && (
-        <AcceptanceWorkbench contractId={contractId} sourceType="installation" onDataChange={loadData} />
+        <AcceptanceWorkbench contractId={contractId} sourceType="installation" onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'outsource-accept' && (
-        <AcceptanceWorkbench contractId={contractId} sourceType="outsource" onDataChange={loadData} />
+        <AcceptanceWorkbench contractId={contractId} sourceType="outsource" onDataChange={loadData} readOnly={readOnly} />
       )}
       {!TABS.some(t => t.key === activeTab) && (
         <div className="card empty-state">
@@ -464,13 +473,17 @@ export default function ContractDetail() {
       <div>
         <div className="toolbar">
           <div className="toolbar-left">
-            <button className="btn btn-primary" onClick={() => openNewItemModal(MARKER.REGULAR)}>新增清单项</button>
-            {items.some(i => i.is_supplement === MARKER.OUTSIDE_CONTRACT) && (
-              <button className="btn" onClick={() => { setBatchMarkerSelected({}); setShowBatchMarkerModal(true); }}>批量更改标记</button>
+            {!readOnly && (
+              <>
+                <button className="btn btn-primary" onClick={() => openNewItemModal(MARKER.REGULAR)}>新增清单项</button>
+                {items.some(i => i.is_supplement === MARKER.OUTSIDE_CONTRACT) && (
+                  <button className="btn" onClick={() => { setBatchMarkerSelected({}); setShowBatchMarkerModal(true); }}>批量更改标记</button>
+                )}
+                <button className="btn" onClick={handleImportItems}>导入Excel</button>
+              </>
             )}
-            <button className="btn" onClick={handleImportItems}>导入Excel</button>
             <button className="btn" onClick={handleExportItems}>导出Excel</button>
-            {selectedCount > 0 && (
+            {!readOnly && selectedCount > 0 && (
               <button className="btn btn-danger" onClick={() => setShowBatchDeleteModal(true)}>
                 批量删除 ({selectedCount})
               </button>
@@ -491,8 +504,10 @@ export default function ContractDetail() {
                     <input type="checkbox"
                       ref={el => { if (el) el.indeterminate = someSelectableChecked && !allSelectableChecked; }}
                       checked={allSelectableChecked}
+                      disabled={readOnly}
+                      title={readOnly ? '项目已归档，不可修改' : undefined}
                       onChange={handleToggleSelectAll}
-                      style={{ width: 'auto', cursor: 'pointer' }} />
+                      style={{ width: 'auto', cursor: readOnly ? 'not-allowed' : 'pointer' }} />
                   </th>
                   <th className="col-check">序号</th>
                   <th>系统分类</th>
@@ -519,8 +534,9 @@ export default function ContractDetail() {
                         ...(batchDeleteSelected[item.id] ? { background: '#ffebee' } : undefined),
                       }}>
                       <td className="col-check">
-                        {shipped > 0 ? (
-                          <input type="checkbox" disabled title="该设备已有发货记录，不能删除"
+                        {shipped > 0 || readOnly ? (
+                          <input type="checkbox" disabled
+                            title={readOnly ? '项目已归档，不可修改' : '该设备已有发货记录，不能删除'}
                             style={{ width: 'auto', cursor: 'not-allowed', opacity: 0.35 }} />
                         ) : (
                           <input type="checkbox" checked={!!batchDeleteSelected[item.id]}
@@ -543,10 +559,12 @@ export default function ContractDetail() {
                       <td className="col-right num">{installed || '-'}</td>
                       <td className="cell-muted cell-ellipsis" title={item.remark || ''}>{item.remark || ''}</td>
                       <td>
-                        <div className="row-actions">
-                          <button className="btn btn-sm" onClick={() => handleEditItem(item)}>编辑</button>
-                          <button className="btn btn-sm btn-danger" onClick={() => handleDeleteItem(item)}>删除</button>
-                        </div>
+                        {!readOnly && (
+                          <div className="row-actions">
+                            <button className="btn btn-sm" onClick={() => handleEditItem(item)}>编辑</button>
+                            <button className="btn btn-sm btn-danger" onClick={() => handleDeleteItem(item)}>删除</button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

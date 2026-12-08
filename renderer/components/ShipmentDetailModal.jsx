@@ -12,6 +12,7 @@ export default function ShipmentDetailModal({
   onDeleteImage,
   onOpenFile,
   onImageClick,
+  readOnly = false,
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -114,43 +115,49 @@ export default function ShipmentDetailModal({
                       className="attachment-image"
                       onClick={() => onImageClick ? onImageClick(imageAttachments, idx) : onOpenFile(img.file_path)}
                     />
-                    <button
-                      data-testid={`thumb-delete-${img.id}`}
-                      type="button"
-                      aria-label={`删除 ${img.original_name}`}
-                      onClick={() => onDeleteImage(img)}
-                      className="gallery-remove"
-                    >×</button>
+                    {!readOnly && (
+                      <button
+                        data-testid={`thumb-delete-${img.id}`}
+                        type="button"
+                        aria-label={`删除 ${img.original_name}`}
+                        onClick={() => onDeleteImage(img)}
+                        className="gallery-remove"
+                      >×</button>
+                    )}
                   </div>
                 ))}
               </div>
             ) : null}
-            <div
-              data-testid="drop-zone"
-              role="button"
-              tabIndex={0}
-              onClick={handleClickUpload}
-              onKeyDown={e => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleClickUpload();
-                }
-              }}
-              onDrop={handleDrop}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              className={`drop-zone${isDragOver ? ' is-over' : ''}`}
-            >
-              拖拽图片到此处或点击上传
-            </div>
+            {!readOnly && (
+              <div
+                data-testid="drop-zone"
+                role="button"
+                tabIndex={0}
+                onClick={handleClickUpload}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleClickUpload();
+                  }
+                }}
+                onDrop={handleDrop}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                className={`drop-zone${isDragOver ? ' is-over' : ''}`}
+              >
+                拖拽图片到此处或点击上传
+              </div>
+            )}
           </section>
         </div>
 
         <div className="modal-footer">
-          <div className="toolbar-right">
-            <button className="btn btn-primary" onClick={() => onEdit?.(shipment.id)}>编辑</button>
-            <button className="btn btn-danger" onClick={() => onDelete(shipment.id)}>删除发货记录</button>
-          </div>
+          {!readOnly && (
+            <div className="toolbar-right">
+              <button className="btn btn-primary" onClick={() => onEdit?.(shipment.id)}>编辑</button>
+              <button className="btn btn-danger" onClick={() => onDelete(shipment.id)}>删除发货记录</button>
+            </div>
+          )}
         </div>
       </div>
     </div>
