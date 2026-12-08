@@ -12,6 +12,7 @@
 
 const { query, runInTransaction, transaction } = require('./db');
 const { removePhysicalFiles } = require('./acceptanceUploadFiles');
+const { assertContractWritable, assertEntityWritable } = require('./contractGuard');
 
 const SOURCE_TYPES = ['shipment', 'installation', 'outsource'];
 
@@ -165,6 +166,7 @@ async function candidates(contractId, sourceType, uploadId) {
 
 /** 新建上传单：建单 + 建关联 + 置状态 + 建附件行（同一事务）。 */
 async function create({ contractId, sourceType, uploadDate, remark, recordIds, files }) {
+  await assertContractWritable(contractId);
   const occupied = findOccupied(sourceType, recordIds, 0);
   if (occupied.length > 0) {
     throw new Error(`记录 ${occupied.join('、')} 已被其它上传单关联`);
@@ -200,6 +202,7 @@ async function create({ contractId, sourceType, uploadDate, remark, recordIds, f
  * keepAttachmentIds 是要保留的已有附件 id；不在其中的现有附件连同物理文件一起删除。
  */
 async function update({ uploadId, uploadDate, remark, recordIds, keepAttachmentIds, addFiles }) {
+  await assertEntityWritable('acceptance_upload', uploadId);
   const [upload] = query('SELECT * FROM acceptance_uploads WHERE id = ?', [uploadId]);
   if (!upload) throw new Error('上传单不存在');
   const sourceType = upload.source_type;
@@ -260,6 +263,7 @@ async function update({ uploadId, uploadDate, remark, recordIds, keepAttachmentI
 
 /** 删除上传单：删关联 + 删附件行 + 状态回退 + 删单（同一事务）。 */
 async function remove(uploadId) {
+  await assertEntityWritable('acceptance_upload', uploadId);
   const [upload] = query('SELECT * FROM acceptance_uploads WHERE id = ?', [uploadId]);
   if (!upload) return { changes: 0 };
   const sourceType = upload.source_type;

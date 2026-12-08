@@ -13,7 +13,7 @@ function emptyLine() {
   return { category: '设备安装费', name: '', spec: '', unit: '', quantity: 0, unit_price: 0, total_price: 0, remark: '' };
 }
 
-export default function OutsourceTab({ contractId, onDataChange }) {
+export default function OutsourceTab({ contractId, onDataChange, readOnly = false }) {
   const [orders, setOrders] = useState([]);
   const [orderItems, setOrderItems] = useState({});
   const [attachmentsMap, setAttachments] = useState({});
@@ -438,7 +438,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
       <div>
         <div className="toolbar">
           <div className="toolbar-left">
-            <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>
+            {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>}
           </div>
         </div>
         <div className="empty-state"><p>暂无外协记录</p></div>
@@ -451,7 +451,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
     <div>
       <div className="toolbar">
         <div className="toolbar-left">
-          <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>
+          {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>}
         </div>
         <div className="toolbar-right">
           <button className="btn" onClick={() => { setBatchExportSelected({}); setShowBatchExportModal(true); }}
@@ -507,6 +507,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             onOpenFile={handleOpenFile}
             onImageClick={handleImageClick}
             onExportItems={() => handleExportItems(detailId)}
+            readOnly={readOnly}
           />
         );
       })()}
@@ -559,7 +560,7 @@ export default function OutsourceTab({ contractId, onDataChange }) {
             <h3 style={{ fontSize: 14, margin: 0 }}>费用明细</h3>
             <div style={{ display: 'flex', gap: 6 }}>
               <button className="btn btn-sm" onClick={handleDownloadTemplate}>下载模板</button>
-              <button className="btn btn-sm" onClick={handleImportExcel}>从Excel导入</button>
+              {!readOnly && <button className="btn btn-sm" onClick={handleImportExcel}>从Excel导入</button>}
             </div>
           </div>
           <div style={{ overflowX: 'auto', marginBottom: 8 }}>

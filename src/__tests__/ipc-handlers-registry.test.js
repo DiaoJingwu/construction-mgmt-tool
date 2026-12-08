@@ -43,6 +43,7 @@ const EXPECTED_CHANNELS = [
   // 业务域写
   'contract:list',
   'contract:create', 'contract:remove', 'contract:recalcAmount', 'contract:update',
+  'contract:setStatus',
   'contractItem:create', 'contractItem:update', 'contractItem:remove',
   'contractItem:bulkDelete', 'contractItem:bulkMarkSupplement',
   'contractItem:reorder', 'contractItem:bulkImport',
@@ -99,6 +100,17 @@ describe('R9 · IPC handler 注册表', () => {
 
     test('contract:update 字段不在白名单 → 拒绝', () => {
       expect(() => invoke('contract:update', { id: 1, fields: { evil: 1 } })).toThrow(/字段/);
+    });
+
+    test('contract:setStatus 非法状态 → 拒绝', () => {
+      expect(() => invoke('contract:setStatus', { id: 1, status: '作废' })).toThrow(/status/);
+      expect(() => invoke('contract:setStatus', { id: 1, status: '' })).toThrow(/status/);
+      expect(() => invoke('contract:setStatus', { id: 1 })).toThrow(/status/);
+    });
+
+    test('contract:setStatus 非正整数 id → 拒绝', () => {
+      expect(() => invoke('contract:setStatus', { id: 0, status: '归档' })).toThrow(/id/);
+      expect(() => invoke('contract:setStatus', { id: 'x', status: '归档' })).toThrow(/id/);
     });
 
     test('contractItem:create item 含白名单外字段 → 拒绝', () => {

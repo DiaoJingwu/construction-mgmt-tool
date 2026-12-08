@@ -9,6 +9,7 @@
  */
 
 const { query, runInTransaction, transaction } = require('./db');
+const { assertContractWritable, VALID_STATUSES } = require('./contractGuard');
 
 /**
  * 合同列表（只读）。
@@ -44,10 +45,37 @@ async function create(name) {
   });
 }
 
-/** 删除合同（子表经 FK ON DELETE CASCADE 级联删除）。 */
+/**
+ * 删除合同（子表经 FK ON DELETE CASCADE 级联删除）。
+ *
+ * 归档项目不可删除：先把项目恢复为进行中，再删。
+ */
 async function remove(id) {
+  await assertContractWritable(id);
   return transaction(async () => {
     const result = await runInTransaction('DELETE FROM contracts WHERE id = ?', [id]);
+    return { changes: result.changes };
+  });
+}
+
+/**
+ * 变更项目状态（进行中 ↔ 归档）。
+ *
+ * 这是归档项目**唯一**放行的写操作：归档后项目内一切写入都被守卫拦住，
+ * 但「恢复为进行中」必须能通过。
+ *
+ * @param {number} id 合同 id
+ * @param {'进行中'|'归档'} status 目标状态
+ */
+async function setStatus(id, status) {
+  if (!VALID_STATUSES.includes(status)) {
+    throw new Error(`非法的项目状态: ${status}`);
+  }
+  return transaction(async () => {
+    const result = await runInTransaction(
+      'UPDATE contracts SET status = ? WHERE id = ?',
+      [status, id]
+    );
     return { changes: result.changes };
   });
 }
@@ -71,6 +99,7 @@ async function recalcAmountInTx(contractId) {
 
 /** 对外入口：自带事务。 */
 async function recalcAmount(contractId) {
+  await assertContractWritable(contractId);
   return transaction(async () => ({ amount: await recalcAmountInTx(contractId) }));
 }
 
@@ -81,6 +110,7 @@ async function recalcAmount(contractId) {
  *     所以 ipc 层与本层各校验一次（纵深防御，不信任调用方）。
  */
 async function updateMetadata(id, fields) {
+  await assertContractWritable(id);
   const bad = Object.keys(fields).filter(k => !CONTRACT_METADATA_FIELDS.includes(k));
   if (bad.length > 0) {
     throw new Error(`不允许修改的合同字段: ${bad.join(', ')}`);
@@ -102,9 +132,11 @@ async function updateMetadata(id, fields) {
 
 module.exports = {
   CONTRACT_METADATA_FIELDS,
+  VALID_STATUSES,
   list,
   create,
   remove,
+  setStatus,
   recalcAmount,
   recalcAmountInTx,
   updateMetadata,

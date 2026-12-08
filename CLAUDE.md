@@ -48,7 +48,7 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ```
 主进程 src/main/   main.js · preload.js · paths.js · database.js · init.sql · updater.js
-                   ipc/（52 个 channel）· services/（8 业务域 + db.js 接缝）
+                   ipc/（53 个 channel）· services/（8 业务域 + db.js 接缝）
 渲染进程 renderer/  index.js → App.jsx(HashRouter) → AppShell(顶栏 + 侧栏 + 工作区)
                    → pages/(Dashboard, ContractDetail, ContractsPage)
                    context/ContractContext.jsx（合同列表 + 当前项目）· components/ · styles/global.css（唯一样式来源）
@@ -97,6 +97,14 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 ### 业务不变量（改数据逻辑前必看）
 
 - **安装量 ≤ 发货量**：超量只标红「超出!」提示，**不阻止保存**（设计如此，非 bug）。
+- **归档项目只读**：`contracts.status = '归档'` 的项目，一切写入被 `src/main/services/contractGuard.js` 拒绝
+  （抛「项目已归档，不可修改」）。**唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
+  - 归档判定：**仅 `'归档'` 视为归档**，其余取值（含历史遗留 `'已完成'`、空串、NULL）一律视为进行中
+    → 存量数据零改动，**不需要 v10 迁移**，`db_version` 保持 9。
+  - 闸门在 **service 层**（唯一持有写 SQL 的地方），不是只靠渲染层隐藏按钮；
+    `update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。
+  - 顶栏切换栏只列进行中项目；查看归档项目时用灰色「XXX（已归档）」`disabled` option 承接。
+  - 项目管理页归档行整行置灰，只剩「恢复」（编辑 / 删除禁用）。
 - **级联删除**：删合同 → FK 级联清掉清单 / 发货 / 安装 / 外协 / 凭据。
 - **`contract_amount` = Σ(清单项 `total_price`)，排除「合同外」项**（`is_supplement != 1`）→ 只含「普通 + 增补」。
   「合同外」合计在 Dashboard 与合同详情**单独展示**。
@@ -165,7 +173,7 @@ window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出�
 - **模块切换替身**：合同详情页没有页内 Tab 条了，场景测试里用根目录 `jest-module-nav.jsx`
   （`<ModuleNav />`）模拟左侧导航栏的切换动作（点击 → `navigate(/contract/<id>?tab=xxx)`，
   同一路由实例、不重挂载）——场景测试原有的 `fireEvent.click(screen.getByText('发货记录'))` 断言照常可用。
-- 当前：**82 套件 / 741 用例**（2026-12-08 复测全绿）。
+- 当前：**85 套件 / 774 用例**（2026-12-08 合并归档状态功能后复测全绿）。
 
 ### 状态管理
 
@@ -250,7 +258,7 @@ window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出�
   外协 Tab（图片库、拖拽上传、Excel 导入导出、关联安装记录）；合同元数据 7 字段编辑；
   两层删除确认（需键入完整合同名）。功能清单见
   [docs/architecture.md](docs/architecture.md)。
-- **仍未实现的空白项**（产品待排期，不是 bug）：日期范围筛选（B9）、合同状态切换（B7，UI 完全缺失）。
+- **仍未实现的空白项**（产品待排期，不是 bug）：日期范围筛选（B9）。
   发货 / 安装报表的「导出Excel」（B4/B5）已实现（`ShipmentReport.jsx` / `InstallReport.jsx` 的
   `handleExportExcel`）。完整清单见
   [docs/测试场景与成功标准.md](docs/测试场景与成功标准.md) §「已知的「未实现」清单」。
@@ -335,7 +343,7 @@ window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出�
   Settings → General → Features →「Allow users to download release assets without a GitHub account」。
 
 **R9 · 新增或修改 IPC handler 必须配测试**
-- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 50 个 channel 全部注册、没有 `db:run`，
+- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 53 个 channel 全部注册、没有 `db:run`，
   并对每个域给出「非法入参被拒」用例；`ipc-files-handlers.test.js` 覆盖文件 / 链接 handler 的正常与拒绝路径。
 - 红线：新增 / 修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。
   任何入参校验类改动必须有一条「拒绝」用例。

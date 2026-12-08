@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('api', {
     remove: (opts) => ipcRenderer.invoke('contract:remove', opts),
     recalcAmount: (opts) => ipcRenderer.invoke('contract:recalcAmount', opts),
     update: (opts) => ipcRenderer.invoke('contract:update', opts),
+    setStatus: (opts) => ipcRenderer.invoke('contract:setStatus', opts),
   },
 
   contractItems: {

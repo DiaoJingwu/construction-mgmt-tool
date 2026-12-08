@@ -61,6 +61,13 @@ function registerContractHandlers() {
     return contractService.recalcAmount(contractId);
   });
 
+  // 变更项目状态（进行中 ↔ 归档）——归档项目唯一放行的写操作
+  ipcMain.handle('contract:setStatus', (_event, { id, status }) => {
+    requireInt(id, 'id');
+    const s = requireEnum(status, 'status', contractService.VALID_STATUSES);
+    return contractService.setStatus(id, s);
+  });
+
   ipcMain.handle('contract:update', (_event, { id, fields }) => {
     requireInt(id, 'id');
     requireObject(fields, 'fields');

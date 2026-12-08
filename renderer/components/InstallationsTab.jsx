@@ -5,7 +5,7 @@ import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { IconAlert, IconInfo } from './Icons';
 
-export default function InstallationsTab({ contractId, items, onDataChange }) {
+export default function InstallationsTab({ contractId, items, onDataChange, readOnly = false }) {
   const [records, setRecords] = useState([]);
   const [recordItems, setRecordItems] = useState({});
   const [attachmentsMap, setAttachments] = useState({});
@@ -604,11 +604,11 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
       <div>
         <div className="toolbar">
           <div className="toolbar-left">
-            <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>
+            {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>}
           </div>
           <div className="toolbar-right">
             <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
-            <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>
+            {!readOnly && <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>}
           </div>
         </div>
         <div className="empty-state"><p>暂无安装记录</p></div>
@@ -621,11 +621,11 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
     <div>
       <div className="toolbar">
         <div className="toolbar-left">
-          <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>
+          {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>}
         </div>
         <div className="toolbar-right">
           <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
-          <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>
+          {!readOnly && <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>}
           <button className="btn" onClick={openAcceptanceExport}>📋 导出项目验收单</button>
         </div>
       </div>
@@ -672,6 +672,7 @@ export default function InstallationsTab({ contractId, items, onDataChange }) {
             onDeleteImage={handleDeleteAttachment}
             onOpenFile={handleOpenFile}
             onImageClick={handleImageClick}
+            readOnly={readOnly}
           />
         );
       })()}

@@ -17,6 +17,7 @@
  */
 
 const { query, runInTransaction, transaction } = require('./db');
+const { assertContractWritable } = require('./contractGuard');
 
 const MARKER = { REGULAR: 0, OUTSIDE_CONTRACT: 1, SUPPLEMENT: 2 };
 const VALID_MARKERS = [MARKER.REGULAR, MARKER.OUTSIDE_CONTRACT, MARKER.SUPPLEMENT];
@@ -27,6 +28,7 @@ const VALID_MARKERS = [MARKER.REGULAR, MARKER.OUTSIDE_CONTRACT, MARKER.SUPPLEMEN
  * @param {object} item { category, name, spec, unit, quantity, unit_price, remark, is_supplement, sort_order }
  */
 async function create(contractId, item) {
+  await assertContractWritable(contractId);
   return transaction(async () => {
     const marker = item.is_supplement;
     const sortOrder = item.sort_order;
@@ -48,6 +50,7 @@ async function create(contractId, item) {
  * @param {object} fields { category, name, spec, unit, quantity, unit_price, remark, is_supplement, sort_order? }
  */
 async function update(id, contractId, fields) {
+  await assertContractWritable(contractId);
   return transaction(async () => {
     const totalPrice = fields.quantity * fields.unit_price;
 
@@ -75,6 +78,7 @@ async function update(id, contractId, fields) {
  * @param {object} opts { is_supplement, sort_order } —— 渲染层已有该行信息
  */
 async function remove(id, contractId, opts = {}) {
+  await assertContractWritable(contractId);
   return transaction(async () => {
     await runInTransaction('DELETE FROM contract_items WHERE id = ?', [id]);
     if (opts.is_supplement !== undefined && opts.sort_order !== undefined) {
@@ -91,6 +95,7 @@ async function remove(id, contractId, opts = {}) {
  * 批量删除清单项，并对每个 is_supplement 分组重新分配 sort_order。
  */
 async function bulkDelete(ids, contractId) {
+  await assertContractWritable(contractId);
   if (ids.length === 0) return { changes: 0 };
 
   return transaction(async () => {
@@ -121,6 +126,7 @@ async function bulkDelete(ids, contractId) {
  * @param {number} startSortOrder 增补组内的起始 sort_order（渲染层计算）
  */
 async function bulkMarkSupplement(ids, contractId, startSortOrder) {
+  await assertContractWritable(contractId);
   if (ids.length === 0) return { changes: 0 };
 
   return transaction(async () => {
@@ -139,6 +145,7 @@ async function bulkMarkSupplement(ids, contractId, startSortOrder) {
  * 按给定顺序重排 sort_order（同一分组内）。
  */
 async function reorder(ids, contractId) {
+  await assertContractWritable(contractId);
   if (ids.length === 0) return { changes: 0 };
 
   return transaction(async () => {
@@ -155,6 +162,7 @@ async function reorder(ids, contractId) {
  * sort_order 由调用方按 is_supplement 分组算好后随 item 传入。
  */
 async function bulkImport(contractId, items) {
+  await assertContractWritable(contractId);
   if (items.length === 0) return { count: 0 };
 
   return transaction(async () => {

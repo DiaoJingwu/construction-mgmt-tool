@@ -6,9 +6,11 @@
  */
 
 const { query, runInTransaction, transaction } = require('./db');
+const { assertContractWritable, assertEntityWritable } = require('./contractGuard');
 
 /** 新建平台 + 账号 + 附件（一个事务内完成）。 */
 async function createPlatform(contractId, platform, accounts, attachments = []) {
+  await assertContractWritable(contractId);
   return transaction(async () => {
     const result = await runInTransaction(
       'INSERT INTO credential_platforms (contract_id, name, url, remark) VALUES (?, ?, ?, ?)',
@@ -44,6 +46,7 @@ async function createPlatform(contractId, platform, accounts, attachments = []) 
  * @param {Array<number>} deletedAttachmentIds 要删除的附件 id
  */
 async function updatePlatform(platformId, platform, accounts, attachments = [], deletedAttachmentIds = []) {
+  await assertEntityWritable('credential_platform', platformId);
   return transaction(async () => {
     await runInTransaction(
       'UPDATE credential_platforms SET name = ?, url = ?, remark = ? WHERE id = ?',
@@ -76,6 +79,7 @@ async function updatePlatform(platformId, platform, accounts, attachments = [], 
 
 /** 删除平台（账号与附件记录经 FK / 手动清理）。 */
 async function removePlatform(platformId) {
+  await assertEntityWritable('credential_platform', platformId);
   return transaction(async () => {
     await runInTransaction(
       "DELETE FROM attachments WHERE source_type = 'credential_platform' AND source_id = ?",
@@ -88,6 +92,7 @@ async function removePlatform(platformId) {
 
 /** 删除单个账号。 */
 async function removeAccount(accountId) {
+  await assertEntityWritable('credential_account', accountId);
   return transaction(async () => {
     const result = await runInTransaction('DELETE FROM credential_accounts WHERE id = ?', [accountId]);
     return { changes: result.changes };
@@ -100,6 +105,7 @@ async function removeAccount(accountId) {
  * @param {Array<{name,url,remark,accounts:Array<{account,password,remark}>}>} groups
  */
 async function bulkImport(contractId, groups) {
+  await assertContractWritable(contractId);
   return transaction(async () => {
     await runInTransaction('DELETE FROM credential_platforms WHERE contract_id = ?', [contractId]);
 

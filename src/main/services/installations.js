@@ -9,6 +9,7 @@
  */
 
 const { query, runInTransaction, transaction } = require('./db');
+const { assertContractWritable, assertEntityWritable } = require('./contractGuard');
 
 /**
  * 新建安装单 + 明细。
@@ -21,6 +22,7 @@ const { query, runInTransaction, transaction } = require('./db');
  * @param {Array<{item_id:number, quantity:number, position?:string}>} items
  */
 async function create(contractId, header, items) {
+  await assertContractWritable(contractId);
   return transaction(async () => {
     const result = await runInTransaction(
       'INSERT INTO installations (contract_id, record_date, customer_confirmed, remark) VALUES (?, ?, 0, ?)',
@@ -44,6 +46,7 @@ async function create(contractId, header, items) {
  * ⚠️ **不写 customer_confirmed** —— 确认状态只由验收上传单驱动。
  */
 async function update(recordId, header, items) {
+  await assertEntityWritable('installation', recordId);
   return transaction(async () => {
     await runInTransaction(
       `UPDATE installations SET record_date = ?, remark = ?,
@@ -68,6 +71,7 @@ async function update(recordId, header, items) {
  * 顺带清掉验收上传单里指向它的关联行（多态引用没有 FK，需手工清理）。
  */
 async function remove(recordId) {
+  await assertEntityWritable('installation', recordId);
   const { detachRecords } = require('./acceptanceUploads');
   await detachRecords('installation', recordId);
   return transaction(async () => {
@@ -82,6 +86,7 @@ async function remove(recordId) {
  * （这条链路是硬校验，与单条新增/编辑的"仅提示不阻断"不同。）
  */
 async function batchImport(contractId, imports) {
+  await assertContractWritable(contractId);
   return transaction(async () => {
     const installedAcc = {};
     const shippedTotalMap = {};
