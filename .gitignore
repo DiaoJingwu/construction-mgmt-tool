@@ -21,6 +21,7 @@ Thumbs.db
 *.log
 npm-debug.log*
 build-log-*.txt
+publish-log-*.txt
 
 # Test coverage
 coverage/
