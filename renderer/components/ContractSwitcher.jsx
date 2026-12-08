@@ -18,6 +18,13 @@ export default function ContractSwitcher() {
   // 当前选中的是归档项目 → 灰色不可选项
   const selectedArchived = archivedContracts.find(c => c.id === selectedId);
 
+  // 顶栏空间有限（select max-width 280px，长项目名会被截断），
+  // 用 title 兜底：鼠标悬停能看到完整项目名与归档标记。
+  const selectedActive = activeContracts.find(c => c.id === selectedId);
+  const selectedLabel = selectedArchived
+    ? `${selectedArchived.name}（已归档）`
+    : (selectedActive ? selectedActive.name : '');
+
   if (activeContracts.length === 0 && !selectedArchived) {
     // 一个项目都没有 → 「暂无项目」；有项目但全部已归档 → 「暂无进行中项目」
     const hasOnlyArchived = archivedContracts.length > 0;
@@ -37,6 +44,7 @@ export default function ContractSwitcher() {
         id="contract-switcher"
         className="switcher-select"
         value={selectedId || ''}
+        title={selectedLabel}
         onChange={e => setSelectedId(e.target.value)}
       >
         {selectedArchived && (

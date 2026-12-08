@@ -47,7 +47,11 @@ window.api.contract.create({ name })             // → { id }
 window.api.contract.remove({ id })               // → { changes }
 window.api.contract.recalcAmount({ contractId }) // → { amount }
 window.api.contract.update({ id, fields })      // fields 必须是元数据白名单内的键
+window.api.contract.setStatus({ id, status })   // status ∈ '进行中' | '归档' → { changes }
 ```
+
+> `contract.setStatus` 是**归档项目唯一放行的写操作**（归档 ↔ 恢复）。
+> 归档后该项目的其余一切写入都会被 `services/contractGuard.js` 拒绝（抛「项目已归档，不可修改」）。
 
 ### 3.2 contractItems
 
@@ -185,7 +189,7 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（p
 > 越界（`../`）直接抛错。`file.saveFile` 与 `excel.parseWorkbook` 走「会话内授权路径集合」，
 > **不要**拿 data 目录边界去卡它们。
 
-## 5. IPC 通道注册表（52 个）
+## 5. IPC 通道注册表（53 个）
 
 全部走 `ipcMain.handle`（invoke / await），**没有裸事件通道**。注册入口 `src/main/ipc/index.js`。
 
@@ -195,7 +199,7 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（p
 | `ipc/files.js` | `file:selectFiles` `file:saveFile` `file:readFile` `file:deleteFile` `dialog:selectExcel` `dialog:saveFile` `shell:openPath` `shell:openExternal` |
 | `ipc/excel.js` | `excel:parseWorkbook` `excel:generateWorkbook` `excel:generateRequisition` `excel:generateOutsourceDetail` |
 | `ipc/word.js` | `word:generateConfirmation` `word:generateAcceptance` |
-| `ipc/contracts.js` | `contract:list` `contract:create` `contract:remove` `contract:recalcAmount` `contract:update` `contractItem:create` `contractItem:update` `contractItem:remove` `contractItem:bulkDelete` `contractItem:bulkMarkSupplement` `contractItem:reorder` `contractItem:bulkImport` |
+| `ipc/contracts.js` | `contract:list` `contract:create` `contract:remove` `contract:recalcAmount` `contract:update` `contract:setStatus` `contractItem:create` `contractItem:update` `contractItem:remove` `contractItem:bulkDelete` `contractItem:bulkMarkSupplement` `contractItem:reorder` `contractItem:bulkImport` |
 | `ipc/shipments.js` | `shipment:create` `shipment:update` `shipment:remove` ``shipment:batchImport` |
 | `ipc/installations.js` | `installation:create` `installation:update` `installation:remove` ``installation:batchImport` |
 | `ipc/outsource.js` | `outsource:create` `outsource:update` `outsource:remove` |

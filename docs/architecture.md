@@ -131,6 +131,14 @@ db_version (迁移版本追踪)
 ### 5.3 关键不变量
 
 - **安装量 ≤ 发货量**：超量只标红「超出!」提示，**不阻止保存**（设计如此，非 bug）。
+- **归档项目只读**：`contracts.status = '归档'` 的项目，一切写入被
+  `src/main/services/contractGuard.js` 拒绝（抛「项目已归档，不可修改」）；
+  **唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
+  归档判定：**仅 `'归档'` 视为归档**，其余取值一律视为进行中 → 存量数据零改动，
+  **不需要 v10 迁移**（`db_version` 仍是 9）。
+  闸门放在 **service 层**（唯一持有写 SQL 的地方），渲染层隐藏按钮只是体验层；
+  `update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。
+  详见 [CLAUDE.md 业务不变量](../CLAUDE.md#业务不变量改数据逻辑前必看)。
 - **级联删除**：删合同 → FK 级联清掉清单、发货、安装、外协、凭据、验收上传单。
 - **`contract_amount` = Σ(合同清单项 `total_price`)，排除「合同外」项**（`is_supplement != 1`），
   即只含「普通 + 增补」；「合同外」合计在 Dashboard 与合同详情单独展示。
@@ -188,6 +196,13 @@ db_version (迁移版本追踪)
 - **模块可寻址**：合同详情页的 10 个模块同步到 `?tab=`。侧栏「发货验收上传 / 安装验收上传 /
   外协结算上传」是**独立模块**（`shipment-accept` / `installation-accept` / `outsource-accept`），
   各自渲染 `AcceptanceWorkbench` —— 确认单的上传与关联记录的确认状态都从这里驱动。
+- **项目归档状态（进行中 / 归档）**：
+  - 「项目管理」页行内提供「归档 / 恢复」，列表顶部有状态筛选（全部 / 进行中 / 归档）；
+    归档行整行置灰（`.row-archived`），只剩「恢复」。
+  - 顶栏切换器**只列进行中的项目**；正在查看归档项目时用灰色「XXX（已归档）」`disabled` option 承接。
+  - 归档项目详情页顶部有只读提示条（`.readonly-banner`），`readOnly` 向下传给
+    5 个 Tab + 3 个验收工作台 → 所有写入口隐藏，**查看与导出全部保留**。
+  - 真正的闸门在主进程 `services/contractGuard.js`（见 §5.3）。
 
 ## 7. 已知技术债（不阻塞使用）
 
@@ -195,5 +210,5 @@ db_version (迁移版本追踪)
 |---|---|---|
 | `src/main/ipc/excel.js`（16 KB）、`word.js`（18 KB） | 单文件偏大 | 继续加导出逻辑前按「生成器」维度拆 |
 | 无 Electron 层 E2E（Playwright / Spectron） | 迁移、`saveDb`、updater、NSIS 安装无自动化覆盖 | 改动这几段时靠人工兜底 |
-| 合同状态切换（进行中 / 已完成） | UI 完全缺失 | 产品待排期（见 QA 文档 B7） |
+| 合同状态切换（进行中 / 归档） | ✅ 已实现（2026-12-08） | 归档项目只读；见 §5.3 与 §6.1 |
 | 发货 / 安装报表「导出Excel」按钮 | 按钮可见但无 `onClick` | 产品待排期（见 QA 文档 B4 / B5） |
