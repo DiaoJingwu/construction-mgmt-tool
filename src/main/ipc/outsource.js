@@ -65,11 +65,6 @@ function registerOutsourceHandlers() {
     requireInt(orderId, 'orderId');
     return outsourceService.remove(orderId);
   });
-
-  ipcMain.handle('outsource:setSettled', (_event, { orderId, settled }) => {
-    requireInt(orderId, 'orderId');
-    return outsourceService.setSettled(orderId, !!settled);
-  });
 }
 
 module.exports = {

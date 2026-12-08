@@ -16,6 +16,7 @@ const { registerInstallationHandlers } = require('./installations');
 const { registerOutsourceHandlers } = require('./outsource');
 const { registerCredentialHandlers } = require('./credentials');
 const { registerAttachmentHandlers } = require('./attachments');
+const { registerAcceptanceUploadHandlers } = require('./acceptanceUploads');
 
 function registerIpcHandlers() {
   registerDbHandlers();
@@ -28,6 +29,7 @@ function registerIpcHandlers() {
   registerOutsourceHandlers();
   registerCredentialHandlers();
   registerAttachmentHandlers();
+  registerAcceptanceUploadHandlers();
 }
 
 module.exports = {

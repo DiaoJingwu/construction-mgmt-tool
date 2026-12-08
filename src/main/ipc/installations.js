@@ -18,7 +18,6 @@ function validateInstallationHeader(h, name) {
   requireObject(h, name);
   return {
     recordDate: requireDateString(h.recordDate, `${name}.recordDate`),
-    customerConfirmed: !!h.customerConfirmed,
     remark: optionalString(h.remark, `${name}.remark`, { max: 1000 }),
   };
 }
@@ -57,11 +56,6 @@ function registerInstallationHandlers() {
   ipcMain.handle('installation:remove', (_event, { recordId }) => {
     requireInt(recordId, 'recordId');
     return installationService.remove(recordId);
-  });
-
-  ipcMain.handle('installation:setConfirmed', (_event, { recordId, confirmed }) => {
-    requireInt(recordId, 'recordId');
-    return installationService.setConfirmed(recordId, !!confirmed);
   });
 
   ipcMain.handle('installation:batchImport', (_event, { contractId, imports }) => {

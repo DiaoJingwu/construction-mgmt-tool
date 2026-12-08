@@ -21,7 +21,6 @@ function validateShipmentHeader(h, name) {
   return {
     recordDate: requireDateString(h.recordDate, `${name}.recordDate`),
     docNo: optionalString(h.docNo, `${name}.docNo`, { max: 200 }),
-    customerConfirmed: !!h.customerConfirmed,
     deliveryDate: optionalDateString(h.deliveryDate, `${name}.deliveryDate`),
     serviceEntryDate: optionalDateString(h.serviceEntryDate, `${name}.serviceEntryDate`),
   };
@@ -72,11 +71,6 @@ function registerShipmentHandlers() {
   ipcMain.handle('shipment:remove', (_event, { shipmentId }) => {
     requireInt(shipmentId, 'shipmentId');
     return shipmentService.remove(shipmentId);
-  });
-
-  ipcMain.handle('shipment:setConfirmed', (_event, { shipmentId, confirmed }) => {
-    requireInt(shipmentId, 'shipmentId');
-    return shipmentService.setConfirmed(shipmentId, !!confirmed);
   });
 
   // 兼容旧通道名（渲染层 batchImport 已存在），加校验

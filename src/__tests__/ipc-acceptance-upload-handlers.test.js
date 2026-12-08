@@ -1,0 +1,216 @@
+/**
+ * R2 / R9 · acceptanceUpload 五个 IPC 通道
+ *
+ * 覆盖：正常路径（转发 service 的参数正确）+ 非法入参被拒。
+ * service 与文件复制在这里都被替身掉 —— service 的行为由
+ * src/__tests__/acceptance-uploads.service.test.js 单独覆盖。
+ */
+
+const mockHandlers = new Map();
+
+jest.mock('electron', () => ({
+  app: {
+    isPackaged: false,
+    getAppPath: jest.fn(() => 'C:\\fake\\app'),
+    getPath: jest.fn(() => 'C:\\fake\\exe\\app.exe'),
+  },
+  ipcMain: {
+    handle: jest.fn((channel, fn) => { mockHandlers.set(channel, fn); }),
+    on: jest.fn(),
+  },
+  dialog: {
+    showOpenDialog: jest.fn(),
+    showSaveDialog: jest.fn(),
+  },
+  shell: {
+    openPath: jest.fn(),
+    openExternal: jest.fn(),
+  },
+}));
+
+const mockService = {
+  list: jest.fn(() => Promise.resolve([])),
+  candidates: jest.fn(() => Promise.resolve([])),
+  create: jest.fn(() => Promise.resolve({ id: 1 })),
+  update: jest.fn(() => Promise.resolve({ id: 1 })),
+  remove: jest.fn(() => Promise.resolve({ changes: 1 })),
+};
+
+jest.mock('../main/services/acceptanceUploads', () => ({
+  SOURCE_TYPES: ['shipment', 'installation', 'outsource'],
+  list: (...a) => mockService.list(...a),
+  candidates: (...a) => mockService.candidates(...a),
+  create: (...a) => mockService.create(...a),
+  update: (...a) => mockService.update(...a),
+  remove: (...a) => mockService.remove(...a),
+}));
+
+const mockCopyIntoDataDir = jest.fn(() => ({
+  filePath: 'files/x.pdf',
+  fileType: 'pdf',
+  originalName: '确认单.pdf',
+}));
+const mockRemovePhysicalFiles = jest.fn();
+
+jest.mock('../main/services/acceptanceUploadFiles', () => ({
+  copyIntoDataDir: (...a) => mockCopyIntoDataDir(...a),
+  removePhysicalFiles: (...a) => mockRemovePhysicalFiles(...a),
+}));
+
+const { registerIpcHandlers } = require('../main/ipc');
+
+function invoke(channel, payload) {
+  const fn = mockHandlers.get(channel);
+  if (!fn) throw new Error(`未注册的 channel: ${channel}`);
+  return fn({}, payload);
+}
+
+beforeAll(() => {
+  registerIpcHandlers();
+});
+
+beforeEach(() => {
+  Object.values(mockService).forEach(fn => fn.mockClear());
+  mockCopyIntoDataDir.mockClear();
+  mockRemovePhysicalFiles.mockClear();
+  mockCopyIntoDataDir.mockReturnValue({
+    filePath: 'files/x.pdf', fileType: 'pdf', originalName: '确认单.pdf',
+  });
+});
+
+describe('acceptanceUpload · 通道注册', () => {
+  test('五个通道都已注册', () => {
+    ['acceptanceUpload:list', 'acceptanceUpload:candidates', 'acceptanceUpload:create',
+      'acceptanceUpload:update', 'acceptanceUpload:remove'].forEach(ch => {
+      expect(mockHandlers.has(ch)).toBe(true);
+    });
+  });
+
+  test('三个旧状态通道已移除（状态只由上传单驱动）', () => {
+    expect(mockHandlers.has('shipment:setConfirmed')).toBe(false);
+    expect(mockHandlers.has('installation:setConfirmed')).toBe(false);
+    expect(mockHandlers.has('outsource:setSettled')).toBe(false);
+  });
+});
+
+describe('acceptanceUpload · 正常路径', () => {
+  test('list 转发 contractId + sourceType', async () => {
+    await invoke('acceptanceUpload:list', { contractId: 7, sourceType: 'shipment' });
+    expect(mockService.list).toHaveBeenCalledWith(7, 'shipment');
+  });
+
+  test('candidates 转发 uploadId', async () => {
+    await invoke('acceptanceUpload:candidates', { contractId: 7, sourceType: 'installation', uploadId: 3 });
+    expect(mockService.candidates).toHaveBeenCalledWith(7, 'installation', 3);
+  });
+
+  test('create 复制文件后把 filePath 交给 service', async () => {
+    await invoke('acceptanceUpload:create', {
+      contractId: 7,
+      sourceType: 'shipment',
+      uploadDate: '2026-12-08',
+      remark: '备注',
+      recordIds: [1, 2],
+      sources: [{ path: 'C:\\tmp\\a.pdf', name: 'a.pdf' }],
+    });
+    expect(mockCopyIntoDataDir).toHaveBeenCalledWith('C:\\tmp\\a.pdf');
+    const arg = mockService.create.mock.calls[0][0];
+    expect(arg.contractId).toBe(7);
+    expect(arg.sourceType).toBe('shipment');
+    expect(arg.uploadDate).toBe('2026-12-08');
+    expect(arg.remark).toBe('备注');
+    expect(arg.recordIds).toEqual([1, 2]);
+    expect(arg.files).toEqual([{ filePath: 'files/x.pdf', fileType: 'pdf', originalName: '确认单.pdf' }]);
+  });
+
+  test('update 转发替换语义的参数', async () => {
+    await invoke('acceptanceUpload:update', {
+      uploadId: 5,
+      uploadDate: '2026-12-09',
+      remark: '',
+      recordIds: [3],
+      keepAttachmentIds: [8],
+      addSources: [],
+    });
+    const arg = mockService.update.mock.calls[0][0];
+    expect(arg.uploadId).toBe(5);
+    expect(arg.recordIds).toEqual([3]);
+    expect(arg.keepAttachmentIds).toEqual([8]);
+    expect(arg.addFiles).toEqual([]);
+  });
+
+  test('remove 转发 uploadId', async () => {
+    await invoke('acceptanceUpload:remove', { uploadId: 5 });
+    expect(mockService.remove).toHaveBeenCalledWith(5);
+  });
+
+  test('create 失败时把已复制的文件清掉', async () => {
+    mockService.create.mockRejectedValueOnce(new Error('记录已被其它上传单关联'));
+    await expect(invoke('acceptanceUpload:create', {
+      contractId: 7, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [1], sources: [{ path: 'C:\\tmp\\a.pdf', name: 'a.pdf' }],
+    })).rejects.toThrow(/已被其它上传单关联/);
+    expect(mockRemovePhysicalFiles).toHaveBeenCalledWith(['files/x.pdf']);
+  });
+});
+
+describe('acceptanceUpload · 非法入参被拒', () => {
+  test('list 缺 contractId → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:list', { sourceType: 'shipment' })).toThrow(/contractId/);
+  });
+
+  test('list sourceType 非法 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:list', { contractId: 1, sourceType: 'bogus' })).toThrow(/sourceType/);
+  });
+
+  test('candidates 缺 contractId → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:candidates', { sourceType: 'shipment' })).toThrow(/contractId/);
+  });
+
+  test('create 缺 contractId → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:create', {
+      sourceType: 'shipment', uploadDate: '2026-12-08', recordIds: [1],
+    })).toThrow(/contractId/);
+  });
+
+  test('create sourceType 非法 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:create', {
+      contractId: 1, sourceType: 'bogus', uploadDate: '2026-12-08', recordIds: [1],
+    })).toThrow(/sourceType/);
+  });
+
+  test('create recordIds 为空 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:create', {
+      contractId: 1, sourceType: 'shipment', uploadDate: '2026-12-08', recordIds: [],
+    })).toThrow(/recordIds/);
+  });
+
+  test('create uploadDate 非法 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:create', {
+      contractId: 1, sourceType: 'shipment', uploadDate: '不是日期', recordIds: [1],
+    })).toThrow(/uploadDate/);
+  });
+
+  test('create sources 里的 path 不是字符串 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:create', {
+      contractId: 1, sourceType: 'shipment', uploadDate: '2026-12-08', recordIds: [1],
+      sources: [{ path: 123 }],
+    })).toThrow(/path/);
+  });
+
+  test('update 缺 uploadId → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:update', {
+      uploadDate: '2026-12-08', recordIds: [1],
+    })).toThrow(/uploadId/);
+  });
+
+  test('update recordIds 为空 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:update', {
+      uploadId: 1, uploadDate: '2026-12-08', recordIds: [],
+    })).toThrow(/recordIds/);
+  });
+
+  test('remove 缺 uploadId → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:remove', {})).toThrow(/uploadId/);
+  });
+});

@@ -8,7 +8,14 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { getFilesDir, resolveAttachmentPathSafe } = require('../paths');
+
+// ⚠️ '../paths' 惰性加载：paths.js 在模块加载期就会 require('electron')，
+//    而 services 会被测试基座（jest-setup → jest-service-backend）在 setup 阶段
+//    加载 —— 那时测试文件自己的 electron mock 还没注册，paths 会拿到真实 electron。
+//    改成函数内 require，paths 就只在真正用到时才加载。
+function paths() {
+  return require('../paths');
+}
 
 /** 扩展名 → attachments.file_type（与 attachments.file_type 的三个枚举值对齐）。 */
 const EXT_TO_FILE_TYPE = {
@@ -39,7 +46,7 @@ function copyIntoDataDir(srcPath) {
   if (!fs.existsSync(srcPath) || !fs.statSync(srcPath).isFile()) {
     throw new Error('源文件不存在');
   }
-  const filesDir = getFilesDir();
+  const filesDir = paths().getFilesDir();
   if (!fs.existsSync(filesDir)) fs.mkdirSync(filesDir, { recursive: true });
   const ext = path.extname(srcPath).toLowerCase();
   const filename = crypto.randomUUID() + ext;
@@ -55,7 +62,7 @@ function copyIntoDataDir(srcPath) {
 function removePhysicalFiles(filePaths) {
   for (const p of filePaths || []) {
     try {
-      const abs = resolveAttachmentPathSafe(p);
+      const abs = paths().resolveAttachmentPathSafe(p);
       if (fs.existsSync(abs)) fs.unlinkSync(abs);
     } catch {
       // 路径越界或文件不存在 → 跳过

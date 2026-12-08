@@ -54,7 +54,6 @@ contextBridge.exposeInMainWorld('api', {
     create: (opts) => ipcRenderer.invoke('shipment:create', opts),
     update: (opts) => ipcRenderer.invoke('shipment:update', opts),
     remove: (opts) => ipcRenderer.invoke('shipment:remove', opts),
-    setConfirmed: (opts) => ipcRenderer.invoke('shipment:setConfirmed', opts),
     batchImport: (opts) => ipcRenderer.invoke('shipment:batchImport', opts),
   },
 
@@ -62,7 +61,6 @@ contextBridge.exposeInMainWorld('api', {
     create: (opts) => ipcRenderer.invoke('installation:create', opts),
     update: (opts) => ipcRenderer.invoke('installation:update', opts),
     remove: (opts) => ipcRenderer.invoke('installation:remove', opts),
-    setConfirmed: (opts) => ipcRenderer.invoke('installation:setConfirmed', opts),
     batchImport: (opts) => ipcRenderer.invoke('installation:batchImport', opts),
   },
 
@@ -70,7 +68,15 @@ contextBridge.exposeInMainWorld('api', {
     create: (opts) => ipcRenderer.invoke('outsource:create', opts),
     update: (opts) => ipcRenderer.invoke('outsource:update', opts),
     remove: (opts) => ipcRenderer.invoke('outsource:remove', opts),
-    setSettled: (opts) => ipcRenderer.invoke('outsource:setSettled', opts),
+  },
+
+  // 验收上传单：一张单关联多条同类型记录，状态由上传单独家驱动
+  acceptanceUpload: {
+    list: (opts) => ipcRenderer.invoke('acceptanceUpload:list', opts),
+    candidates: (opts) => ipcRenderer.invoke('acceptanceUpload:candidates', opts),
+    create: (opts) => ipcRenderer.invoke('acceptanceUpload:create', opts),
+    update: (opts) => ipcRenderer.invoke('acceptanceUpload:update', opts),
+    remove: (opts) => ipcRenderer.invoke('acceptanceUpload:remove', opts),
   },
 
   credential: {

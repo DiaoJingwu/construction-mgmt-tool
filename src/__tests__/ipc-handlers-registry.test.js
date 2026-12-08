@@ -47,10 +47,12 @@ const EXPECTED_CHANNELS = [
   'contractItem:bulkDelete', 'contractItem:bulkMarkSupplement',
   'contractItem:reorder', 'contractItem:bulkImport',
   'shipment:create', 'shipment:update', 'shipment:remove',
-  'shipment:setConfirmed', 'shipment:batchImport',
+  'shipment:batchImport',
   'installation:create', 'installation:update', 'installation:remove',
-  'installation:setConfirmed', 'installation:batchImport',
-  'outsource:create', 'outsource:update', 'outsource:remove', 'outsource:setSettled',
+  'installation:batchImport',
+  'outsource:create', 'outsource:update', 'outsource:remove',
+  'acceptanceUpload:list', 'acceptanceUpload:candidates', 'acceptanceUpload:create',
+  'acceptanceUpload:update', 'acceptanceUpload:remove',
   'credential:createPlatform', 'credential:updatePlatform',
   'credential:removePlatform', 'credential:removeAccount', 'credential:bulkImport',
   'attachment:create', 'attachment:remove', 'attachment:removeByPath', 'attachment:listBySource',
@@ -122,12 +124,20 @@ describe('R9 · IPC handler 注册表', () => {
       expect(() => invoke('shipment:create', { contractId: 1, header: {}, items: [] })).toThrow(/recordDate/);
     });
 
-    test('shipment:setConfirmed 缺 shipmentId → 拒绝', () => {
-      expect(() => invoke('shipment:setConfirmed', { confirmed: true })).toThrow(/shipmentId/);
+    test('acceptanceUpload:create 缺 contractId → 拒绝', () => {
+      expect(() => invoke('acceptanceUpload:create', {
+        sourceType: 'shipment', uploadDate: '2026-12-08', recordIds: [1],
+      })).toThrow(/contractId/);
     });
 
-    test('outsource:setSettled 缺 orderId → 拒绝', () => {
-      expect(() => invoke('outsource:setSettled', { settled: true })).toThrow(/orderId/);
+    test('acceptanceUpload:create recordIds 为空 → 拒绝', () => {
+      expect(() => invoke('acceptanceUpload:create', {
+        contractId: 1, sourceType: 'shipment', uploadDate: '2026-12-08', recordIds: [],
+      })).toThrow(/recordIds/);
+    });
+
+    test('acceptanceUpload:remove 缺 uploadId → 拒绝', () => {
+      expect(() => invoke('acceptanceUpload:remove', {})).toThrow(/uploadId/);
     });
 
     test('credential:bulkImport groups 为空 → 拒绝', () => {

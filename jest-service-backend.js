@@ -35,6 +35,7 @@ const installations = require('./src/main/services/installations');
 const outsource = require('./src/main/services/outsource');
 const credentials = require('./src/main/services/credentials');
 const attachments = require('./src/main/services/attachments');
+const acceptanceUploads = require('./src/main/services/acceptanceUploads');
 
 module.exports = {
   contracts,
@@ -44,4 +45,5 @@ module.exports = {
   outsource,
   credentials,
   attachments,
+  acceptanceUploads,
 };

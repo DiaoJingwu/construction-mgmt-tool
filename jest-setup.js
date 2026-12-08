@@ -95,7 +95,7 @@ window.api = {
 // ---------------------------------------------------------------------------
 
 const services = require('./jest-service-backend');
-const { contracts, contractItems, shipments, installations, outsource, credentials, attachments } = services;
+const { contracts, contractItems, shipments, installations, outsource, credentials, attachments, acceptanceUploads } = services;
 
 /** 写域业务 API 的默认返回值（业务语义上的"成功"形状）。 */
 const WRITE_API_DEFAULTS = {
@@ -114,17 +114,19 @@ const WRITE_API_DEFAULTS = {
   'shipment.create': { id: 1 },
   'shipment.update': { changes: 1 },
   'shipment.remove': { changes: 1 },
-  'shipment.setConfirmed': { changes: 1 },
   'shipment.batchImport': { count: 2 },
   'installation.create': { id: 1 },
   'installation.update': { changes: 1 },
   'installation.remove': { changes: 1 },
-  'installation.setConfirmed': { changes: 1 },
   'installation.batchImport': { count: 2 },
   'outsource.create': { id: 1 },
   'outsource.update': { changes: 1 },
   'outsource.remove': { changes: 1 },
-  'outsource.setSettled': { changes: 1 },
+  'acceptanceUpload.list': [],
+  'acceptanceUpload.candidates': [],
+  'acceptanceUpload.create': { id: 1 },
+  'acceptanceUpload.update': { id: 1 },
+  'acceptanceUpload.remove': { changes: 1 },
   'credential.createPlatform': { id: 1 },
   'credential.updatePlatform': { changes: 1 },
   'credential.removePlatform': { changes: 1 },
@@ -163,19 +165,23 @@ const WRITE_API_IMPLS = {
   'shipment.create': (o) => shipments.create(o.contractId, o.header, o.items),
   'shipment.update': (o) => shipments.update(o.shipmentId, o.header, o.items),
   'shipment.remove': (o) => shipments.remove(o.shipmentId),
-  'shipment.setConfirmed': (o) => shipments.setConfirmed(o.shipmentId, o.confirmed),
   'shipment.batchImport': (o) => shipments.batchImport(o.contractId, o.imports),
 
   'installation.create': (o) => installations.create(o.contractId, o.header, o.items),
   'installation.update': (o) => installations.update(o.recordId, o.header, o.items),
   'installation.remove': (o) => installations.remove(o.recordId),
-  'installation.setConfirmed': (o) => installations.setConfirmed(o.recordId, o.confirmed),
   'installation.batchImport': (o) => installations.batchImport(o.contractId, o.imports),
 
   'outsource.create': (o) => outsource.create(o.contractId, o.header, o.items),
   'outsource.update': (o) => outsource.update(o.orderId, o.header, o.items),
   'outsource.remove': (o) => outsource.remove(o.orderId),
-  'outsource.setSettled': (o) => outsource.setSettled(o.orderId, o.settled),
+
+  'acceptanceUpload.list': (o) => acceptanceUploads.list(o.contractId, o.sourceType),
+  'acceptanceUpload.candidates': (o) =>
+    acceptanceUploads.candidates(o.contractId, o.sourceType, o.uploadId),
+  'acceptanceUpload.create': (o) => acceptanceUploads.create(o),
+  'acceptanceUpload.update': (o) => acceptanceUploads.update(o),
+  'acceptanceUpload.remove': (o) => acceptanceUploads.remove(o.uploadId),
 
   'credential.createPlatform': (o) =>
     credentials.createPlatform(o.contractId, o.platform, o.accounts, o.attachments),
