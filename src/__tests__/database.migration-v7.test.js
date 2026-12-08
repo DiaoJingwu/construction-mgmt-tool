@@ -25,7 +25,7 @@ describe('Migration v7 — shipments delivery_date / service_entry_date', () => 
     runMigrations();
 
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(8);
+    expect(versions[0].max_ver).toBe(9);
 
     const tableInfo = query('PRAGMA table_info(shipments)');
     const columnNames = tableInfo.map(r => r.name);
@@ -42,7 +42,7 @@ describe('Migration v7 — shipments delivery_date / service_entry_date', () => 
     runMigrations();
 
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(8);
+    expect(versions[0].max_ver).toBe(9);
   });
 
   test('new columns default to NULL on existing rows', () => {

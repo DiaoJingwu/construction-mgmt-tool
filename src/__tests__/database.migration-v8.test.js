@@ -38,9 +38,9 @@ describe('Migration v8 — contract_amount excludes 合同外 (is_supplement = 1
     // Run the migration
     runMigrations();
 
-    // Verify version bumped to 8
+    // Verify version bumped to 9
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(8);
+    expect(versions[0].max_ver).toBe(9);
 
     // Verify contract_amount now equals 普通 + 增补 = 100 + 200 + 1000 = 1300
     // (合同外 5000 must be excluded)
@@ -122,7 +122,7 @@ describe('Migration v8 — contract_amount excludes 合同外 (is_supplement = 1
     runMigrations();
 
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(8);
+    expect(versions[0].max_ver).toBe(9);
 
     const contracts = query('SELECT * FROM contracts WHERE id = 1');
     expect(contracts[0].contract_amount).toBe(100);

@@ -139,3 +139,22 @@ CREATE TABLE IF NOT EXISTS credential_accounts (
 CREATE INDEX IF NOT EXISTS idx_credential_platforms_contract ON credential_platforms(contract_id);
 CREATE INDEX IF NOT EXISTS idx_credential_accounts_platform ON credential_accounts(platform_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_credential_account_uniq ON credential_accounts(platform_id, account);
+
+-- 验收上传单：一张单 = 一次上传动作 = 一次多记录关联
+CREATE TABLE IF NOT EXISTS acceptance_uploads (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  upload_date TEXT NOT NULL,
+  remark TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS acceptance_upload_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  upload_id INTEGER NOT NULL REFERENCES acceptance_uploads(id) ON DELETE CASCADE,
+  source_id INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_acc_items_upload ON acceptance_upload_items(upload_id);
+CREATE INDEX IF NOT EXISTS idx_acc_items_source ON acceptance_upload_items(source_id);

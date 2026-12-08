@@ -160,6 +160,64 @@ function runMigrations() {
     }
     db.run('INSERT INTO db_version (version) VALUES (8)');
   }
+
+  if (currentVersion < 9) {
+    // 验收上传单：一张单关联多条同类型记录，附件挂在单上。
+    db.run(`CREATE TABLE IF NOT EXISTS acceptance_uploads (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+      source_type TEXT NOT NULL,
+      upload_date TEXT NOT NULL,
+      remark TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    )`);
+    db.run(`CREATE TABLE IF NOT EXISTS acceptance_upload_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      upload_id INTEGER NOT NULL REFERENCES acceptance_uploads(id) ON DELETE CASCADE,
+      source_id INTEGER NOT NULL
+    )`);
+    db.run('CREATE INDEX IF NOT EXISTS idx_acc_items_upload ON acceptance_upload_items(upload_id)');
+    db.run('CREATE INDEX IF NOT EXISTS idx_acc_items_source ON acceptance_upload_items(source_id)');
+
+    // 存量确认附件收编：pdf / word 按 (source_type, source_id) 聚合成历史单据，
+    // 附件行改指向新单。图片不迁移（现场照片留在记录上）。
+    // 无附件但已确认的记录不生成单据，状态保持不变。
+    const legacy = query(
+      `SELECT a.id AS att_id, a.source_type, a.source_id, a.file_path,
+              s.contract_id AS ship_cid, s.record_date AS ship_date,
+              i.contract_id AS inst_cid, i.record_date AS inst_date,
+              o.contract_id AS outs_cid, o.order_date AS outs_date
+       FROM attachments a
+       LEFT JOIN shipments s ON a.source_type = 'shipment' AND s.id = a.source_id
+       LEFT JOIN installations i ON a.source_type = 'installation' AND i.id = a.source_id
+       LEFT JOIN outsource_orders o ON a.source_type = 'outsource' AND o.id = a.source_id
+       WHERE a.source_type IN ('shipment','installation','outsource')
+         AND a.file_type IN ('pdf','word')
+       ORDER BY a.source_type, a.source_id, a.id`
+    );
+    const groups = new Map();
+    for (const row of legacy) {
+      const key = `${row.source_type}:${row.source_id}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    for (const rows of groups.values()) {
+      const first = rows[0];
+      const contractId = first.ship_cid || first.inst_cid || first.outs_cid;
+      if (!contractId) continue; // 找不到来源记录 → 跳过，附件原地保留
+      const uploadDate = first.ship_date || first.inst_date || first.outs_date;
+      const ins = run(
+        'INSERT INTO acceptance_uploads (contract_id, source_type, upload_date, remark) VALUES (?, ?, ?, ?)',
+        [contractId, first.source_type, uploadDate || '', '历史迁移']
+      );
+      const uploadId = ins.lastInsertRowid;
+      run('INSERT INTO acceptance_upload_items (upload_id, source_id) VALUES (?, ?)', [uploadId, first.source_id]);
+      for (const row of rows) {
+        run("UPDATE attachments SET source_type = 'acceptance_upload', source_id = ? WHERE id = ?", [uploadId, row.att_id]);
+      }
+    }
+    db.run('INSERT INTO db_version (version) VALUES (9)');
+  }
 }
 
 function saveDb() {
