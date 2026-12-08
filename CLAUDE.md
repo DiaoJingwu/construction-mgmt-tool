@@ -2,263 +2,193 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+> **这是规则手册，不是变更日志。** 只写「下次写代码时看不到就会犯错」的内容，历史叙事进 git log / `docs/`。
+> 详细机制在 `docs/`：架构 [docs/architecture.md](docs/architecture.md) · 接口 [docs/api-reference.md](docs/api-reference.md) ·
+> 打包发布 [docs/release-and-distribution.md](docs/release-and-distribution.md) · 文档索引 [docs/README.md](docs/README.md)
+
 ## Project Overview
 
-智慧工地项目管理工具 — a local desktop Electron + React app for managing construction contracts, tracking shipment/installation progress, and recording outsourced labor costs. All data is stored locally in SQLite with no cloud dependency.
+智慧工地项目管理工具 — 本地桌面端 Electron + React 应用：管理施工合同、跟踪发货/安装进度、记录外协人工成本。
+数据存**本地 SQLite（sql.js）**，无云依赖、无服务端。
 
 ## Commands
 
 ```bash
-# Build all targets (main process, preload, renderer)
-npm run build
-
-# Start the app (builds then launches Electron)
-npm run start
-
-# Development mode (sets NODE_ENV=development, opens DevTools)
-npm run dev
-
-# Run all tests
-npm test
-
-# Run tests in watch mode
-npm run test:watch
-
-# Package for distribution
-npm run pack
-npm run dist
+npm run build       # 编译 main / preload / renderer
+npm run start       # 构建后启动 Electron
+npm run dev         # 开发模式（NODE_ENV=development，开 DevTools）
+npm test            # 全量单测
+npm run test:watch  # watch 模式
+npm run pack        # 仅打 unpacked 目录 → release/win-unpacked/
+npm run dist        # NSIS 安装包 → release/智慧工地项目管理工具 Setup <version>.exe
+npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CERT_PASSWORD）
 ```
 
-To run a single test file: `npx jest src/__tests__/database.test.js`
+单文件测试：`npx jest src/__tests__/database.test.js`
 
 ## Architecture
 
-### Process Model
-
-```
-┌──────────────────────────────────────────────────────┐
-│ Main Process (src/main/)                             │
-│  main.js        → Electron app lifecycle, window mgmt│
-│  preload.js     → contextBridge API (window.api)     │
-│  ipc/           → IPC 路由层：校验入参 + 转发         │
-│    ├ db.js      → 只读 SELECT 通道（关键字白名单）     │
-│    ├ files.js   → 文件/对话框/外部链接（R2+R3）        │
-│    ├ excel.js / word.js → 导出                        │
-│    └ contracts / shipments / installations /         │
-│      outsource / credentials / attachments → 业务域    │
-│  services/      → 业务函数层：唯一持有写入 SQL 的地方  │
-│    ├ db.js      → 数据库接缝（可注入测试替身）         │
-│    └ contracts / contractItems / shipments /          │
-│      installations / outsource / credentials /        │
-│      attachments                                     │
-│  database.js    → SQLite via sql.js (not native)     │
-│  paths.js       → 所有路径的唯一出口（含边界断言）     │
-│  init.sql       → Schema DDL                         │
-│  ipc-handlers.js → 已废弃的兼容 shim（转发到 ./ipc）   │
-├──────────────────────────────────────────────────────┤
-│ Renderer Process (renderer/)                         │
-│  index.js       → React entry point                  │
-│  App.jsx        → HashRouter, 2 routes               │
-│  pages/          → Dashboard, ContractDetail         │
-│  components/    → Tabs & reports                     │
-│  styles/global.css → All UI styles (single CSS file) │
-└──────────────────────────────────────────────────────┘
-```
-
-**Security**: `contextIsolation: true`, `nodeIntegration: false`. The renderer never gets `require` or direct Node access — it can only call the named APIs exposed via preload (`window.api.{db, file, dialog, excel, contract, contractItems, shipment, installation, outsource, credential, attachment, word, shell, webUtils}`). **Any change in this area must satisfy the *Electron 安全红线* section at the end of this file.**
-
-**R1 分层（R1 重构后）**：
+### 分层（R1 安全重构后的形态）
 
 | 层 | 位置 | 职责 | 渲染层能否碰 |
 |---|---|---|---|
-| 路由层 | `src/main/ipc/*` | 入参校验（R2）+ 转发 | 否 |
-| 业务层 | `src/main/services/*` | 持有全部写入 SQL，事务边界 | 否 |
+| 路由层 | `src/main/ipc/*` | 入参校验（R2）+ 转发，**不含业务 SQL** | 否 |
+| 业务层 | `src/main/services/*` | **唯一持有写入 SQL 的地方**，事务边界 | 否 |
 | 接缝 | `src/main/services/db.js` | 数据库访问接缝（生产转发真实 DB，测试注入替身） | 否 |
 | 渲染层 | `renderer/**` | 只发具名业务 API + 受限只读 SELECT | 只能调 `window.api` |
 
-- **写**：渲染层 0 处 SQL。63 处写操作全部下沉为 7 个业务域的具名函数。
-- **读**：68 处 SELECT 保留在渲染层，但主进程 `ipc/db.js` 强制关键字白名单
-  （sql.js 没有可靠只读模式，`PRAGMA query_only` 在纯 JS 移植里不生效 —— 已实测）。
-- **事务**：多表写（发货/安装/外协/凭据）现在在 services 层一个 `transaction()` 内完成，
-  失败整单回滚，不再留半截数据。
+- **写**：渲染层 **0 处写 SQL**。8 个业务域的具名函数全部下沉到 `src/main/services/`
+  （contracts / contractItems / shipments / installations / outsource / credentials / attachments /
+  acceptanceUploads），服务层内 INSERT/UPDATE/DELETE 语句共 66 处。
+- **读**：渲染层保留 75 处 SELECT，经 `window.api.db.query` 执行，主进程强制只读白名单。
+- **事务**：多表写（发货/安装/外协/凭据）在 services 层**同一个 `transaction()`** 内完成，失败整单回滚。
+- `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim（只转发到 `./ipc`），不要往里加逻辑。
 
+### 进程模型
 
-### Routes
+```
+主进程 src/main/   main.js · preload.js · paths.js · database.js · init.sql · updater.js
+                   ipc/（52 个 channel）· services/（8 业务域 + db.js 接缝）
+渲染进程 renderer/  index.js → App.jsx(HashRouter) → AppShell(顶栏 + 侧栏 + 工作区)
+                   → pages/(Dashboard, ContractDetail, ContractsPage)
+                   context/ContractContext.jsx（合同列表 + 当前项目）· components/ · styles/global.css（唯一样式来源）
+```
+
+### 路由
 
 | Path | Component | Description |
-|------|-----------|-------------|
-| `#/` | Dashboard | Project overview with stats, progress bars, recent activity |
-| `#/contract/:id` | ContractDetail | Contract detail — **modules switch via the left sidebar** (no in-page tab bar). `?tab=` selects the module, `?filter=` the upload view |
+|---|---|---|
+| `#/` | Dashboard | 项目总览：统计卡、进度条、最近动态（当前项目由 `?contractId=` 决定） |
+| `#/contracts` | ContractsPage | 项目管理：合同列表 + 新建 / 编辑 / 删除 |
+| `#/contract/:id` | ContractDetail | 合同详情（**模块由左侧导航切换**，无页内 Tab 条）；`?tab=` 指向模块，`?filter=` 指向上传视图筛选 |
 
-### Database (sql.js — NOT better-sqlite3)
+### 数据库
 
-The design doc references `better-sqlite3`, but the implementation uses **sql.js** (pure JS SQLite via Emscripten). This means:
-- No native module rebuilding needed — `sql.js` is declared as `externals` in webpack main config
-- **DB lives next to the .exe** — `<installDir>/data/db/construction.db` (portable; see *Portable data directory* below). Legacy APPDATA location `%APPDATA%/construction-mgmt-tool/db/construction.db` is migrated on first run.
-- WAL mode enabled; PRAGMA foreign_keys = ON
-- Tests use `initInMemory()` to avoid touching disk
+- **sql.js**（纯 JS SQLite via Emscripten），**不是 better-sqlite3**——设计文档写的是后者，实现换成了 sql.js。
+  好处：不需要原生模块重编译（`sql.js` 声明为 webpack `externals`）；
+  代价：**没有可靠的只读模式**（`PRAGMA query_only` 在纯 JS 移植里不生效，已实测）→ 读侧靠应用层白名单。
+- WAL 开启；`PRAGMA foreign_keys = ON`；新库吃 `init.sql` 全量 DDL，旧库走 `runMigrations()`。
+- 测试用 `initInMemory()` 避免落盘。
+- ⚠️ **sql.js 坑**：`db.export()` 会把 `last_insert_rowid()` 和 `getRowsModified()` **一起重置为 0**。
+  `run()` 里必须在 `saveDb()` **之前**取这两个值。内存库测试抓不到（`saveDb()` 是空操作），
+  要验真实落盘路径必须用临时 `dataDir` 调 `initDatabase()`。回归用例 `database.lastInsertRowid.test.js`。
 
-⚠️ **sql.js gotcha**: `db.export()` resets **both** `last_insert_rowid()` and `getRowsModified()` to 0. In `run()`, capture these values **before** calling `saveDb()`. InMemory tests never catch this because `saveDb()` is a no-op — write tests against `initDatabase()` with a temp `dataDir` to exercise the real saveDb path.
+### 数据目录（唯一出口：`src/main/paths.js`）
 
-### Portable data directory (single source: `src/main/paths.js`)
-
-All paths funnel through `paths.js` (`getInstallDir / getDataDir / getDbDir / getFilesDir / getDbPath / resolveAttachmentPath / isDataDirWritable`). Database and IPC handlers never touch `process.env.APPDATA` directly.
-
-Layout under `<installDir>/`:
+所有路径经 `paths.js`（`getInstallDir / getDataDir / getDbDir / getFilesDir / getDbPath / resolveAttachmentPath / isDataDirWritable`）；
+`database.js` 与 IPC handler **不碰** `process.env.APPDATA`。
 
 ```
-data/
+<installDir>/data/
 ├── db/construction.db [+ -wal / -shm]   ← paths.getDbPath()
-├── files/<uuid>.<ext>                   ← paths.getFilesDir() — attachments
-└── .migrated-from-appdata               ← marker (only if migrated from APPDATA)
+├── files/<uuid>.<ext>                   ← 附件
+└── .migrated-from-appdata               ← 迁移标记（仅迁移过时生成）
 ```
 
-- **Packaged app**: `installDir = dirname(app.getPath('exe'))` (so DB travels with the installer).
-- **Dev (`npm run dev`)**: `installDir = app.getAppPath()` → `<repo>/data/`, gitignored.
-- **First-run migration** (`src/main/migrate.js`, called from `main.js` before `initDatabase`): detects legacy APPDATA DB + files, copies them into the new `data/`, rewrites `attachments.file_path` to relative `files/<uuid>.<ext>`, writes the marker file. Pops a `dialog.showErrorBox` + `app.quit` on failure.
-- **Attachments in DB**: stored as **relative** paths (`files/<uuid>.<ext>`); `file.readFile / file.deleteFile / shell.openPath` IPC handlers call `resolveAttachmentPath()` to turn them into absolutes at runtime.
-- ⚠️ **Never touch `attachments.file_path` raw.** A relative path silently resolves against `process.cwd()` in the main process (which is *not* the data dir in a packaged app) and against the page origin in the renderer — both work in `npm run dev` (cwd = repo = installDir) and both break in the installed build.
-  - Main process: always `resolveAttachmentPath(file_path)` before any `fs.*` / `shell.openPath` call.
-  - Renderer: never `<img src={'file:///' + file_path}>`. Use `renderer/components/AttachmentImage.jsx`, which loads via `window.api.file.readFile` → base64 data URL (same pattern as `ShipmentCard` / `InstallationCard` thumbnails and `ImageViewer`).
-  - Regression tests: `src/__tests__/word-export-attachment-paths.test.js`, `src/__tests__/detail-modal-image-paths.test.jsx`.
-- **Write-probe**: `database.initDatabase()` calls `isDataDirWritable()` before opening; surfaces `dialog.showErrorBox` + `app.quit` if the install dir is read-only (e.g. installed under `C:\Program Files\`).
+- 打包后 `installDir = dirname(app.getPath('exe'))`；开发模式 = `app.getAppPath()` → 仓库根 `data/`（gitignored）。
+- 首次启动迁移 `src/main/migrate.js`（`main.js` 里 `initDatabase` 之前调用）：检测旧
+  `%APPDATA%/construction-mgmt-tool/` → 弹模态询问「迁移 / 跳过」→ 复制库与附件 →
+  把 `attachments.file_path` 改写成相对路径 → 写标记；失败回滚 `data/` 并抛错。
+- 写探针：`initDatabase()` 先 `isDataDirWritable()`，安装目录只读时弹错误框并退出。
+- ⚠️ **附件路径是相对路径**（`files/<uuid>.<ext>`）。主进程做任何 `fs.*` / `shell.openPath` 前必须先
+  `resolveAttachmentPath(file_path)`；渲染层**不能**用 `<img src={'file:///' + file_path}>`，
+  要用 `renderer/components/AttachmentImage.jsx`（走 `window.api.file.readFile` 取 base64）。
 
-### Data Model (9 tables)
+### 业务不变量（改数据逻辑前必看）
 
-```
-contracts ──→ contract_items
-contracts ──→ shipments ──→ shipment_items ──→ contract_items
-contracts ──→ installations ──→ installation_items ──→ contract_items
-contracts ──→ outsource_orders (is_settled) ──→ outsource_items (remark)
-attachments (polymorphic: source_type + source_id, used by shipments/installations/outsource)
-db_version (migration tracking)
-```
+- **安装量 ≤ 发货量**：超量只标红「超出!」提示，**不阻止保存**（设计如此，非 bug）。
+- **级联删除**：删合同 → FK 级联清掉清单 / 发货 / 安装 / 外协 / 凭据。
+- **`contract_amount` = Σ(清单项 `total_price`)，排除「合同外」项**（`is_supplement != 1`）→ 只含「普通 + 增补」。
+  「合同外」合计在 Dashboard 与合同详情**单独展示**。
+- **`is_supplement` 三态**：`0` 普通 / `1` 合同外（蓝底 `#e3f2fd`，前缀「外:」）/ `2` 增补（黄底 `#fffde7`，前缀「补:」）。
+  排序恒为 `ORDER BY CASE is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END, sort_order, id`；
+  `sort_order` 按组内各自连续编号，界面用 `idx+1` 跨组连续显示；
+  由 `1→2`（外转补）时要重算 `sort_order`，排到已有增补项之后。
+- **发货 90% 报警**：发货产值（含合同外）≥ 合同金额（不含合同外）的 90% 时三处标红
+  （Dashboard 合同金额卡 / 发货进度条 / 合同详情页脚已发货单元格）。
+  阈值常量：`renderer/utils/threshold.js` 的 `SHIPMENT_ALARM_THRESHOLD = 0.9`。
+- **确认状态只由验收上传单驱动**：`shipments.customer_confirmed` / `installations.customer_confirmed` /
+  `outsource_orders.is_settled` 只能被 `services/acceptanceUploads.js` 写。
+  建单置 1，删单 / 移除关联回退 0；新建记录恒为 0。
+  `shipments.update` / `installations.update` 的 SQL **不写** `customer_confirmed`
+  （早前写表单值，勾选框下线后会把已确认记录清零）。
+- **一条记录同时只能被一张验收上传单关联**：service 层校验。
+  `acceptance_upload_items.source_id` 是多态引用（三张主表 id 空间重叠），
+  按 `source_id` 查关联的 SQL **必须** join `acceptance_uploads` 并限定 `au.source_type`。
 
-Key invariants:
-- **Install ≤ Ship**: Installation quantity cannot exceed shipped quantity (warning on violation)
-- **Cascade delete**: Deleting a contract cascades to all child records via FK
-- **contract_amount** is auto-calculated as Σ(contract_items.total_price) **excluding 合同外 items** (`is_supplement != 1`). It reflects the contract scope only (普通 + 增补). 合同外 total is shown separately in Dashboard/ContractDetail — see "Outside-contract total display" below.
-- **Item markers** (is_supplement) are three-state: 0=regular, 1=outside-contract (合同外, blue bg `#e3f2fd`, "外:" prefix), 2=supplement (增补, yellow bg `#fffde7`, "补:" prefix). Always grouped in `ORDER BY CASE is_supplement WHEN 0 THEN 0 WHEN 2 THEN 1 WHEN 1 THEN 2 END, sort_order, id` (regular first, supplement second, outside-contract last). sort_order is per-group (regular 1..N, supplement 1..M, outside-contract 1..K). Display uses `idx+1` for consecutive numbering across the flat list. When is_supplement changes from 1→2 (外转补), sort_order is recalculated to go after existing supplement items.
+### 数据库迁移
 
-### Database Migrations
+`database.js` 的 `runMigrations()` 按 `db_version` 表逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 9**。
 
-`database.js` has a `runMigrations()` function called on existing DBs (new DBs get full `init.sql`). Migrations are version-tracked via `db_version` table and guarded by `PRAGMA table_info` column-exists checks. Current version: 8.
+- v1 基础 schema（`init.sql`）｜v2 `outsource_items.remark` + `outsource_orders.is_settled`
+- v3 7 个合同元数据列（`contract_no`/`party_a`/`party_b`/`signing_date`/`start_date`/`end_date`/`acceptance_standard`）
+- v4 旧 `is_supplement=1` 语义改为「合同外」，「增补」值迁到 `2`
+- v5 `outsource_orders.installation_id` 外键 + 唯一索引（外协单关联安装记录）
+- v6 `credential_platforms` + `credential_accounts`｜v7 `shipments.delivery_date` + `shipments.service_entry_date`
+- v8 重算 `contracts.contract_amount`，排除「合同外」项
+- v9 `acceptance_uploads` + `acceptance_upload_items`；存量确认附件（pdf/word）收编为历史单据
 
-- **v1** — base schema (`init.sql`).
-- **v2** — `outsource_items.remark` + `outsource_orders.is_settled`.
-- **v3** — 7 contract metadata columns (`contract_no`, `party_a`, `party_b`, `signing_date`, `start_date`, `end_date`, `acceptance_standard`).
-- **v4** — converts old `is_supplement=1` (which used to mean "supplement") to free value `1` for the new "合同外" marker; the supplement value shifts to `2`.
-- **v5** — `outsource_orders.installation_id` FK with UNIQUE INDEX, linking outsource orders to installations with `ON DELETE SET NULL`.
-- **v6** — `credential_platforms` + `credential_accounts` tables for the Credentials tab.
-- **v7** — `shipments.delivery_date` + `shipments.service_entry_date`.
-- **v8** — recalculates `contracts.contract_amount` for existing contracts to exclude `is_supplement = 1` (合同外) items.
+> ⚠️ **新增表必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移（`database.js` 的 `initDatabase()`）。
 
-### Preload API (`window.api`)
+> 共 **14 张表**（含 `db_version`）。完整表结构见 [docs/architecture.md §5](docs/architecture.md)。
 
-R1 重构后：**没有通用写通道**。`db.run` 已移除，写操作全部走具名业务 API。
+### Preload API
+
+**没有通用写通道**（`window.api.db.run` 已移除）。写操作一律走 8 个业务域的具名 API，参数是单个对象。
 
 ```js
-// —— 读（受限：主进程强制 SELECT 白名单，见 src/main/ipc/db.js）——
-window.api.db.query(sql, params)              // SELECT → rows array
-
-// —— 写（7 个业务域，参数为单个对象）——
-window.api.contract.create({ name })           // → { id }
-window.api.contract.remove({ id })             // → { changes }
-window.api.contract.recalcAmount({ contractId })// → { amount }
-window.api.contract.update({ id, fields })    // fields 必须是元数据白名单内的键
-
-window.api.contractItems.create({ contractId, item })
-window.api.contractItems.update({ id, contractId, fields })
-window.api.contractItems.remove({ id, contractId, is_supplement, sort_order })
-window.api.contractItems.bulkDelete({ ids, contractId })
-window.api.contractItems.bulkMarkSupplement({ ids, contractId, startSortOrder })
-window.api.contractItems.reorder({ ids, contractId })
-window.api.contractItems.bulkImport({ contractId, items })
-
-window.api.shipment.create({ contractId, header, items })
-window.api.shipment.update({ shipmentId, header, items })
-window.api.shipment.remove({ shipmentId })
-window.api.shipment.setConfirmed({ shipmentId, confirmed })
-window.api.shipment.batchImport({ contractId, imports })
-
-window.api.installation.create/update/remove/setConfirmed/batchImport  // 同上，id 字段为 recordId
-
-window.api.outsource.create({ contractId, header, items })
-window.api.outsource.update({ orderId, header, items })
-window.api.outsource.remove({ orderId })
-window.api.outsource.setSettled({ orderId, settled })
-
-window.api.credential.createPlatform({ contractId, platform, accounts, attachments })
-window.api.credential.updatePlatform({ platformId, platform, accounts, attachments, deletedAttachmentIds })
-window.api.credential.removePlatform({ platformId })
-window.api.credential.removeAccount({ accountId })
-window.api.credential.bulkImport({ contractId, groups })
-
-window.api.attachment.create({ sourceType, sourceId, fileType, filePath, originalName })
-window.api.attachment.remove({ id })
-window.api.attachment.removeByPath({ sourceType, sourceId, filePath })
-window.api.attachment.listBySource({ sourceType, sourceId })
-
-// —— 文件 / 对话框 / 导出 / 系统 ——
-window.api.file.selectFiles(type)         // 'image' | 'pdf' | 'document' | 'all' → file paths
-window.api.file.saveFile(src)             // copy to <installDir>/data/files/<uuid>.<ext> → RELATIVE path "files/<uuid>.<ext>" (DB-storable)
-window.api.file.readFile(path)            // accept RELATIVE or absolute; resolves via paths.js → { data: base64, ext }
-window.api.file.deleteFile(path)          // accept RELATIVE or absolute; resolves via paths.js
-window.api.dialog.selectExcel()           // → file path or null
-window.api.dialog.saveFile(opts)          // { data: base64, defaultName, filters } → saved path
-window.api.excel.generateWorkbook(opts)   // { sheets, defaultName } → saved path
-window.api.excel.parseWorkbook(filePath)  // → 2D array
-window.api.excel.generateRequisition(opts)// { shipmentId, contractId } → saved path (请购单)
-window.api.excel.generateOutsourceDetail(opts) // { orderId, contractId } → saved path (外协明细)
-window.api.word.generateConfirmation(opts)// { shipmentIds, contractId } → saved path (到货确认单)
-window.api.word.generateAcceptance(opts)  // { installationIds, contractId } → saved path (项目验收单)
-window.api.shell.openPath(filePath)       // 附件（data 内）或本会话导出的文件
-window.api.shell.openExternal(url)        // 仅 http / https
-window.api.webUtils.getPathForFile(file)  // 拖拽路径（同步在 preload 内授权给主进程）
+window.api.db.query(sql, params)              // 读：受限 SELECT → rows
+window.api.contract.list()                     // 读：合同列表（created_at 倒序）——全应用唯一加载合同列表处
+window.api.<域>.create / update / remove / …   // 写：8 个业务域
+window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出、系统
 ```
 
-### Webpack Config
+完整接口清单 + **50 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**。
+改 preload 或新增 handler 时**必须同步更新那份文档**（R9）。
 
-Single `webpack.config.js` exports an array of **3 configs**:
-1. **mainConfig** — target `electron-main`, entry `src/main/main.js`
-2. **preloadConfig** — target `electron-preload`, entry `src/main/preload.js`
-3. **rendererConfig** — target `web`, entry `renderer/index.js`, outputs to `dist/renderer/`
+### Webpack
 
-### Testing
+`webpack.config.js` 导出 **3 个 config**：`mainConfig`（electron-main）/ `preloadConfig`（electron-preload）/
+`rendererConfig`（web → `dist/renderer/`）。`sql.js` 与 `electron-updater` 是 `externals`，不打进 bundle。
 
-- Jest with `testEnvironment: 'node'`
-- `@testing-library/jest-dom` set up in `setupFilesAfterEnv`
-- CSS imports mapped via `identity-obj-proxy`
-- Test files live in `src/__tests__/` (NOT colocated)
+### 测试
 
-**service-backed 测试基座**（R1 重构后）：
-
-- `jest-setup.js` 造出完整的 `window.api` 替身：
-  - `db.query` / `db.run` 是 **SQL 落点**（mock），`db.run` 带 **R1 守卫**：
-    调用栈里出现 `renderer/` 且没有 `src/main/services/` 就抛错 —— 渲染层直连写库会当场炸掉。
-  - 七组业务域 API 的**默认实现直连真实 service**（`jest-service-backend.js`），
-    所以「渲染层发了什么业务调用 → service 发了什么 SQL」整条链都被覆盖。
-- `jest-service-backend.js` 通过 `src/main/services/db.js` 这个接缝注入 SQL 落点替身
-  （**不用 `jest.mock('../database')`** —— 那会污染 `database.test.js` 等真库用例）。
-- 所有 mock 都是「可复位」的：`mockReset()` 会自动恢复默认实现
-  （Jest 30 的 `mockReset()` 会把实现整个清掉，不还原 `jest.fn(impl)` 的初始实现）。
-- `global.resetWriteMocks()` 复位全部业务域 mock；`global.writeApiMock('contract.create')` 取 mock。
+- Jest，`testEnvironment: 'node'`；`@testing-library/jest-dom` 在 `setupFilesAfterEnv`；CSS 走 `identity-obj-proxy`。
+- 测试文件在 `src/__tests__/`（**不与源码同目录**）。
+- **service-backed 基座**：`jest-setup.js` 造出完整 `window.api` 替身；7 组业务域 API 的默认实现
+  **直连真实 service**（`jest-service-backend.js`），所以「渲染层发了什么业务调用 → service 发了什么 SQL」整条链都被覆盖。
+- SQL 落点在 `src/main/services/db.js` 这个接缝注入替身，**不用 `jest.mock('../database')`**
+  （那会污染 `database.test.js` 等真库用例）。
+- `db.run` 落点带 **R1 守卫**：调用栈里出现 `renderer/` 且没有 `src/main/services/` 就抛错——渲染层直连写库当场炸。
+- 所有 mock 可复位（`mockReset()` 会恢复默认实现）；`global.resetWriteMocks()` 复位全部业务域 mock，
+  `global.writeApiMock('contract.create')` 取 mock。
 - **模块切换替身**：合同详情页没有页内 Tab 条了，场景测试里用根目录 `jest-module-nav.jsx`
   （`<ModuleNav />`）模拟左侧导航栏的切换动作（点击 → `navigate(/contract/<id>?tab=xxx)`，
   同一路由实例、不重挂载）——场景测试原有的 `fireEvent.click(screen.getByText('发货记录'))` 断言照常可用。
+- 当前：**81 套件 / 733 用例**（2026-12-08 复测全绿）。
 
+### 状态管理
 
-### State Management
-
-No Redux or external state library. Each component manages its own state via `useState`/`useCallback`. Parent-child communication uses prop callbacks (`onDataChange`) to trigger parent reloads.
+无 Redux / 状态库。各组件自己 `useState` / `useCallback`；父子通信靠 `onDataChange` 回调触发父级重载。
+**跨组件共享的只有「合同上下文」**：`renderer/context/ContractContext.jsx`（由 `AppShell` 提供）持有
+合同列表、当前项目 id（与 URL `?contractId=` 双向同步）、列表刷新。页面自身的数据仍各自 `useState`。
 
 ### UI 层约定（设计令牌 + 图标）
 
-- **样式唯一来源是 `renderer/styles/global.css`**：所有颜色/间距/圆角/阴影/动效都走 `:root` 里的 CSS 变量（`--color-primary`、`--space-2`、`--radius-md`、`--duration-base`…）。**新增样式不要写新的裸 hex**，先找语义令牌；确实没有再在 `:root` 加一个。
-- **风格定位**：Data-Dense Dashboard（数据密集型仪表盘）。主色 `#1e40af` 深蓝 + `#d97706` 琥珀强调，页面底 `#f1f5f9`、卡片白底 + 1px 边框 + 极淡阴影。
-- **字体**：纯系统栈（`-apple-system / Segoe UI / PingFang SC / Microsoft YaHei`）。**不要引 Google Fonts**——会违反 CSP 红线 R6（`default-src 'self'`）且离线不可用。
-- **可访问性基线**：正文与辅助文字对比度 ≥ 4.5:1（辅助色用 `--color-text-muted` `#475569`，不要用 `#888/#999`）；所有可交互元素有 `:focus-visible` 焦点环；`prefers-reduced-motion` 下自动关闭动画。
-- **弹窗关闭规则（2026-12-04 起）**：`.modal-overlay` **不得挂 `onClick`**——点蒙版/空白区域一律不关闭弹窗，避免误触丢失未保存的表单数据。唯一关闭入口是弹窗头部的 ✕ 按钮（`.modal-close` / `btn btn-sm`）。`.modal-content` 上的 `onClick={e => e.stopPropagation()}` 保留作为祖先点击的兜底防护。⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭（灯箱，无表单数据）。⚠️ 记录详情弹窗（发货 / 安装 / 外协）**页脚不再有「关闭」按钮**——同一弹窗只允许一个关闭入口。
+- **样式唯一来源是 `renderer/styles/global.css`**：颜色/间距/圆角/阴影/动效都走 `:root` 的 CSS 变量
+  （`--color-primary`、`--space-2`、`--radius-md`、`--duration-base`…）。**新增样式不要写新的裸 hex**，
+  先找语义令牌；确实没有再在 `:root` 加一个。
+- **风格定位**：Data-Dense Dashboard。主色 `#1e40af` 深蓝 + `#d97706` 琥珀强调，页面底 `#f1f5f9`、
+  卡片白底 + 1px 边框 + 极淡阴影。
+- **字体**：纯系统栈（`-apple-system / Segoe UI / PingFang SC / Microsoft YaHei`）。
+  **不要引 Google Fonts**——违反 CSP 红线 R6（`default-src 'self'`）且离线不可用。
+- **可访问性**：正文与辅助文字对比度 ≥ 4.5:1（辅助色用 `--color-text-muted` `#475569`，不要用 `#888/#999`）；
+  所有可交互元素有 `:focus-visible` 焦点环；`prefers-reduced-motion` 下自动关动画。
+- **弹窗关闭规则**：`.modal-overlay` **不得挂 `onClick`**——点蒙版/空白区域一律不关闭弹窗，
+  避免误触丢失未保存的表单数据。唯一关闭入口是弹窗头部的 ✕ 按钮（`.modal-close` / `btn btn-sm`）；
+  `.modal-content` 上的 `onClick={e => e.stopPropagation()}` 保留作兜底。
+  ⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭（灯箱，无表单数据）。
+  ⚠️ 记录详情弹窗（发货 / 安装 / 外协）**页脚不再有「关闭」按钮**——同一弹窗只允许一个关闭入口。
 - **按钮入口收敛**（2026-12-07 定稿，改动前先读这段）：
   - 同一功能全站**只保留一个主入口**；每个页面/区域**最多一个 `btn-primary`**；次要操作保持描边按钮（不做文字化）。
   - **导航入口唯一 = 左侧导航栏**：顶栏放品牌名 + 项目切换器，侧栏放全部模块入口。
@@ -272,179 +202,137 @@ No Redux or external state library. Each component manages its own state via `us
   - 合同详情页**不再有**「编辑项目信息」「删除项目」「返回总览」「查看项目详情」「导出项目报表」——
     前两个收敛到项目管理页行内，后两个与侧栏/顶栏重复。
   - ⚠️ 外协 Tab 空状态**不要**再放「导出外协明细表」——它原先是恒 `disabled` 的死按钮。
-- **侧栏视觉约定**：菜单项用 `grid-template-columns: auto 1fr auto`（图标列固定 → 文字左对齐，分组标题不再被顶到中间）；
-  选中态 = 左侧 3px 高亮条 + 淡蓝底（**不是**整块实心蓝）；子项缩进 + 左侧 1px 引导线；
-  三段分隔线（概览与清单 │ 业务数据 │ 工具与项目）；深底上的焦点环用 `--color-sidebar-active-bar`（全局蓝环在深底上看不见）。
-- **图标**：`renderer/components/Icons.jsx` 提供统一内联 SVG（1.5px 描边、`currentColor`）。**不要用 emoji 当结构性图标**。⚠️ 但带 emoji 的**按钮文案是测试钉死的**（`📋 请购单` / `📋 导出到货确认单` / `📋 导出项目验收单` / `📥 下载模板` / `📤 从Excel导入` / `💰 确认结算` / `✕` 关闭按钮），**不要动这些文案**。
+  - **确认单上传入口唯一 = 验收上传工作台**（2026-12-08）：发货 / 安装 / 外协的详情弹窗里
+    **没有**「上传确认单」「确认结算」按钮，也**没有**「客户已确认」勾选框；
+    全部收敛到侧栏「发货验收上传 / 安装验收上传 / 外协结算上传」三个独立模块
+    （`?tab=shipment-accept` / `installation-accept` / `outsource-accept`）。
+    ⚠️ 但三个弹窗的**图片库**（现场照片，按单条记录上传）保留不动。
+- **图标**：`renderer/components/Icons.jsx` 提供统一内联 SVG（1.5px 描边、`currentColor`）。
+  **不要用 emoji 当结构性图标**。⚠️ 但带 emoji 的**按钮文案是测试钉死的**
+  （`📋 请购单` / `📋 导出到货确认单` / `📋 导出项目验收单` / `📥 下载模板` / `📤 从Excel导入` /
+  `📋 新建验收上传单` / `✕` 关闭按钮），**不要动这些文案**。
+  （`💰 确认结算` 已随确认入口收敛删除。）
 - ⚠️ **被测试钉死、必须保留行内 style 的位置**（改成 class 会挂测试）：
   - Dashboard 进度条填充 div：行内 `width` + `background`（绿 `#2e7d32` / 橙 `#e65100`）——`scenario-2.7` 按 `div[style]` 含 `width:` 与 `background:` 过滤。
   - 清单行 `<tr>` 的行内 `background: #fffde7`（增补）、`<span>` 的行内 `color: #f57f17`（`补:` 前缀）——`scenario-3.6`。
   - 安装超量的「超出!」行内 `color: #c62828`——`scenario-5.3`。
   - `tag-green` / `tag-orange` / `tag-gray` 类名必须保留（颜色可改）——`scenario-2.8`。
-- 常用语义类：`.card` `.toolbar` `.toolbar-left` `.stat-card` `.modal-content` `.modal-body` `.modal-footer` `.form-actions`（弹窗底部吸底）`.table-wrap` `.matrix-table` `.record-card` `.detail-table` `.drop-zone` `.num`（右对齐 + 等宽数字）`.col-right` `.col-check` `.cell-muted`。
+- 常用语义类：`.card` `.toolbar` `.toolbar-left` `.stat-card` `.modal-content` `.modal-body` `.modal-footer`
+  `.form-actions`（弹窗底部吸底）`.table-wrap` `.matrix-table` `.record-card` `.detail-table` `.drop-zone`
+  `.num`（右对齐 + 等宽数字）`.col-right` `.col-check` `.cell-muted`。
+- **外壳结构**（`renderer/components/AppShell.jsx`，页面都渲染在 `.workspace` 里）：
+  - `.app` 整窗 flex 竖排；`.app-topbar` 通栏顶栏（品牌名 + 项目切换器 `.switcher-select`）；
+    `.app-body` 横排；`.sidebar` 深色 220px 固定（业务模块树 `.sidebar-item` / `.sidebar-item.sub` /
+    `.sidebar-group-toggle` / `.sidebar-subgroup` / `.sidebar-sep`）；`.workspace` 纵向滚动容器；
+    `.page-content` 内容区 padding。**没有页眉条**——页面直接从内容区开始。
+  - 纵向滚动在 `.workspace` 里（不再是 window）；表格横向滚动仍靠 `.table-wrap` / `.matrix-wrap`。
+  - 侧栏深色令牌：`--color-sidebar-bg` `--color-sidebar-text` `--color-sidebar-text-muted`
+    `--color-sidebar-hover-bg` `--color-sidebar-active-soft` `--color-sidebar-active-bar`
+    `--color-sidebar-border` `--color-topbar-border`。
+  - 侧栏视觉：菜单项用 `grid-template-columns: auto 1fr auto`（图标列固定 → 文字左对齐，分组标题不再被顶到中间）；
+    选中态 = 左侧 3px 高亮条（`::before`）+ 淡蓝底，**不是**整块实心蓝；子项缩进 + 左侧 1px 引导线；
+    深底上的焦点环用 `--color-sidebar-active-bar`（全局蓝环在深底上看不见）。
+- ⚠️ **合同详情页内不许出现原生 `<select>`**：`scenario-3.6` 断言页内 `combobox` 唯一、
+  `scenario-6.4` 断言 `combobox` 数量为 2。合同切换器只在顶栏（`ContractSwitcher`），
+  空列表时**不渲染 select**（渲染「暂无项目」占位）——`scenario-1.1` 断言全应用无 combobox。
 
-### Feature Implementation Status
+### 功能现状与已知空白
 
-Working:
-- Contract item list — Excel import (scenario 3.7) and Excel export (scenario 3.8)
-- ShipmentsTab — cards show device names×quantities (e.g. 摄像头×4、交换机×2) and up to 4 image thumbnails; detail-modal with in-app ImageViewer (replaces OS viewer for images), PDF upload, customer confirmation; per-card 请购单 (Excel) export; toolbar 导出到货确认单 (Word) with multi-select
-- InstallationsTab — same card device names + thumbnails + in-app ImageViewer pattern as ShipmentsTab; toolbar 导出项目验收单 (Word) with multi-select
-- ImageViewer component — reusable lightbox loads images as base64 via `readFile`, supports arrow key nav, preloads adjacent, Escape/backdrop close
-- OutsourceTab — card+detail-modal with image gallery (click & drag-drop), PDF upload, settlement toggle, Excel import/export from detail modal; optional installation record linking (one-to-one via UNIQUE INDEX) with device summary in card and detail modal, install selector modal for picking unlinked installations
-- Contract metadata editing — 7-field modal (contract_no, party_a, party_b, signing_date, start_date, end_date, acceptance_standard)
-- Two-layer delete confirmation — requires typing full contract name to delete
-- Database migrations — `runMigrations()` in database.js handles schema evolution (current v8)
-- **Portable data dir + first-run APPDATA→installDir migration** (`src/main/paths.js` + `src/main/migrate.js`, see *Portable data directory* above). Tested by `src/__tests__/paths.test.js` and `src/__tests__/migrate.test.js`.
-- **NSIS installer + GitHub Release distribution** — `npm run dist` produces `release/智慧工地项目管理工具 Setup 1.0.0.exe` (~113 MB). NSIS: `oneClick:false`, `perMachine:false`, default install to `D:\智慧工地项目管理工具`, fallback `${USERPROFILE}\智慧工地项目管理工具`. Publishing target: **public** repo `DiaoJingwu/construction-mgmt-tool`, first release `v1.0.0` (see *Installer & Distribution* below).
-- **Outside-contract total display** — Dashboard shows two stat cards side-by-side: "合同金额 (不含合同外)" (= `contracts.contract_amount`) and "合同总额 (含合同外)" (= Σ all items, runtime-computed). ContractDetail items-tab footer has 3 rows: 合同内小计 (普通+增补) / 合同外小计 (blue text/bg matching marker color) / 总计. Constants in `renderer/utils/threshold.js` (`SHIPMENT_ALARM_THRESHOLD = 0.9`).
-- **Shipment 90% alarm** — When 发货产值 (includes 合同外) ≥ 90% of 合同金额 (excludes 合同外), three locations show red alarm: Dashboard 合同金额 card (red value + ⚠️), Dashboard 发货进度 bar (red fill + "⚠️ 已达 X%"), ContractDetail footer 合同内小计行 已发货 cell (red + ⚠️ prefix).
-- **R1 安全重构（2026-12-04）** — 写操作整体下沉主进程（`src/main/services/` + `src/main/ipc/`），渲染层零写通道、读通道受限只读；多表写改为单事务（失败整单回滚，修复场景 11.3 的部分写入缺陷）。详见本文件 *Electron 安全红线* R1–R9 与 `docs/重构说明-R1安全重构.md`。
+- 已实现：合同清单 Excel 导入/导出；发货 / 安装 Tab（卡片 + 明细弹窗 + 应用内 ImageViewer + 图片库 +
+  请购单 / 到货确认单 / 项目验收单导出）；**验收上传工作台**（发货 / 安装 / 外协三个独立模块：
+  一张上传单关联多条同类型记录、一次上传确认单、自动汇总关联金额与日期、独家驱动记录的确认 / 结算状态）；
+  外协 Tab（图片库、拖拽上传、Excel 导入导出、关联安装记录）；合同元数据 7 字段编辑；
+  两层删除确认（需键入完整合同名）。功能清单见
+  [docs/architecture.md](docs/architecture.md)。
+- **仍未实现的空白项**（产品待排期，不是 bug）：日期范围筛选（B9）、合同状态切换（B7，UI 完全缺失）。
+  发货 / 安装报表的「导出Excel」（B4/B5）已实现（`ShipmentReport.jsx` / `InstallReport.jsx` 的
+  `handleExportExcel`）。完整清单见
+  [docs/测试场景与成功标准.md](docs/测试场景与成功标准.md) §「已知的「未实现」清单」。
 
-Stub (see `docs/测试场景与成功标准.md` §"已知的「未实现」清单"):
-- Date range filtering on records (B9)
-- Contract status switching (进行中/已完成) — UI entirely missing (B7)
+### 打包与分发（踩坑警示）
 
-Note: ShipmentReport / InstallReport "导出Excel" (B4, B5) is **implemented** (`handleExportExcel`) — 2026-12-07.
-
-Design choice (not a bug):
-- Installation > Shipped quantity: shows red "超出!" label but does **not** block save (B10 — needs product confirmation)
-
-### Installer & Distribution
-
-- **Build**: `npm run dist` → `release/智慧工地项目管理工具 Setup <version>.exe` (NSIS, x64). `electron` + `electron-builder` are **devDependencies** (electron-builder 26.x quirk — production deps aren't needed at runtime). `electron-updater` **must stay in `dependencies`** — it is required at runtime and is declared as a webpack `externals` entry (it has dynamic requires and reads its own package.json, so it must not be bundled).
-- **NSIS config** (`package.json` → `build.nsis`): `oneClick:false`, `perMachine:false`, `allowToChangeInstallationDirectory:true`. User can pick where to install (default prompt is `D:\智慧工地项目管理工具`, then `${USERPROFILE}\智慧工地项目管理工具` if D: missing).
-- **`build/installer.nsh`** — custom NSIS include (auto-picked up from `buildResources`). Defines `customRemoveFiles`, which replaces electron-builder's default `RMDir /r $INSTDIR` so that **`data/` survives upgrades and uninstalls**. Without it, every install/update wipes the DB and all attachments, because `data/` lives inside `$INSTDIR`.
-  - ⚠️ The file **must be UTF-8 with BOM**. electron-builder injects it via `!include`, and NSIS rejects BOM-less UTF-8 with `Bad text encoding`.
-  - ⚠️ On upgrade, the **old** version's uninstaller does the deleting (`installUtil.nsh` → `ExecWait '... --updated _?=$installationDir'`). So the macro only protects upgrades *from* a build that already shipped it — v1.0.0 → v1.0.1 still needs a manual `data/` backup.
-  - Consequence: a normal uninstall now leaves `data/` behind on purpose.
-
-### 在线更新 (electron-updater)
-
-- **Client**: `src/main/updater.js`, wired from `main.js` after the window is created. No-op unless `app.isPackaged`. Flow: check on startup → `update-available` → confirm dialog → `downloadUpdate()` → progress on the window taskbar → `update-downloaded` → confirm dialog → `quitAndInstall(true, true)`. Errors (offline, GitHub unreachable) are logged only, never shown — updates must not block using the app. Tests: `src/__tests__/updater.test.js`.
-- **Update feed**: `package.json` → `build.publish` → GitHub provider, owner `DiaoJingwu`, repo `construction-mgmt-tool`. The repo is **public** — electron-updater downloads release assets anonymously, so a private repo would require shipping a token inside the app. Verified before going public: no DB/attachments/credentials in the 96-commit history, no PII in docs, Word/Excel templates are blank forms.
-- `releaseType: "release"` — publish immediately rather than as a draft (electron-updater ignores drafts).
-- **Publishing a new version**:
-  ```bash
-  npm version patch --no-git-tag-version   # or edit package.json version
-  npm test && npm run build
-  GH_TOKEN=<token> npm run dist -- --publish always
-  ```
-  electron-builder uploads `Setup <version>.exe`, its `.blockmap`, and `latest.yml` (the file electron-updater polls) to the release.
-- `release/` and `data/` are gitignored — never commit build artifacts or dev-time DB.
-- **GitHub publish target** (`package.json` → `build.publish`): owner `DiaoJingwu`, repo `construction-mgmt-tool`（**public**，见上方"Update feed"）。
-- **GitHub repo**: https://github.com/DiaoJingwu/construction-mgmt-tool
-- **First release**: https://github.com/DiaoJingwu/construction-mgmt-tool/releases/tag/v1.0.0
-- **Anonymous download setting**: 仓库已公开，release 资产可匿名下载（实测 v1.0.4 的 `latest.yml` 匿名下载计数 29）。
-- **`release/` and `data/` are gitignored** — never commit build artifacts or dev-time DB.
-- **代码签名（R7）**：当前**没有**签名证书，`npm run dist` 出的是未签名包（用户需「更多信息 → 仍要运行」）。
-  - 签名脚手架：`build/electron-builder.signed.cjs` + `npm run dist:signed`，证书通过
-    `$env:WIN_CERT_FILE` / `$env:WIN_CERT_PASSWORD` 传入，产物落到 `release-signed\`。
-    详见 **`scripts/sign-release.md`**。
-  - ⚠️ 证书**不能**写进 `package.json` 的 `build.win.certificateFile`：electron-builder 的
-    `${env.X}` 宏在变量缺失时会直接抛 `InvalidConfigurationError`，会让"没证书也要能出包"的
-    默认流程挂掉。
-
-### Test Suite
-
-- **76 test suites / 679 tests**（2026-12-07 复测全绿）。
-- R1 重构新增的专项单测：
-  `ipc-db-readonly.test.js`（只读白名单）、`ipc-validate.test.js`（入参校验）、
-  `ipc-paths-boundary.test.js`（R3 路径边界）、`ipc-files-handlers.test.js`（R2/R3/R9）、
-  `ipc-handlers-registry.test.js`（R9 channel 注册表 + 非法入参被拒）、
-  `r1-renderer-no-write.test.js`（preload 无写通道 + 渲染层直连写库守卫）、
-  `services-business.test.js`（业务函数跑真实内存 SQLite，含事务回滚验证）。
-- 更早新增：`paths.test.js`、`migrate.test.js`、`database.migration-v8.test.js`。
+- `npm run dist` → `release/智慧工地项目管理工具 Setup <version>.exe`（NSIS, x64, ~113 MB）。
+  `electron` / `electron-builder` 在 **devDependencies**；**`electron-updater` 必须留在 dependencies**
+  （运行期要用，且是 webpack `externals`，有动态 require 且会读自己的 package.json）。
+- NSIS：`oneClick:false`、`perMachine:false`、`allowToChangeInstallationDirectory:true`，
+  默认装到 `D:\智慧工地项目管理工具`（D 盘不存在则回退用户目录）。
+- ⚠️ **`build/installer.nsh` 必须是带 BOM 的 UTF-8**（NSIS 遇无 BOM 的 UTF-8 报 `Bad text encoding`，打包直接失败）。
+  它的 `customRemoveFiles` 替换 electron-builder 默认的 `RMDir /r $INSTDIR`，让 `data/` 在升级 / 卸载后保留。
+  ⚠️ 升级时执行删除动作的是**旧版本**的卸载器 → 宏只保护**从 v1.0.4 起**的升级；
+  **从 v1.0.3 及更早版本升上来仍会删掉 `data/`**，必须先手工备份 `data/`。
+  副作用（有意）：普通卸载会在安装目录留下 `data/`。
+- ⚠️ **证书不能写进 `package.json` 的 `build.win.certificateFile`**：electron-builder 的 `${env.X}` 宏在变量缺失时
+  抛 `InvalidConfigurationError`，会让「没证书也要能出包」的默认流程挂掉。签名配置放 `build/electron-builder.signed.cjs`。
+- 发版：`npm version patch --no-git-tag-version` → `npm test && npm run build` →
+  `GH_TOKEN=<token> npm run dist -- --publish always`。发布目标是 GitHub **公开**仓库
+  `DiaoJingwu/construction-mgmt-tool`（`releaseType: "release"`）——公开是为了让 electron-updater 能**匿名**下载（R8）。
+- 自动更新：`src/main/updater.js`，仅 `app.isPackaged` 生效；先问用户再下载，**失败只记日志、不阻塞使用**。
+- `release/` `release-*/` `release-signed/` `data/` 均 gitignore。
+- 详细发版与排障 → [docs/release-and-distribution.md](docs/release-and-distribution.md)。
 
 ## Electron 安全红线
 
 > 改动 `src/main/`、`src/main/preload.js`、`renderer/` 中任何涉及进程边界、IPC、文件、网络的代码前，先读这一节。
-> 配套通用规范：`electron-development` 技能（`~/.minimax/skills/electron-development/`）。本节是该技能的**项目级落版**，与通用规范冲突时以本节为准。
-
-### 现状基线（已达标，不要回退）
-
-| 项 | 位置 | 状态 |
-|---|---|---|
-| `contextIsolation: true` / `nodeIntegration: false` | `src/main/main.js` | ✅ 保持 |
-| preload 只用 `contextBridge` 暴露具名方法 | `src/main/preload.js` | ✅ 保持 |
-| preload **不暴露任何写通道**（无 `db.run`） | `src/main/preload.js:12-14` | ✅ 保持 |
-| CSP `default-src 'self'`，无 `unsafe-eval` | `renderer/index.html` | ✅ 保持 |
-| 全部 IPC 走 `ipcMain.handle`（invoke/await），无裸事件通道 | `src/main/ipc/`（49 个 channel） | ✅ 保持 |
-| 写 SQL 只存在于 `src/main/services/` | `src/main/services/*` | ✅ 保持 |
-| 读通道强制 SELECT 白名单 | `src/main/ipc/db.js` | ✅ 保持 |
-| 每个 handler 入参在主进程校验 | `src/main/ipc/validate.js` | ✅ 保持 |
-| 附件路径做 data 目录边界断言 | `src/main/paths.js` + `src/main/ipc/files.js` | ✅ 保持 |
-| `shell:openExternal` 只放行 http/https | `src/main/ipc/files.js` | ✅ 保持 |
-| `setWindowOpenHandler` / `will-navigate` 已加 | `src/main/main.js` | ✅ 保持 |
-| 自动更新先问用户再下载、失败不阻塞使用 | `src/main/updater.js` | ✅ 保持 |
-
-### 红线清单
+> 配套通用规范：`electron-development` 技能（`~/.minimax/skills/electron-development/`）。
+> 本节是该技能的**项目级落版**，与通用规范冲突时以本节为准。
 
 **R1 · 渲染层不得执行任意 SQL**
-- 现状（已整改）：`window.api.db.run` **已从 preload 移除**，渲染层没有任何写通道。
-  63 处写操作全部下沉到 `src/main/services/` 的 7 个业务域具名函数；
-  `src/main/ipc/` 只做入参校验 + 转发，不含业务 SQL。
-- 读侧：68 处 `SELECT` 仍留在渲染层，但主进程 `src/main/ipc/db.js` 强制关键字白名单
-  （必须以 `SELECT`/`WITH` 开头、禁分号多语句、19 个写关键字按词边界拉黑），
-  渲染层因此**拿不到任何写入通道**。
-  ⚠️ sql.js 没有可靠只读模式（`PRAGMA query_only` 在纯 JS 移植里不生效，已实测），
-  应用层白名单是唯一可靠的主防线。
-- 红线：新增查询/写入一律走「主进程具名业务函数」，preload 只暴露这层薄封装，渲染层不出现 SQL 字符串。
-- 回归防线：`src/__tests__/r1-renderer-no-write.test.js` 断言 preload 无 `db.run`、
-  渲染层源码无 `api.db.run`；测试基座的 `db.run` 落点带守卫，渲染层直连写库当场抛错。
+- 现状：`window.api.db.run` **已从 preload 移除**，渲染层没有任何写通道；写 SQL 全在 `src/main/services/`；
+  `src/main/ipc/` 只做入参校验 + 转发。
+- 读侧：渲染层的 SELECT 走 `ipc/db.js` 强制关键字白名单（必须以 `SELECT`/`WITH` 开头、禁分号多语句、
+  19 个写关键字按词边界拉黑）。⚠️ sql.js 没有可靠只读模式，应用层白名单是**唯一**可靠的主防线。
+- 红线：新增查询 / 写入一律走「主进程具名业务函数」，preload 只暴露薄封装，渲染层不出现 SQL 字符串。
+- 回归防线：`src/__tests__/r1-renderer-no-write.test.js` 断言 preload 无 `db.run`、渲染层源码无 `api.db.run`；
+  测试基座的 `db.run` 落点带守卫。
 
 **R2 · IPC 入参一律在主进程校验**
-- 现状（已整改）：校验工具集中在 `src/main/ipc/validate.js`，每个 `ipcMain.handle` 都在主进程
-  过一遍类型/枚举/边界校验，不通过就 reject。
-- 红线：新增/修改 handler 时同步补校验（正常路径 + 拒绝路径）。
-- 重点：`shell:openExternal` 只允许 `http:` / `https:`（`src/main/ipc/files.js` 的 `assertSafeExternalUrl`）。
-  校验必须落在主进程——渲染层靠「自己拼 `https://` 前缀」不构成防护。
-- 键名白名单：`contract:update` / `contractItem:*` 的字段名走 `requireAllowedKeys`，
-  防止键名被拼进 SQL（`src/main/services/contracts.js` 再校验一次，纵深防御）。
+- 现状：校验工具集中在 `src/main/ipc/validate.js`（19 个），每个 `ipcMain.handle` 都过一遍，不通过就 reject。
+- 红线：新增 / 修改 handler 时同步补校验（正常路径 + 拒绝路径）。
+- 重点：`shell:openExternal` 只允许 `http:` / `https:`（`ipc/files.js` 的 `assertSafeExternalUrl`）——
+  校验必须落在主进程，渲染层自己拼 `https://` 前缀不构成防护。
+- 键名白名单：`contract:update` / `contractItem:*` 的字段名走 `requireAllowedKeys`，防止键名被拼进 SQL
+  （services 层再校验一次，纵深防御）。
 
 **R3 · 文件路径必须限制在 data 目录内**
-- 现状（已整改）：`paths.resolveAttachmentPathSafe()` 做 `path.resolve()` + 边界断言
+- 现状：`paths.resolveAttachmentPathSafe()` 做 `path.resolve()` + 边界断言
   （`abs === base || abs.startsWith(base + path.sep)`），越界直接抛错。
 - 适用范围：`file:readFile` / `file:deleteFile` / `shell:openPath`。
 - 例外：`file:saveFile` 与 `excel:parseWorkbook` 的外部文件靠「会话内授权路径集合」
-  （`file:selectFiles` / `dialog:selectExcel` / 本进程导出 / 拖拽同步授权）保证安全，
-  不要误用 data 目录边界去卡它。
+  （`file:selectFiles` / `dialog:selectExcel` / 本进程导出 / 拖拽同步授权），不要误用 data 目录边界去卡它。
 
 **R4 · 不得放宽渲染进程的 Node 权限**
-- 红线：`webPreferences` 必须写死 `contextIsolation: true`、`nodeIntegration: false`；禁止 `enableRemoteModule`、`webSecurity: false`、`allowRunningInsecureContent`。
+- 红线：`webPreferences` 必须写死 `contextIsolation: true`、`nodeIntegration: false`；
+  禁止 `enableRemoteModule`、`webSecurity: false`、`allowRunningInsecureContent`。
 - preload 暴露的每个方法都要是**具名**的，禁止「任意 channel 转发」式的通用 send/on。
 
 **R5 · 必须管控窗口导航与新开窗口**
-- 现状（已整改）：`src/main/main.js` 创建窗口后加了
-  `webContents.setWindowOpenHandler()`（仅 http/https 走 `shell.openExternal`，其余 deny）
+- 现状：`main.js` 创建窗口后加了 `webContents.setWindowOpenHandler()`（仅 http/https 走 `shell.openExternal`，其余 deny）
   与 `webContents.on('will-navigate')`（只允许当前同源地址）。
 - 红线：新增窗口或链接跳转时，这两处必须同步处理。
 
 **R6 · CSP 不得放宽**
-- 红线：`script-src` 保持 `'self'`，不得加 `unsafe-eval` / `unsafe-inline`；`style-src 'unsafe-inline'` 仅因 style-loader 运行时注入而保留，不得升级为全局 `unsafe-inline`。
-- 新增图片/字体/接口来源时按单项精确添加 `img-src` / `font-src` / `connect-src`，禁止 `*`。
+- 红线：`script-src` 保持 `'self'`，不得加 `unsafe-eval` / `unsafe-inline`；
+  `style-src 'unsafe-inline'` 仅因 style-loader 运行时注入而保留，不得升级为全局 `unsafe-inline`。
+- 新增图片 / 字体 / 接口来源时按单项精确添加 `img-src` / `font-src` / `connect-src`，禁止 `*`。
 
 **R7 · 打包必须做代码签名**
 - 现状：仓库**没有**代码签名证书 → `npm run dist` 出的是未签名包，会被 Windows SmartScreen 拦截。
-- 已就位的脚手架：`build/electron-builder.signed.cjs` + `npm run dist:signed`，
-  证书经 `$env:WIN_CERT_FILE` / `$env:WIN_CERT_PASSWORD` 注入（不落盘、不进 git 历史），
-  产物在 `release-signed\`。操作步骤见 **`scripts/sign-release.md`**。
-- ⚠️ 证书**不能**写进 `package.json` 的 `build.win.certificateFile`：electron-builder 的
-  `${env.X}` 宏在变量缺失时抛 `InvalidConfigurationError`，会让默认（无证书）出包流程挂掉。
+- 已就位脚手架：`build/electron-builder.signed.cjs` + `npm run dist:signed`，证书经
+  `$env:WIN_CERT_FILE` / `$env:WIN_CERT_PASSWORD` 注入（不落盘、不进 git 历史），产物在 `release-signed\`。
+  操作步骤见 [`scripts/sign-release.md`](scripts/sign-release.md)。
 - 红线：对外发布前配置签名；确未配置时**必须在发布说明中明确告知用户需手动放行**
   （「更多信息 → 仍要运行」），不得默认「先发了再说」。
 
 **R8 · 自动更新的发布目标必须可匿名下载**
-- 现状（已核实）：仓库 `DiaoJingwu/construction-mgmt-tool` 为 **public**
-  （GitHub API 返回 `"private": false, "visibility": "public"`），
-  v1.0.4 的 `latest.yml` 匿名下载计数 29 → electron-updater 可匿名拉取，**R8 已达标**。
-- 红线：改动更新链路前先人工核实一次仓库可见性，不要凭文档推断；
-  若将来转私有，必须开启 Settings → General → Features →「Allow users to download release assets without a GitHub account」。
+- 现状（已核实）：仓库 `DiaoJingwu/construction-mgmt-tool` 为 **public**，electron-updater 可匿名拉取 release 资产。
+- 红线：改动更新链路前先人工核实一次仓库可见性，不要凭文档推断；若将来转私有，必须开启
+  Settings → General → Features →「Allow users to download release assets without a GitHub account」。
 
 **R9 · 新增或修改 IPC handler 必须配测试**
-- 现状（已整改）：`src/__tests__/ipc-handlers-registry.test.js` 断言 49 个 channel 全部注册、
-  没有 `db:run`，并对每个域给出「非法入参被拒」用例；
-  `src/__tests__/ipc-files-handlers.test.js` 覆盖文件/链接 handler 的正常与拒绝路径。
-- 红线：新增/修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。任何入参校验类改动必须有一条「拒绝」用例。
+- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 50 个 channel 全部注册、没有 `db:run`，
+  并对每个域给出「非法入参被拒」用例；`ipc-files-handlers.test.js` 覆盖文件 / 链接 handler 的正常与拒绝路径。
+- 红线：新增 / 修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。
+  任何入参校验类改动必须有一条「拒绝」用例。
 
 ### 改动本项目时的检查清单
 
@@ -454,11 +342,5 @@ Design choice (not a bug):
 - [ ] 动过 `webPreferences` → `contextIsolation` / `nodeIntegration` 仍是原值吗？（R4）
 - [ ] 动过 `renderer/index.html` → CSP 是不是被放宽了？（R6）
 - [ ] 新增数据库读写 → 是不是把 SQL 字符串写回渲染层了？（R1）
-- [ ] 新增 handler → 测试补了吗？（R9）
+- [ ] 新增 handler → 测试补了吗？`docs/api-reference.md` 的 channel 表更新了吗？（R9）
 - [ ] 要发新版 → 代码签名配了吗？更新源能匿名下载吗？（R7 / R8）
-
-### 同源但非安全的两点（供参考，不强制）
-
-- `src/main/ipc/` 已按业务域拆开，但 `excel.js`（16 KB）与 `word.js`（18 KB）仍偏大；
-  继续加导出逻辑前可再按「生成器」维度拆。
-- 目前没有 Electron 层 E2E（Playwright / Spectron），迁移、`saveDb`、updater、NSIS 安装这几段没有自动化覆盖，改动风险目前靠人工兜底。

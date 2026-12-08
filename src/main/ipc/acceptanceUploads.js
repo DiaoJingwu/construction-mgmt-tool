@@ -8,6 +8,8 @@
 const { ipcMain } = require('electron');
 const acceptanceUploadService = require('../services/acceptanceUploads');
 const { copyIntoDataDir, removePhysicalFiles } = require('../services/acceptanceUploadFiles');
+const { isAuthorizedPath } = require('./files');
+const { isInsideDataDir } = require('../paths');
 const {
   requireInt,
   requireString,
@@ -19,6 +21,18 @@ const {
 
 const SOURCE_TYPES = acceptanceUploadService.SOURCE_TYPES;
 
+/**
+ * 源文件必须在「本会话授权集合」里（用户经对话框选出或拖拽授权），
+ * 或者本来就在 data 目录内（应用自己的附件）。
+ *
+ * ⚠️ R2/R3：渲染层可以指定任意路径，不能让它变成任意文件读取原语。
+ */
+function assertSourcePathAllowed(absPath) {
+  if (isAuthorizedPath(absPath)) return;
+  if (isInsideDataDir(absPath)) return;
+  throw new Error('源文件不是本次会话中选中的文件');
+}
+
 /** 校验上传源文件数组 → [{ path, name }]。 */
 function validateSources(sources, name) {
   if (sources === undefined || sources === null) return [];
@@ -29,8 +43,10 @@ function validateSources(sources, name) {
     if (typeof s !== 'object' || s === null || Array.isArray(s)) {
       throw new Error(`${name}[${i}] 必须是对象`);
     }
+    const p = requireString(s.path, `${name}[${i}].path`, { max: 4096, trim: false });
+    assertSourcePathAllowed(p);
     return {
-      path: requireString(s.path, `${name}[${i}].path`, { max: 4096, trim: false }),
+      path: p,
       name: optionalString(s.name, `${name}[${i}].name`, { max: 500 }),
     };
   });

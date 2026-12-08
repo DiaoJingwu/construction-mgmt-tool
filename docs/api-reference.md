@@ -1,0 +1,225 @@
+# API 参考 — `window.api` 与 IPC 通道
+
+> 受众：要在渲染层写代码 / 扩展业务功能的开发者。
+> 本文是**接口清单**；系统怎么分层见 [architecture.md](architecture.md)，红线见 [`CLAUDE.md`](../CLAUDE.md)。
+>
+> **核对基准**：本文与 `src/main/preload.js` + `src/main/ipc/` 一一对应。
+> 改动 preload 或新增 handler 时**必须同步更新本文**（见 `CLAUDE.md` R9）。
+
+---
+
+## 1. 总览
+
+- 渲染层**没有** `require`，**不能**直接碰 Node / 文件系统 / 数据库。
+- 所有能力都通过 `window.api.*` 具名方法调用，preload 用 `contextBridge` 暴露。
+- **没有通用写通道**：`window.api.db.run` 已移除（R1 重构）。写操作一律走具名业务 API。
+- 读通道 `db.query` 受主进程只读白名单约束（§4）。
+
+## 2. 读通道
+
+```js
+window.api.db.query(sql, params)   // SELECT → rows array
+```
+
+- 主进程 `src/main/ipc/db.js` 强制：必须以 `SELECT` / `WITH` 开头、禁分号多语句、
+  19 个写关键字按**词边界**拉黑、SQL 长度 ≤ 20000、`params` 长度受限。
+- 扫描前先剥离字符串字面量与注释，所以 `WHERE name = 'UPDATE'` 不会被误判。
+- 关键字黑名单：`INSERT UPDATE DELETE DROP ALTER CREATE REPLACE TRUNCATE PRAGMA ATTACH DETACH
+  VACUUM BEGIN COMMIT ROLLBACK SAVEPOINT RELEASE REINDEX ANALYZE`。
+
+## 3. 写通道（8 个业务域）
+
+参数一律是**单个对象**。
+
+### 3.0 contract 的只读列表
+
+```js
+window.api.contract.list()   // → 合同行数组（created_at 倒序）；无入参
+```
+
+> 全应用**只有这一处**加载合同列表（`renderer/context/ContractContext.jsx` 持有），
+> 渲染层不自己写 SELECT（R1）。
+
+### 3.1 contract
+
+```js
+window.api.contract.create({ name })             // → { id }
+window.api.contract.remove({ id })               // → { changes }
+window.api.contract.recalcAmount({ contractId }) // → { amount }
+window.api.contract.update({ id, fields })      // fields 必须是元数据白名单内的键
+```
+
+### 3.2 contractItems
+
+```js
+window.api.contractItems.create({ contractId, item })
+window.api.contractItems.update({ id, contractId, fields })
+window.api.contractItems.remove({ id, contractId, is_supplement, sort_order })
+window.api.contractItems.bulkDelete({ ids, contractId })
+window.api.contractItems.bulkMarkSupplement({ ids, contractId, startSortOrder })
+window.api.contractItems.reorder({ ids, contractId })
+window.api.contractItems.bulkImport({ contractId, items })
+```
+
+### 3.3 shipment
+
+```js
+window.api.shipment.create({ contractId, header, items })
+window.api.shipment.update({ shipmentId, header, items })
+window.api.shipment.remove({ shipmentId })
+window.api.shipment.batchImport({ contractId, imports })
+```
+
+> ⚠️ 没有 `setConfirmed` —— 发货的确认状态只由验收上传单驱动（见 §3.8）。
+
+### 3.4 installation（与 shipment 同构，主键字段名是 `recordId`）
+
+```js
+window.api.installation.create({ contractId, recordId, header, items })
+window.api.installation.update({ recordId, header, items })
+window.api.installation.remove({ recordId })
+window.api.installation.batchImport({ contractId, imports })
+```
+
+### 3.5 outsource
+
+```js
+window.api.outsource.create({ contractId, header, items })
+window.api.outsource.update({ orderId, header, items })
+window.api.outsource.remove({ orderId })
+```
+
+> ⚠️ 没有 `setSettled` —— 外协的结算状态只由验收上传单驱动（见 §3.8）。
+
+### 3.6 credential
+
+```js
+window.api.credential.createPlatform({ contractId, platform, accounts, attachments })
+window.api.credential.updatePlatform({ platformId, platform, accounts, attachments, deletedAttachmentIds })
+window.api.credential.removePlatform({ platformId })
+window.api.credential.removeAccount({ accountId })
+window.api.credential.bulkImport({ contractId, groups })
+```
+
+### 3.7 attachment
+
+```js
+window.api.attachment.create({ sourceType, sourceId, fileType, filePath, originalName })
+window.api.attachment.remove({ id })
+window.api.attachment.removeByPath({ sourceType, sourceId, filePath })
+window.api.attachment.listBySource({ sourceType, sourceId })
+```
+
+`sourceType` 取值：`shipment` / `installation` / `outsource` / `credential_platform` / **`acceptance_upload`**。
+
+### 3.8 acceptanceUpload（验收上传单）
+
+一张上传单关联多条同类型记录，**并独家驱动这些记录的确认 / 结算状态**。
+
+```js
+// 列该合同该类型的上传单（含关联金额、关联日期区间、附件、关联记录 id）
+window.api.acceptanceUpload.list({ contractId, sourceType })
+// → [{ id, upload_date, remark, source_type, total_amount, date_from, date_to,
+//      attachments: [{ id, file_type, file_path, original_name }],
+//      record_ids: [number] }]
+
+// 候选记录（未被其它上传单占用的）；编辑时传 uploadId，本单自己关联的记录也返回
+window.api.acceptanceUpload.candidates({ contractId, sourceType, uploadId })
+// → [{ id, record_date, label, item_count, status_label }]
+
+// 建单：复制文件 → 建单 / 建关联 / 置状态 / 建附件（同一事务）
+window.api.acceptanceUpload.create({
+  contractId, sourceType,        // 'shipment' | 'installation' | 'outsource'
+  uploadDate,                    // YYYY-MM-DD
+  remark,                        // 可空
+  recordIds,                     // 正整数数组，非空
+  sources: [{ path, name }],     // 外部文件绝对路径（须本会话授权，或本就在 data 目录内）
+})
+// → { id }
+
+// 改单：recordIds 是完整列表（替换语义）；keepAttachmentIds 是要保留的已有附件 id
+window.api.acceptanceUpload.update({
+  uploadId, uploadDate, remark, recordIds,
+  keepAttachmentIds,             // 数组，可空
+  addSources: [{ path, name }],
+})
+// → { id }
+
+// 删单：删关联 / 删附件 + 物理文件 / 状态回退 / 删单（同一事务）
+window.api.acceptanceUpload.remove({ uploadId })
+// → { changes }
+```
+
+**状态联动**：
+
+| 记录类型 | 字段 | 建单 | 删单 / 移除关联 |
+|---|---|---|---|
+| 发货 | `shipments.customer_confirmed` | → 1 | → 0 |
+| 安装 | `installations.customer_confirmed` | → 1 | → 0 |
+| 外协 | `outsource_orders.is_settled` | → 1 | → 0 |
+
+一条记录**同时只能被一张上传单关联**（service 层校验，跨类型同号 id 不互相影响）。
+
+## 4. 文件 / 对话框 / 导出 / 系统
+
+```js
+window.api.file.selectFiles(type)            // 'image' | 'pdf' | 'document' | 'all' → 文件路径数组
+window.api.file.saveFile(src)                // 复制到 <installDir>/data/files/<uuid>.<ext>
+                                             // → 返回**相对路径** "files/<uuid>.<ext>"（可直接入库）
+window.api.file.readFile(path)               // 接受相对或绝对路径 → { data: base64, ext }
+window.api.file.deleteFile(path)             // 接受相对或绝对路径
+window.api.dialog.selectExcel()              // → 文件路径或 null
+window.api.dialog.saveFile(opts)             // { data: base64, defaultName, filters } → 保存路径
+window.api.excel.generateWorkbook(opts)      // { sheets, defaultName } → 保存路径
+window.api.excel.parseWorkbook(filePath)     // → 2D 数组
+window.api.excel.generateRequisition(opts)   // { shipmentId, contractId } → 保存路径（请购单）
+window.api.excel.generateOutsourceDetail(opts) // { orderId, contractId } → 保存路径（外协明细）
+window.api.word.generateConfirmation(opts)    // { shipmentIds, contractId } → 保存路径（到货确认单）
+window.api.word.generateAcceptance(opts)      // { installationIds, contractId } → 保存路径（项目验收单）
+window.api.shell.openPath(filePath)          // 打开 data 内附件或本会话导出的文件
+window.api.shell.openExternal(url)            // 仅放行 http: / https:
+window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（preload 内同步授权给主进程）
+```
+
+> ⚠️ `file.readFile` / `file.deleteFile` / `shell.openPath` 内部走 `paths.resolveAttachmentPath()`，
+> 越界（`../`）直接抛错。`file.saveFile` 与 `excel.parseWorkbook` 走「会话内授权路径集合」，
+> **不要**拿 data 目录边界去卡它们。
+
+## 5. IPC 通道注册表（52 个）
+
+全部走 `ipcMain.handle`（invoke / await），**没有裸事件通道**。注册入口 `src/main/ipc/index.js`。
+
+| 文件 | 通道 |
+|---|---|
+| `ipc/db.js` | `db:query` |
+| `ipc/files.js` | `file:selectFiles` `file:saveFile` `file:readFile` `file:deleteFile` `dialog:selectExcel` `dialog:saveFile` `shell:openPath` `shell:openExternal` |
+| `ipc/excel.js` | `excel:parseWorkbook` `excel:generateWorkbook` `excel:generateRequisition` `excel:generateOutsourceDetail` |
+| `ipc/word.js` | `word:generateConfirmation` `word:generateAcceptance` |
+| `ipc/contracts.js` | `contract:list` `contract:create` `contract:remove` `contract:recalcAmount` `contract:update` `contractItem:create` `contractItem:update` `contractItem:remove` `contractItem:bulkDelete` `contractItem:bulkMarkSupplement` `contractItem:reorder` `contractItem:bulkImport` |
+| `ipc/shipments.js` | `shipment:create` `shipment:update` `shipment:remove` ``shipment:batchImport` |
+| `ipc/installations.js` | `installation:create` `installation:update` `installation:remove` ``installation:batchImport` |
+| `ipc/outsource.js` | `outsource:create` `outsource:update` `outsource:remove` |
+| `ipc/credentials.js` | `credential:createPlatform` `credential:updatePlatform` `credential:removePlatform` `credential:removeAccount` `credential:bulkImport` |
+| `ipc/attachments.js` | `attachment:create` `attachment:remove` `attachment:removeByPath` `attachment:listBySource` |
+| `ipc/acceptanceUploads.js` | `acceptanceUpload:list` `acceptanceUpload:candidates` `acceptanceUpload:create` `acceptanceUpload:update` `acceptanceUpload:remove` |
+
+> `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim，只转发到 `./ipc`，不要往里加逻辑。
+
+## 6. 入参校验工具
+
+`src/main/ipc/validate.js` 导出 19 个工具，每个 `ipcMain.handle` 都要在主进程过一遍：
+
+`ValidationError` · `requireInt` · `optionalInt` · `requireNumber` · `requireString` ·
+`optionalString` · `requireEnum` · `requireArray` · `requireIntArray` · `requireObject` ·
+`requireAllowedKeys` · `requireDateString` · `optionalDateString` · `requireExternalExcelPath` ·
+`requireAttachmentPath` · `sanitizeFileName` · `requireBase64`
+
+`requireAllowedKeys` 是**键名白名单**：`contract:update` / `contractItem:*` 的 `fields` 只允许白名单内的键，
+防止键名被拼进 SQL（services 层会再校验一次，纵深防御）。
+
+## 7. 新增接口的规矩
+
+1. 新增写能力 → 在 `src/main/services/<域>.js` 加具名函数（SQL 只写在这里），
+   在 `src/main/ipc/<域>.js` 加 handler（校验 + 转发），在 `preload.js` 暴露具名方法。
+2. 新增 / 修改 handler → **必须配测试**（正常路径 + 非法入参被拒路径），见 `CLAUDE.md` R9。
+3. 新增 handler → 同步更新本文 §5 表格。

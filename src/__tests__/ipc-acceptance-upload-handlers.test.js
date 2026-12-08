@@ -58,6 +58,9 @@ jest.mock('../main/services/acceptanceUploadFiles', () => ({
 }));
 
 const { registerIpcHandlers } = require('../main/ipc');
+const { authorizePath } = require('../main/ipc/files');
+
+const AUTHORIZED_SRC = 'C:\\tmp\\a.pdf';
 
 function invoke(channel, payload) {
   const fn = mockHandlers.get(channel);
@@ -76,6 +79,8 @@ beforeEach(() => {
   mockCopyIntoDataDir.mockReturnValue({
     filePath: 'files/x.pdf', fileType: 'pdf', originalName: '确认单.pdf',
   });
+  // 模拟「用户经对话框选中了源文件」——主进程把它记进会话授权集合
+  authorizePath(AUTHORIZED_SRC);
 });
 
 describe('acceptanceUpload · 通道注册', () => {
@@ -111,9 +116,9 @@ describe('acceptanceUpload · 正常路径', () => {
       uploadDate: '2026-12-08',
       remark: '备注',
       recordIds: [1, 2],
-      sources: [{ path: 'C:\\tmp\\a.pdf', name: 'a.pdf' }],
+      sources: [{ path: AUTHORIZED_SRC, name: 'a.pdf' }],
     });
-    expect(mockCopyIntoDataDir).toHaveBeenCalledWith('C:\\tmp\\a.pdf');
+    expect(mockCopyIntoDataDir).toHaveBeenCalledWith(AUTHORIZED_SRC);
     const arg = mockService.create.mock.calls[0][0];
     expect(arg.contractId).toBe(7);
     expect(arg.sourceType).toBe('shipment');
@@ -148,9 +153,29 @@ describe('acceptanceUpload · 正常路径', () => {
     mockService.create.mockRejectedValueOnce(new Error('记录已被其它上传单关联'));
     await expect(invoke('acceptanceUpload:create', {
       contractId: 7, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
-      recordIds: [1], sources: [{ path: 'C:\\tmp\\a.pdf', name: 'a.pdf' }],
+      recordIds: [1], sources: [{ path: AUTHORIZED_SRC, name: 'a.pdf' }],
     })).rejects.toThrow(/已被其它上传单关联/);
     expect(mockRemovePhysicalFiles).toHaveBeenCalledWith(['files/x.pdf']);
+  });
+});
+
+describe('acceptanceUpload · 源文件路径边界（R2/R3）', () => {
+  test('未授权的外部路径 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:create', {
+      contractId: 7, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [1], sources: [{ path: 'C:\\Windows\\System32\\config\\SAM', name: 'x.pdf' }],
+    })).toThrow(/不是本次会话中选中的文件/);
+  });
+
+  test('未授权的外部路径 → 连文件都不复制', () => {
+    try {
+      invoke('acceptanceUpload:create', {
+        contractId: 7, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+        recordIds: [1], sources: [{ path: 'C:\\secret\\a.pdf', name: 'a.pdf' }],
+      });
+    } catch { /* 预期抛出 */ }
+    expect(mockCopyIntoDataDir).not.toHaveBeenCalled();
+    expect(mockService.create).not.toHaveBeenCalled();
   });
 });
 
