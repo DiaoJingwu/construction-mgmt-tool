@@ -1,10 +1,18 @@
 import React, { useEffect, useState } from 'react';
+import Modal from './ui/Modal';
+import TextField from './ui/TextField';
+import Button from './ui/Button';
 
 /**
  * ContractMetadataModal — 合同元数据弹窗（新建 / 编辑共用）
  *
  * 从 ContractDetail 页内联版本抽取而来，DOM 语义保持不变（被既有测试钉死：
- * 8 个字段的 label / placeholder、「编辑项目信息」标题、「取消」「保存」按钮）。
+ * 9 个字段的 label / placeholder、「编辑项目信息」标题、「取消」「保存」按钮）。
+ *
+ * 第二阶段第二批：外壳换成 ui/Modal（astryx Dialog 承担顶层渲染 / 焦点陷阱 /
+ * 禁 Esc / 禁蒙版关闭），字段换成 ui/TextField，按钮换成 ui/Button。
+ * 三段式骨架（.modal-header / .modal-body / .form-actions）与类名钩子全部保留，
+ * 视觉仍由项目 CSS 负责 —— astryx 的视觉接管留到单独评审。
  *
  * mode='create'：先 contract.create({name})，再 contract.update 补全其余元数据。
  * mode='edit'  ：只 contract.update。
@@ -61,39 +69,34 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
     }
   };
 
+  const handleFieldChange = (key) => (e) => {
+    setForm(prev => ({ ...prev, [key]: e.target.value }));
+  };
+
   return (
-    <div className="modal-overlay">
-      <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{isCreate ? '新建项目' : '编辑项目信息'}</span>
-          <button className="modal-close" onClick={onClose}>✕</button>
-        </div>
-        <div className="modal-body">
-          {FIELDS.map(f => (
-            <div className="form-group" key={f.key}>
-              <label>{f.label}</label>
-              {f.type === 'textarea' ? (
-                <textarea
-                  placeholder={f.placeholder}
-                  rows={2}
-                  value={form[f.key]}
-                  onChange={e => setForm(prev => ({ ...prev, [f.key]: e.target.value }))}
-                />
-              ) : (
-                <input
-                  placeholder={f.placeholder}
-                  value={form[f.key]}
-                  onChange={e => setForm(prev => ({ ...prev, [f.key]: e.target.value }))}
-                />
-              )}
-            </div>
-          ))}
-        </div>
+    <Modal
+      title={isCreate ? '新建项目' : '编辑项目信息'}
+      size="md"
+      onClose={onClose}
+      footer={
         <div className="form-actions">
-          <button className="btn" onClick={onClose}>取消</button>
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving}>保存</button>
+          <Button onClick={onClose}>取消</Button>
+          <Button variant="primary" onClick={handleSave} disabled={saving}>保存</Button>
         </div>
-      </div>
-    </div>
+      }
+    >
+      {FIELDS.map(f => (
+        <div className="form-group" key={f.key}>
+          <TextField
+            label={f.label}
+            placeholder={f.placeholder}
+            multiline={f.type === 'textarea'}
+            rows={2}
+            value={form[f.key]}
+            onChange={handleFieldChange(f.key)}
+          />
+        </div>
+      ))}
+    </Modal>
   );
 }
