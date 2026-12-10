@@ -1004,6 +1004,34 @@ tbody tr:last-child td {
   margin-left: auto;
 }
 
+/* ---- 吸顶工具栏 ----
+   纵向滚动容器是 AppShell 的 .workspace（不是 window），
+   position: sticky 因此相对 .workspace 的滚动视口生效。
+   · 不透明底 + 下边框 + 轻阴影：下方内容滚过时被工具栏干净盖住，
+     不会和按钮文字叠在一起；表格继续在工具栏下方滚动，行始终可读。
+   · 工具栏不在 .table-wrap 内，表格横向滚动不会把它挤走。
+   · 只改定位与外观，不改 .toolbar 的尺寸/间距规则 → 吸顶与普通状态
+     观感一致，不会出现两层工具栏或高度跳变。 */
+.toolbar-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- 保存后的定位高亮 ----
+   高亮打在单元格上（不是 tr 的 background）：清单行的行内 background
+   （增补黄底 / 合同外蓝底 / 批量删除粉底）不能被覆盖。 */
+.row-flash > td {
+  background-color: var(--color-primary-soft);
+}
+/* 高亮行的左侧主色竖条：--color-primary-soft 太浅，加一根竖条才看得见 */
+.row-flash > td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--color-primary);
+}
+
 /* ==========================================================================
    统计卡片
    ========================================================================== */
