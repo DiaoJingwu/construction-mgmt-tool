@@ -6,6 +6,7 @@ import ContractStatusModal from '../components/ContractStatusModal';
 import { useContractScope, ARCHIVED_STATUS } from '../context/ContractContext';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
+import EmptyState from '../components/ui/EmptyState';
 
 /** 新建项目后目标行的高亮时长（毫秒）。 */
 const FLASH_DURATION = 1800;
@@ -153,10 +154,10 @@ export default function ContractsPage() {
       )}
 
       {contracts.length === 0 ? (
-        <div className="empty-state">
-          <p>暂无项目，点击新建</p>
-          <Button variant="primary" onClick={() => setShowCreateModal(true)}>新建项目</Button>
-        </div>
+        <EmptyState
+          title="暂无项目，点击新建"
+          actions={<Button variant="primary" onClick={() => setShowCreateModal(true)}>新建项目</Button>}
+        />
       ) : (
         <div className="table-wrap table-wrap-scroll" ref={contractsTableRef}>
           <table className="detail-table">

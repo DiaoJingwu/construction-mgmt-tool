@@ -31,7 +31,9 @@
 .astryx-button,
 .astryx-field,
 .astryx-badge,
-.astryx-dialog {
+.astryx-dialog,
+.ui-checkbox,
+.ui-empty-state {
   /* 品牌主色：astryx 默认蓝黑，项目主色是深蓝 #1e40af */
   --color-accent: var(--color-primary);
   --color-accent-muted: var(--color-primary-soft);
@@ -75,6 +77,15 @@
   --focus-outline-width: var(--focus-ring-width);
   --focus-outline-offset: var(--focus-ring-offset);
 }
+/* ---- 复选框专用令牌（第二阶段）------------------------------------
+   astryx 的复选框描边用 --color-border-control（中性主题里是 #848484 的深灰），
+   与项目表格的浅灰分隔线不是一回事；这里改用项目自己的边框色。 */
+.ui-checkbox {
+  --color-border-control: var(--color-border-strong);
+  --color-background-surface: var(--color-surface);
+  --color-tint-hover: var(--color-text);
+}
+
 
 /* ==========================================================================
    弹窗外壳（astryx Dialog + 项目三段式骨架）
@@ -116,3 +127,86 @@ dialog.modal-overlay::backdrop {
 dialog.modal-overlay > div:first-child {
   display: contents;
 }
+
+/* ==========================================================================
+   astryx 适配层（第二阶段）：data-dense 压样式
+   ------------------------------------------------------------------------
+   astryx 的组件按「通用产品」尺度设计：空态是大标题 + 大留白、
+   复选框是 20px 方块、图标按钮是大方块。
+   本项目是 Data-Dense Dashboard（4/8 间距节奏、12~14px 正文、表格行高紧凑），
+   直接换上去会把界面「撑胖」。
+
+   做法：不动 astryx 组件源码，只在本项目自己的包装类
+   （.ui-empty-state / .ui-checkbox / .ui-icon-btn）上把尺寸、留白、字重
+   压回本项目的刻度。本文件是未分层样式，优先级高于任何 @layer，
+   因此一定能压过 astryx 的组件样式。
+
+   刻意**没有**做的事：
+     · 不摘掉项目既有的类名钩子（btn / tag / action-btn / empty-state …），
+       视觉接管留到单独评审；
+     · 不改 astryx 的 data-variant / data-size 语义，只改呈现尺寸。
+   ========================================================================== */
+
+/* ---- 空状态：astryx 默认大标题 + 大留白 → 本项目的紧凑空态 -------- */
+.empty-state.ui-empty-state {
+  padding: var(--space-6) var(--space-4);
+  gap: var(--space-2);
+}
+
+.ui-empty-state .astryx-empty-state-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+
+.ui-empty-state .astryx-empty-state-description {
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* 空态里的行动按钮压回项目规格（astryx 默认按钮比项目高一档） */
+.ui-empty-state .astryx-button {
+  height: 28px;
+}
+
+/* ---- 表格内复选框：astryx 默认 20px 方块 → 项目表格的 14px -------- */
+.ui-checkbox {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.ui-checkbox .astryx-checkbox-indicator {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- 图标按钮：压回项目表格行内的 22~26px 小方块 ------------------ */
+.ui-icon-btn {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0;
+}
+
+.ui-icon-btn-sm {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+}
+
+/* .copy-btn 自带 1px 8px 内边距，与图标按钮的正方形规格冲突 —— 这里压回正方形 */
+.copy-btn.ui-icon-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
+/* astryx Button 里有一个空的状态播报 span（role=status，loading 时才有内容），
+   非 loading 时它仍占 1px 宽度 —— 行内操作区累积起来会把列挤宽。 */
+.astryx-button > span[role='status']:empty {
+  display: none;
+}
+

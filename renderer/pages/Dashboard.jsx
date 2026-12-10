@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Modal from '../components/ui/Modal';
 import TextField from '../components/ui/TextField';
 import Button from '../components/ui/Button';
+import EmptyState from '../components/ui/EmptyState';
 import { useSearchParams } from 'react-router-dom';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
 import { IconAlert } from '../components/Icons';
@@ -122,10 +123,10 @@ export default function Dashboard() {
   if (contracts.length === 0) {
     return (
       <div className="page-content">
-        <div className="empty-state">
-          <p>暂无项目，点击新建</p>
-          <button className="btn btn-primary" onClick={() => setShowNewModal(true)}>新建项目</button>
-        </div>
+        <EmptyState
+          title="暂无项目，点击新建"
+          actions={<Button variant="primary" onClick={() => setShowNewModal(true)}>新建项目</Button>}
+        />
         {renderNewModal()}
       </div>
     );
