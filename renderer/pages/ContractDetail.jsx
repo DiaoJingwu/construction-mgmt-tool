@@ -537,7 +537,7 @@ export default function ContractDetail() {
             <p>暂无清单项，点击导入Excel或手动添加</p>
           </div>
         ) : (
-          <div className="table-wrap" ref={itemTableRef}>
+          <div className="table-wrap table-wrap-scroll" ref={itemTableRef}>
             <table className="item-table">
               <thead>
                 <tr>

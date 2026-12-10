@@ -2118,6 +2118,39 @@ tbody tr:last-child td {
   background: var(--color-surface);
 }
 
+/* ---- 表格区自身滚动 + 表头吸顶 ----
+   用户要求：「我往下划的时候是能够看得到的」——
+   下滚时表格的列名（表头）要一直看得见。
+
+   为什么原来不行：.table-wrap 原本只有 overflow-x: auto。按 CSS 规范，
+   当 overflow-x 非 visible 时，overflow-y 的 visible 会计算成 auto ——
+   表格区自身就是一个滚动容器，thead 的 position: sticky
+   只能相对它定位；而它没有高度上限、纵向根本不滚动，
+   表头就只贴在表格最上方，页面向下滚就消失。
+
+   解法：让表格区自己承担纵向滚动（overflow: auto + max-height 限高），
+   thead th 再用 position: sticky; top: 0 吸在表格区顶部。
+   · 表头背景用不透明语义令牌（--color-surface-muted），内容不会从表头下面透出来；
+   · z-index 2 高于表体行、低于页面工具栏（.toolbar-sticky，z-index: 20），
+     工具栏不在表格区内，表头吸顶不会被它压住、也不会把它顶走；
+   · border-collapse: collapse 下 sticky 单元格的边框可能不绘制，
+     用 inset box-shadow 补一条下分隔线，保证表头与首行的边界清晰。
+   · 限高预留出顶栏 + 工具栏 + 内边距（var(--space-6) * 8），
+     页面本身几乎不再滚动，表格区内滚动即可。
+   · 放在 .detail-table th 之后：项目管理页用的是 .detail-table，
+     它的 th 有一条 position: static，需要这条规则后置才能覆盖。 */
+.table-wrap-scroll {
+  overflow: auto;
+  max-height: calc(100vh - var(--space-6) * 8);
+}
+.table-wrap-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--color-surface-muted);
+  box-shadow: inset 0 -1px 0 0 var(--color-border);
+}
+
 .item-table th.col-check,
 .item-table td.col-check,
 .mini-table th.col-check,

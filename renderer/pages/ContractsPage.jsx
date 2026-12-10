@@ -156,7 +156,7 @@ export default function ContractsPage() {
           <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>新建项目</button>
         </div>
       ) : (
-        <div className="table-wrap" ref={contractsTableRef}>
+        <div className="table-wrap table-wrap-scroll" ref={contractsTableRef}>
           <table className="detail-table">
             <thead>
               <tr>
