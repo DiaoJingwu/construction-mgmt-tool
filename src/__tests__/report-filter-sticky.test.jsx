@@ -295,7 +295,9 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       const body = ruleFor('.matrix-wrap');
       expect(body).not.toBeNull();
       expect(body).toMatch(/overflow:\s*auto/);
-      expect(body).toMatch(/max-height:\s*\d/);
+      // 限高写法不限具体形式：数字值（60vh / 700px）或 calc（按视口扣掉顶栏与工具条）都算，
+      // 断言的语义是「容器高度受控」
+      expect(body).toMatch(/max-height:\s*(?:calc\(|\d)/);
     });
 
     test('冻结列作用域限定在 .matrix-wrap 内（不影响其他复用 .matrix-table 的组件）', () => {

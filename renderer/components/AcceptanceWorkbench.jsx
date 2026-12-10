@@ -106,7 +106,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           title={readOnly ? '还没有上传单' : '还没有上传单，点击「新建验收上传单」开始'}
         />
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-wrap-scroll">
           <table className="matrix-table">
             <thead>
               <tr>
