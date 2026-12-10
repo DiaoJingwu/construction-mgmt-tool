@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import Button from './ui/Button';
+import Checkbox from './ui/Checkbox';
 
 /**
  * ShipmentExpressModal — 发货运单（快递单号）录入 / 编辑弹窗
@@ -95,7 +97,7 @@ export default function ShipmentExpressModal({
       <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <span>{isEdit ? '编辑运单' : '添加运单'}</span>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <Button variant="ghost" size="sm" className="modal-close" label="✕" onClick={onClose}>✕</Button>
         </div>
 
         <div className="modal-body">
@@ -155,8 +157,7 @@ export default function ShipmentExpressModal({
                       return (
                         <tr key={it.item_id}>
                           <td className="col-check">
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               checked={!!r.checked}
                               onChange={e => toggleRow(it.item_id, e.target.checked)}
                             />
@@ -192,8 +193,8 @@ export default function ShipmentExpressModal({
         </div>
 
         <div className="form-actions">
-          <button className="btn" onClick={onClose}>取消</button>
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving}>保存</button>
+          <Button onClick={onClose}>取消</Button>
+          <Button variant="primary" onClick={handleSave} disabled={saving}>保存</Button>
         </div>
       </div>
     </div>

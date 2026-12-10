@@ -185,7 +185,7 @@ window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出�
 - **模块切换替身**：合同详情页没有页内 Tab 条了，场景测试里用根目录 `jest-module-nav.jsx`
   （`<ModuleNav />`）模拟左侧导航栏的切换动作（点击 → `navigate(/contract/<id>?tab=xxx)`，
   同一路由实例、不重挂载）——场景测试原有的 `fireEvent.click(screen.getByText('发货记录'))` 断言照常可用。
-- 当前：**85 套件 / 774 用例**（2026-12-08 合并归档状态功能后复测全绿）。
+- 当前：**95 套件 / 887 用例**（2026-12-08 合并归档状态功能后复测全绿）。
 
 ### 状态管理
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Modal from '../components/ui/Modal';
 import TextField from '../components/ui/TextField';
 import Button from '../components/ui/Button';
+import Badge from '../components/ui/Badge';
 import EmptyState from '../components/ui/EmptyState';
 import { useSearchParams } from 'react-router-dom';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
@@ -113,7 +114,7 @@ export default function Dashboard() {
       <div className="page-content">
         <div className="card card-danger">
           <p className="card-error-text">数据库异常: {displayError}</p>
-          <button className="btn btn-primary mt-8" onClick={() => { reloadContracts(); loadData(); }}>重试</button>
+          <Button variant="primary" className="mt-8" onClick={() => { reloadContracts(); loadData(); }}>重试</Button>
         </div>
       </div>
     );
@@ -208,9 +209,10 @@ export default function Dashboard() {
           <div className="activity-list">
             {recentActivity.map((a, i) => (
               <div key={i} className="activity-item">
-                <span className={`tag ${a.type === 'shipment' ? 'tag-green' : a.type === 'installation' ? 'tag-orange' : 'tag-gray'}`}>
-                  {a.type === 'shipment' ? '发货' : a.type === 'installation' ? '安装' : '外协'}
-                </span>
+                <Badge
+                  variant={a.type === 'shipment' ? 'green' : a.type === 'installation' ? 'orange' : 'gray'}
+                  label={a.type === 'shipment' ? '发货' : a.type === 'installation' ? '安装' : '外协'}
+                />
                 {a.ref && <span className="activity-ref">{a.ref}</span>}
                 <span className="activity-date">{a.date}</span>
               </div>
