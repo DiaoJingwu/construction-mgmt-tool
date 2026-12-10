@@ -1,11 +1,59 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ShipmentCard from './ShipmentCard';
 import ShipmentDetailModal from './ShipmentDetailModal';
 import ShipmentExpressModal from './ShipmentExpressModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
-import { IconAlert, IconInfo } from './Icons';
+import { IconAlert, IconInfo, IconSearch } from './Icons';
 
+/** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
+const FLASH_DURATION = 1800;
+
+/**
+ * 待定位的记录 id —— 放在模块级而不是组件 state。
+ *
+ * 保存成功后父组件会重新加载数据，而 ContractDetail 的 loading 分支会把整页
+ * （含本组件）卸载再重挂；组件 state 会跟着一起丢，"刚保存的那条"就定位不到了。
+ * 模块级变量能跨这次重挂把定位目标带过去。
+ */
+let pendingFlashId = null;
+
+/** 找到目标元素最近的纵向滚动容器（AppShell 的 .workspace）。 */
+function findScrollContainer(el) {
+  let node = el.parentElement;
+  while (node && node !== document.body) {
+    const style = window.getComputedStyle(node);
+    const overflowY = style.overflowY || style.overflow || '';
+    if (/(auto|scroll|overlay)/.test(overflowY)) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/**
+ * 把目标记录滚到滚动容器的可视区中部。
+ *
+ * ⚠️ 不用 el.scrollIntoView({ behavior: 'smooth' })：Electron 窗口未激活时
+ * 平滑滚动动画不会执行（实测 scrollTop 纹丝不动），定位会失效。
+ * 这里直接算出目标 scrollTop 再赋值 —— 行为确定，且目标落在视口中部，
+ * 不会被吸顶工具栏压住；没有动画也天然符合「减动效」设置。
+ */
+function scrollRecordIntoView(el) {
+  const container = findScrollContainer(el);
+  if (!container) {
+    // 找不到滚动容器（异常兜底）→ 退回浏览器原生行为
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    }
+    return;
+  }
+  const cRect = container.getBoundingClientRect();
+  const eRect = el.getBoundingClientRect();
+  const offset = eRect.top - cRect.top;
+  const target = container.scrollTop + offset - (container.clientHeight - eRect.height) / 2;
+  const max = Math.max(0, container.scrollHeight - container.clientHeight);
+  container.scrollTop = Math.max(0, Math.min(target, max));
+}
 export default function ShipmentsTab({ contractId, items, onDataChange, readOnly = false }) {
   const [shipments, setShipments] = useState([]);
   const [shipmentItems, setShipmentItems] = useState({});
@@ -36,6 +84,12 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   const [expressModal, setExpressModal] = useState(null);
   // 项目联系电话（查快递取其后四位）
   const [contactPhone, setContactPhone] = useState('');
+
+  // 保存后需要滚动定位并短暂高亮的发货单 id
+  // 初值取模块级备份 —— 重挂后仍知道要定位哪一条
+  const [flashShipmentId, setFlashShipmentId] = useState(pendingFlashId);
+  // 发货记录列表容器（保存后定位用）
+  const listRef = useRef(null);
 
   // Image viewer state
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
@@ -139,6 +193,22 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   useEffect(() => { loadData(); }, [contractId]);
 
+  // 保存后把目标发货单滚动进视野并短暂高亮 —— 用户不必再手动滑回去找。
+  // 滚动容器是 AppShell 的 .workspace（由 scrollRecordIntoView 定位）。
+  useEffect(() => {
+    if (!flashShipmentId) return;
+    const root = listRef.current;
+    const el = root ? root.querySelector(`[data-record-id="${flashShipmentId}"]`) : null;
+    // 列表还没渲染出来（刚重挂 / 数据还在路上）→ 什么都不做，
+    // 等 shipments 变化后这个 effect 会再跑一次。
+    if (!el) return;
+    scrollRecordIntoView(el);
+    // 已定位过，模块级备份可以撤了（避免下次进来又闪一次）
+    pendingFlashId = null;
+    const timer = setTimeout(() => setFlashShipmentId(null), FLASH_DURATION);
+    return () => clearTimeout(timer);
+  }, [shipments, flashShipmentId]);
+
   const handleSave = async () => {
     if (!formDate) return;
     const validLines = formLines.filter(l => l.item_id && l.quantity > 0);
@@ -199,11 +269,17 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     };
     const lines = validLines.map(l => ({ item_id: l.item_id, quantity: l.quantity }));
 
+    // 保存后要定位到这条记录 —— 先记住它的 id（编辑时就是被编辑的那条）
+    let targetShipmentId = null;
     if (editingId) {
       await window.api.shipment.update({ shipmentId: editingId, header, items: lines });
+      targetShipmentId = editingId;
     } else {
-      await window.api.shipment.create({ contractId, header, items: lines });
+      const created = await window.api.shipment.create({ contractId, header, items: lines });
+      targetShipmentId = created && created.id ? created.id : null;
     }
+    // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
+    pendingFlashId = targetShipmentId;
 
     setShowModal(false);
     resetForm();
@@ -213,6 +289,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     } catch (e) {
       alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
     }
+    // 等列表刷新完再定位（否则新卡片还没渲染，滚不到）
+    setFlashShipmentId(targetShipmentId);
   };
 
   const resetForm = () => {
@@ -655,7 +733,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   if (shipments.length === 0 && !showModal && !showConfirmModal && !showImportPreview) {
     return (
       <div>
-        <div className="toolbar">
+        <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</button>}
           </div>
@@ -671,8 +749,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   // 「发货验收上传」是独立模块（?tab=shipment-accept），这里只看全部发货记录。
   return (
-    <div>
-      <div className="toolbar">
+    <div ref={listRef}>
+      <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</button>}
         </div>
@@ -692,17 +770,23 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           totalQty: sItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
         };
         return (
-          <ShipmentCard
+          // 外层包裹一层：定位高亮打在包裹层上（卡片自身底色不动）
+          <div
             key={s.id}
-            shipment={s}
-            summary={summary}
-            items={sItems}
-            imageAttachments={imageAtts}
-            expresses={expressMap[s.id] || []}
-            onClick={setDetailId}
-            onImageClick={handleImageClick}
-            onExportRequisition={handleExportRequisition}
-          />
+            data-record-id={s.id}
+            className={s.id === flashShipmentId ? 'record-flash' : undefined}
+          >
+            <ShipmentCard
+              shipment={s}
+              summary={summary}
+              items={sItems}
+              imageAttachments={imageAtts}
+              expresses={expressMap[s.id] || []}
+              onClick={setDetailId}
+              onImageClick={handleImageClick}
+              onExportRequisition={handleExportRequisition}
+            />
+          </div>
         );
       })}
 
@@ -762,7 +846,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   function renderModal() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-lg modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{editingId ? '编辑发货' : '发货录入'}</span>
             <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
@@ -790,13 +874,13 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                 onChange={e => setFormServiceEntryDate(e.target.value)} />
             </div>
           </div>
-          <div style={{ marginBottom: 8 }}>
+          <div className="picker-inline-actions">
             <button className="btn btn-sm" onClick={openSelectItems}>从合同清单选择</button>
           </div>
 
           {formLines.filter(l => l.item_id).length > 0 && (
-            <div style={{ overflowX: 'auto', marginBottom: 12 }}>
-              <table style={{ fontSize: 12 }}>
+            <div className="modal-picker-list">
+              <table>
                 <thead>
                   <tr>
                     <th>设备名称</th>
@@ -829,7 +913,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                             setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
                           }}
                           min={0} />
-                        {exceed && <span style={{ color: '#c62828', fontSize: 12, marginLeft: 4 }}>超出</span>}
+                        {exceed && <span style={{ color: '#c62828', marginLeft: 4 }}>超出</span>}
                       </td>
                       <td>
                         <button className="btn btn-sm" onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}>✕</button>
@@ -901,59 +985,67 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择合同清单项</span>
             <button className="modal-close" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
           </div>
-          <input
-            type="text"
-            placeholder="搜索设备名称或规格..."
-            value={itemSearchTerm}
-            onChange={e => setItemSearchTerm(e.target.value)}
-            style={{ width: '100%', marginBottom: 10, padding: '6px 10px', fontSize: 13, border: '1px solid #e0e0e0', borderRadius: 4, boxSizing: 'border-box' }}
-          />
-          <table style={{ fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 40, textAlign: 'center' }}>
-                  <input type="checkbox"
-                    ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
-                    checked={allSelected}
-                    onChange={handleToggleAll}
-                    style={{ width: 'auto' }} />
-                </th>
-                <th>设备名称</th>
-                <th>规格</th>
-                <th>单位</th>
-                <th style={{ textAlign: 'right' }}>合同量</th>
-                <th style={{ textAlign: 'right' }}>已发货</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredItems.map(item => {
-                const marker = getItemMarkerInfo(item.is_supplement);
-                return (
-                <tr key={item.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
-                  <td style={{ textAlign: 'center' }}>
-                    <input type="checkbox" checked={!!selectedMap[item.item_id]}
-                      style={{ width: 'auto' }}
-                      onChange={e => handleCheck(item.item_id, e.target.checked)} />
-                  </td>
-                  <td>
-                    {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
-                    {item.name}
-                  </td>
-                  <td style={{ color: 'var(--color-text-muted)' }}>{item.spec}</td>
-                  <td>{item.unit}</td>
-                  <td style={{ textAlign: 'right' }}>{item.contract_qty}</td>
-                  <td style={{ textAlign: 'right' }}>{item.shipped}</td>
+          <div className="picker-toolbar">
+            <div className="modal-search">
+              <span className="icon"><IconSearch /></span>
+              <input
+                type="text"
+                placeholder="搜索设备名称或规格..."
+                aria-label="搜索设备名称或规格"
+                value={itemSearchTerm}
+                onChange={e => setItemSearchTerm(e.target.value)}
+              />
+            </div>
+            <span className="picker-toolbar-meta">共 {filteredItems.length} 项</span>
+          </div>
+          <div className="modal-picker-list">
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>
+                    <input type="checkbox"
+                      ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                      checked={allSelected}
+                      onChange={handleToggleAll}
+                      style={{ width: 'auto' }} />
+                  </th>
+                  <th>设备名称</th>
+                  <th>规格</th>
+                  <th>单位</th>
+                  <th style={{ textAlign: 'right' }}>合同量</th>
+                  <th style={{ textAlign: 'right' }}>已发货</th>
                 </tr>
-              );
-              })}
-            </tbody>
-          </table>
-          <div style={{ textAlign: 'right', marginTop: 12 }}>
+              </thead>
+              <tbody>
+                {filteredItems.map(item => {
+                  const marker = getItemMarkerInfo(item.is_supplement);
+                  return (
+                  <tr key={item.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
+                    <td style={{ textAlign: 'center' }}>
+                      <input type="checkbox" checked={!!selectedMap[item.item_id]}
+                        style={{ width: 'auto' }}
+                        onChange={e => handleCheck(item.item_id, e.target.checked)} />
+                    </td>
+                    <td>
+                      {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
+                      {item.name}
+                    </td>
+                    <td style={{ color: 'var(--color-text-muted)' }}>{item.spec}</td>
+                    <td>{item.unit}</td>
+                    <td style={{ textAlign: 'right' }}>{item.contract_qty}</td>
+                    <td style={{ textAlign: 'right' }}>{item.shipped}</td>
+                  </tr>
+                );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="form-actions">
             <button className="btn btn-primary" onClick={handleConfirm}>确定</button>
           </div>
         </div>
@@ -979,59 +1071,58 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择发货记录 — 导出到货确认单</span>
             <button className="modal-close" onClick={() => setShowConfirmModal(false)}>✕</button>
           </div>
 
-          <table style={{ fontSize: 12, marginTop: 12 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 40, textAlign: 'center' }}>
-                  <input type="checkbox"
-                    ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
-                    checked={allChecked}
-                    onChange={() => {
-                      const next = { ...confirmSelected };
-                      const target = !allChecked;
-                      validShipments.forEach(s => { next[s.id] = target; });
-                      setConfirmSelected(next);
-                    }}
-                    style={{ width: 'auto' }} />
-                </th>
-                <th>日期</th>
-                <th>单号</th>
-                <th style={{ textAlign: 'right' }}>设备项数</th>
-                <th style={{ textAlign: 'right' }}>总件数</th>
-                <th>确认状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shipmentList.map(s => (
-                <tr key={s.id} style={s.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
-                  <td style={{ textAlign: 'center' }}>
+          <div className="modal-picker-list">
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>
                     <input type="checkbox"
-                      checked={!!confirmSelected[s.id]}
-                      disabled={s.effectiveCount === 0}
-                      onChange={e => setConfirmSelected(prev => ({ ...prev, [s.id]: e.target.checked }))}
+                      ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                      checked={allChecked}
+                      onChange={() => {
+                        const next = { ...confirmSelected };
+                        const target = !allChecked;
+                        validShipments.forEach(s => { next[s.id] = target; });
+                        setConfirmSelected(next);
+                      }}
                       style={{ width: 'auto' }} />
-                  </td>
-                  <td>{s.record_date}</td>
-                  <td style={{ color: s.doc_no ? undefined : '#999' }}>{s.doc_no || '-'}</td>
-                  <td style={{ textAlign: 'right' }}>{s.effectiveCount}</td>
-                  <td style={{ textAlign: 'right' }}>{s.totalQty}</td>
-                  <td>{s.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                  </th>
+                  <th>日期</th>
+                  <th>单号</th>
+                  <th style={{ textAlign: 'right' }}>设备项数</th>
+                  <th style={{ textAlign: 'right' }}>总件数</th>
+                  <th>确认状态</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-            已选 {selectedCount} 条，共 {selectedTotalQty} 件设备
+              </thead>
+              <tbody>
+                {shipmentList.map(s => (
+                  <tr key={s.id} style={s.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
+                    <td style={{ textAlign: 'center' }}>
+                      <input type="checkbox"
+                        checked={!!confirmSelected[s.id]}
+                        disabled={s.effectiveCount === 0}
+                        onChange={e => setConfirmSelected(prev => ({ ...prev, [s.id]: e.target.checked }))}
+                        style={{ width: 'auto' }} />
+                    </td>
+                    <td>{s.record_date}</td>
+                    <td style={{ color: s.doc_no ? undefined : 'var(--color-text-muted)' }}>{s.doc_no || '-'}</td>
+                    <td style={{ textAlign: 'right' }}>{s.effectiveCount}</td>
+                    <td style={{ textAlign: 'right' }}>{s.totalQty}</td>
+                    <td>{s.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
           <div className="form-actions">
+            <span className="form-actions-info">已选 {selectedCount} 条，共 {selectedTotalQty} 件设备</span>
             <button className="btn" onClick={() => setShowConfirmModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleExportConfirmation}
               disabled={selectedCount === 0 || selectedTotalQty === 0}>
@@ -1054,47 +1145,49 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>预览导入数据 — 发货记录</span>
             <button className="modal-close" onClick={() => setShowImportPreview(false)}>✕</button>
           </div>
 
-          <div style={{ marginBottom: 12, fontSize: 13 }}>
-            将创建 <strong>{dateItems.length}</strong> 条发货记录，共 <strong>{totalItems}</strong> 项物料、<strong>{totalQty}</strong> 件
+          <div className="modal-picker-notice">
+            <div className="picker-notice-summary">
+              将创建 <strong>{dateItems.length}</strong> 条发货记录，共 <strong>{totalItems}</strong> 项物料、<strong>{totalQty}</strong> 件
+            </div>
+
+            {overflowWarnings.length > 0 && (
+              <div className="alert-block alert-block-danger">
+                <div className="alert-block-title">
+                  <span className="icon icon-sm"><IconAlert /></span>
+                  超合同量（以下记录将被拒绝导入）：
+                </div>
+                {overflowWarnings.map((w, i) => (
+                  <div key={i} style={{ marginBottom: 2 }}>
+                    {w.date} — <strong>{w.itemName}</strong>：已发 {w.shipped}，本次导入 {w.importing}，
+                    合同量 {w.contractQty}，超出 {w.accumulated - w.contractQty}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {nameWarnings.length > 0 && (
+              <div className="alert-block alert-block-info">
+                <div className="alert-block-title">
+                  <span className="icon icon-sm"><IconInfo /></span>
+                  物料名称不匹配（不阻塞导入）：
+                </div>
+                {nameWarnings.map((w, i) => (
+                  <div key={i}>第 {w.row} 行：预期「{w.itemName}」，Excel 中为「{w.rowName}」</div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {overflowWarnings.length > 0 && (
-            <div className="alert-block alert-block-danger">
-              <div className="alert-block-title">
-                <span className="icon icon-sm"><IconAlert /></span>
-                超合同量（以下记录将被拒绝导入）：
-              </div>
-              {overflowWarnings.map((w, i) => (
-                <div key={i} style={{ marginBottom: 2 }}>
-                  {w.date} — <strong>{w.itemName}</strong>：已发 {w.shipped}，本次导入 {w.importing}，
-                  合同量 {w.contractQty}，超出 {w.accumulated - w.contractQty}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {nameWarnings.length > 0 && (
-            <div className="alert-block alert-block-info">
-              <div className="alert-block-title">
-                <span className="icon icon-sm"><IconInfo /></span>
-                物料名称不匹配（不阻塞导入）：
-              </div>
-              {nameWarnings.map((w, i) => (
-                <div key={i}>第 {w.row} 行：预期「{w.itemName}」，Excel 中为「{w.rowName}」</div>
-              ))}
-            </div>
-          )}
-
-          <div style={{ maxHeight: 300, overflowY: 'auto' }}>
-            <table style={{ fontSize: 12 }}>
+          <div className="modal-picker-list">
+            <table className="picker-table-summary">
               <thead>
-                <tr style={{ background: '#e3f2fd' }}>
+                <tr>
                   <th>日期</th>
                   <th style={{ textAlign: 'right' }}>物料数</th>
                   <th style={{ textAlign: 'right' }}>总件数</th>
@@ -1103,11 +1196,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
               </thead>
               <tbody>
                 {dateItems.map((di, idx) => (
-                  <tr key={idx} style={idx % 2 === 0 ? { background: '#f9f9f9' } : undefined}>
+                  <tr key={idx}>
                     <td><strong>{di.date}</strong></td>
                     <td style={{ textAlign: 'right' }}>{di.items.length}</td>
                     <td style={{ textAlign: 'right' }}>{di.items.reduce((s, it) => s + it.quantity, 0)}</td>
-                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                    <td style={{ color: 'var(--color-text-secondary)' }}>
                       {di.items.map(it => `${it.name}×${it.quantity}`).join('、')}
                     </td>
                   </tr>

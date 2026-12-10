@@ -1,9 +1,24 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ContractMetadataModal from '../components/ContractMetadataModal';
 import ContractDeleteModal from '../components/ContractDeleteModal';
 import ContractStatusModal from '../components/ContractStatusModal';
 import { useContractScope, ARCHIVED_STATUS } from '../context/ContractContext';
+
+/** 新建项目后目标行的高亮时长（毫秒）。 */
+const FLASH_DURATION = 1800;
+
+/** 尊重系统「减动效」设置：开启时不做平滑滚动。 */
+function scrollBehavior() {
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return 'auto';
+    }
+  } catch (e) {
+    // jsdom / 老环境没有 matchMedia —— 退回即时滚动
+  }
+  return 'smooth';
+}
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -36,6 +51,22 @@ export default function ContractsPage() {
   const [statusTarget, setStatusTarget] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
 
+  // 项目列表容器 + 保存后要定位高亮的项目 id
+  const contractsTableRef = useRef(null);
+  const [flashContractId, setFlashContractId] = useState(null);
+
+  // 新建项目后把新行滚动进视野并短暂高亮 —— 不用再手动滑下去找
+  useEffect(() => {
+    if (!flashContractId) return;
+    const root = contractsTableRef.current;
+    const el = root ? root.querySelector(`tr[data-contract-id="${flashContractId}"]`) : null;
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: scrollBehavior() });
+    }
+    const timer = setTimeout(() => setFlashContractId(null), FLASH_DURATION);
+    return () => clearTimeout(timer);
+  }, [contracts, flashContractId]);
+
   const handleDeleted = async (contract) => {
     setDeletingContract(null);
     await reloadContracts();
@@ -65,7 +96,10 @@ export default function ContractsPage() {
           onClose={() => setShowCreateModal(false)}
           onSaved={async ({ id }) => {
             await reloadContracts();
-            if (id) setSelectedId(id);
+            if (id) {
+              setSelectedId(id);
+              setFlashContractId(id);
+            }
           }}
         />
       )}
@@ -94,7 +128,7 @@ export default function ContractsPage() {
       )}
 
       {contracts.length > 0 && (
-        <div className="toolbar">
+        <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>新建项目</button>
           </div>
@@ -122,7 +156,7 @@ export default function ContractsPage() {
           <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>新建项目</button>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap table-wrap-scroll" ref={contractsTableRef}>
           <table className="detail-table">
             <thead>
               <tr>
@@ -141,7 +175,11 @@ export default function ContractsPage() {
                 return (
                 <tr
                   key={c.id}
-                  className={isArchived ? 'row-archived' : undefined}
+                  data-contract-id={c.id}
+                  className={[
+                    isArchived ? 'row-archived' : '',
+                    flashContractId === c.id ? 'row-flash' : '',
+                  ].filter(Boolean).join(' ') || undefined}
                   style={{ cursor: 'pointer' }}
                   tabIndex={0}
                   onClick={() => navigate(`/contract/${c.id}`)}

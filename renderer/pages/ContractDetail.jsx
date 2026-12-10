@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { MARKER, getItemMarkerInfo } from '../utils/marker';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
@@ -22,6 +22,21 @@ const TABS = [
   { key: 'installation-accept', label: '安装验收上传' },
   { key: 'outsource-accept', label: '外协结算上传' },
 ];
+
+/** 保存后目标行的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
+const FLASH_DURATION = 1800;
+
+/** 尊重系统「减动效」设置：开启时不做平滑滚动。 */
+function scrollBehavior() {
+  try {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return 'auto';
+    }
+  } catch (e) {
+    // jsdom / 老环境没有 matchMedia —— 退回即时滚动
+  }
+  return 'smooth';
+}
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -52,6 +67,11 @@ export default function ContractDetail() {
   const [batchMarkerSelected, setBatchMarkerSelected] = useState({});
   const [batchDeleteSelected, setBatchDeleteSelected] = useState({});
   const [showBatchDeleteModal, setShowBatchDeleteModal] = useState(false);
+
+  // 清单表格容器（吸顶工具栏 + 定位高亮用）
+  const itemTableRef = useRef(null);
+  // 保存后需要滚动定位并短暂高亮的清单项 id
+  const [flashItemId, setFlashItemId] = useState(null);
 
   // Item form state
   const [itemForm, setItemForm] = useState({
@@ -141,6 +161,20 @@ export default function ContractDetail() {
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  // 保存后把目标行滚动进视野并短暂高亮 —— 用户不必再手动滑回去找。
+  // 滚动容器是 AppShell 的 .workspace；scrollIntoView 会自动作用到它。
+  useEffect(() => {
+    if (!flashItemId) return;
+    const root = itemTableRef.current;
+    const el = root ? root.querySelector(`tr[data-item-id="${flashItemId}"]`) : null;
+    if (el && typeof el.scrollIntoView === 'function') {
+      // block: 'center' —— 目标行落在视口中部，不会被吸顶工具栏压住
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: scrollBehavior() });
+    }
+    const timer = setTimeout(() => setFlashItemId(null), FLASH_DURATION);
+    return () => clearTimeout(timer);
+  }, [items, flashItemId]);
+
   const recalcContractAmount = async () => {
     // 合同金额 = 普通 + 增补项之和（is_supplement != 1，排除合同外）。
     // 重算逻辑在主进程（services/contracts.recalcAmount），渲染层只发一次请求。
@@ -159,6 +193,9 @@ export default function ContractDetail() {
       return;
     }
     // total_price 由主进程按 quantity × unit_price 计算，渲染层不再自行落库
+
+    // 保存后要把这条记录滚动进视野并高亮 —— 先记住它的 id
+    let targetItemId = null;
 
     if (editingItem) {
       // 外转补：sort_order 排到现有增补项后面（渲染层已有完整清单，直接算好传入）
@@ -186,11 +223,12 @@ export default function ContractDetail() {
           sort_order: newSortOrder,
         },
       });
+      targetItemId = editingItem.id;
     } else {
       // 按 is_supplement 分组计算 sort_order，增补项排在普通项之后
       const sameGroup = items.filter(it => it.is_supplement === f.is_supplement);
       const maxOrder = sameGroup.length > 0 ? Math.max(...sameGroup.map(it => it.sort_order || 0)) : 0;
-      await window.api.contractItems.create({
+      const created = await window.api.contractItems.create({
         contractId,
         item: {
           category: f.category,
@@ -204,13 +242,16 @@ export default function ContractDetail() {
           sort_order: maxOrder + 1,
         },
       });
+      targetItemId = created && created.id ? created.id : null;
     }
 
     await recalcContractAmount();
     setShowItemModal(false);
     setEditingItem(null);
     resetItemForm();
-    loadData();
+    // 等清单刷新完再定位（否则新行还没渲染，滚不到）
+    await loadData();
+    setFlashItemId(targetItemId);
   };
 
   const handleEditItem = (item) => {
@@ -471,7 +512,7 @@ export default function ContractDetail() {
 
     return (
       <div>
-        <div className="toolbar">
+        <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             {!readOnly && (
               <>
@@ -496,7 +537,7 @@ export default function ContractDetail() {
             <p>暂无清单项，点击导入Excel或手动添加</p>
           </div>
         ) : (
-          <div className="table-wrap">
+          <div className="table-wrap table-wrap-scroll" ref={itemTableRef}>
             <table className="item-table">
               <thead>
                 <tr>
@@ -529,7 +570,11 @@ export default function ContractDetail() {
                   const installed = installedMap[item.id] || 0;
                   const markerInfo = getItemMarkerInfo(item.is_supplement);
                   return (
-                    <tr key={item.id} style={{
+                    <tr
+                      key={item.id}
+                      data-item-id={item.id}
+                      className={item.id === flashItemId ? 'row-flash' : undefined}
+                      style={{
                         ...(markerInfo.bgColor ? { background: markerInfo.bgColor } : undefined),
                         ...(batchDeleteSelected[item.id] ? { background: '#ffebee' } : undefined),
                       }}>

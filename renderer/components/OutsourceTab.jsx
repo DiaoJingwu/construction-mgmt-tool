@@ -1,7 +1,56 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import OutsourceCard from './OutsourceCard';
 import OutsourceDetailModal from './OutsourceDetailModal';
 import ImageViewer from './ImageViewer';
+
+/** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
+const FLASH_DURATION = 1800;
+
+/**
+ * 待定位的记录 id —— 放在模块级而不是组件 state。
+ *
+ * 保存成功后父组件会重新加载数据，而 ContractDetail 的 loading 分支会把整页
+ * （含本组件）卸载再重挂；组件 state 会跟着一起丢，"刚保存的那条"就定位不到了。
+ * 模块级变量能跨这次重挂把定位目标带过去。
+ */
+let pendingFlashId = null;
+
+/** 找到目标元素最近的纵向滚动容器（AppShell 的 .workspace）。 */
+function findScrollContainer(el) {
+  let node = el.parentElement;
+  while (node && node !== document.body) {
+    const style = window.getComputedStyle(node);
+    const overflowY = style.overflowY || style.overflow || '';
+    if (/(auto|scroll|overlay)/.test(overflowY)) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/**
+ * 把目标记录滚到滚动容器的可视区中部。
+ *
+ * ⚠️ 不用 el.scrollIntoView({ behavior: 'smooth' })：Electron 窗口未激活时
+ * 平滑滚动动画不会执行（实测 scrollTop 纹丝不动），定位会失效。
+ * 这里直接算出目标 scrollTop 再赋值 —— 行为确定，且目标落在视口中部，
+ * 不会被吸顶工具栏压住；没有动画也天然符合「减动效」设置。
+ */
+function scrollRecordIntoView(el) {
+  const container = findScrollContainer(el);
+  if (!container) {
+    // 找不到滚动容器（异常兜底）→ 退回浏览器原生行为
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    }
+    return;
+  }
+  const cRect = container.getBoundingClientRect();
+  const eRect = el.getBoundingClientRect();
+  const offset = eRect.top - cRect.top;
+  const target = container.scrollTop + offset - (container.clientHeight - eRect.height) / 2;
+  const max = Math.max(0, container.scrollHeight - container.clientHeight);
+  container.scrollTop = Math.max(0, Math.min(target, max));
+}
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -35,6 +84,12 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
   const [showBatchExportModal, setShowBatchExportModal] = useState(false);
   const [batchExportSelected, setBatchExportSelected] = useState({});
+
+  // 保存后需要滚动定位并短暂高亮的外协单 id
+  // 初值取模块级备份 —— 父组件刷新导致本组件重挂后仍知道要定位哪一条
+  const [flashOrderId, setFlashOrderId] = useState(pendingFlashId);
+  // 外协记录列表容器（保存后定位用）
+  const listRef = useRef(null);
 
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
@@ -76,6 +131,21 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   };
 
   useEffect(() => { loadData(); }, [contractId]);
+
+  // 保存后把目标外协单滚动进视野并短暂高亮 —— 用户不必再手动滑回去找。
+  // 滚动容器是 AppShell 的 .workspace（由 scrollRecordIntoView 定位）。
+  useEffect(() => {
+    if (!flashOrderId) return;
+    const root = listRef.current;
+    const el = root ? root.querySelector(`[data-record-id="${flashOrderId}"]`) : null;
+    // 列表还没渲染出来（刚重挂 / 数据还在路上）→ 等 orders 变化后再跑一次
+    if (!el) return;
+    scrollRecordIntoView(el);
+    // 已定位过，模块级备份可以撤了（避免下次进来又闪一次）
+    pendingFlashId = null;
+    const timer = setTimeout(() => setFlashOrderId(null), FLASH_DURATION);
+    return () => clearTimeout(timer);
+  }, [orders, flashOrderId]);
 
   // Load linked installation detail when detailId changes
   useEffect(() => {
@@ -184,11 +254,17 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       remark: l.remark || '',
     }));
 
+    // 保存后要定位到这条记录 —— 先记住它的 id（编辑时就是被编辑的那条）
+    let targetOrderId = null;
     if (editingId) {
       await window.api.outsource.update({ orderId: editingId, header, items: lines });
+      targetOrderId = editingId;
     } else {
-      await window.api.outsource.create({ contractId, header, items: lines });
+      const created = await window.api.outsource.create({ contractId, header, items: lines });
+      targetOrderId = created && created.id ? created.id : null;
     }
+    // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
+    pendingFlashId = targetOrderId;
 
     setShowModal(false);
     resetForm();
@@ -198,6 +274,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     } catch (e) {
       alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
     }
+    // 等列表刷新完再定位（否则新卡片还没渲染，滚不到）
+    setFlashOrderId(targetOrderId);
   };
 
   const resetForm = () => {
@@ -436,7 +514,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   if (orders.length === 0 && !showModal) {
     return (
       <div>
-        <div className="toolbar">
+        <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>}
           </div>
@@ -448,8 +526,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   // 「外协结算上传」是独立模块（?tab=outsource-accept），这里只看全部外协记录。
   return (
-    <div>
-      <div className="toolbar">
+    <div ref={listRef}>
+      <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>}
         </div>
@@ -467,12 +545,18 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       {orders.map(o => {
         const oItems = orderItems[o.id] || [];
         return (
-          <OutsourceCard
+          // 外层包裹一层：定位高亮打在包裹层上（卡片自身底色不动）
+          <div
             key={o.id}
-            order={o}
-            summary={{ itemCount: oItems.length }}
-            onClick={setDetailId}
-          />
+            data-record-id={o.id}
+            className={o.id === flashOrderId ? 'record-flash' : undefined}
+          >
+            <OutsourceCard
+              order={o}
+              summary={{ itemCount: oItems.length }}
+              onClick={setDetailId}
+            />
+          </div>
         );
       })}
 
@@ -517,7 +601,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   function renderModal() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-lg modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{editingId ? '编辑外协' : '外协录入'}</span>
             <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
@@ -540,8 +624,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
           <div className="form-group">
             <label>关联安装</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13, color: selectedInstallationId ? '#333' : '#999' }}>
+            <div className="picker-inline-actions">
+              <span style={{ color: selectedInstallationId ? 'var(--color-text-secondary)' : 'var(--color-text-muted)' }}>
                 {selectedInstallationId ? selectedInstallationDate : '未选择'}
               </span>
               <button type="button" className="btn btn-sm" onClick={openInstallSelector}>
@@ -556,15 +640,15 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <h3 style={{ fontSize: 14, margin: 0 }}>费用明细</h3>
-            <div style={{ display: 'flex', gap: 6 }}>
+          <div className="picker-subhead">
+            <h3 className="picker-subhead-title">费用明细</h3>
+            <div className="picker-subhead-actions">
               <button className="btn btn-sm" onClick={handleDownloadTemplate}>下载模板</button>
               {!readOnly && <button className="btn btn-sm" onClick={handleImportExcel}>从Excel导入</button>}
             </div>
           </div>
-          <div style={{ overflowX: 'auto', marginBottom: 8 }}>
-            <table style={{ fontSize: 12 }}>
+          <div className="modal-picker-list">
+            <table>
               <thead>
                 <tr>
                   <th style={{ width: 110 }}>类别</th>
@@ -617,16 +701,18 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                 ))}
               </tbody>
               <tfoot>
-                <tr style={{ fontWeight: 600, background: '#fff8e1' }}>
+                <tr style={{ fontWeight: 600, background: 'var(--color-warning-soft)' }}>
                   <td colSpan={4} style={{ textAlign: 'right' }}>合计</td>
-                  <td style={{ textAlign: 'right', color: '#e65100' }}>{formatCurrency(totalAmount)}</td>
+                  <td style={{ textAlign: 'right', color: 'var(--color-accent-orange-text)' }}>{formatCurrency(totalAmount)}</td>
                   <td colSpan={4}></td>
                 </tr>
               </tfoot>
             </table>
           </div>
 
-          <button className="btn btn-sm" onClick={addLine}>+ 添加一行</button>
+          <div className="picker-inline-actions">
+            <button className="btn btn-sm" onClick={addLine}>+ 添加一行</button>
+          </div>
 
           <div className="form-actions">
             <button className="btn" onClick={() => setShowModal(false)}>取消</button>
@@ -643,38 +729,38 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   function renderInstallSelector() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择安装记录</span>
             <button className="modal-close" onClick={() => setShowInstallSelector(false)}>✕</button>
           </div>
           {availableInstallations.length === 0 ? (
-            <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 20, fontSize: 13 }}>
-              暂无可选的安装记录
-            </p>
+            <p className="picker-empty">暂无可选的安装记录</p>
           ) : (
-            <table style={{ fontSize: 12 }}>
-              <thead>
-                <tr>
-                  <th>日期</th>
-                  <th>设备明细</th>
-                  <th>确认状态</th>
-                </tr>
-              </thead>
-              <tbody>
-                {availableInstallations.map(inst => (
-                  <tr key={inst.id}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => handleConfirmInstallSelect(inst)}>
-                    <td>{inst.record_date}</td>
-                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
-                    <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+            <div className="modal-picker-list">
+              <table>
+                <thead>
+                  <tr>
+                    <th>日期</th>
+                    <th>设备明细</th>
+                    <th>确认状态</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {availableInstallations.map(inst => (
+                    <tr key={inst.id}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => handleConfirmInstallSelect(inst)}>
+                      <td>{inst.record_date}</td>
+                      <td style={{ color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
+                      <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-          <div style={{ textAlign: 'right', marginTop: 12 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowInstallSelector(false)}>取消</button>
           </div>
         </div>
@@ -700,59 +786,58 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-lg modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择外协记录 — 导出外协明细表</span>
             <button className="modal-close" onClick={() => setShowBatchExportModal(false)}>✕</button>
           </div>
 
-          <table style={{ fontSize: 12, marginTop: 12 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 40, textAlign: 'center' }}>
-                  <input type="checkbox"
-                    ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
-                    checked={allChecked}
-                    onChange={() => {
-                      const next = { ...batchExportSelected };
-                      const target = !allChecked;
-                      validOrders.forEach(o => { next[o.id] = target; });
-                      setBatchExportSelected(next);
-                    }}
-                    style={{ width: 'auto' }} />
-                </th>
-                <th>外协单位</th>
-                <th>日期</th>
-                <th style={{ textAlign: 'right' }}>明细项数</th>
-                <th style={{ textAlign: 'right' }}>金额</th>
-                <th>结算状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orderList.map(o => (
-                <tr key={o.id} style={o.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
-                  <td style={{ textAlign: 'center' }}>
+          <div className="modal-picker-list">
+            <table>
+              <thead>
+                <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>
                     <input type="checkbox"
-                      checked={!!batchExportSelected[o.id]}
-                      disabled={o.effectiveCount === 0}
-                      onChange={e => setBatchExportSelected(prev => ({ ...prev, [o.id]: e.target.checked }))}
+                      ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                      checked={allChecked}
+                      onChange={() => {
+                        const next = { ...batchExportSelected };
+                        const target = !allChecked;
+                        validOrders.forEach(o => { next[o.id] = target; });
+                        setBatchExportSelected(next);
+                      }}
                       style={{ width: 'auto' }} />
-                  </td>
-                  <td>{o.outsourcer}</td>
-                  <td>{o.order_date}</td>
-                  <td style={{ textAlign: 'right' }}>{o.effectiveCount}</td>
-                  <td style={{ textAlign: 'right' }}>{formatCurrency(o.totalAmount)}</td>
-                  <td>{o.is_settled ? <span className="tag tag-green">已结算</span> : <span className="tag tag-yellow">未结算</span>}</td>
+                  </th>
+                  <th>外协单位</th>
+                  <th>日期</th>
+                  <th style={{ textAlign: 'right' }}>明细项数</th>
+                  <th style={{ textAlign: 'right' }}>金额</th>
+                  <th>结算状态</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-            已选 {selectedCount} 条，共 {selectedTotalItems} 项外协明细
+              </thead>
+              <tbody>
+                {orderList.map(o => (
+                  <tr key={o.id} style={o.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
+                    <td style={{ textAlign: 'center' }}>
+                      <input type="checkbox"
+                        checked={!!batchExportSelected[o.id]}
+                        disabled={o.effectiveCount === 0}
+                        onChange={e => setBatchExportSelected(prev => ({ ...prev, [o.id]: e.target.checked }))}
+                        style={{ width: 'auto' }} />
+                    </td>
+                    <td>{o.outsourcer}</td>
+                    <td>{o.order_date}</td>
+                    <td style={{ textAlign: 'right' }}>{o.effectiveCount}</td>
+                    <td style={{ textAlign: 'right' }}>{formatCurrency(o.totalAmount)}</td>
+                    <td>{o.is_settled ? <span className="tag tag-green">已结算</span> : <span className="tag tag-yellow">未结算</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
 
           <div className="form-actions">
+            <span className="form-actions-info">已选 {selectedCount} 条，共 {selectedTotalItems} 项外协明细</span>
             <button className="btn" onClick={() => setShowBatchExportModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleBatchExport}
               disabled={selectedCount === 0}>

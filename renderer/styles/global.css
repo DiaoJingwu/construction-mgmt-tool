@@ -699,10 +699,10 @@ tbody tr:last-child td {
   border-top: 1px solid var(--color-divider);
 }
 
-/* 表单弹窗（发货/安装/外协录入、选择器、导入预览）：
-   内容直接挂在 .modal-content 下，没有 .modal-body 包裹，
-   字段会贴着弹窗边缘。这里补左右内边距，header 与底部操作条保持满幅。*/
-.modal-content:not(:has(> .modal-body)) > *:not(.modal-header):not(.form-actions) {
+/* 表单弹窗（合同/清单项等）：内容直接挂在 .modal-content 下，没有 .modal-body 包裹，
+   字段会贴着弹窗边缘。这里补左右内边距，header 与底部操作条保持满幅。
+   选择器类弹窗（.modal-picker）有自己的一套基线，不吃这条规则。*/
+.modal-content:not(:has(> .modal-body)):not(.modal-picker) > *:not(.modal-header):not(.form-actions) {
   margin-left: var(--space-5);
   margin-right: var(--space-5);
 }
@@ -716,14 +716,208 @@ tbody tr:last-child td {
   margin-top: 0;
 }
 
+/* ==========================================================================
+   选择器 / 列表类弹窗（引用发货记录 / 从合同清单选择 / 选择安装记录 / 批量选择）
+   --------------------------------------------------------------------------
+   结构约定（三段式：头尾常驻，只有中间的记录列表滚动）：
+     .modal-content.modal-picker              弹窗本体：flex 列，自身不滚动
+       .modal-header                          头部常驻可见
+       （字段 / 搜索框 / 提示行）               固定不压缩
+       .modal-picker-list                     唯一的滚动容器（纵向记录 + 横向宽表）
+       .form-actions                          底部操作条常驻可见可点
+
+   为什么这样改：
+     改造前这类弹窗走「整体滚动」分支 —— 外层弹窗滚、内层表格再滚、
+     底部按钮跟着一起滚走，于是多层滚动轴叠加且「确定」找不到。
+     现在外层固定（overflow: hidden），只有 .modal-picker-list 一个滚动容器，
+     表头用 sticky 固定在该容器内，横向滚动时行与表头始终对得上。
+   ========================================================================== */
+.modal-content.modal-picker {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* 头部与底部操作条不参与压缩 —— 长列表弹窗里也始终看得见、点得到 */
+.modal-content.modal-picker > .modal-header,
+.modal-content.modal-picker > .form-actions {
+  flex: 0 0 auto;
+}
+/* 正文里除列表外的块（字段、搜索框、提示行、按钮行）固定不压缩 */
+.modal-content.modal-picker > *:not(.modal-header):not(.form-actions):not(.modal-picker-list) {
+  flex: 0 0 auto;
+}
+/* ---- 选择器弹窗的留白基线 ------------------------------------------------
+   一条 20px 的左基线贯穿整个弹窗：
+     头部标题 20px → 工具条内容 20px → 表格首列 20px → 底部按钮右侧 20px
+   规则：
+     · 录入类字段块（.form-row / .form-group / 行内按钮组）左右各让 20px；
+     · 工具条 / 列表 / 提示区满幅，用自身 padding 控内缩，不再叠 margin；
+     · 底部操作条不额外加 margin-top —— 间距由操作条自身 padding 提供。
+   -------------------------------------------------------------------------- */
+.modal-content.modal-picker > *:not(.modal-header):not(.form-actions):not(.modal-picker-list):not(.picker-toolbar):not(.modal-picker-notice):not(.picker-empty) {
+  margin-left: var(--space-5);
+  margin-right: var(--space-5);
+}
+/* 头部更紧凑：标题字号降一档，与工具条、底部条同为 12px 上下留白 */
+.modal-content.modal-picker > .modal-header {
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--text-md);
+}
+/* 底部操作条：与上方内容贴合，间距由自身 padding 统一 */
+.modal-content.modal-picker > .form-actions {
+  margin-top: 0;
+}
+/* 底部操作条左侧的计数说明（已选 N 条等）：与按钮同行，按钮仍靠右 */
+.form-actions-info {
+  margin-right: auto;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+/* 工具条（搜索 / 筛选 / 计数）：满幅浅底条，把头部与列表分层 */
+.picker-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-surface-muted);
+  border-bottom: 1px solid var(--color-divider);
+}
+/* 工具条右侧的计数 / 状态说明 */
+.picker-toolbar-meta {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+/* 提示区（导入预览的摘要 + 告警）：常驻可见，不随列表滚动 */
+.modal-picker-notice {
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-surface);
+}
+/* 提示区顶部的摘要行（导入预览：将要创建多少条记录） */
+.picker-notice-summary {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-base);
+  color: var(--color-text-secondary);
+}
+.modal-picker-notice > *:last-child {
+  margin-bottom: 0;
+}
+/* 行内按钮组（引用发货记录 / 从合同清单选择 / 添加一行）*/
+.picker-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* 直接挂在弹窗下的行内按钮组：与上方内容留一段呼吸空间 */
+.modal-content.modal-picker > .picker-inline-actions {
+  margin-top: var(--space-2);
+}
+/* 小节标题（费用明细等）：标题与操作按钮同一行 */
+.picker-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.picker-subhead-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.picker-subhead-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* 搜索框：与系统输入框同一套规格（边框 / 圆角 / 焦点环），带放大镜图标 */
+.modal-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  max-width: 320px;
+  min-height: 32px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition: border-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+}
+.modal-search:hover {
+  border-color: var(--color-primary);
+}
+.modal-search:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring-shadow);
+}
+.modal-search .icon {
+  font-size: var(--icon-md);
+  color: var(--color-text-muted);
+}
+.modal-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font-size: var(--text-base);
+  color: var(--color-text);
+}
+.modal-search input::placeholder {
+  color: var(--color-text-muted);
+}
+/* 唯一的滚动容器：纵向记录列表 + 横向宽表格 */
+.modal-content.modal-picker > .modal-picker-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  background: var(--color-surface);
+}
+/* 列表内部表格：字号统一走 --text-sm；首末列内缩与头部标题对齐（同一左基线 20px） */
+.modal-content.modal-picker > .modal-picker-list table {
+  font-size: var(--text-sm);
+}
+.modal-content.modal-picker > .modal-picker-list th:first-child,
+.modal-content.modal-picker > .modal-picker-list td:first-child {
+  padding-left: var(--space-5);
+}
+.modal-content.modal-picker > .modal-picker-list th:last-child,
+.modal-content.modal-picker > .modal-picker-list td:last-child {
+  padding-right: var(--space-5);
+}
+/* 导入预览的汇总表：表头用浅蓝底与普通记录表区分 */
+.modal-content.modal-picker > .modal-picker-list table.picker-table-summary thead th {
+  background: var(--color-info-soft);
+}
+/* 表头固定：sticky 相对 .modal-picker-list 这个滚动容器，
+   外层弹窗不滚 → 表头不会被 .modal-header 盖住 */
+.modal-content.modal-picker > .modal-picker-list thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface-muted);
+}
+/* 列表为空时的占位 */
+.modal-content.modal-picker > .picker-empty {
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 .modal-sm {
   max-width: 460px;
 }
 .modal-md {
-  max-width: 560px;
+  max-width: 640px;
 }
 .modal-lg {
-  max-width: 920px;
+  max-width: 960px;
 }
 
 /* 关闭按钮：图标按钮，给足点击区 */
@@ -947,6 +1141,47 @@ tbody tr:last-child td {
 /* 只有一个子组时也要靠右（如报表页的「导出Excel」）*/
 .toolbar-right {
   margin-left: auto;
+}
+
+/* ---- 吸顶工具栏 ----
+   纵向滚动容器是 AppShell 的 .workspace（不是 window），
+   position: sticky 因此相对 .workspace 的滚动视口生效。
+   · 不透明底 + 下边框 + 轻阴影：下方内容滚过时被工具栏干净盖住，
+     不会和按钮文字叠在一起；表格继续在工具栏下方滚动，行始终可读。
+   · 工具栏不在 .table-wrap 内，表格横向滚动不会把它挤走。
+   · 只改定位与外观，不改 .toolbar 的尺寸/间距规则 → 吸顶与普通状态
+     观感一致，不会出现两层工具栏或高度跳变。 */
+.toolbar-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- 保存后的定位高亮 ----
+   高亮打在单元格上（不是 tr 的 background）：清单行的行内 background
+   （增补黄底 / 合同外蓝底 / 批量删除粉底）不能被覆盖。 */
+.row-flash > td {
+  background-color: var(--color-primary-soft);
+}
+/* 高亮行的左侧主色竖条：--color-primary-soft 太浅，加一根竖条才看得见 */
+.row-flash > td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--color-primary);
+}
+
+/* ---- 保存后的定位高亮（卡片型记录）----
+   发货 / 安装 / 外协的记录是卡片（.card record-card）而不是表格行，
+   .row-flash > td 那套「改单元格底色」不适用。
+   高亮打在卡片的外层包裹元素上：不覆盖卡片自身的白底与边框，
+   改用外圈描边 + 浅色光晕，一眼能定位到刚保存的那条记录。 */
+.record-flash {
+  border-radius: var(--radius-md);
+  box-shadow:
+    0 0 0 2px var(--color-primary),
+    0 0 0 5px var(--color-primary-soft),
+    var(--shadow-md);
 }
 
 /* ==========================================================================
@@ -1822,14 +2057,53 @@ tbody tr:last-child td {
    矩阵报表（发货报表 / 安装报表）
    ========================================================================== */
 .matrix-wrap {
-  overflow-x: auto;
+  /* 受控高度 + 双向滚动：横向滚动条常驻在表格区底部（不用先滚到页面底部才够得着），
+     纵向滚动时表头保持可见。 */
+  overflow: auto;
+  max-height: 60vh;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  overscroll-behavior: contain;
 }
 .matrix-table {
   font-size: var(--text-sm);
   min-width: 800px;
+}
+/* 冻结列（序号 / 设备名称）依赖 border-collapse: separate，否则 sticky 单元格的
+   边框不随单元格移动而错位；作用域限定 .matrix-wrap，不影响验收工作台 /
+   选择记录弹窗复用的 .matrix-table。 */
+.matrix-wrap .matrix-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+/* 表头固定：随 .matrix-wrap 纵向滚动停在顶部 */
+.matrix-wrap .matrix-table thead th {
+  top: 0;
+  z-index: 3;
+}
+/* 表头与冻结列交叉处层级最高 */
+.matrix-wrap .matrix-table thead th.matrix-col-seq,
+.matrix-wrap .matrix-table thead th.matrix-col-name {
+  z-index: 5;
+}
+.matrix-wrap .matrix-table td.matrix-col-seq,
+.matrix-wrap .matrix-table td.matrix-col-name {
+  z-index: 2;
+  background: var(--color-surface);
+}
+.matrix-wrap .matrix-table tbody tr:nth-child(even) td.matrix-col-seq,
+.matrix-wrap .matrix-table tbody tr:nth-child(even) td.matrix-col-name {
+  background: var(--color-surface-sunken);
+}
+.matrix-wrap .matrix-table tbody tr:hover td.matrix-col-seq,
+.matrix-wrap .matrix-table tbody tr:hover td.matrix-col-name {
+  background: var(--color-primary-soft);
+}
+/* 冻结列右沿分隔线，标示横向滚动边界 */
+.matrix-wrap .matrix-table th.matrix-col-name,
+.matrix-wrap .matrix-table td.matrix-col-name {
+  border-right: 1px solid var(--color-border-strong);
 }
 .matrix-table th {
   background: var(--color-info-soft);
@@ -1855,6 +2129,28 @@ tbody tr:last-child td {
 }
 .matrix-table tfoot td {
   background: transparent;
+}
+/* 报表工具条：按设备名称筛选 */
+.matrix-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+.matrix-filter-input {
+  width: 220px;
+}
+.matrix-filter-clear {
+  flex: none;
+}
+.matrix-filter-count,
+.matrix-export-scope {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.matrix-empty-row {
+  padding: var(--space-5);
 }
 .cell-info {
   color: var(--color-info-text-strong);
@@ -2020,6 +2316,39 @@ tbody tr:last-child td {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+}
+
+/* ---- 表格区自身滚动 + 表头吸顶 ----
+   用户要求：「我往下划的时候是能够看得到的」——
+   下滚时表格的列名（表头）要一直看得见。
+
+   为什么原来不行：.table-wrap 原本只有 overflow-x: auto。按 CSS 规范，
+   当 overflow-x 非 visible 时，overflow-y 的 visible 会计算成 auto ——
+   表格区自身就是一个滚动容器，thead 的 position: sticky
+   只能相对它定位；而它没有高度上限、纵向根本不滚动，
+   表头就只贴在表格最上方，页面向下滚就消失。
+
+   解法：让表格区自己承担纵向滚动（overflow: auto + max-height 限高），
+   thead th 再用 position: sticky; top: 0 吸在表格区顶部。
+   · 表头背景用不透明语义令牌（--color-surface-muted），内容不会从表头下面透出来；
+   · z-index 2 高于表体行、低于页面工具栏（.toolbar-sticky，z-index: 20），
+     工具栏不在表格区内，表头吸顶不会被它压住、也不会把它顶走；
+   · border-collapse: collapse 下 sticky 单元格的边框可能不绘制，
+     用 inset box-shadow 补一条下分隔线，保证表头与首行的边界清晰。
+   · 限高预留出顶栏 + 工具栏 + 内边距（var(--space-6) * 8），
+     页面本身几乎不再滚动，表格区内滚动即可。
+   · 放在 .detail-table th 之后：项目管理页用的是 .detail-table，
+     它的 th 有一条 position: static，需要这条规则后置才能覆盖。 */
+.table-wrap-scroll {
+  overflow: auto;
+  max-height: calc(100vh - var(--space-6) * 8);
+}
+.table-wrap-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--color-surface-muted);
+  box-shadow: inset 0 -1px 0 0 var(--color-border);
 }
 
 .item-table th.col-check,
