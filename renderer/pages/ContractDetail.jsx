@@ -9,6 +9,10 @@ import ShipmentReport from '../components/ShipmentReport';
 import InstallReport from '../components/InstallReport';
 import CredentialsTab from '../components/CredentialsTab';
 import AcceptanceWorkbench from '../components/AcceptanceWorkbench';
+import Button from '../components/ui/Button';
+import Checkbox from '../components/ui/Checkbox';
+import EmptyState from '../components/ui/EmptyState';
+import Modal from '../components/ui/Modal';
 
 const TABS = [
   { key: 'items', label: '合同清单' },
@@ -516,39 +520,38 @@ export default function ContractDetail() {
           <div className="toolbar-left">
             {!readOnly && (
               <>
-                <button className="btn btn-primary" onClick={() => openNewItemModal(MARKER.REGULAR)}>新增清单项</button>
+                <Button variant="primary" onClick={() => openNewItemModal(MARKER.REGULAR)}>新增清单项</Button>
                 {items.some(i => i.is_supplement === MARKER.OUTSIDE_CONTRACT) && (
-                  <button className="btn" onClick={() => { setBatchMarkerSelected({}); setShowBatchMarkerModal(true); }}>批量更改标记</button>
+                  <Button onClick={() => { setBatchMarkerSelected({}); setShowBatchMarkerModal(true); }}>批量更改标记</Button>
                 )}
-                <button className="btn" onClick={handleImportItems}>导入Excel</button>
+                <Button onClick={handleImportItems}>导入Excel</Button>
               </>
             )}
-            <button className="btn" onClick={handleExportItems}>导出Excel</button>
+            <Button onClick={handleExportItems}>导出Excel</Button>
             {!readOnly && selectedCount > 0 && (
-              <button className="btn btn-danger" onClick={() => setShowBatchDeleteModal(true)}>
+              <Button variant="danger" onClick={() => setShowBatchDeleteModal(true)}>
                 批量删除 ({selectedCount})
-              </button>
+              </Button>
             )}
           </div>
         </div>
 
         {!hasItems ? (
-          <div className="empty-state">
-            <p>暂无清单项，点击导入Excel或手动添加</p>
-          </div>
+          <EmptyState title="暂无清单项，点击导入Excel或手动添加" />
         ) : (
           <div className="table-wrap table-wrap-scroll" ref={itemTableRef}>
             <table className="item-table">
               <thead>
                 <tr>
                   <th className="col-check">
-                    <input type="checkbox"
-                      ref={el => { if (el) el.indeterminate = someSelectableChecked && !allSelectableChecked; }}
+                    <Checkbox
                       checked={allSelectableChecked}
+                      indeterminate={someSelectableChecked && !allSelectableChecked}
                       disabled={readOnly}
+                      label="全选可删除的清单项"
                       title={readOnly ? '项目已归档，不可修改' : undefined}
                       onChange={handleToggleSelectAll}
-                      style={{ width: 'auto', cursor: readOnly ? 'not-allowed' : 'pointer' }} />
+                    />
                   </th>
                   <th className="col-check">序号</th>
                   <th>系统分类</th>
@@ -580,12 +583,16 @@ export default function ContractDetail() {
                       }}>
                       <td className="col-check">
                         {shipped > 0 || readOnly ? (
-                          <input type="checkbox" disabled
+                          <Checkbox
+                            disabled
+                            checked={false}
+                            label={'选择清单项 ' + item.name}
                             title={readOnly ? '项目已归档，不可修改' : '该设备已有发货记录，不能删除'}
-                            style={{ width: 'auto', cursor: 'not-allowed', opacity: 0.35 }} />
+                          />
                         ) : (
-                          <input type="checkbox" checked={!!batchDeleteSelected[item.id]}
-                            style={{ width: 'auto', cursor: 'pointer' }}
+                          <Checkbox
+                            checked={!!batchDeleteSelected[item.id]}
+                            label={'选择清单项 ' + item.name}
                             onChange={e => setBatchDeleteSelected(prev => ({ ...prev, [item.id]: e.target.checked }))} />
                         )}
                       </td>
@@ -606,8 +613,8 @@ export default function ContractDetail() {
                       <td>
                         {!readOnly && (
                           <div className="row-actions">
-                            <button className="btn btn-sm" onClick={() => handleEditItem(item)}>编辑</button>
-                            <button className="btn btn-sm btn-danger" onClick={() => handleDeleteItem(item)}>删除</button>
+                            <Button size="sm" onClick={() => handleEditItem(item)}>编辑</Button>
+                            <Button size="sm" variant="danger" onClick={() => handleDeleteItem(item)}>删除</Button>
                           </div>
                         )}
                       </td>
@@ -842,64 +849,60 @@ export default function ContractDetail() {
     const skippedItems = items.filter(i => batchDeleteSelected[i.id] && shippedMap[i.id]);
 
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>批量删除清单项</span>
-            <button className="modal-close" onClick={() => setShowBatchDeleteModal(false)}>✕</button>
-          </div>
-
-          <div className="modal-body">
-            <p className="danger-text" style={{ marginBottom: 'var(--space-2)' }}>
-              确定要删除以下 {deletableItems.length} 项设备吗？此操作不可恢复。
-            </p>
-
-            {skippedItems.length > 0 && (
-              <p className="warning-text" style={{ marginBottom: 'var(--space-2)' }}>
-                以下 {skippedItems.length} 项已有发货记录，将被自动跳过：{skippedItems.map(i => i.name).join('、')}
-              </p>
-            )}
-
-            <table className="mini-table">
-              <thead>
-                <tr>
-                  <th>设备名称</th>
-                  <th>规格</th>
-                  <th className="col-right">数量</th>
-                  <th className="col-right">总价</th>
-                </tr>
-              </thead>
-              <tbody>
-                {deletableItems.map(item => (
-                  <tr key={item.id}>
-                    <td>{item.name}</td>
-                    <td className="cell-muted">{item.spec || '-'}</td>
-                    <td className="col-right num">{item.quantity}</td>
-                    <td className="col-right num">{formatCurrency(item.total_price)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {deletableItems.length === 0 && (
-              <p className="empty-inline">
-                没有可删除的项目（所选项目均已有发货记录）
-              </p>
-            )}
-          </div>
-
+      <Modal
+        title="批量删除清单项"
+        size="md"
+        onClose={() => setShowBatchDeleteModal(false)}
+        footer={
           <div className="modal-footer">
-            <button className="btn" onClick={() => setShowBatchDeleteModal(false)}>取消</button>
-            <button
-              className="btn btn-danger"
+            <Button onClick={() => setShowBatchDeleteModal(false)}>取消</Button>
+            <Button
+              variant="danger"
               onClick={handleBatchDeleteItems}
               disabled={deletableItems.length === 0}
             >
               确认删除 ({deletableItems.length})
-            </button>
+            </Button>
           </div>
-        </div>
-      </div>
+        }
+      >
+        <p className="danger-text" style={{ marginBottom: 'var(--space-2)' }}>
+          确定要删除以下 {deletableItems.length} 项设备吗？此操作不可恢复。
+        </p>
+
+        {skippedItems.length > 0 && (
+          <p className="warning-text" style={{ marginBottom: 'var(--space-2)' }}>
+            以下 {skippedItems.length} 项已有发货记录，将被自动跳过：{skippedItems.map(i => i.name).join('、')}
+          </p>
+        )}
+
+        <table className="mini-table">
+          <thead>
+            <tr>
+              <th>设备名称</th>
+              <th>规格</th>
+              <th className="col-right">数量</th>
+              <th className="col-right">总价</th>
+            </tr>
+          </thead>
+          <tbody>
+            {deletableItems.map(item => (
+              <tr key={item.id}>
+                <td>{item.name}</td>
+                <td className="cell-muted">{item.spec || '-'}</td>
+                <td className="col-right num">{item.quantity}</td>
+                <td className="col-right num">{formatCurrency(item.total_price)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {deletableItems.length === 0 && (
+          <p className="empty-inline">
+            没有可删除的项目（所选项目均已有发货记录）
+          </p>
+        )}
+      </Modal>
     );
   }
 }

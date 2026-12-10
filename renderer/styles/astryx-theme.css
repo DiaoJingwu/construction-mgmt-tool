@@ -197,6 +197,13 @@ dialog.modal-overlay > div:first-child {
   min-width: 22px;
 }
 
+/* .copy-btn 自带 1px 8px 内边距，与图标按钮的正方形规格冲突 —— 这里压回正方形 */
+.copy-btn.ui-icon-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
 /* astryx Button 里有一个空的状态播报 span（role=status，loading 时才有内容），
    非 loading 时它仍占 1px 宽度 —— 行内操作区累积起来会把列挤宽。 */
 .astryx-button > span[role='status']:empty {

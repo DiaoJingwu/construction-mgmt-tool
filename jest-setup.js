@@ -20,6 +20,58 @@ if (typeof window !== 'undefined' && window.HTMLDialogElement) {
     };
   }
 }
+
+// ---------------------------------------------------------------------------
+
+// astryx 无障碍播报区（live region）不出现在测试 DOM 里
+
+// ---------------------------------------------------------------------------
+
+// astryx 把无障碍播报区挂在 document.body 上，而且是**只创建一次、跨用例常驻**
+
+// （见 @astryxdesign/core/src/hooks/useAnnounce.ts 的 getRegions）。
+
+// 播报文本写进去后会停留 2 秒才被 astryx 自己清掉。
+
+//
+
+// 后果：空状态（astryx EmptyState 会播报自己的标题）播报一次之后，
+
+// 同一测试文件里后续用例的 findByText('暂无项目，点击新建') 会命中
+
+// 「上一条用例留下的旧副本」—— 那个副本是 document.body 的直接子节点，
+
+// 不在 .empty-state 容器里，于是 closest('.empty-state') 为 null。
+
+//
+
+// 测试里不需要真的播报：把这两个 live region 拦在 DOM 之外即可。
+
+// astryx 每次播报前会检查 isConnected 并尝试重新挂载，这里一并拦掉，
+
+// 播报文本就永远进不了 document.body，跨用例 / 用例内的文本查询都不会被污染。
+
+// （真实运行环境不受影响：那里 live region 正常挂在 body 上，播报照常工作。）
+
+if (typeof document !== 'undefined' && document.body) {
+
+  const originalAppendChild = document.body.appendChild.bind(document.body);
+
+  document.body.appendChild = function appendChild(node) {
+
+    if (node && typeof node.getAttribute === 'function'
+
+      && node.getAttribute('data-astryx-live-region') != null) {
+
+      return node; // 不挂进 DOM（astryx 会反复尝试挂载，每次都被这里拦掉）
+
+    }
+
+    return originalAppendChild(node);
+
+  };
+
+}
 // Polyfill TextEncoder/TextDecoder for jsdom
 if (typeof TextEncoder === 'undefined') {
   const { TextEncoder, TextDecoder } = require('util');

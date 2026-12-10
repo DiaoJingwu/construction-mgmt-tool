@@ -1,5 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { IconSearch, IconPlus, IconPencil, IconTrash, IconCopy, IconPaperclip, IconDownload, IconUpload, IconChevronRight, IconNote, IconFileText } from './Icons';
+import Button from './ui/Button';
+import IconButton from './ui/IconButton';
+import EmptyState from './ui/EmptyState';
+import Modal from './ui/Modal';
 
 export default function CredentialsTab({ contractId, onDataChange, readOnly = false }) {
   const [platforms, setPlatforms] = useState([]);
@@ -477,22 +481,20 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     if (!deleteConfirm) return null;
     const accs = accountsMap[deleteConfirm.id] || [];
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-sm" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <h3>确认删除</h3>
-            <button className="modal-close" onClick={() => setDeleteConfirm(null)}>✕</button>
-          </div>
-          <div className="modal-body">
-            <p>确定删除平台 <strong>"{deleteConfirm.name}"</strong> 及其下的 <strong>{accs.length}</strong> 个账号和相关附件吗？</p>
-            <p className="danger-text">此操作不可恢复。</p>
-          </div>
+      <Modal
+        title="确认删除"
+        size="sm"
+        onClose={() => setDeleteConfirm(null)}
+        footer={
           <div className="modal-footer">
-            <button className="btn" onClick={() => setDeleteConfirm(null)}>取消</button>
-            <button className="btn btn-danger" onClick={() => handleDelete(deleteConfirm.id)}>确认删除</button>
+            <Button onClick={() => setDeleteConfirm(null)}>取消</Button>
+            <Button variant="danger" onClick={() => handleDelete(deleteConfirm.id)}>确认删除</Button>
           </div>
-        </div>
-      </div>
+        }
+      >
+        <p>确定删除平台 <strong>"{deleteConfirm.name}"</strong> 及其下的 <strong>{accs.length}</strong> 个账号和相关附件吗？</p>
+        <p className="danger-text">此操作不可恢复。</p>
+      </Modal>
     );
   };
 
@@ -513,26 +515,28 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
           </div>
           <span className="credential-count">共 0 个平台 · 0 个账号</span>
           <div className="toolbar-spacer" />
-          <button className="btn" onClick={handleDownloadTemplate}>
+          <Button label="下载模板" onClick={handleDownloadTemplate}>
             <span className="icon icon-sm"><IconFileText /></span>下载模板
-          </button>
-          {!readOnly && <button className="btn" onClick={handleImport}>
+          </Button>
+          {!readOnly && <Button label="导入Excel" onClick={handleImport}>
             <span className="icon icon-sm"><IconUpload /></span>导入Excel
-          </button>}
-          <button className="btn" onClick={handleExport}>
+          </Button>}
+          <Button label="导出Excel" onClick={handleExport}>
             <span className="icon icon-sm"><IconDownload /></span>导出Excel
-          </button>
-          {!readOnly && <button className="btn btn-primary" onClick={openAddModal}>
+          </Button>
+          {!readOnly && <Button variant="primary" label="新增平台" onClick={openAddModal}>
             <span className="icon icon-sm"><IconPlus /></span>新增平台
-          </button>}
+          </Button>}
         </div>
-        <div className="empty-state">
-          <div className="empty-icon icon icon-lg"><IconNote /></div>
-          <p>暂无账号密码记录</p>
-          {!readOnly && <button className="btn btn-primary" onClick={openAddModal}>
-            <span className="icon icon-sm"><IconPlus /></span>新增平台
-          </button>}
-        </div>
+        <EmptyState
+          icon={<span className="empty-icon icon icon-lg"><IconNote /></span>}
+          title="暂无账号密码记录"
+          actions={!readOnly ? (
+            <Button variant="primary" label="新增平台" onClick={openAddModal}>
+              <span className="icon icon-sm"><IconPlus /></span>新增平台
+            </Button>
+          ) : undefined}
+        />
         {renderModal()}
         {renderDeleteConfirm()}
       </div>
@@ -555,25 +559,23 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
         </div>
         <span className="credential-count">共 {platforms.length} 个平台 · {totalAccountCount} 个账号</span>
         <div className="toolbar-spacer" />
-        <button className="btn" onClick={handleDownloadTemplate}>
+        <Button label="下载模板" onClick={handleDownloadTemplate}>
             <span className="icon icon-sm"><IconFileText /></span>下载模板
-          </button>
-        {!readOnly && <button className="btn" onClick={handleImport}>
+          </Button>
+        {!readOnly && <Button label="导入Excel" onClick={handleImport}>
             <span className="icon icon-sm"><IconUpload /></span>导入Excel
-          </button>}
-        <button className="btn" onClick={handleExport}>
+          </Button>}
+        <Button label="导出Excel" onClick={handleExport}>
             <span className="icon icon-sm"><IconDownload /></span>导出Excel
-          </button>
-        {!readOnly && <button className="btn btn-primary" onClick={openAddModal}>
+          </Button>
+        {!readOnly && <Button variant="primary" label="新增平台" onClick={openAddModal}>
           <span className="icon icon-sm"><IconPlus /></span>新增平台
-        </button>}
+        </Button>}
       </div>
 
       {/* Table */}
       {filteredPlatforms.length === 0 ? (
-        <div className="empty-state">
-          <p>{searchText ? '没有匹配的平台或账号' : '暂无账号密码记录'}</p>
-        </div>
+        <EmptyState title={searchText ? '没有匹配的平台或账号' : '暂无账号密码记录'} />
       ) : (
         <div className="credential-table-wrap">
           <table className="credential-table">
@@ -635,12 +637,20 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
                       <td onClick={e => e.stopPropagation()}>
                         {!readOnly && (
                           <div className="table-actions">
-                            <button className="action-btn" onClick={() => openEditModal(p)} title="编辑平台" aria-label="编辑平台">
-                              <span className="icon icon-sm"><IconPencil /></span>
-                            </button>
-                            <button className="action-btn danger" onClick={() => setDeleteConfirm(p)} title="删除" aria-label="删除">
-                              <span className="icon icon-sm"><IconTrash /></span>
-                            </button>
+                            <IconButton
+                              icon={<span className="icon icon-sm"><IconPencil /></span>}
+                              label="编辑平台"
+                              title="编辑平台"
+                              className="action-btn"
+                              onClick={() => openEditModal(p)}
+                            />
+                            <IconButton
+                              icon={<span className="icon icon-sm"><IconTrash /></span>}
+                              label="删除"
+                              title="删除"
+                              className="action-btn danger"
+                              onClick={() => setDeleteConfirm(p)}
+                            />
                           </div>
                         )}
                       </td>
@@ -656,17 +666,25 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
                         <td>
                           <div className="pwd-cell">
                             <span>{a.account}</span>
-                            <button className="copy-btn" onClick={e => handleCopyPwd(e, a.account)} title="复制账号" aria-label="复制账号">
-                              <span className="icon icon-sm"><IconCopy /></span>
-                            </button>
+                            <IconButton
+                              icon={<span className="icon icon-sm"><IconCopy /></span>}
+                              label="复制账号"
+                              title="复制账号"
+                              className="copy-btn"
+                              onClick={e => handleCopyPwd(e, a.account)}
+                            />
                           </div>
                         </td>
                         <td>
                           <div className="pwd-cell">
                             <span>{a.password}</span>
-                            <button className="copy-btn" onClick={e => handleCopyPwd(e, a.password)} title="复制密码" aria-label="复制密码">
-                              <span className="icon icon-sm"><IconCopy /></span>
-                            </button>
+                            <IconButton
+                              icon={<span className="icon icon-sm"><IconCopy /></span>}
+                              label="复制密码"
+                              title="复制密码"
+                              className="copy-btn"
+                              onClick={e => handleCopyPwd(e, a.password)}
+                            />
                           </div>
                         </td>
                         <td>
@@ -678,13 +696,20 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
                         <td>
                           {!readOnly && (
                             <div className="table-actions">
-                              <button className="action-btn" onClick={() => {
-                                // Edit single account: open platform edit modal and focus
-                                openEditModal(p);
-                              }} title="编辑账号" aria-label="编辑账号">
-                                <span className="icon icon-sm"><IconPencil /></span>
-                              </button>
-                              <button
+                              <IconButton
+                                icon={<span className="icon icon-sm"><IconPencil /></span>}
+                                label="编辑账号"
+                                title="编辑账号"
+                                className="action-btn"
+                                onClick={() => {
+                                  // Edit single account: open platform edit modal and focus
+                                  openEditModal(p);
+                                }}
+                              />
+                              <IconButton
+                                icon={<span className="icon icon-sm"><IconTrash /></span>}
+                                label="删除账号"
+                                title="删除账号"
                                 className="action-btn danger"
                                 onClick={async () => {
                                   if (!confirm(`确定删除账号 "${a.account}" 吗？`)) return;
@@ -692,9 +717,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
                                   await loadData();
                                   onDataChange?.();
                                 }}
-                                title="删除账号"
-                                aria-label="删除账号"
-                              ><span className="icon icon-sm"><IconTrash /></span></button>
+                              />
                             </div>
                           )}
                         </td>
