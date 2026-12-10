@@ -243,3 +243,43 @@ dialog.modal-overlay > div:first-child {
 .form-group .astryx-field {
   gap: 0;
 }
+
+/* ==========================================================================
+   astryx 适配层（第二阶段第四批）：报表筛选输入框
+   ------------------------------------------------------------------------
+   报表工具条里的「按设备名称筛选」原是原生 input.form-input.matrix-filter-input，
+   换成 astryx TextInput 之后，项目的 .form-group input 规则命不中它
+   （报表工具条不在 .form-group 里），astryx 自带的输入框皮肤会直接顶上来。
+
+   这里沿用第二阶段第二批的做法「换壳不改观感」：
+     · astryx 外壳透明化（去边框 / 去内边距 / 去底色 / 去焦点内阴影）；
+     · 内层 input 的描边 / 高度 / 内边距 / 字号交回项目规则，
+       与 .form-input 的规格完全一致（宽度由 .matrix-filter-input 给）。
+   ========================================================================== */
+.matrix-filter .astryx-text-input {
+  border-width: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  width: 100%;
+}
+
+.matrix-filter input {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: var(--text-base);
+  color: var(--color-text);
+  outline: none;
+  transition: border-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+}
+
+.matrix-filter input:focus {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring-shadow);
+}

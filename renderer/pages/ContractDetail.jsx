@@ -13,6 +13,14 @@ import Button from '../components/ui/Button';
 import Checkbox from '../components/ui/Checkbox';
 import EmptyState from '../components/ui/EmptyState';
 import Modal from '../components/ui/Modal';
+import SelectorControl from '../components/ui/Selector';
+
+/** 清单项「标记类型」下拉的选项（值与 is_supplement 三态一一对应）。 */
+const MARKER_TYPE_OPTIONS = [
+  { value: '0', label: '普通' },
+  { value: '1', label: '合同外' },
+  { value: '2', label: '增补' },
+];
 
 const TABS = [
   { key: 'items', label: '合同清单' },
@@ -731,18 +739,19 @@ export default function ContractDetail() {
             <textarea value={itemForm.remark} onChange={e => setItemForm(p => ({ ...p, remark: e.target.value }))} />
           </div>
           <div className="form-group">
-            <label>标记类型</label>
-            <select value={itemForm.is_supplement} onChange={e => {
-              const newVal = Number(e.target.value);
-              if (editingItem && (shippedMap[editingItem.id] || installedMap[editingItem.id])) {
-                if (!window.confirm('该设备已有发货/安装记录，更改标记可能影响报表分类，确定继续？')) return;
-              }
-              setItemForm(p => ({ ...p, is_supplement: newVal }));
-            }}>
-              <option value={0}>普通</option>
-              <option value={1}>合同外</option>
-              <option value={2}>增补</option>
-            </select>
+            <SelectorControl
+              label="标记类型"
+              hideLabel={false}
+              value={String(itemForm.is_supplement)}
+              options={MARKER_TYPE_OPTIONS}
+              onChange={v => {
+                const newVal = Number(v);
+                if (editingItem && (shippedMap[editingItem.id] || installedMap[editingItem.id])) {
+                  if (!window.confirm('该设备已有发货/安装记录，更改标记可能影响报表分类，确定继续？')) return;
+                }
+                setItemForm(p => ({ ...p, is_supplement: newVal }));
+              }}
+            />
           </div>
           <div className="form-actions">
             <button className="btn" onClick={() => setShowItemModal(false)}>取消</button>

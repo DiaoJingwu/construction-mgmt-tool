@@ -25,6 +25,7 @@ export default function TextField({
   placeholder,
   disabled = false,
   required = false,
+  hideLabel = false,
   multiline = false,
   rows = 2,
   className = '',
@@ -46,6 +47,7 @@ export default function TextField({
         placeholder={placeholder}
         isDisabled={disabled}
         isRequired={required}
+        isLabelHidden={hideLabel}
         htmlName={name}
         hasAutoFocus={autoFocus}
         containerClassName={className}
@@ -63,6 +65,7 @@ export default function TextField({
       placeholder={placeholder}
       isDisabled={disabled}
       isRequired={required}
+      isLabelHidden={hideLabel}
       htmlName={name}
       hasAutoFocus={autoFocus}
       containerClassName={className}

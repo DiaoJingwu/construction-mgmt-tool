@@ -33,7 +33,7 @@
 
 import React from 'react';
 import ModuleNav from '../../jest-module-nav';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
 
@@ -303,9 +303,13 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     fireEvent.click(screen.getByText(/\+ 添加一行/));
 
     // 7) 切换第二行的类别为「安装辅材费」（默认就是「设备安装费」）
-    const selects = document.querySelectorAll('.modal-content select');
-    // 第一行 + 第二行 两个 select
-    fireEvent.change(selects[1], { target: { value: '安装辅材费' } });
+    // astryx Selector：每行一个 role=combobox 的触发器，选项在浮层 listbox 里
+    const selectors = screen.getAllByRole('combobox');
+    expect(selectors.length).toBe(2);
+    fireEvent.click(selectors[1]);
+    const listbox = document.getElementById(selectors[1].getAttribute('aria-controls'));
+    expect(listbox).not.toBeNull();
+    fireEvent.click(within(listbox).getByRole('option', { name: '安装辅材费' }));
 
     // 8) 填写第二行
     // 重新查询 inputs（DOM 已变化）- 每行 4 个 text inputs: 项目名称, 规格, 单位, 备注

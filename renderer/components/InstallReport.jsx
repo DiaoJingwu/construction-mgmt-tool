@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import Button from './ui/Button';
+import TextField from './ui/TextField';
 import { getItemDisplayName } from '../utils/marker';
 import { IconSearch } from './Icons';
 
@@ -188,18 +190,18 @@ export default function InstallReport({ contractId, items }) {
         <div className="toolbar-left">
           <div className="matrix-filter">
             <IconSearch size={14} />
-            <input
-              type="text"
-              className="form-input matrix-filter-input"
+            <TextField
+              label="按设备名称筛选"
+              hideLabel
+              className="matrix-filter-input"
               placeholder="按设备名称筛选"
-              aria-label="按设备名称筛选"
               value={filter}
               onChange={e => setFilter(e.target.value)}
             />
             {filter ? (
-              <button className="btn btn-sm matrix-filter-clear" onClick={() => setFilter('')}>
+              <Button size="sm" className="matrix-filter-clear" onClick={() => setFilter('')}>
                 清空
-              </button>
+              </Button>
             ) : null}
           </div>
           {filter.trim() ? (
@@ -212,9 +214,9 @@ export default function InstallReport({ contractId, items }) {
           <span className="cell-muted matrix-export-scope">
             导出范围：{filter.trim() ? `当前筛选（${visibleItems.length} 项）` : `全部（${items.length} 项）`}
           </span>
-          <button className="btn" onClick={handleExportExcel} disabled={exporting}>
+          <Button onClick={handleExportExcel} disabled={exporting}>
             {exporting ? '导出中...' : '导出Excel'}
-          </button>
+          </Button>
         </div>
       </div>
       <div className="matrix-wrap" ref={wrapRef}>

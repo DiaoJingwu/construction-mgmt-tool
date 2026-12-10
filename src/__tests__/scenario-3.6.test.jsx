@@ -88,12 +88,14 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
     await screen.findAllByText('新增清单项');
 
     // 标记下拉框默认为「普通」（is_supplement=0）
+    // astryx Selector：触发器是 role=combobox 的按钮，可见文案即当前选中项
     const select = screen.getByRole('combobox');
-    expect(select.value).toBe('0');
+    expect(select).toHaveTextContent('普通');
 
-    // 选择「增补」
-    fireEvent.change(select, { target: { value: '2' } });
-    expect(select.value).toBe('2');
+    // 选择「增补」：打开浮层 → 点选项
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole('option', { name: '增补' }));
+    expect(screen.getByRole('combobox')).toHaveTextContent('增补');
 
     // 标题保持「新增清单项」（按钮已合并，标记类型通过 dropdown 选择）
     // 使用 getAllByText 因为按钮和 modal 标题都包含此文本
@@ -109,10 +111,11 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
     // 等待弹窗出现（modal-header span 与 toolbar button 都含「新增清单项」）
     await screen.findAllByText('新增清单项');
 
-    // 选择「增补」标记
+    // 选择「增补」标记（astryx Selector：打开浮层 → 点选项）
     const select = screen.getByRole('combobox');
-    fireEvent.change(select, { target: { value: '2' } });
-    expect(select.value).toBe('2');
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole('option', { name: '增补' }));
+    expect(screen.getByRole('combobox')).toHaveTextContent('增补');
 
     // 填表
     const nameInput = screen.getByPlaceholderText(/请输入设备名称/);

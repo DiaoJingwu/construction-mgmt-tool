@@ -5,6 +5,7 @@ import ImageViewer from './ImageViewer';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
+import SelectorControl from './ui/Selector';
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
@@ -676,11 +677,15 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                 {formLines.map((line, i) => (
                   <tr key={i}>
                     <td>
-                      <select value={line.category} onChange={e => {
-                        setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, category: e.target.value } : l));
-                      }}>
-                        {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
+                      <SelectorControl
+                        label="费用类别"
+                        size="sm"
+                        value={line.category}
+                        options={CATEGORIES}
+                        onChange={v => {
+                          setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, category: v } : l));
+                        }}
+                      />
                     </td>
                     <td><input type="text" value={line.name} onChange={e => {
                       setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, name: e.target.value } : l));

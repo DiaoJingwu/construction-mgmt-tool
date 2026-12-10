@@ -25,13 +25,18 @@ describe('场景 6.4 - 类别下拉固定值', () => {
     // 2) 弹窗标题可见
     expect(screen.getByText(/外协录入/)).toBeInTheDocument();
 
-    // 3) 找到表格内每行类别列中的 select 元素
+    // 3) 找到表格内每行类别列中的下拉触发器
+    //    astryx Selector 的触发器是 role=combobox 的按钮，选项在浮层里
     const categorySelects = screen.getAllByRole('combobox');
     expect(categorySelects.length).toBeGreaterThan(0);
 
-    // 4) 验证每个 select 的 option 只有两个
+    // 4) 验证每个下拉的浮层选项只有两个
+    //    用触发器的 aria-controls 定位它自己的 listbox，再在 listbox 内取 option
     categorySelects.forEach((sel) => {
-      const options = within(sel).getAllByRole('option');
+      fireEvent.click(sel);
+      const listbox = document.getElementById(sel.getAttribute('aria-controls'));
+      expect(listbox).not.toBeNull();
+      const options = within(listbox).getAllByRole('option');
       const optionTexts = options.map(o => o.textContent);
       expect(optionTexts).toEqual(['设备安装费', '安装辅材费']);
     });
@@ -50,7 +55,10 @@ describe('场景 6.4 - 类别下拉固定值', () => {
     expect(categorySelects.length).toBe(3);
 
     categorySelects.forEach((sel) => {
-      const options = within(sel).getAllByRole('option');
+      fireEvent.click(sel);
+      const listbox = document.getElementById(sel.getAttribute('aria-controls'));
+      expect(listbox).not.toBeNull();
+      const options = within(listbox).getAllByRole('option');
       expect(options).toHaveLength(2);
       expect(options[0].textContent).toBe('设备安装费');
       expect(options[1].textContent).toBe('安装辅材费');
