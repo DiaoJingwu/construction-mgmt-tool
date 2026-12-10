@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import OutsourceCard from './OutsourceCard';
 import OutsourceDetailModal from './OutsourceDetailModal';
 import ImageViewer from './ImageViewer';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
+import Checkbox from './ui/Checkbox';
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
@@ -516,7 +519,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       <div>
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
-            {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>}
+            {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</Button>}
           </div>
         </div>
         <div className="empty-state"><p>暂无外协记录</p></div>
@@ -529,13 +532,13 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     <div ref={listRef}>
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
-          {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>}
+          {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</Button>}
         </div>
         <div className="toolbar-right">
-          <button className="btn" onClick={() => { setBatchExportSelected({}); setShowBatchExportModal(true); }}
+          <Button onClick={() => { setBatchExportSelected({}); setShowBatchExportModal(true); }}
             style={{ marginRight: 8 }}>
             导出外协明细表
-          </button>
+          </Button>
           <span style={{ fontSize: 13, color: 'var(--color-text-muted)', marginRight: 8 }}>
             外协总成本: <strong style={{ color: '#e65100' }}>{formatCurrency(orders.reduce((s, o) => s + o.total_amount, 0))}</strong>
           </span>
@@ -600,12 +603,20 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   function renderModal() {
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-lg modal-picker" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>{editingId ? '编辑外协' : '外协录入'}</span>
-            <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
-          </div>
+      <Modal
+        variant="picker"
+        size="lg"
+        title={editingId ? '编辑外协' : '外协录入'}
+        onClose={() => setShowModal(false)}
+        footer={
+            <div className="form-actions">
+            <Button onClick={() => setShowModal(false)}>取消</Button>
+            <Button variant="primary" onClick={handleSave} disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && l.quantity > 0).length === 0}>
+              {editingId ? '更新' : '保存'}
+            </Button>
+            </div>
+        }
+      >
 
           <div className="form-row">
             <div className="form-group">
@@ -628,14 +639,13 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               <span style={{ color: selectedInstallationId ? 'var(--color-text-secondary)' : 'var(--color-text-muted)' }}>
                 {selectedInstallationId ? selectedInstallationDate : '未选择'}
               </span>
-              <button type="button" className="btn btn-sm" onClick={openInstallSelector}>
+              <Button size="sm" type="button" onClick={openInstallSelector}>
                 选择安装记录
-              </button>
+              </Button>
               {selectedInstallationId && (
-                <button type="button" className="btn btn-sm"
-                  onClick={() => { setSelectedInstallationId(null); setSelectedInstallationDate(''); }}>
+                <Button size="sm" type="button" onClick={() => { setSelectedInstallationId(null); setSelectedInstallationDate(''); }}>
                   ✕
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -643,8 +653,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           <div className="picker-subhead">
             <h3 className="picker-subhead-title">费用明细</h3>
             <div className="picker-subhead-actions">
-              <button className="btn btn-sm" onClick={handleDownloadTemplate}>下载模板</button>
-              {!readOnly && <button className="btn btn-sm" onClick={handleImportExcel}>从Excel导入</button>}
+              <Button size="sm" onClick={handleDownloadTemplate}>下载模板</Button>
+              {!readOnly && <Button size="sm" onClick={handleImportExcel}>从Excel导入</Button>}
             </div>
           </div>
           <div className="modal-picker-list">
@@ -694,8 +704,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                       setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, remark: e.target.value } : l));
                     }} placeholder="备注" style={{ width: 90 }} /></td>
                     <td>
-                      <button className="btn btn-sm" onClick={() => removeLine(i)}
-                        disabled={formLines.length <= 1}>✕</button>
+                      <Button size="sm" onClick={() => removeLine(i)}
+                        disabled={formLines.length <= 1}>✕</Button>
                     </td>
                   </tr>
                 ))}
@@ -711,29 +721,26 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           </div>
 
           <div className="picker-inline-actions">
-            <button className="btn btn-sm" onClick={addLine}>+ 添加一行</button>
+            <Button size="sm" onClick={addLine}>+ 添加一行</Button>
           </div>
 
-          <div className="form-actions">
-            <button className="btn" onClick={() => setShowModal(false)}>取消</button>
-            <button className="btn btn-primary" onClick={handleSave}
-              disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && l.quantity > 0).length === 0}>
-              {editingId ? '更新' : '保存'}
-            </button>
-          </div>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
   function renderInstallSelector() {
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>选择安装记录</span>
-            <button className="modal-close" onClick={() => setShowInstallSelector(false)}>✕</button>
-          </div>
+      <Modal
+        variant="picker"
+        size="md"
+        title="选择安装记录"
+        onClose={() => setShowInstallSelector(false)}
+        footer={
+            <div className="form-actions">
+            <Button onClick={() => setShowInstallSelector(false)}>取消</Button>
+            </div>
+        }
+      >
           {availableInstallations.length === 0 ? (
             <p className="picker-empty">暂无可选的安装记录</p>
           ) : (
@@ -760,11 +767,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               </table>
             </div>
           )}
-          <div className="form-actions">
-            <button className="btn" onClick={() => setShowInstallSelector(false)}>取消</button>
-          </div>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
@@ -785,28 +788,33 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       .reduce((sum, o) => sum + o.effectiveCount, 0);
 
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-lg modal-picker" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>选择外协记录 — 导出外协明细表</span>
-            <button className="modal-close" onClick={() => setShowBatchExportModal(false)}>✕</button>
-          </div>
+      <Modal
+        variant="picker"
+        size="lg"
+        title="选择外协记录 — 导出外协明细表"
+        onClose={() => setShowBatchExportModal(false)}
+        footer={
+            <div className="form-actions">
+            <span className="form-actions-info">已选 {selectedCount} 条，共 {selectedTotalItems} 项外协明细</span>
+            <Button onClick={() => setShowBatchExportModal(false)}>取消</Button>
+            <Button variant="primary" onClick={handleBatchExport} disabled={selectedCount === 0}>
+              导出明细表
+            </Button>
+            </div>
+        }
+      >
 
           <div className="modal-picker-list">
             <table>
               <thead>
                 <tr>
                   <th style={{ width: 40, textAlign: 'center' }}>
-                    <input type="checkbox"
-                      ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
-                      checked={allChecked}
-                      onChange={() => {
+                    <Checkbox checked={allChecked} indeterminate={someChecked && !allChecked} onChange={() => {
                         const next = { ...batchExportSelected };
                         const target = !allChecked;
                         validOrders.forEach(o => { next[o.id] = target; });
                         setBatchExportSelected(next);
-                      }}
-                      style={{ width: 'auto' }} />
+                      }} label="选择该行" />
                   </th>
                   <th>外协单位</th>
                   <th>日期</th>
@@ -819,11 +827,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                 {orderList.map(o => (
                   <tr key={o.id} style={o.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
                     <td style={{ textAlign: 'center' }}>
-                      <input type="checkbox"
-                        checked={!!batchExportSelected[o.id]}
-                        disabled={o.effectiveCount === 0}
-                        onChange={e => setBatchExportSelected(prev => ({ ...prev, [o.id]: e.target.checked }))}
-                        style={{ width: 'auto' }} />
+                      <Checkbox checked={!!batchExportSelected[o.id]} disabled={o.effectiveCount === 0} onChange={e => setBatchExportSelected(prev => ({ ...prev, [o.id]: e.target.checked }))} label="选择该行" />
                     </td>
                     <td>{o.outsourcer}</td>
                     <td>{o.order_date}</td>
@@ -836,16 +840,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             </table>
           </div>
 
-          <div className="form-actions">
-            <span className="form-actions-info">已选 {selectedCount} 条，共 {selectedTotalItems} 项外协明细</span>
-            <button className="btn" onClick={() => setShowBatchExportModal(false)}>取消</button>
-            <button className="btn btn-primary" onClick={handleBatchExport}
-              disabled={selectedCount === 0}>
-              导出明细表
-            </button>
-          </div>
-        </div>
-      </div>
+      </Modal>
     );
   }
 }

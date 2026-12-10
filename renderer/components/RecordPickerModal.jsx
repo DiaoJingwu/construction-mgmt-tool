@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
+import Checkbox from './ui/Checkbox';
 
 /**
  * RecordPickerModal — 引用弹窗：勾选要关联的记录
@@ -26,14 +29,23 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
   };
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{title || '选择记录'}</span>
-          <button className="modal-close" onClick={onClose}>✕</button>
+    <Modal
+      title={title || '选择记录'}
+      size="lg"
+      onClose={onClose}
+      footer={
+        <div className="form-actions">
+          <Button onClick={onClose}>取消</Button>
+          <Button
+            variant="primary"
+            onClick={() => onConfirm([...checked])}
+            disabled={checked.size === 0}
+          >
+            确定（已选 {checked.size} 条）
+          </Button>
         </div>
-
-        <div className="modal-body">
+      }
+    >
           {rows.length === 0 ? (
             <div className="empty-state"><p>没有可选择的记录</p></div>
           ) : (
@@ -42,12 +54,11 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
                 <thead>
                   <tr>
                     <th className="col-check">
-                      <input
-                        type="checkbox"
-                        ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                      <Checkbox
                         checked={allChecked}
+                        indeterminate={someChecked && !allChecked}
                         onChange={toggleAll}
-                        style={{ width: 'auto' }}
+                        label="全选"
                       />
                     </th>
                     <th>日期</th>
@@ -60,8 +71,7 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
                   {rows.map(r => (
                     <tr key={r.id}>
                       <td className="col-check">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={checked.has(r.id)}
                           onChange={e => {
                             const next = new Set(checked);
@@ -69,7 +79,7 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
                             else next.delete(r.id);
                             setChecked(next);
                           }}
-                          style={{ width: 'auto' }}
+                          label={`选择 ${r.label || r.id}`}
                         />
                       </td>
                       <td>{r.record_date}</td>
@@ -82,19 +92,6 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
               </table>
             </div>
           )}
-        </div>
-
-        <div className="form-actions">
-          <button className="btn" onClick={onClose}>取消</button>
-          <button
-            className="btn btn-primary"
-            onClick={() => onConfirm([...checked])}
-            disabled={checked.size === 0}
-          >
-            确定（已选 {checked.size} 条）
-          </button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

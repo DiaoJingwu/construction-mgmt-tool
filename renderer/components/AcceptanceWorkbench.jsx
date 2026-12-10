@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import AcceptanceUploadModal from './AcceptanceUploadModal';
 import AttachmentViewerModal from './AttachmentViewerModal';
+import Button from './ui/Button';
+import EmptyState from './ui/EmptyState';
 
 /**
  * AcceptanceWorkbench — 验收上传工作台
@@ -83,12 +85,12 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       <div className="toolbar">
         <div className="toolbar-left">
           {!readOnly && (
-            <button
-              className="btn btn-primary"
+            <Button
+              variant="primary"
               onClick={() => { setEditing(null); setShowModal(true); }}
             >
               📋 新建验收上传单
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -100,9 +102,9 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       {loading ? (
         <div className="card loading-state">加载中...</div>
       ) : uploads.length === 0 ? (
-        <div className="empty-state">
-          <p>{readOnly ? '还没有上传单' : '还没有上传单，点击「新建验收上传单」开始'}</p>
-        </div>
+        <EmptyState
+          title={readOnly ? '还没有上传单' : '还没有上传单，点击「新建验收上传单」开始'}
+        />
       ) : (
         <div className="table-wrap">
           <table className="matrix-table">
@@ -135,11 +137,11 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      <button className="btn btn-sm" onClick={() => setViewing(u)}>查看附件</button>
+                      <Button size="sm" onClick={() => setViewing(u)}>查看附件</Button>
                       {!readOnly && (
                         <>
-                          <button className="btn btn-sm" onClick={() => openEdit(u)}>编辑</button>
-                          <button className="btn btn-sm btn-danger" onClick={() => handleDelete(u)}>删除</button>
+                          <Button size="sm" onClick={() => openEdit(u)}>编辑</Button>
+                          <Button size="sm" variant="danger" onClick={() => handleDelete(u)}>删除</Button>
                         </>
                       )}
                     </div>

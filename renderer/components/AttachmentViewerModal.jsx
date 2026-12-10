@@ -1,5 +1,7 @@
 import React from 'react';
 import { IconPaperclip } from './Icons';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
 
 /**
  * AttachmentViewerModal — 只读查看验收上传单的附件
@@ -11,14 +13,11 @@ export default function AttachmentViewerModal({ uploadDate, attachments, onClose
   const list = attachments || [];
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>验收单附件{uploadDate ? ` · ${uploadDate}` : ''}</span>
-          <button className="modal-close" onClick={onClose}>✕</button>
-        </div>
-
-        <div className="modal-body">
+    <Modal
+      title={`验收单附件${uploadDate ? ` · ${uploadDate}` : ''}`}
+      size="md"
+      onClose={onClose}
+    >
           {list.length === 0 ? (
             <div className="empty-state"><p>该上传单没有附件</p></div>
           ) : (
@@ -27,15 +26,13 @@ export default function AttachmentViewerModal({ uploadDate, attachments, onClose
                 <div key={a.id} className="file-chip">
                   <span className="icon icon-sm"><IconPaperclip /></span>
                   <span>{a.original_name}</span>
-                  <button className="btn btn-sm" onClick={() => window.api.shell.openPath(a.file_path)}>
+                  <Button size="sm" onClick={() => window.api.shell.openPath(a.file_path)}>
                     查看
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

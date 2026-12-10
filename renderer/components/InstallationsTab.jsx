@@ -4,6 +4,9 @@ import InstallationDetailModal from './InstallationDetailModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { IconAlert, IconInfo, IconSearch } from './Icons';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
+import Checkbox from './ui/Checkbox';
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
@@ -682,11 +685,11 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       <div>
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
-            {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>}
+            {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</Button>}
           </div>
           <div className="toolbar-right">
-            <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
-            {!readOnly && <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>}
+            <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
+            {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
           </div>
         </div>
         <div className="empty-state"><p>暂无安装记录</p></div>
@@ -699,12 +702,12 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     <div ref={listRef}>
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
-          {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>}
+          {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</Button>}
         </div>
         <div className="toolbar-right">
-          <button className="btn" onClick={handleDownloadTemplate}>📥 下载模板</button>
-          {!readOnly && <button className="btn" onClick={handleImportExcel}>📤 从Excel导入</button>}
-          <button className="btn" onClick={openAcceptanceExport}>📋 导出项目验收单</button>
+          <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
+          {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
+          <Button onClick={openAcceptanceExport}>📋 导出项目验收单</Button>
         </div>
       </div>
 
@@ -789,28 +792,33 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       .reduce((sum, r) => sum + r.totalQty, 0);
 
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>选择安装记录 — 导出项目验收单</span>
-            <button className="modal-close" onClick={() => setShowAcceptanceModal(false)}>✕</button>
-          </div>
+      <Modal
+        variant="picker"
+        size="md"
+        title="选择安装记录 — 导出项目验收单"
+        onClose={() => setShowAcceptanceModal(false)}
+        footer={
+            <div className="form-actions">
+            <span className="form-actions-info">已选 {selectedCount} 条，共 {selectedTotalQty} 件设备</span>
+            <Button onClick={() => setShowAcceptanceModal(false)}>取消</Button>
+            <Button variant="primary" onClick={handleExportAcceptance} disabled={selectedCount === 0 || selectedTotalQty === 0}>
+              生成验收单
+            </Button>
+            </div>
+        }
+      >
 
           <div className="modal-picker-list">
             <table>
               <thead>
                 <tr>
                   <th style={{ width: 40, textAlign: 'center' }}>
-                    <input type="checkbox"
-                      ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
-                      checked={allChecked}
-                      onChange={() => {
+                    <Checkbox checked={allChecked} indeterminate={someChecked && !allChecked} onChange={() => {
                         const next = { ...acceptanceSelected };
                         const target = !allChecked;
                         validInsts.forEach(r => { next[r.id] = target; });
                         setAcceptanceSelected(next);
-                      }}
-                      style={{ width: 'auto' }} />
+                      }} label="选择该行" />
                   </th>
                   <th>日期</th>
                   <th>备注</th>
@@ -823,11 +831,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                 {instList.map(r => (
                   <tr key={r.id} style={r.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
                     <td style={{ textAlign: 'center' }}>
-                      <input type="checkbox"
-                        checked={!!acceptanceSelected[r.id]}
-                        disabled={r.effectiveCount === 0}
-                        onChange={e => setAcceptanceSelected(prev => ({ ...prev, [r.id]: e.target.checked }))}
-                        style={{ width: 'auto' }} />
+                      <Checkbox checked={!!acceptanceSelected[r.id]} disabled={r.effectiveCount === 0} onChange={e => setAcceptanceSelected(prev => ({ ...prev, [r.id]: e.target.checked }))} label="选择该行" />
                     </td>
                     <td>{r.record_date}</td>
                     <td style={{ color: r.remark ? undefined : 'var(--color-text-muted)' }}>{r.remark || '-'}</td>
@@ -840,27 +844,26 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             </table>
           </div>
 
-          <div className="form-actions">
-            <span className="form-actions-info">已选 {selectedCount} 条，共 {selectedTotalQty} 件设备</span>
-            <button className="btn" onClick={() => setShowAcceptanceModal(false)}>取消</button>
-            <button className="btn btn-primary" onClick={handleExportAcceptance}
-              disabled={selectedCount === 0 || selectedTotalQty === 0}>
-              生成验收单
-            </button>
-          </div>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
   function renderModal() {
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-lg modal-picker" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>{editingId ? '编辑安装' : '安装录入'}</span>
-            <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
-          </div>
+      <Modal
+        variant="picker"
+        size="lg"
+        title={editingId ? '编辑安装' : '安装录入'}
+        onClose={() => setShowModal(false)}
+        footer={
+            <div className="form-actions">
+            <Button onClick={() => setShowModal(false)}>取消</Button>
+            <Button variant="primary" onClick={handleSave} disabled={!formDate || formLines.filter(l => l.item_id && l.quantity > 0).length === 0}>
+              {editingId ? '更新' : '保存'}
+            </Button>
+            </div>
+        }
+      >
 
           <div className="form-row">
             <div className="form-group">
@@ -875,9 +878,9 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
           <div className="picker-inline-actions">
             {!editingId && (
-              <button className="btn btn-sm" onClick={openShipmentSelector}>引用发货记录</button>
+              <Button size="sm" onClick={openShipmentSelector}>引用发货记录</Button>
             )}
-            <button className="btn btn-sm" onClick={openSelectItems}>从合同清单选择</button>
+            <Button size="sm" onClick={openSelectItems}>从合同清单选择</Button>
           </div>
 
           {formLines.filter(l => l.item_id).length > 0 && (
@@ -926,7 +929,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                             placeholder="安装位置" />
                         </td>
                         <td>
-                          <button className="btn btn-sm" onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}>✕</button>
+                          <Button size="sm" onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}>✕</Button>
                         </td>
                       </tr>
                     );
@@ -936,15 +939,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             </div>
           )}
 
-          <div className="form-actions">
-            <button className="btn" onClick={() => setShowModal(false)}>取消</button>
-            <button className="btn btn-primary" onClick={handleSave}
-              disabled={!formDate || formLines.filter(l => l.item_id && l.quantity > 0).length === 0}>
-              {editingId ? '更新' : '保存'}
-            </button>
-          </div>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
@@ -965,23 +960,25 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     };
 
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>引用发货记录</span>
-            <button className="modal-close" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>✕</button>
-          </div>
+      <Modal
+        variant="picker"
+        size="md"
+        title="引用发货记录"
+        onClose={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}
+        footer={
+            <div className="form-actions">
+            <Button onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>取消</Button>
+            <Button variant="primary" onClick={handleConfirmShipmentSelect} disabled={selectedCount === 0}>确定</Button>
+            </div>
+        }
+      >
           {availableShipments.length > 0 ? (
             <div className="modal-picker-list">
               <table>
                 <thead>
                   <tr>
                     <th style={{ width: 40, textAlign: 'center' }}>
-                      <input type="checkbox"
-                        ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
-                        checked={allSelected}
-                        onChange={handleToggleAll}
-                        style={{ width: 'auto' }} />
+                      <Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={handleToggleAll} label="选择该行" />
                     </th>
                     <th>发货日期</th>
                     <th>单号</th>
@@ -992,9 +989,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                   {availableShipments.map(s => (
                     <tr key={s.id}>
                       <td style={{ textAlign: 'center' }}>
-                        <input type="checkbox" checked={!!selectedShipmentIds[s.id]}
-                          style={{ width: 'auto' }}
-                          onChange={e => handleCheck(s.id, e.target.checked)} />
+                        <Checkbox checked={!!selectedShipmentIds[s.id]} onChange={e => handleCheck(s.id, e.target.checked)} label="选择该行" />
                       </td>
                       <td>{s.record_date}</td>
                       <td>{s.doc_no || '-'}</td>
@@ -1007,13 +1002,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           ) : (
             <p className="picker-empty">暂无发货记录</p>
           )}
-          <div className="form-actions">
-            <button className="btn" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>取消</button>
-            <button className="btn btn-primary" onClick={handleConfirmShipmentSelect}
-              disabled={selectedCount === 0}>确定</button>
-          </div>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
@@ -1065,12 +1054,17 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     };
 
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>选择合同清单项（仅显示已发货设备）</span>
-            <button className="modal-close" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
-          </div>
+      <Modal
+        variant="picker"
+        size="md"
+        title="选择合同清单项（仅显示已发货设备）"
+        onClose={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}
+        footer={
+            <div className="form-actions">
+            <Button variant="primary" onClick={handleConfirm}>确定</Button>
+            </div>
+        }
+      >
           <div className="picker-toolbar">
             <div className="modal-search">
               <span className="icon"><IconSearch /></span>
@@ -1089,11 +1083,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
               <thead>
                 <tr>
                   <th style={{ width: 40, textAlign: 'center' }}>
-                    <input type="checkbox"
-                      ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
-                      checked={allSelected}
-                      onChange={handleToggleAll}
-                      style={{ width: 'auto' }} />
+                    <Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={handleToggleAll} label="选择该行" />
                   </th>
                   <th>设备名称</th>
                   <th>规格</th>
@@ -1108,9 +1098,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                   return (
                   <tr key={item.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
                     <td style={{ textAlign: 'center' }}>
-                      <input type="checkbox" checked={!!selectedMap[item.item_id]}
-                        style={{ width: 'auto' }}
-                        onChange={e => handleCheck(item.item_id, e.target.checked)} />
+                      <Checkbox checked={!!selectedMap[item.item_id]} onChange={e => handleCheck(item.item_id, e.target.checked)} label="选择该行" />
                     </td>
                     <td>
                       {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
@@ -1126,11 +1114,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
               </tbody>
             </table>
           </div>
-          <div className="form-actions">
-            <button className="btn btn-primary" onClick={handleConfirm}>确定</button>
-          </div>
-        </div>
-      </div>
+      </Modal>
     );
   }
 
@@ -1143,12 +1127,20 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     const nameWarnings = warnings.filter(w => w.type === 'name_mismatch');
 
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>预览导入数据 — 安装记录</span>
-            <button className="modal-close" onClick={() => setShowImportPreview(false)}>✕</button>
-          </div>
+      <Modal
+        variant="picker"
+        size="md"
+        title="预览导入数据 — 安装记录"
+        onClose={() => setShowImportPreview(false)}
+        footer={
+            <div className="form-actions">
+            <Button onClick={() => setShowImportPreview(false)}>取消</Button>
+            {overflowWarnings.length === 0 && (
+            <Button variant="primary" onClick={handleConfirmImport}>确认导入</Button>
+            )}
+            </div>
+        }
+      >
 
           <div className="modal-picker-notice">
             <div className="picker-notice-summary">
@@ -1208,14 +1200,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             </table>
           </div>
 
-          <div className="form-actions">
-            <button className="btn" onClick={() => setShowImportPreview(false)}>取消</button>
-            {overflowWarnings.length === 0 && (
-            <button className="btn btn-primary" onClick={handleConfirmImport}>确认导入</button>
-            )}
-          </div>
-        </div>
-      </div>
+      </Modal>
     );
   }
 }
