@@ -624,8 +624,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
           <div className="form-group">
             <label>关联安装</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13, color: selectedInstallationId ? '#333' : '#999' }}>
+            <div className="picker-inline-actions">
+              <span style={{ color: selectedInstallationId ? 'var(--color-text-secondary)' : 'var(--color-text-muted)' }}>
                 {selectedInstallationId ? selectedInstallationDate : '未选择'}
               </span>
               <button type="button" className="btn btn-sm" onClick={openInstallSelector}>
@@ -640,15 +640,15 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <h3 style={{ fontSize: 14, margin: 0 }}>费用明细</h3>
-            <div style={{ display: 'flex', gap: 6 }}>
+          <div className="picker-subhead">
+            <h3 className="picker-subhead-title">费用明细</h3>
+            <div className="picker-subhead-actions">
               <button className="btn btn-sm" onClick={handleDownloadTemplate}>下载模板</button>
               {!readOnly && <button className="btn btn-sm" onClick={handleImportExcel}>从Excel导入</button>}
             </div>
           </div>
           <div className="modal-picker-list">
-            <table style={{ fontSize: 12 }}>
+            <table>
               <thead>
                 <tr>
                   <th style={{ width: 110 }}>类别</th>
@@ -701,16 +701,18 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                 ))}
               </tbody>
               <tfoot>
-                <tr style={{ fontWeight: 600, background: '#fff8e1' }}>
+                <tr style={{ fontWeight: 600, background: 'var(--color-warning-soft)' }}>
                   <td colSpan={4} style={{ textAlign: 'right' }}>合计</td>
-                  <td style={{ textAlign: 'right', color: '#e65100' }}>{formatCurrency(totalAmount)}</td>
+                  <td style={{ textAlign: 'right', color: 'var(--color-accent-orange-text)' }}>{formatCurrency(totalAmount)}</td>
                   <td colSpan={4}></td>
                 </tr>
               </tfoot>
             </table>
           </div>
 
-          <button className="btn btn-sm" onClick={addLine}>+ 添加一行</button>
+          <div className="picker-inline-actions">
+            <button className="btn btn-sm" onClick={addLine}>+ 添加一行</button>
+          </div>
 
           <div className="form-actions">
             <button className="btn" onClick={() => setShowModal(false)}>取消</button>
@@ -736,7 +738,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             <p className="picker-empty">暂无可选的安装记录</p>
           ) : (
             <div className="modal-picker-list">
-              <table style={{ fontSize: 12 }}>
+              <table>
                 <thead>
                   <tr>
                     <th>日期</th>
@@ -750,7 +752,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                       style={{ cursor: 'pointer' }}
                       onClick={() => handleConfirmInstallSelect(inst)}>
                       <td>{inst.record_date}</td>
-                      <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
+                      <td style={{ color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
                       <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
                     </tr>
                   ))}
@@ -791,7 +793,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           </div>
 
           <div className="modal-picker-list">
-            <table style={{ fontSize: 12, marginTop: 12 }}>
+            <table>
               <thead>
                 <tr>
                   <th style={{ width: 40, textAlign: 'center' }}>
@@ -834,11 +836,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             </table>
           </div>
 
-          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-            已选 {selectedCount} 条，共 {selectedTotalItems} 项外协明细
-          </div>
-
           <div className="form-actions">
+            <span className="form-actions-info">已选 {selectedCount} 条，共 {selectedTotalItems} 项外协明细</span>
             <button className="btn" onClick={() => setShowBatchExportModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleBatchExport}
               disabled={selectedCount === 0}>

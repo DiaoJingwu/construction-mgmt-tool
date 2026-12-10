@@ -699,10 +699,10 @@ tbody tr:last-child td {
   border-top: 1px solid var(--color-divider);
 }
 
-/* 表单弹窗（发货/安装/外协录入、选择器、导入预览）：
-   内容直接挂在 .modal-content 下，没有 .modal-body 包裹，
-   字段会贴着弹窗边缘。这里补左右内边距，header 与底部操作条保持满幅。*/
-.modal-content:not(:has(> .modal-body)) > *:not(.modal-header):not(.form-actions) {
+/* 表单弹窗（合同/清单项等）：内容直接挂在 .modal-content 下，没有 .modal-body 包裹，
+   字段会贴着弹窗边缘。这里补左右内边距，header 与底部操作条保持满幅。
+   选择器类弹窗（.modal-picker）有自己的一套基线，不吃这条规则。*/
+.modal-content:not(:has(> .modal-body)):not(.modal-picker) > *:not(.modal-header):not(.form-actions) {
   margin-left: var(--space-5);
   margin-right: var(--space-5);
 }
@@ -746,14 +746,153 @@ tbody tr:last-child td {
 .modal-content.modal-picker > *:not(.modal-header):not(.form-actions):not(.modal-picker-list) {
   flex: 0 0 auto;
 }
+/* ---- 选择器弹窗的留白基线 ------------------------------------------------
+   一条 20px 的左基线贯穿整个弹窗：
+     头部标题 20px → 工具条内容 20px → 表格首列 20px → 底部按钮右侧 20px
+   规则：
+     · 录入类字段块（.form-row / .form-group / 行内按钮组）左右各让 20px；
+     · 工具条 / 列表 / 提示区满幅，用自身 padding 控内缩，不再叠 margin；
+     · 底部操作条不额外加 margin-top —— 间距由操作条自身 padding 提供。
+   -------------------------------------------------------------------------- */
+.modal-content.modal-picker > *:not(.modal-header):not(.form-actions):not(.modal-picker-list):not(.picker-toolbar):not(.modal-picker-notice):not(.picker-empty) {
+  margin-left: var(--space-5);
+  margin-right: var(--space-5);
+}
+/* 头部更紧凑：标题字号降一档，与工具条、底部条同为 12px 上下留白 */
+.modal-content.modal-picker > .modal-header {
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--text-md);
+}
+/* 底部操作条：与上方内容贴合，间距由自身 padding 统一 */
+.modal-content.modal-picker > .form-actions {
+  margin-top: 0;
+}
+/* 底部操作条左侧的计数说明（已选 N 条等）：与按钮同行，按钮仍靠右 */
+.form-actions-info {
+  margin-right: auto;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+/* 工具条（搜索 / 筛选 / 计数）：满幅浅底条，把头部与列表分层 */
+.picker-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-surface-muted);
+  border-bottom: 1px solid var(--color-divider);
+}
+/* 工具条右侧的计数 / 状态说明 */
+.picker-toolbar-meta {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+/* 提示区（导入预览的摘要 + 告警）：常驻可见，不随列表滚动 */
+.modal-picker-notice {
+  padding: var(--space-3) var(--space-5);
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-surface);
+}
+/* 提示区顶部的摘要行（导入预览：将要创建多少条记录） */
+.picker-notice-summary {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-base);
+  color: var(--color-text-secondary);
+}
+.modal-picker-notice > *:last-child {
+  margin-bottom: 0;
+}
+/* 行内按钮组（引用发货记录 / 从合同清单选择 / 添加一行）*/
+.picker-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* 直接挂在弹窗下的行内按钮组：与上方内容留一段呼吸空间 */
+.modal-content.modal-picker > .picker-inline-actions {
+  margin-top: var(--space-2);
+}
+/* 小节标题（费用明细等）：标题与操作按钮同一行 */
+.picker-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.picker-subhead-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.picker-subhead-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* 搜索框：与系统输入框同一套规格（边框 / 圆角 / 焦点环），带放大镜图标 */
+.modal-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  max-width: 320px;
+  min-height: 32px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition: border-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+}
+.modal-search:hover {
+  border-color: var(--color-primary);
+}
+.modal-search:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring-shadow);
+}
+.modal-search .icon {
+  font-size: var(--icon-md);
+  color: var(--color-text-muted);
+}
+.modal-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  font-size: var(--text-base);
+  color: var(--color-text);
+}
+.modal-search input::placeholder {
+  color: var(--color-text-muted);
+}
 /* 唯一的滚动容器：纵向记录列表 + 横向宽表格 */
 .modal-content.modal-picker > .modal-picker-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
   background: var(--color-surface);
+}
+/* 列表内部表格：字号统一走 --text-sm；首末列内缩与头部标题对齐（同一左基线 20px） */
+.modal-content.modal-picker > .modal-picker-list table {
+  font-size: var(--text-sm);
+}
+.modal-content.modal-picker > .modal-picker-list th:first-child,
+.modal-content.modal-picker > .modal-picker-list td:first-child {
+  padding-left: var(--space-5);
+}
+.modal-content.modal-picker > .modal-picker-list th:last-child,
+.modal-content.modal-picker > .modal-picker-list td:last-child {
+  padding-right: var(--space-5);
+}
+/* 导入预览的汇总表：表头用浅蓝底与普通记录表区分 */
+.modal-content.modal-picker > .modal-picker-list table.picker-table-summary thead th {
+  background: var(--color-info-soft);
 }
 /* 表头固定：sticky 相对 .modal-picker-list 这个滚动容器，
    外层弹窗不滚 → 表头不会被 .modal-header 盖住 */
@@ -775,10 +914,10 @@ tbody tr:last-child td {
   max-width: 460px;
 }
 .modal-md {
-  max-width: 560px;
+  max-width: 640px;
 }
 .modal-lg {
-  max-width: 920px;
+  max-width: 960px;
 }
 
 /* 关闭按钮：图标按钮，给足点击区 */

@@ -3,7 +3,7 @@ import InstallationCard from './InstallationCard';
 import InstallationDetailModal from './InstallationDetailModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
-import { IconAlert, IconInfo } from './Icons';
+import { IconAlert, IconInfo, IconSearch } from './Icons';
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
@@ -797,7 +797,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           </div>
 
           <div className="modal-picker-list">
-            <table style={{ fontSize: 12, marginTop: 12 }}>
+            <table>
               <thead>
                 <tr>
                   <th style={{ width: 40, textAlign: 'center' }}>
@@ -830,7 +830,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                         style={{ width: 'auto' }} />
                     </td>
                     <td>{r.record_date}</td>
-                    <td style={{ color: r.remark ? undefined : '#999' }}>{r.remark || '-'}</td>
+                    <td style={{ color: r.remark ? undefined : 'var(--color-text-muted)' }}>{r.remark || '-'}</td>
                     <td style={{ textAlign: 'right' }}>{r.effectiveCount}</td>
                     <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
                     <td>{r.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
@@ -840,11 +840,8 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             </table>
           </div>
 
-          <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
-            已选 {selectedCount} 条，共 {selectedTotalQty} 件设备
-          </div>
-
           <div className="form-actions">
+            <span className="form-actions-info">已选 {selectedCount} 条，共 {selectedTotalQty} 件设备</span>
             <button className="btn" onClick={() => setShowAcceptanceModal(false)}>取消</button>
             <button className="btn btn-primary" onClick={handleExportAcceptance}
               disabled={selectedCount === 0 || selectedTotalQty === 0}>
@@ -876,16 +873,16 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             </div>
           </div>
 
-          <div style={{ marginBottom: 8 }}>
+          <div className="picker-inline-actions">
             {!editingId && (
-              <button className="btn btn-sm" onClick={openShipmentSelector} style={{ marginRight: 8 }}>引用发货记录</button>
+              <button className="btn btn-sm" onClick={openShipmentSelector}>引用发货记录</button>
             )}
             <button className="btn btn-sm" onClick={openSelectItems}>从合同清单选择</button>
           </div>
 
           {formLines.filter(l => l.item_id).length > 0 && (
             <div className="modal-picker-list">
-              <table style={{ fontSize: 12 }}>
+              <table>
                 <thead>
                   <tr>
                     <th>设备名称</th>
@@ -920,7 +917,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                               setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
                             }}
                             min={0} />
-                          {exceed && <span style={{ color: '#c62828', fontSize: 12, marginLeft: 4 }}>超出!</span>}
+                          {exceed && <span style={{ color: '#c62828', marginLeft: 4 }}>超出!</span>}
                         </td>
                         <td>
                           <input type="text" style={{ width: 80 }}
@@ -974,39 +971,40 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             <span>引用发货记录</span>
             <button className="modal-close" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>✕</button>
           </div>
-          <div className="modal-picker-list">
-            <table style={{ fontSize: 12 }}>
-              <thead>
-                <tr>
-                  <th style={{ width: 40, textAlign: 'center' }}>
-                    <input type="checkbox"
-                      ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
-                      checked={allSelected}
-                      onChange={handleToggleAll}
-                      style={{ width: 'auto' }} />
-                  </th>
-                  <th>发货日期</th>
-                  <th>单号</th>
-                  <th style={{ textAlign: 'right' }}>货物项数</th>
-                </tr>
-              </thead>
-              <tbody>
-                {availableShipments.map(s => (
-                  <tr key={s.id}>
-                    <td style={{ textAlign: 'center' }}>
-                      <input type="checkbox" checked={!!selectedShipmentIds[s.id]}
-                        style={{ width: 'auto' }}
-                        onChange={e => handleCheck(s.id, e.target.checked)} />
-                    </td>
-                    <td>{s.record_date}</td>
-                    <td>{s.doc_no || '-'}</td>
-                    <td style={{ textAlign: 'right' }}>{s.item_count}</td>
+          {availableShipments.length > 0 ? (
+            <div className="modal-picker-list">
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: 40, textAlign: 'center' }}>
+                      <input type="checkbox"
+                        ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                        checked={allSelected}
+                        onChange={handleToggleAll}
+                        style={{ width: 'auto' }} />
+                    </th>
+                    <th>发货日期</th>
+                    <th>单号</th>
+                    <th style={{ textAlign: 'right' }}>货物项数</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {availableShipments.length === 0 && (
+                </thead>
+                <tbody>
+                  {availableShipments.map(s => (
+                    <tr key={s.id}>
+                      <td style={{ textAlign: 'center' }}>
+                        <input type="checkbox" checked={!!selectedShipmentIds[s.id]}
+                          style={{ width: 'auto' }}
+                          onChange={e => handleCheck(s.id, e.target.checked)} />
+                      </td>
+                      <td>{s.record_date}</td>
+                      <td>{s.doc_no || '-'}</td>
+                      <td style={{ textAlign: 'right' }}>{s.item_count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
             <p className="picker-empty">暂无发货记录</p>
           )}
           <div className="form-actions">
@@ -1073,15 +1071,21 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             <span>选择合同清单项（仅显示已发货设备）</span>
             <button className="modal-close" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
           </div>
-          <input
-            type="text"
-            placeholder="搜索设备名称或规格..."
-            value={itemSearchTerm}
-            onChange={e => setItemSearchTerm(e.target.value)}
-            style={{ width: '100%', marginBottom: 10, padding: '6px 10px', fontSize: 13, border: '1px solid #e0e0e0', borderRadius: 4, boxSizing: 'border-box' }}
-          />
+          <div className="picker-toolbar">
+            <div className="modal-search">
+              <span className="icon"><IconSearch /></span>
+              <input
+                type="text"
+                placeholder="搜索设备名称或规格..."
+                aria-label="搜索设备名称或规格"
+                value={itemSearchTerm}
+                onChange={e => setItemSearchTerm(e.target.value)}
+              />
+            </div>
+            <span className="picker-toolbar-meta">共 {filteredItems.length} 项</span>
+          </div>
           <div className="modal-picker-list">
-            <table style={{ fontSize: 12 }}>
+            <table>
               <thead>
                 <tr>
                   <th style={{ width: 40, textAlign: 'center' }}>
@@ -1146,60 +1150,62 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             <button className="modal-close" onClick={() => setShowImportPreview(false)}>✕</button>
           </div>
 
-          <div className="modal-picker-list">
-              <div style={{ marginBottom: 12, fontSize: 13 }}>
-                将创建 <strong>{dateItems.length}</strong> 条安装记录，共 <strong>{totalItems}</strong> 项物料、<strong>{totalQty}</strong> 件
+          <div className="modal-picker-notice">
+            <div className="picker-notice-summary">
+              将创建 <strong>{dateItems.length}</strong> 条安装记录，共 <strong>{totalItems}</strong> 项物料、<strong>{totalQty}</strong> 件
+            </div>
+
+            {overflowWarnings.length > 0 && (
+              <div className="alert-block alert-block-danger">
+                <div className="alert-block-title">
+                  <span className="icon icon-sm"><IconAlert /></span>
+                  超已发量（以下记录将被拒绝导入）：
+                </div>
+                {overflowWarnings.map((w, i) => (
+                  <div key={i} style={{ marginBottom: 2 }}>
+                    {w.date} — <strong>{w.itemName}</strong>：已装 {w.installed}，本次导入 {w.importing}，
+                    已发量 {w.shipped}，超出 {w.accumulated - w.shipped}
+                  </div>
+                ))}
               </div>
+            )}
 
-              {overflowWarnings.length > 0 && (
-                <div className="alert-block alert-block-danger">
-                  <div className="alert-block-title">
-                    <span className="icon icon-sm"><IconAlert /></span>
-                    超已发量（以下记录将被拒绝导入）：
-                  </div>
-                  {overflowWarnings.map((w, i) => (
-                    <div key={i} style={{ marginBottom: 2 }}>
-                      {w.date} — <strong>{w.itemName}</strong>：已装 {w.installed}，本次导入 {w.importing}，
-                      已发量 {w.shipped}，超出 {w.accumulated - w.shipped}
-                    </div>
-                  ))}
+            {nameWarnings.length > 0 && (
+              <div className="alert-block alert-block-info">
+                <div className="alert-block-title">
+                  <span className="icon icon-sm"><IconInfo /></span>
+                  物料名称不匹配（不阻塞导入）：
                 </div>
-              )}
+                {nameWarnings.map((w, i) => (
+                  <div key={i}>第 {w.row} 行：预期「{w.itemName}」，Excel 中为「{w.rowName}」</div>
+                ))}
+              </div>
+            )}
+          </div>
 
-              {nameWarnings.length > 0 && (
-                <div className="alert-block alert-block-info">
-                  <div className="alert-block-title">
-                    <span className="icon icon-sm"><IconInfo /></span>
-                    物料名称不匹配（不阻塞导入）：
-                  </div>
-                  {nameWarnings.map((w, i) => (
-                    <div key={i}>第 {w.row} 行：预期「{w.itemName}」，Excel 中为「{w.rowName}」</div>
-                  ))}
-                </div>
-              )}
-
-              <table style={{ fontSize: 12 }}>
-                <thead>
-                  <tr style={{ background: '#e3f2fd' }}>
-                    <th>日期</th>
-                    <th style={{ textAlign: 'right' }}>物料数</th>
-                    <th style={{ textAlign: 'right' }}>总件数</th>
-                    <th>包含物料</th>
+          <div className="modal-picker-list">
+            <table className="picker-table-summary">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th style={{ textAlign: 'right' }}>物料数</th>
+                  <th style={{ textAlign: 'right' }}>总件数</th>
+                  <th>包含物料</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dateItems.map((di, idx) => (
+                  <tr key={idx}>
+                    <td><strong>{di.date}</strong></td>
+                    <td style={{ textAlign: 'right' }}>{di.items.length}</td>
+                    <td style={{ textAlign: 'right' }}>{di.items.reduce((s, it) => s + it.quantity, 0)}</td>
+                    <td style={{ color: 'var(--color-text-secondary)' }}>
+                      {di.items.map(it => `${it.name}×${it.quantity}`).join('、')}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {dateItems.map((di, idx) => (
-                    <tr key={idx} style={idx % 2 === 0 ? { background: '#f9f9f9' } : undefined}>
-                      <td><strong>{di.date}</strong></td>
-                      <td style={{ textAlign: 'right' }}>{di.items.length}</td>
-                      <td style={{ textAlign: 'right' }}>{di.items.reduce((s, it) => s + it.quantity, 0)}</td>
-                      <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                        {di.items.map(it => `${it.name}×${it.quantity}`).join('、')}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                ))}
+              </tbody>
+            </table>
           </div>
 
           <div className="form-actions">
