@@ -307,11 +307,48 @@ describe('表格标题栏吸顶 · 既有契约未被回退', () => {
     expect(CSS).toMatch(/\.modal-content\.modal-picker > \.modal-picker-list thead th/);
   });
 
-  test('既有矩阵报表块（.matrix-wrap）未被改动', () => {
+  /* 报表区块（.matrix-wrap）的形态会在报表分支里演进：
+     旧写法是 overflow-x: auto；报表分支（feat/ui-report-filter）为让横向滚动条
+     常驻表格区底部、表头固定，改成了 overflow: auto + max-height: 60vh。
+     所以这里锁「关键能力」而不是锁「具体写法」—— 两个分支都必须绿，
+     合并时也不会因为合法的报表改造而互相打架。 */
+  test('既有矩阵报表块（.matrix-wrap）关键能力仍在（写法无关）', () => {
     const m = CSS.match(/\.matrix-wrap\s*\{([^}]*)\}/);
     expect(m).not.toBeNull();
-    expect(m[1]).toMatch(/overflow-x:\s*auto/);
-    // 报表区块不应被本任务的滚动限高规则污染
-    expect(m[1]).not.toMatch(/max-height/);
+    const body = m[1];
+
+    // 1) 横向滚动容器仍然成立：overflow-x: auto（旧写法）与 overflow: auto（报表分支写法）都算
+    expect(body).toMatch(/overflow(?:-x)?:\s*auto/);
+    // 报表块的基础外观（边框 / 底色）未被回退
+    expect(body).toMatch(/border:/);
+    expect(body).toMatch(/background:/);
+
+    // 2) 矩阵表自身的表头 / 斑马纹 / 合计行样式仍在
+    expect(CSS).toMatch(/\.matrix-table th\s*\{/);
+    expect(CSS).toMatch(/\.matrix-table tbody tr:nth-child\(even\)/);
+    expect(CSS).toMatch(/\.matrix-table tfoot/);
+
+    // 3) 表头仍是 sticky：基础 th 规则提供 sticky，报表块不得把 th 打回 static
+    const baseTh = CSS.match(/(?:^|\n)th\s*\{([^}]*)\}/);
+    expect(baseTh).not.toBeNull();
+    expect(baseTh[1]).toMatch(/position:\s*sticky/);
+    expect(CSS).not.toMatch(/\.matrix-wrap[^{}]*th[^{]*\{[^}]*position:\s*static/);
+  });
+
+  test('报表块未被本任务的滚动限高规则污染', () => {
+    const m = CSS.match(/\.matrix-wrap\s*\{([^}]*)\}/);
+    expect(m).not.toBeNull();
+
+    // 报表块不得被塞进本任务那套限高口径（报表分支可以有自己的高度口径，如 60vh）
+    const limit = (CSS.match(/\.table-wrap-scroll\s*\{[^}]*max-height:\s*([^;]+);/) || [])[1];
+    if (limit) expect(m[1]).not.toContain(limit.trim());
+    expect(m[1]).not.toMatch(/table-wrap-scroll/);
+
+    // 报表组件的容器也没被挂上本任务的类
+    ['ShipmentReport.jsx', 'InstallReport.jsx'].forEach((file) => {
+      const src = fs.readFileSync(path.join(ROOT, 'renderer', 'components', file), 'utf8');
+      const uses = src.match(/className="[^"]*matrix-wrap[^"]*"/g) || [];
+      uses.forEach((cls) => expect(cls).not.toMatch(/table-wrap-scroll/));
+    });
   });
 });
