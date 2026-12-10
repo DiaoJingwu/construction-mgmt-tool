@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { IconPackage, IconImage, IconTruck } from './Icons';
+import Button from './ui/Button';
+import Badge from './ui/Badge';
 
 function formatDeviceLine(items, maxShow = 3) {
   if (!items || items.length === 0) return '暂无明细';
@@ -87,9 +89,9 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
         </div>
         <div>
           {confirmed ? (
-            <span className="tag tag-green">已确认</span>
+            <Badge variant="green" label="已确认" />
           ) : (
-            <span className="tag tag-yellow">待确认</span>
+            <Badge variant="yellow" label="待确认" />
           )}
         </div>
       </div>
@@ -154,12 +156,13 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
         onClick={e => e.stopPropagation()}
         onKeyDown={e => e.stopPropagation()}
       >
-        <button
-          className="btn btn-sm"
+        <Button
+          size="sm"
+          label="📋 请购单"
           onClick={(e) => { e.stopPropagation(); onExportRequisition?.(shipment.id); }}
         >
           📋 请购单
-        </button>      </div>
+        </Button>      </div>
     </div>
   );
 }

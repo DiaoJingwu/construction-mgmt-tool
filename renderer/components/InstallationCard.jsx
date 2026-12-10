@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { IconWrench, IconImage } from './Icons';
+import Badge from './ui/Badge';
 
 function formatDeviceLine(items, maxShow = 3) {
   if (!items || items.length === 0) return '暂无明细';
@@ -79,9 +80,9 @@ export default function InstallationCard({ installation, summary, items, imageAt
         </div>
         <div>
           {confirmed ? (
-            <span className="tag tag-green">已确认</span>
+            <Badge variant="green" label="已确认" />
           ) : (
-            <span className="tag tag-yellow">待确认</span>
+            <Badge variant="yellow" label="待确认" />
           )}
         </div>
       </div>

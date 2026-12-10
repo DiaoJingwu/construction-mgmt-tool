@@ -5,6 +5,7 @@ import ImageViewer from './ImageViewer';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
+import Badge from './ui/Badge';
 import SelectorControl from './ui/Selector';
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
@@ -765,7 +766,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                       onClick={() => handleConfirmInstallSelect(inst)}>
                       <td>{inst.record_date}</td>
                       <td style={{ color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
-                      <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                      <td>{inst.customer_confirmed ? <Badge variant="green" label="已确认" /> : <Badge variant="yellow" label="待确认" />}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -838,7 +839,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                     <td>{o.order_date}</td>
                     <td style={{ textAlign: 'right' }}>{o.effectiveCount}</td>
                     <td style={{ textAlign: 'right' }}>{formatCurrency(o.totalAmount)}</td>
-                    <td>{o.is_settled ? <span className="tag tag-green">已结算</span> : <span className="tag tag-yellow">未结算</span>}</td>
+                    <td>{o.is_settled ? <Badge variant="green" label="已结算" /> : <Badge variant="yellow" label="未结算" />}</td>
                   </tr>
                 ))}
               </tbody>

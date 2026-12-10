@@ -160,7 +160,8 @@ describe('场景 10.2：必填字段汇总', () => {
     const newBtns = await screen.findAllByText(/新增清单项/);
     fireEvent.click(newBtns[0]);
     // 找到弹窗中的「保存」按钮
-    const saveBtn = await screen.findByText('保存');
+    // （换壳成 astryx Button 后按无障碍名取按钮本体，disabled 语义断言不变）
+    const saveBtn = await screen.findByRole('button', { name: '保存' });
     // 名称留空 → disabled
     expect(saveBtn).toBeDisabled();
     // 输入名称后变可用
