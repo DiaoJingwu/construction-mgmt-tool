@@ -716,6 +716,61 @@ tbody tr:last-child td {
   margin-top: 0;
 }
 
+/* ==========================================================================
+   选择器 / 列表类弹窗（引用发货记录 / 从合同清单选择 / 选择安装记录 / 批量选择）
+   --------------------------------------------------------------------------
+   结构约定（三段式：头尾常驻，只有中间的记录列表滚动）：
+     .modal-content.modal-picker              弹窗本体：flex 列，自身不滚动
+       .modal-header                          头部常驻可见
+       （字段 / 搜索框 / 提示行）               固定不压缩
+       .modal-picker-list                     唯一的滚动容器（纵向记录 + 横向宽表）
+       .form-actions                          底部操作条常驻可见可点
+
+   为什么这样改：
+     改造前这类弹窗走「整体滚动」分支 —— 外层弹窗滚、内层表格再滚、
+     底部按钮跟着一起滚走，于是多层滚动轴叠加且「确定」找不到。
+     现在外层固定（overflow: hidden），只有 .modal-picker-list 一个滚动容器，
+     表头用 sticky 固定在该容器内，横向滚动时行与表头始终对得上。
+   ========================================================================== */
+.modal-content.modal-picker {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* 头部与底部操作条不参与压缩 —— 长列表弹窗里也始终看得见、点得到 */
+.modal-content.modal-picker > .modal-header,
+.modal-content.modal-picker > .form-actions {
+  flex: 0 0 auto;
+}
+/* 正文里除列表外的块（字段、搜索框、提示行、按钮行）固定不压缩 */
+.modal-content.modal-picker > *:not(.modal-header):not(.form-actions):not(.modal-picker-list) {
+  flex: 0 0 auto;
+}
+/* 唯一的滚动容器：纵向记录列表 + 横向宽表格 */
+.modal-content.modal-picker > .modal-picker-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+/* 表头固定：sticky 相对 .modal-picker-list 这个滚动容器，
+   外层弹窗不滚 → 表头不会被 .modal-header 盖住 */
+.modal-content.modal-picker > .modal-picker-list thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-surface-muted);
+}
+/* 列表为空时的占位 */
+.modal-content.modal-picker > .picker-empty {
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 .modal-sm {
   max-width: 460px;
 }

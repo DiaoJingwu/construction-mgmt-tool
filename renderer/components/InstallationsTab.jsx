@@ -706,53 +706,55 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择安装记录 — 导出项目验收单</span>
             <button className="modal-close" onClick={() => setShowAcceptanceModal(false)}>✕</button>
           </div>
 
-          <table style={{ fontSize: 12, marginTop: 12 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 40, textAlign: 'center' }}>
-                  <input type="checkbox"
-                    ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
-                    checked={allChecked}
-                    onChange={() => {
-                      const next = { ...acceptanceSelected };
-                      const target = !allChecked;
-                      validInsts.forEach(r => { next[r.id] = target; });
-                      setAcceptanceSelected(next);
-                    }}
-                    style={{ width: 'auto' }} />
-                </th>
-                <th>日期</th>
-                <th>备注</th>
-                <th style={{ textAlign: 'right' }}>设备项数</th>
-                <th style={{ textAlign: 'right' }}>总件数</th>
-                <th>确认状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {instList.map(r => (
-                <tr key={r.id} style={r.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
-                  <td style={{ textAlign: 'center' }}>
+          <div className="modal-picker-list">
+            <table style={{ fontSize: 12, marginTop: 12 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>
                     <input type="checkbox"
-                      checked={!!acceptanceSelected[r.id]}
-                      disabled={r.effectiveCount === 0}
-                      onChange={e => setAcceptanceSelected(prev => ({ ...prev, [r.id]: e.target.checked }))}
+                      ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                      checked={allChecked}
+                      onChange={() => {
+                        const next = { ...acceptanceSelected };
+                        const target = !allChecked;
+                        validInsts.forEach(r => { next[r.id] = target; });
+                        setAcceptanceSelected(next);
+                      }}
                       style={{ width: 'auto' }} />
-                  </td>
-                  <td>{r.record_date}</td>
-                  <td style={{ color: r.remark ? undefined : '#999' }}>{r.remark || '-'}</td>
-                  <td style={{ textAlign: 'right' }}>{r.effectiveCount}</td>
-                  <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
-                  <td>{r.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                  </th>
+                  <th>日期</th>
+                  <th>备注</th>
+                  <th style={{ textAlign: 'right' }}>设备项数</th>
+                  <th style={{ textAlign: 'right' }}>总件数</th>
+                  <th>确认状态</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {instList.map(r => (
+                  <tr key={r.id} style={r.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
+                    <td style={{ textAlign: 'center' }}>
+                      <input type="checkbox"
+                        checked={!!acceptanceSelected[r.id]}
+                        disabled={r.effectiveCount === 0}
+                        onChange={e => setAcceptanceSelected(prev => ({ ...prev, [r.id]: e.target.checked }))}
+                        style={{ width: 'auto' }} />
+                    </td>
+                    <td>{r.record_date}</td>
+                    <td style={{ color: r.remark ? undefined : '#999' }}>{r.remark || '-'}</td>
+                    <td style={{ textAlign: 'right' }}>{r.effectiveCount}</td>
+                    <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
+                    <td>{r.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
             已选 {selectedCount} 条，共 {selectedTotalQty} 件设备
@@ -773,7 +775,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   function renderModal() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-lg modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{editingId ? '编辑安装' : '安装录入'}</span>
             <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
@@ -798,7 +800,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           </div>
 
           {formLines.filter(l => l.item_id).length > 0 && (
-            <div style={{ overflowX: 'auto', marginBottom: 12 }}>
+            <div className="modal-picker-list">
               <table style={{ fontSize: 12 }}>
                 <thead>
                   <tr>
@@ -883,46 +885,48 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>引用发货记录</span>
             <button className="modal-close" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>✕</button>
           </div>
-          <table style={{ fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 40, textAlign: 'center' }}>
-                  <input type="checkbox"
-                    ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
-                    checked={allSelected}
-                    onChange={handleToggleAll}
-                    style={{ width: 'auto' }} />
-                </th>
-                <th>发货日期</th>
-                <th>单号</th>
-                <th style={{ textAlign: 'right' }}>货物项数</th>
-              </tr>
-            </thead>
-            <tbody>
-              {availableShipments.map(s => (
-                <tr key={s.id}>
-                  <td style={{ textAlign: 'center' }}>
-                    <input type="checkbox" checked={!!selectedShipmentIds[s.id]}
-                      style={{ width: 'auto' }}
-                      onChange={e => handleCheck(s.id, e.target.checked)} />
-                  </td>
-                  <td>{s.record_date}</td>
-                  <td>{s.doc_no || '-'}</td>
-                  <td style={{ textAlign: 'right' }}>{s.item_count}</td>
+          <div className="modal-picker-list">
+            <table style={{ fontSize: 12 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>
+                    <input type="checkbox"
+                      ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                      checked={allSelected}
+                      onChange={handleToggleAll}
+                      style={{ width: 'auto' }} />
+                  </th>
+                  <th>发货日期</th>
+                  <th>单号</th>
+                  <th style={{ textAlign: 'right' }}>货物项数</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {availableShipments.map(s => (
+                  <tr key={s.id}>
+                    <td style={{ textAlign: 'center' }}>
+                      <input type="checkbox" checked={!!selectedShipmentIds[s.id]}
+                        style={{ width: 'auto' }}
+                        onChange={e => handleCheck(s.id, e.target.checked)} />
+                    </td>
+                    <td>{s.record_date}</td>
+                    <td>{s.doc_no || '-'}</td>
+                    <td style={{ textAlign: 'right' }}>{s.item_count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {availableShipments.length === 0 && (
-            <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 20, fontSize: 13 }}>暂无发货记录</p>
+            <p className="picker-empty">暂无发货记录</p>
           )}
-          <div style={{ textAlign: 'right', marginTop: 12 }}>
-            <button className="btn" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }} style={{ marginRight: 8 }}>取消</button>
+          <div className="form-actions">
+            <button className="btn" onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>取消</button>
             <button className="btn btn-primary" onClick={handleConfirmShipmentSelect}
               disabled={selectedCount === 0}>确定</button>
           </div>
@@ -980,7 +984,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择合同清单项（仅显示已发货设备）</span>
             <button className="modal-close" onClick={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}>✕</button>
@@ -992,47 +996,49 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             onChange={e => setItemSearchTerm(e.target.value)}
             style={{ width: '100%', marginBottom: 10, padding: '6px 10px', fontSize: 13, border: '1px solid #e0e0e0', borderRadius: 4, boxSizing: 'border-box' }}
           />
-          <table style={{ fontSize: 12 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 40, textAlign: 'center' }}>
-                  <input type="checkbox"
-                    ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
-                    checked={allSelected}
-                    onChange={handleToggleAll}
-                    style={{ width: 'auto' }} />
-                </th>
-                <th>设备名称</th>
-                <th>规格</th>
-                <th>单位</th>
-                <th style={{ textAlign: 'right' }}>已发货</th>
-                <th style={{ textAlign: 'right' }}>已安装</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredItems.map(item => {
-                const marker = getItemMarkerInfo(item.is_supplement);
-                return (
-                <tr key={item.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
-                  <td style={{ textAlign: 'center' }}>
-                    <input type="checkbox" checked={!!selectedMap[item.item_id]}
-                      style={{ width: 'auto' }}
-                      onChange={e => handleCheck(item.item_id, e.target.checked)} />
-                  </td>
-                  <td>
-                    {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
-                    {item.name}
-                  </td>
-                  <td style={{ color: 'var(--color-text-muted)' }}>{item.spec}</td>
-                  <td>{item.unit}</td>
-                  <td style={{ textAlign: 'right' }}>{item.shipped}</td>
-                  <td style={{ textAlign: 'right' }}>{item.installed}</td>
+          <div className="modal-picker-list">
+            <table style={{ fontSize: 12 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>
+                    <input type="checkbox"
+                      ref={el => { if (el) el.indeterminate = someSelected && !allSelected; }}
+                      checked={allSelected}
+                      onChange={handleToggleAll}
+                      style={{ width: 'auto' }} />
+                  </th>
+                  <th>设备名称</th>
+                  <th>规格</th>
+                  <th>单位</th>
+                  <th style={{ textAlign: 'right' }}>已发货</th>
+                  <th style={{ textAlign: 'right' }}>已安装</th>
                 </tr>
-              );
-              })}
-            </tbody>
-          </table>
-          <div style={{ textAlign: 'right', marginTop: 12 }}>
+              </thead>
+              <tbody>
+                {filteredItems.map(item => {
+                  const marker = getItemMarkerInfo(item.is_supplement);
+                  return (
+                  <tr key={item.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
+                    <td style={{ textAlign: 'center' }}>
+                      <input type="checkbox" checked={!!selectedMap[item.item_id]}
+                        style={{ width: 'auto' }}
+                        onChange={e => handleCheck(item.item_id, e.target.checked)} />
+                    </td>
+                    <td>
+                      {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
+                      {item.name}
+                    </td>
+                    <td style={{ color: 'var(--color-text-muted)' }}>{item.spec}</td>
+                    <td>{item.unit}</td>
+                    <td style={{ textAlign: 'right' }}>{item.shipped}</td>
+                    <td style={{ textAlign: 'right' }}>{item.installed}</td>
+                  </tr>
+                );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="form-actions">
             <button className="btn btn-primary" onClick={handleConfirm}>确定</button>
           </div>
         </div>
@@ -1050,66 +1056,66 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>预览导入数据 — 安装记录</span>
             <button className="modal-close" onClick={() => setShowImportPreview(false)}>✕</button>
           </div>
 
-          <div style={{ marginBottom: 12, fontSize: 13 }}>
-            将创建 <strong>{dateItems.length}</strong> 条安装记录，共 <strong>{totalItems}</strong> 项物料、<strong>{totalQty}</strong> 件
-          </div>
-
-          {overflowWarnings.length > 0 && (
-            <div className="alert-block alert-block-danger">
-              <div className="alert-block-title">
-                <span className="icon icon-sm"><IconAlert /></span>
-                超已发量（以下记录将被拒绝导入）：
+          <div className="modal-picker-list">
+              <div style={{ marginBottom: 12, fontSize: 13 }}>
+                将创建 <strong>{dateItems.length}</strong> 条安装记录，共 <strong>{totalItems}</strong> 项物料、<strong>{totalQty}</strong> 件
               </div>
-              {overflowWarnings.map((w, i) => (
-                <div key={i} style={{ marginBottom: 2 }}>
-                  {w.date} — <strong>{w.itemName}</strong>：已装 {w.installed}，本次导入 {w.importing}，
-                  已发量 {w.shipped}，超出 {w.accumulated - w.shipped}
+
+              {overflowWarnings.length > 0 && (
+                <div className="alert-block alert-block-danger">
+                  <div className="alert-block-title">
+                    <span className="icon icon-sm"><IconAlert /></span>
+                    超已发量（以下记录将被拒绝导入）：
+                  </div>
+                  {overflowWarnings.map((w, i) => (
+                    <div key={i} style={{ marginBottom: 2 }}>
+                      {w.date} — <strong>{w.itemName}</strong>：已装 {w.installed}，本次导入 {w.importing}，
+                      已发量 {w.shipped}，超出 {w.accumulated - w.shipped}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
+              )}
 
-          {nameWarnings.length > 0 && (
-            <div className="alert-block alert-block-info">
-              <div className="alert-block-title">
-                <span className="icon icon-sm"><IconInfo /></span>
-                物料名称不匹配（不阻塞导入）：
-              </div>
-              {nameWarnings.map((w, i) => (
-                <div key={i}>第 {w.row} 行：预期「{w.itemName}」，Excel 中为「{w.rowName}」</div>
-              ))}
-            </div>
-          )}
+              {nameWarnings.length > 0 && (
+                <div className="alert-block alert-block-info">
+                  <div className="alert-block-title">
+                    <span className="icon icon-sm"><IconInfo /></span>
+                    物料名称不匹配（不阻塞导入）：
+                  </div>
+                  {nameWarnings.map((w, i) => (
+                    <div key={i}>第 {w.row} 行：预期「{w.itemName}」，Excel 中为「{w.rowName}」</div>
+                  ))}
+                </div>
+              )}
 
-          <div style={{ maxHeight: 300, overflowY: 'auto' }}>
-            <table style={{ fontSize: 12 }}>
-              <thead>
-                <tr style={{ background: '#e3f2fd' }}>
-                  <th>日期</th>
-                  <th style={{ textAlign: 'right' }}>物料数</th>
-                  <th style={{ textAlign: 'right' }}>总件数</th>
-                  <th>包含物料</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dateItems.map((di, idx) => (
-                  <tr key={idx} style={idx % 2 === 0 ? { background: '#f9f9f9' } : undefined}>
-                    <td><strong>{di.date}</strong></td>
-                    <td style={{ textAlign: 'right' }}>{di.items.length}</td>
-                    <td style={{ textAlign: 'right' }}>{di.items.reduce((s, it) => s + it.quantity, 0)}</td>
-                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                      {di.items.map(it => `${it.name}×${it.quantity}`).join('、')}
-                    </td>
+              <table style={{ fontSize: 12 }}>
+                <thead>
+                  <tr style={{ background: '#e3f2fd' }}>
+                    <th>日期</th>
+                    <th style={{ textAlign: 'right' }}>物料数</th>
+                    <th style={{ textAlign: 'right' }}>总件数</th>
+                    <th>包含物料</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {dateItems.map((di, idx) => (
+                    <tr key={idx} style={idx % 2 === 0 ? { background: '#f9f9f9' } : undefined}>
+                      <td><strong>{di.date}</strong></td>
+                      <td style={{ textAlign: 'right' }}>{di.items.length}</td>
+                      <td style={{ textAlign: 'right' }}>{di.items.reduce((s, it) => s + it.quantity, 0)}</td>
+                      <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                        {di.items.map(it => `${it.name}×${it.quantity}`).join('、')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
           </div>
 
           <div className="form-actions">

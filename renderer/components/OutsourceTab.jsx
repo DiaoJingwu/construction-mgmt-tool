@@ -517,7 +517,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   function renderModal() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-lg modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{editingId ? '编辑外协' : '外协录入'}</span>
             <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
@@ -563,7 +563,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               {!readOnly && <button className="btn btn-sm" onClick={handleImportExcel}>从Excel导入</button>}
             </div>
           </div>
-          <div style={{ overflowX: 'auto', marginBottom: 8 }}>
+          <div className="modal-picker-list">
             <table style={{ fontSize: 12 }}>
               <thead>
                 <tr>
@@ -643,38 +643,38 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   function renderInstallSelector() {
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-md modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择安装记录</span>
             <button className="modal-close" onClick={() => setShowInstallSelector(false)}>✕</button>
           </div>
           {availableInstallations.length === 0 ? (
-            <p style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 20, fontSize: 13 }}>
-              暂无可选的安装记录
-            </p>
+            <p className="picker-empty">暂无可选的安装记录</p>
           ) : (
-            <table style={{ fontSize: 12 }}>
-              <thead>
-                <tr>
-                  <th>日期</th>
-                  <th>设备明细</th>
-                  <th>确认状态</th>
-                </tr>
-              </thead>
-              <tbody>
-                {availableInstallations.map(inst => (
-                  <tr key={inst.id}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => handleConfirmInstallSelect(inst)}>
-                    <td>{inst.record_date}</td>
-                    <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
-                    <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+            <div className="modal-picker-list">
+              <table style={{ fontSize: 12 }}>
+                <thead>
+                  <tr>
+                    <th>日期</th>
+                    <th>设备明细</th>
+                    <th>确认状态</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {availableInstallations.map(inst => (
+                    <tr key={inst.id}
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => handleConfirmInstallSelect(inst)}>
+                      <td>{inst.record_date}</td>
+                      <td style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
+                      <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-          <div style={{ textAlign: 'right', marginTop: 12 }}>
+          <div className="form-actions">
             <button className="btn" onClick={() => setShowInstallSelector(false)}>取消</button>
           </div>
         </div>
@@ -700,53 +700,55 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
     return (
       <div className="modal-overlay">
-        <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
+        <div className="modal-content modal-lg modal-picker" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>选择外协记录 — 导出外协明细表</span>
             <button className="modal-close" onClick={() => setShowBatchExportModal(false)}>✕</button>
           </div>
 
-          <table style={{ fontSize: 12, marginTop: 12 }}>
-            <thead>
-              <tr>
-                <th style={{ width: 40, textAlign: 'center' }}>
-                  <input type="checkbox"
-                    ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
-                    checked={allChecked}
-                    onChange={() => {
-                      const next = { ...batchExportSelected };
-                      const target = !allChecked;
-                      validOrders.forEach(o => { next[o.id] = target; });
-                      setBatchExportSelected(next);
-                    }}
-                    style={{ width: 'auto' }} />
-                </th>
-                <th>外协单位</th>
-                <th>日期</th>
-                <th style={{ textAlign: 'right' }}>明细项数</th>
-                <th style={{ textAlign: 'right' }}>金额</th>
-                <th>结算状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orderList.map(o => (
-                <tr key={o.id} style={o.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
-                  <td style={{ textAlign: 'center' }}>
+          <div className="modal-picker-list">
+            <table style={{ fontSize: 12, marginTop: 12 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 40, textAlign: 'center' }}>
                     <input type="checkbox"
-                      checked={!!batchExportSelected[o.id]}
-                      disabled={o.effectiveCount === 0}
-                      onChange={e => setBatchExportSelected(prev => ({ ...prev, [o.id]: e.target.checked }))}
+                      ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                      checked={allChecked}
+                      onChange={() => {
+                        const next = { ...batchExportSelected };
+                        const target = !allChecked;
+                        validOrders.forEach(o => { next[o.id] = target; });
+                        setBatchExportSelected(next);
+                      }}
                       style={{ width: 'auto' }} />
-                  </td>
-                  <td>{o.outsourcer}</td>
-                  <td>{o.order_date}</td>
-                  <td style={{ textAlign: 'right' }}>{o.effectiveCount}</td>
-                  <td style={{ textAlign: 'right' }}>{formatCurrency(o.totalAmount)}</td>
-                  <td>{o.is_settled ? <span className="tag tag-green">已结算</span> : <span className="tag tag-yellow">未结算</span>}</td>
+                  </th>
+                  <th>外协单位</th>
+                  <th>日期</th>
+                  <th style={{ textAlign: 'right' }}>明细项数</th>
+                  <th style={{ textAlign: 'right' }}>金额</th>
+                  <th>结算状态</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {orderList.map(o => (
+                  <tr key={o.id} style={o.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
+                    <td style={{ textAlign: 'center' }}>
+                      <input type="checkbox"
+                        checked={!!batchExportSelected[o.id]}
+                        disabled={o.effectiveCount === 0}
+                        onChange={e => setBatchExportSelected(prev => ({ ...prev, [o.id]: e.target.checked }))}
+                        style={{ width: 'auto' }} />
+                    </td>
+                    <td>{o.outsourcer}</td>
+                    <td>{o.order_date}</td>
+                    <td style={{ textAlign: 'right' }}>{o.effectiveCount}</td>
+                    <td style={{ textAlign: 'right' }}>{formatCurrency(o.totalAmount)}</td>
+                    <td>{o.is_settled ? <span className="tag tag-green">已结算</span> : <span className="tag tag-yellow">未结算</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           <div style={{ marginTop: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
             已选 {selectedCount} 条，共 {selectedTotalItems} 项外协明细
