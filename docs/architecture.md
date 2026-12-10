@@ -95,7 +95,7 @@ renderer 组件
 
 ## 5. 数据库
 
-### 5.1 表结构（14 张表）
+### 5.1 表结构（16 张表）
 
 ```
 contracts ──→ contract_items
@@ -104,6 +104,7 @@ contracts ──→ installations ──→ installation_items ──→ contrac
 contracts ──→ outsource_orders (is_settled) ──→ outsource_items (remark)
 contracts ──→ credential_platforms ──→ credential_accounts
 contracts ──→ acceptance_uploads ──→ acceptance_upload_items ──→ shipments/installations/outsource_orders
+contracts ──→ shipment_express ──→ shipment_express_items ──→ contract_items（发货运单：快递单号 ↔ 货物明细 多对多）
 attachments (多态：source_type + source_id，用于 shipments/installations/outsource/credential/acceptance_upload)
 db_version (迁移版本追踪)
 ```
@@ -111,7 +112,7 @@ db_version (迁移版本追踪)
 ### 5.2 迁移
 
 新库直接吃 `init.sql` 的全量 DDL；旧库走 `database.js` 的 `runMigrations()`，
-按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：9**。
+按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：10**。
 
 > ⚠️ 新增表**必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移（`database.js` 的 `initDatabase()`），
 > 单测的内存库同理。
@@ -127,6 +128,7 @@ db_version (迁移版本追踪)
 | v7 | `shipments.delivery_date` + `shipments.service_entry_date` |
 | v8 | 重算 `contracts.contract_amount`，排除「合同外」项 |
 | v9 | `acceptance_uploads` + `acceptance_upload_items`；存量确认附件（pdf/word）按 `(source_type, source_id)` 收编为历史单据 |
+| v10 | `shipment_express` + `shipment_express_items`（发货运单 / 快递单号）+ `contracts.contact_phone`（联系电话，查快递取后四位） |
 
 ### 5.3 关键不变量
 
@@ -134,8 +136,8 @@ db_version (迁移版本追踪)
 - **归档项目只读**：`contracts.status = '归档'` 的项目，一切写入被
   `src/main/services/contractGuard.js` 拒绝（抛「项目已归档，不可修改」）；
   **唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
-  归档判定：**仅 `'归档'` 视为归档**，其余取值一律视为进行中 → 存量数据零改动，
-  **不需要 v10 迁移**（`db_version` 仍是 9）。
+  归档判定：**仅 `'归档'` 视为归档**，其余取值一律视为进行中 → 存量数据零改动。
+  （归档判定本身不需要迁移；`db_version` 现为 10 是因为 v10 引入了发货运单功能。）
   闸门放在 **service 层**（唯一持有写 SQL 的地方），渲染层隐藏按钮只是体验层；
   `update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。
   详见 [CLAUDE.md 业务不变量](../CLAUDE.md#业务不变量改数据逻辑前必看)。
@@ -160,6 +162,18 @@ db_version (迁移版本追踪)
 `database.run()` 里必须在 `saveDb()` **之前**把这两个值取出来。
 内存库测试永远抓不到这个 bug（`saveDb()` 是空操作）——要验证真实落盘路径，
 必须用临时 `dataDir` 调 `initDatabase()`。回归用例：`src/__tests__/database.lastInsertRowid.test.js`。
+
+- **`db.export()` 还会把 `PRAGMA foreign_keys` 重置为 OFF** → **真实 App 里外键级联全程不生效**
+  （`saveDb()` 每次写库都会 export）。内存库不 export，所以单测里 FK 级联是好的，
+  **单测全绿也掩盖不了这个问题**。
+  - 后果：删合同后，其清单项 / 发货记录 / 运单等子行会变成孤儿（实测真实库有 355 处外键违例）。
+  - **约定**：凡是「父记录删除 → 子记录应随之消失」的地方，都要在 service 层**显式清理**，
+    不能只靠 `ON DELETE CASCADE`。示例见 `services/express.js` 的 `remove()` /
+    `removeByShipment` / `removeByContract` / `removeItemLinks`，以及 `services/shipments.js`
+    的 `remove()`。
+  - **测试这类逻辑必须走真实落盘路径**（临时 `dataDir` + `initDatabase()`）：
+    内存库不 export，FK 始终为 ON，级联会替我们把关联行删掉 → 测试是**假绿**。
+    回归用例：`src/__tests__/express-delete-cascade.test.js`。
 
 ## 6. 业务域
 

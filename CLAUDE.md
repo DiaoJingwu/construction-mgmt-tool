@@ -37,9 +37,9 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 | 接缝 | `src/main/services/db.js` | 数据库访问接缝（生产转发真实 DB，测试注入替身） | 否 |
 | 渲染层 | `renderer/**` | 只发具名业务 API + 受限只读 SELECT | 只能调 `window.api` |
 
-- **写**：渲染层 **0 处写 SQL**。8 个业务域的具名函数全部下沉到 `src/main/services/`
+- **写**：渲染层 **0 处写 SQL**。9 个业务域的具名函数全部下沉到 `src/main/services/`
   （contracts / contractItems / shipments / installations / outsource / credentials / attachments /
-  acceptanceUploads），服务层内 INSERT/UPDATE/DELETE 语句共 66 处。
+  acceptanceUploads / express），服务层内 INSERT/UPDATE/DELETE 语句共 66 处。
 - **读**：渲染层保留 75 处 SELECT，经 `window.api.db.query` 执行，主进程强制只读白名单。
 - **事务**：多表写（发货/安装/外协/凭据）在 services 层**同一个 `transaction()`** 内完成，失败整单回滚。
 - `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim（只转发到 `./ipc`），不要往里加逻辑。
@@ -97,10 +97,21 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 ### 业务不变量（改数据逻辑前必看）
 
 - **安装量 ≤ 发货量**：超量只标红「超出!」提示，**不阻止保存**（设计如此，非 bug）。
+- **发货运单（快递单号）**：一个运单可对应多条货物明细，一条明细也可拆到多个运单（多对多）。
+  - ⚠️ `shipment_express_items.item_id` 指向 **`contract_items`**（清单项）而**不是** `shipment_items`：
+    编辑发货单会删旧建新地重建 `shipment_items` 行、其 id 每次都变，指向它会让运单关联全部悬空。
+  - 同一发货单内重复录入同一单号 → **合并**（不新增行）。
+  - 运单数量只是把既有发货量再切分：单行数量与多运单数量之和都不得超过该行本次发货量。
+  - 查快递**不接 API**：`express:openTracking` 在主进程构造快递100查询页 URL（单号自动带入），
+    并把项目联系电话的后四位复制到剪贴板（该页不保留 `phone` 参数，需手工粘贴）。
+  - ⚠️ **删除运单 / 发货单 / 合同必须显式删关联行**，不能只删父行靠 `ON DELETE CASCADE`：
+    真实 App 里 `db.export()` 会把 `PRAGMA foreign_keys` 置 0，级联不生效，只删父行会留下
+    指向已删记录的孤儿关联行（`shipment_express_items`）。见 `docs/architecture.md` §5.4。
+    回归用例 `src/__tests__/express-delete-cascade.test.js`（**必须走真实落盘路径**，内存库是假绿）。
 - **归档项目只读**：`contracts.status = '归档'` 的项目，一切写入被 `src/main/services/contractGuard.js` 拒绝
   （抛「项目已归档，不可修改」）。**唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
   - 归档判定：**仅 `'归档'` 视为归档**，其余取值（含历史遗留 `'已完成'`、空串、NULL）一律视为进行中
-    → 存量数据零改动，**不需要 v10 迁移**，`db_version` 保持 9。
+    → 存量数据零改动，**归档判定本身不需要迁移**（`db_version` 现为 10，是 v10 发货运单功能所致）。
   - 闸门在 **service 层**（唯一持有写 SQL 的地方），不是只靠渲染层隐藏按钮；
     `update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。
   - 顶栏切换栏只列进行中项目；查看归档项目时用灰色「XXX（已归档）」`disabled` option 承接。
@@ -126,28 +137,29 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 数据库迁移
 
-`database.js` 的 `runMigrations()` 按 `db_version` 表逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 9**。
+`database.js` 的 `runMigrations()` 按 `db_version` 表逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 10**。
 
 - v1 基础 schema（`init.sql`）｜v2 `outsource_items.remark` + `outsource_orders.is_settled`
-- v3 7 个合同元数据列（`contract_no`/`party_a`/`party_b`/`signing_date`/`start_date`/`end_date`/`acceptance_standard`）
+- v3 7 个合同元数据列（`contract_no`/`client_name`/`signing_org`/`delivery_address`/`contact_person`/`our_rep`/`project_overview`）
 - v4 旧 `is_supplement=1` 语义改为「合同外」，「增补」值迁到 `2`
 - v5 `outsource_orders.installation_id` 外键 + 唯一索引（外协单关联安装记录）
 - v6 `credential_platforms` + `credential_accounts`｜v7 `shipments.delivery_date` + `shipments.service_entry_date`
 - v8 重算 `contracts.contract_amount`，排除「合同外」项
 - v9 `acceptance_uploads` + `acceptance_upload_items`；存量确认附件（pdf/word）收编为历史单据
+- v10 `shipment_express` + `shipment_express_items`（发货运单 / 快递单号）+ `contracts.contact_phone`
 
 > ⚠️ **新增表必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移（`database.js` 的 `initDatabase()`）。
 
-> 共 **14 张表**（含 `db_version`）。完整表结构见 [docs/architecture.md §5](docs/architecture.md)。
+> 共 **16 张表**（含 `db_version`）。完整表结构见 [docs/architecture.md §5](docs/architecture.md)。
 
 ### Preload API
 
-**没有通用写通道**（`window.api.db.run` 已移除）。写操作一律走 8 个业务域的具名 API，参数是单个对象。
+**没有通用写通道**（`window.api.db.run` 已移除）。写操作一律走 9 个业务域的具名 API，参数是单个对象。
 
 ```js
 window.api.db.query(sql, params)              // 读：受限 SELECT → rows
 window.api.contract.list()                     // 读：合同列表（created_at 倒序）——全应用唯一加载合同列表处
-window.api.<域>.create / update / remove / …   // 写：8 个业务域
+window.api.<域>.create / update / remove / …   // 写：9 个业务域
 window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出、系统
 ```
 

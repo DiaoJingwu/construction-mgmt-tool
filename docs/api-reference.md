@@ -189,7 +189,7 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（p
 > 越界（`../`）直接抛错。`file.saveFile` 与 `excel.parseWorkbook` 走「会话内授权路径集合」，
 > **不要**拿 data 目录边界去卡它们。
 
-## 5. IPC 通道注册表（53 个）
+## 5. IPC 通道注册表（57 个）
 
 全部走 `ipcMain.handle`（invoke / await），**没有裸事件通道**。注册入口 `src/main/ipc/index.js`。
 
@@ -201,6 +201,7 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（p
 | `ipc/word.js` | `word:generateConfirmation` `word:generateAcceptance` |
 | `ipc/contracts.js` | `contract:list` `contract:create` `contract:remove` `contract:recalcAmount` `contract:update` `contract:setStatus` `contractItem:create` `contractItem:update` `contractItem:remove` `contractItem:bulkDelete` `contractItem:bulkMarkSupplement` `contractItem:reorder` `contractItem:bulkImport` |
 | `ipc/shipments.js` | `shipment:create` `shipment:update` `shipment:remove` ``shipment:batchImport` |
+| `ipc/express.js` | `express:create` `express:update` `express:remove` `express:openTracking` |
 | `ipc/installations.js` | `installation:create` `installation:update` `installation:remove` ``installation:batchImport` |
 | `ipc/outsource.js` | `outsource:create` `outsource:update` `outsource:remove` |
 | `ipc/credentials.js` | `credential:createPlatform` `credential:updatePlatform` `credential:removePlatform` `credential:removeAccount` `credential:bulkImport` |
@@ -208,6 +209,21 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（p
 | `ipc/acceptanceUploads.js` | `acceptanceUpload:list` `acceptanceUpload:candidates` `acceptanceUpload:create` `acceptanceUpload:update` `acceptanceUpload:remove` |
 
 > `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim，只转发到 `./ipc`，不要往里加逻辑。
+
+### 5.1 发货运单域（`ipc/express.js`）
+
+| channel | 入参 | 说明 |
+|---|---|---|
+| `express:create` | `contractId` `shipmentId` `expressNo` `carrier` `remark` `items[{item_id, quantity}]` | 新建运单；同一发货单内单号已存在 → **合并** |
+| `express:update` | `id` `expressNo` `carrier` `remark` `items[]` | 编辑运单（关联货物**覆盖式**替换） |
+| `express:remove` | `id` | 删除运单（关联行 FK 级联删除） |
+| `express:openTracking` | `id` | **主进程**查库 → 构造快递100查询页 URL → 复制手机号后四位到剪贴板 → `shell.openExternal` |
+
+> ⚠️ `openTracking` 的入参校验必须**同步**抛出（handler 不能写成 `async`）——
+> `async` handler 里抛错会变成 Promise rejection，调用方拿不到同步异常。
+> 渲染层只传运单 id，**不传 URL** —— URL 在主进程构造，单号经 `encodeURIComponent` 编码，杜绝参数注入。
+
+**读取**走 `window.api.db.query` 的只读 SELECT（运单 + 关联货物按 `shipment_id` 归组），不新增读 channel。
 
 ## 6. 入参校验工具
 

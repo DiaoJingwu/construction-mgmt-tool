@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 · 发货记录快递单号</title>
+<link rel="stylesheet" href="../../renderer/styles/global.css" />
+<style>
+  /* ===== 仅原型专用的「拟新增」样式（实施时并入 global.css） ===== */
+  .express-row-list { display: flex; flex-direction: column; gap: var(--space-2); }
+  .express-row {
+    display: grid;
+    grid-template-columns: 168px 78px 1fr auto;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    background: var(--color-surface-muted);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+  .express-no {
+    font-family: var(--font-mono);
+    font-size: var(--text-base);
+    color: var(--color-text);
+    letter-spacing: 0.02em;
+  }
+  .express-goods {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .express-actions { display: flex; gap: var(--space-2); }
+
+  .carrier-picker { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .carrier-chip {
+    padding: 2px var(--space-2);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    font-size: var(--text-xs);
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+  .carrier-chip.on {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  .picker-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+  .picker-table th, .picker-table td {
+    padding: var(--space-2);
+    border-bottom: 1px solid var(--color-divider);
+    text-align: left;
+  }
+  .picker-table th {
+    background: var(--color-surface-muted);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+  }
+  .picker-table td.num { text-align: right; }
+  .picker-table input[type='checkbox'] { accent-color: var(--color-primary); }
+  .picker-table input[type='number'] {
+    width: 74px;
+    min-height: 26px;
+    padding: 2px var(--space-2);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+  }
+
+  .hint-box {
+    margin-top: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--color-info-soft);
+    border: 1px solid var(--color-primary-border);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    color: var(--color-info-text);
+  }
+  .card-express-line {
+    margin-top: var(--space-1);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+  .view-switch {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    display: flex;
+    gap: 6px;
+    padding: 6px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    z-index: 3000;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="app-topbar">
+    <span class="app-topbar-brand">智慧工地项目管理工具</span>
+    <div class="app-topbar-actions">
+      <div class="switcher">
+        <span class="switcher-label">当前项目</span>
+        <select class="switcher-select" disabled>
+          <option>海怡英济项目</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-body">
+    <nav class="sidebar">
+      <button class="sidebar-item"><span>总览</span></button>
+      <button class="sidebar-item"><span>合同清单</span></button>
+      <button class="sidebar-item"><span>发货管理</span></button>
+      <div class="sidebar-subgroup">
+        <button class="sidebar-item sub active"><span>发货记录</span></button>
+        <button class="sidebar-item sub"><span>安装记录</span></button>
+        <button class="sidebar-item sub"><span>外协管理</span></button>
+      </div>
+      <div class="sidebar-sep"></div>
+      <button class="sidebar-item"><span>项目账号管理</span></button>
+      <button class="sidebar-item"><span>项目管理</span></button>
+    </nav>
+
+    <main class="workspace">
+      <div class="page-content">
+
+        <!-- ============ 视图 1：发货记录列表 ============ -->
+        <section id="view-shipments">
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <button class="btn btn-primary">记录发货</button>
+            </div>
+            <div class="toolbar-right">
+              <button class="btn">📥 下载模板</button>
+              <button class="btn">📤 从Excel导入</button>
+              <button class="btn">📋 导出到货确认单</button>
+            </div>
+          </div>
+
+          <div class="card record-card">
+            <div class="record-card-head">
+              <div class="record-card-main">
+                <div class="record-card-title">
+                  <span class="record-card-date">2026-12-08</span>
+                  <span class="record-card-ref">SF-2026-1208</span>
+                </div>
+                <div class="record-card-sub">塔式起重机 ×2、混凝土输送泵 ×1</div>
+                <div class="card-express-line">🚚 2 个运单 · SF1234567890 / ZTO9988776655</div>
+              </div>
+              <div><span class="tag tag-yellow">待确认</span></div>
+            </div>
+            <div class="record-card-footer">
+              <button class="btn btn-sm">📋 请购单</button>
+            </div>
+          </div>
+
+          <div class="card record-card">
+            <div class="record-card-head">
+              <div class="record-card-main">
+                <div class="record-card-title">
+                  <span class="record-card-date">2026-11-26</span>
+                  <span class="record-card-ref">SF-2026-1126</span>
+                </div>
+                <div class="record-card-sub">施工电梯 ×3</div>
+                <div class="card-express-line cell-muted">未回填快递单号</div>
+              </div>
+              <div><span class="tag tag-green">已确认</span></div>
+            </div>
+            <div class="record-card-footer">
+              <button class="btn btn-sm">📋 请购单</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 视图 2：发货详情弹窗 ============ -->
+        <section id="view-detail" hidden>
+          <div class="modal-overlay">
+            <div class="modal-content modal-lg">
+              <div class="modal-header">
+                <span>发货详情 · 2026-12-08 · SF-2026-1208 · 到货 2026-12-10</span>
+                <button class="modal-close">✕</button>
+              </div>
+              <div class="modal-body">
+                <section class="modal-section">
+                  <h4 class="modal-section-title">发货明细 (3 项)</h4>
+                  <table class="detail-table">
+                    <thead>
+                      <tr>
+                        <th style="text-align:left">设备</th>
+                        <th>规格</th>
+                        <th style="text-align:right">合同量</th>
+                        <th style="text-align:right">累计已发</th>
+                        <th style="text-align:right">本次</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr><td class="cell-ellipsis">塔式起重机</td><td class="cell-muted">QTZ80</td><td class="col-right num">2</td><td class="col-right num">0</td><td class="col-right num cell-strong">2</td></tr>
+                      <tr><td class="cell-ellipsis">混凝土输送泵</td><td class="cell-muted">HBT60</td><td class="col-right num">1</td><td class="col-right num">0</td><td class="col-right num cell-strong">1</td></tr>
+                    </tbody>
+                  </table>
+                </section>
+
+                <hr class="modal-divider" />
+
+                <!-- ★ 拟新增：快递与物流区块 -->
+                <section class="modal-section">
+                  <h4 class="modal-section-title">快递与物流 (2 个运单)</h4>
+                  <div class="express-row-list">
+                    <div class="express-row">
+                      <span class="express-no">SF1234567890</span>
+                      <span class="tag tag-blue">顺丰</span>
+                      <span class="express-goods">塔式起重机 ×1、混凝土输送泵 ×1</span>
+                      <span class="express-actions">
+                        <button class="btn btn-sm">🔍 查物流</button>
+                        <button class="btn btn-sm">✎</button>
+                        <button class="btn btn-sm">×</button>
+                      </span>
+                    </div>
+                    <div class="express-row">
+                      <span class="express-no">ZTO9988776655</span>
+                      <span class="tag tag-orange">中通</span>
+                      <span class="express-goods">塔式起重机 ×1</span>
+                      <span class="express-actions">
+                        <button class="btn btn-sm">🔍 查物流</button>
+                        <button class="btn btn-sm">✎</button>
+                        <button class="btn btn-sm">×</button>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="hint-box">
+                    「查物流」用系统浏览器打开快递100查询页，运单号自动带入；
+                    顺丰 / 中通等需校验手机号后四位 —— 点「查物流」时会自动把 <strong>5678</strong> 复制到剪贴板。
+                  </div>
+
+                  <div style="margin-top:var(--space-3)">
+                    <button class="btn btn-sm">+ 添加运单</button>
+                  </div>
+                </section>
+              </div>
+              <div class="modal-footer">
+                <div class="toolbar-right">
+                  <button class="btn btn-primary">编辑</button>
+                  <button class="btn btn-danger">删除发货记录</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 视图 3：新增运单弹窗 ============ -->
+        <section id="view-express" hidden>
+          <div class="modal-overlay">
+            <div class="modal-content modal-lg">
+              <div class="modal-header">
+                <span>添加运单</span>
+                <button class="modal-close">✕</button>
+              </div>
+              <div class="modal-body">
+                <div class="form-row">
+                  <div class="form-group">
+                    <label>快递单号</label>
+                    <input placeholder="快递单号" value="SF1234567890" />
+                    <div class="form-hint">一个单号可关联多条货物；同一单号重复录入会自动合并。</div>
+                  </div>
+                  <div class="form-group">
+                    <label>快递公司</label>
+                    <div class="carrier-picker">
+                      <button class="carrier-chip on">自动识别</button>
+                      <button class="carrier-chip">顺丰</button>
+                      <button class="carrier-chip">中通</button>
+                      <button class="carrier-chip">圆通</button>
+                      <button class="carrier-chip">韵达</button>
+                      <button class="carrier-chip">申通</button>
+                      <button class="carrier-chip">极兔</button>
+                      <button class="carrier-chip">德邦</button>
+                      <button class="carrier-chip">京东</button>
+                      <button class="carrier-chip">EMS</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>关联货物（可多选）</label>
+                  <table class="picker-table">
+                    <thead>
+                      <tr>
+                        <th style="width:34px"></th>
+                        <th>设备</th>
+                        <th>规格</th>
+                        <th style="text-align:right">本次发货</th>
+                        <th style="text-align:right">本单号数量</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td><input type="checkbox" checked /></td>
+                        <td>塔式起重机</td>
+                        <td class="cell-muted">QTZ80</td>
+                        <td class="num">2</td>
+                        <td class="num"><input type="number" value="1" /></td>
+                      </tr>
+                      <tr>
+                        <td><input type="checkbox" checked /></td>
+                        <td>混凝土输送泵</td>
+                        <td class="cell-muted">HBT60</td>
+                        <td class="num">1</td>
+                        <td class="num"><input type="number" value="1" /></td>
+                      </tr>
+                      <tr>
+                        <td><input type="checkbox" /></td>
+                        <td>施工电梯</td>
+                        <td class="cell-muted">SC200/200</td>
+                        <td class="num">3</td>
+                        <td class="num"><input type="number" value="0" disabled /></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <div class="form-hint">数量合计不得超过本次发货量；一个货物行也可拆到多个运单。</div>
+                </div>
+
+                <div class="hint-box">
+                  查快递需要的手机号后四位取自项目基础信息「联系电话」<strong>138****5678</strong> → <strong>5678</strong>。
+                </div>
+              </div>
+              <div class="form-actions">
+                <button class="btn">取消</button>
+                <button class="btn btn-primary">保存</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 视图 4：项目基础信息（新增联系电话） ============ -->
+        <section id="view-contract" hidden>
+          <div class="modal-overlay">
+            <div class="modal-content modal-md">
+              <div class="modal-header">
+                <span>编辑项目信息</span>
+                <button class="modal-close">✕</button>
+              </div>
+              <div class="modal-body">
+                <div class="form-group"><label>项目名称</label><input value="海怡英济项目" /></div>
+                <div class="form-group"><label>合同编号</label><input value="HT-2026-018" /></div>
+                <div class="form-group"><label>甲方单位名称</label><input value="上海建工集团" /></div>
+                <div class="form-group"><label>签约单位</label><input value="华东塔机租赁" /></div>
+                <div class="form-group"><label>配送地址</label><textarea rows="2">上海市浦东新区临港大道 88 号</textarea></div>
+                <div class="form-group"><label>收货联系人</label><input value="王工" /></div>
+                <!-- ★ 拟新增 -->
+                <div class="form-group">
+                  <label>联系电话</label>
+                  <input placeholder="联系电话" value="13812345678" />
+                </div>
+                <div class="form-group"><label>乙方负责人</label><input value="李经理" /></div>
+                <div class="form-group"><label>项目概况</label><textarea rows="2">塔机设备租赁与安装</textarea></div>
+              </div>
+              <div class="form-actions">
+                <button class="btn">取消</button>
+                <button class="btn btn-primary">保存</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="view-switch">
+  <button class="btn btn-sm" onclick="go('shipments')">① 列表</button>
+  <button class="btn btn-sm" onclick="go('detail')">② 详情弹窗</button>
+  <button class="btn btn-sm" onclick="go('express')">③ 添加运单</button>
+  <button class="btn btn-sm" onclick="go('contract')">④ 项目信息</button>
+</div>
+
+<script>
+  function go(v) {
+    ['shipments', 'detail', 'express', 'contract'].forEach(k => {
+      document.getElementById('view-' + k).hidden = (k !== v);
+    });
+    location.hash = v;
+  }
+  const initial = (location.hash || '#shipments').replace('#', '');
+  go(['shipments', 'detail', 'express', 'contract'].includes(initial) ? initial : 'shipments');
+</script>
+</body>
+</html>
