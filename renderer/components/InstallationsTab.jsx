@@ -1,9 +1,58 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import InstallationCard from './InstallationCard';
 import InstallationDetailModal from './InstallationDetailModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { IconAlert, IconInfo } from './Icons';
+
+/** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
+const FLASH_DURATION = 1800;
+
+/**
+ * 待定位的记录 id —— 放在模块级而不是组件 state。
+ *
+ * 保存成功后父组件会重新加载数据，而 ContractDetail 的 loading 分支会把整页
+ * （含本组件）卸载再重挂；组件 state 会跟着一起丢，"刚保存的那条"就定位不到了。
+ * 模块级变量能跨这次重挂把定位目标带过去。
+ */
+let pendingFlashId = null;
+
+/** 找到目标元素最近的纵向滚动容器（AppShell 的 .workspace）。 */
+function findScrollContainer(el) {
+  let node = el.parentElement;
+  while (node && node !== document.body) {
+    const style = window.getComputedStyle(node);
+    const overflowY = style.overflowY || style.overflow || '';
+    if (/(auto|scroll|overlay)/.test(overflowY)) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/**
+ * 把目标记录滚到滚动容器的可视区中部。
+ *
+ * ⚠️ 不用 el.scrollIntoView({ behavior: 'smooth' })：Electron 窗口未激活时
+ * 平滑滚动动画不会执行（实测 scrollTop 纹丝不动），定位会失效。
+ * 这里直接算出目标 scrollTop 再赋值 —— 行为确定，且目标落在视口中部，
+ * 不会被吸顶工具栏压住；没有动画也天然符合「减动效」设置。
+ */
+function scrollRecordIntoView(el) {
+  const container = findScrollContainer(el);
+  if (!container) {
+    // 找不到滚动容器（异常兜底）→ 退回浏览器原生行为
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    }
+    return;
+  }
+  const cRect = container.getBoundingClientRect();
+  const eRect = el.getBoundingClientRect();
+  const offset = eRect.top - cRect.top;
+  const target = container.scrollTop + offset - (container.clientHeight - eRect.height) / 2;
+  const max = Math.max(0, container.scrollHeight - container.clientHeight);
+  container.scrollTop = Math.max(0, Math.min(target, max));
+}
 
 export default function InstallationsTab({ contractId, items, onDataChange, readOnly = false }) {
   const [records, setRecords] = useState([]);
@@ -37,6 +86,12 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
   // Image viewer state
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
+
+  // 保存后需要滚动定位并短暂高亮的安装记录 id
+  // 初值取模块级备份 —— 父组件刷新导致本组件重挂后仍知道要定位哪一条
+  const [flashRecordId, setFlashRecordId] = useState(pendingFlashId);
+  // 安装记录列表容器（保存后定位用）
+  const listRef = useRef(null);
 
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
@@ -84,6 +139,21 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   };
 
   useEffect(() => { loadData(); }, [contractId]);
+
+  // 保存后把目标安装记录滚动进视野并短暂高亮 —— 用户不必再手动滑回去找。
+  // 滚动容器是 AppShell 的 .workspace（由 scrollRecordIntoView 定位）。
+  useEffect(() => {
+    if (!flashRecordId) return;
+    const root = listRef.current;
+    const el = root ? root.querySelector(`[data-record-id="${flashRecordId}"]`) : null;
+    // 列表还没渲染出来（刚重挂 / 数据还在路上）→ 等 shipments 变化后再跑一次
+    if (!el) return;
+    scrollRecordIntoView(el);
+    // 已定位过，模块级备份可以撤了（避免下次进来又闪一次）
+    pendingFlashId = null;
+    const timer = setTimeout(() => setFlashRecordId(null), FLASH_DURATION);
+    return () => clearTimeout(timer);
+  }, [records, flashRecordId]);
 
   const handleSave = async () => {
     if (!formDate) return;
@@ -158,11 +228,17 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       position: l.position || '',
     }));
 
+    // 保存后要定位到这条记录 —— 先记住它的 id（编辑时就是被编辑的那条）
+    let targetRecordId = null;
     if (editingId) {
       await window.api.installation.update({ recordId: editingId, header, items: lines });
+      targetRecordId = editingId;
     } else {
-      await window.api.installation.create({ contractId, header, items: lines });
+      const created = await window.api.installation.create({ contractId, header, items: lines });
+      targetRecordId = created && created.id ? created.id : null;
     }
+    // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
+    pendingFlashId = targetRecordId;
 
     setShowModal(false);
     resetForm();
@@ -172,6 +248,8 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     } catch (e) {
       alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
     }
+    // 等列表刷新完再定位（否则新卡片还没渲染，滚不到）
+    setFlashRecordId(targetRecordId);
   };
 
   const resetForm = () => {
@@ -602,7 +680,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   if (records.length === 0 && !showModal && !showImportPreview) {
     return (
       <div>
-        <div className="toolbar">
+        <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>}
           </div>
@@ -618,8 +696,8 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
   // 「安装验收上传」是独立模块（?tab=installation-accept），这里只看全部安装记录。
   return (
-    <div>
-      <div className="toolbar">
+    <div ref={listRef}>
+      <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</button>}
         </div>
@@ -639,15 +717,21 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           totalQty: rItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
         };
         return (
-          <InstallationCard
+          // 外层包裹一层：定位高亮打在包裹层上（卡片自身底色不动）
+          <div
             key={r.id}
-            installation={r}
-            summary={summary}
-            items={rItems}
-            imageAttachments={imageAtts}
-            onClick={setDetailId}
-            onImageClick={handleImageClick}
-          />
+            data-record-id={r.id}
+            className={r.id === flashRecordId ? 'record-flash' : undefined}
+          >
+            <InstallationCard
+              installation={r}
+              summary={summary}
+              items={rItems}
+              imageAttachments={imageAtts}
+              onClick={setDetailId}
+              onImageClick={handleImageClick}
+            />
+          </div>
         );
       })}
 

@@ -1032,6 +1032,19 @@ tbody tr:last-child td {
   box-shadow: inset 3px 0 0 0 var(--color-primary);
 }
 
+/* ---- 保存后的定位高亮（卡片型记录）----
+   发货 / 安装 / 外协的记录是卡片（.card record-card）而不是表格行，
+   .row-flash > td 那套「改单元格底色」不适用。
+   高亮打在卡片的外层包裹元素上：不覆盖卡片自身的白底与边框，
+   改用外圈描边 + 浅色光晕，一眼能定位到刚保存的那条记录。 */
+.record-flash {
+  border-radius: var(--radius-md);
+  box-shadow:
+    0 0 0 2px var(--color-primary),
+    0 0 0 5px var(--color-primary-soft),
+    var(--shadow-md);
+}
+
 /* ==========================================================================
    统计卡片
    ========================================================================== */

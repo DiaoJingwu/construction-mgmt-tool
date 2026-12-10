@@ -1,7 +1,56 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import OutsourceCard from './OutsourceCard';
 import OutsourceDetailModal from './OutsourceDetailModal';
 import ImageViewer from './ImageViewer';
+
+/** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
+const FLASH_DURATION = 1800;
+
+/**
+ * 待定位的记录 id —— 放在模块级而不是组件 state。
+ *
+ * 保存成功后父组件会重新加载数据，而 ContractDetail 的 loading 分支会把整页
+ * （含本组件）卸载再重挂；组件 state 会跟着一起丢，"刚保存的那条"就定位不到了。
+ * 模块级变量能跨这次重挂把定位目标带过去。
+ */
+let pendingFlashId = null;
+
+/** 找到目标元素最近的纵向滚动容器（AppShell 的 .workspace）。 */
+function findScrollContainer(el) {
+  let node = el.parentElement;
+  while (node && node !== document.body) {
+    const style = window.getComputedStyle(node);
+    const overflowY = style.overflowY || style.overflow || '';
+    if (/(auto|scroll|overlay)/.test(overflowY)) return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/**
+ * 把目标记录滚到滚动容器的可视区中部。
+ *
+ * ⚠️ 不用 el.scrollIntoView({ behavior: 'smooth' })：Electron 窗口未激活时
+ * 平滑滚动动画不会执行（实测 scrollTop 纹丝不动），定位会失效。
+ * 这里直接算出目标 scrollTop 再赋值 —— 行为确定，且目标落在视口中部，
+ * 不会被吸顶工具栏压住；没有动画也天然符合「减动效」设置。
+ */
+function scrollRecordIntoView(el) {
+  const container = findScrollContainer(el);
+  if (!container) {
+    // 找不到滚动容器（异常兜底）→ 退回浏览器原生行为
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ block: 'center', inline: 'nearest' });
+    }
+    return;
+  }
+  const cRect = container.getBoundingClientRect();
+  const eRect = el.getBoundingClientRect();
+  const offset = eRect.top - cRect.top;
+  const target = container.scrollTop + offset - (container.clientHeight - eRect.height) / 2;
+  const max = Math.max(0, container.scrollHeight - container.clientHeight);
+  container.scrollTop = Math.max(0, Math.min(target, max));
+}
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -35,6 +84,12 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
   const [showBatchExportModal, setShowBatchExportModal] = useState(false);
   const [batchExportSelected, setBatchExportSelected] = useState({});
+
+  // 保存后需要滚动定位并短暂高亮的外协单 id
+  // 初值取模块级备份 —— 父组件刷新导致本组件重挂后仍知道要定位哪一条
+  const [flashOrderId, setFlashOrderId] = useState(pendingFlashId);
+  // 外协记录列表容器（保存后定位用）
+  const listRef = useRef(null);
 
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
@@ -76,6 +131,21 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   };
 
   useEffect(() => { loadData(); }, [contractId]);
+
+  // 保存后把目标外协单滚动进视野并短暂高亮 —— 用户不必再手动滑回去找。
+  // 滚动容器是 AppShell 的 .workspace（由 scrollRecordIntoView 定位）。
+  useEffect(() => {
+    if (!flashOrderId) return;
+    const root = listRef.current;
+    const el = root ? root.querySelector(`[data-record-id="${flashOrderId}"]`) : null;
+    // 列表还没渲染出来（刚重挂 / 数据还在路上）→ 等 orders 变化后再跑一次
+    if (!el) return;
+    scrollRecordIntoView(el);
+    // 已定位过，模块级备份可以撤了（避免下次进来又闪一次）
+    pendingFlashId = null;
+    const timer = setTimeout(() => setFlashOrderId(null), FLASH_DURATION);
+    return () => clearTimeout(timer);
+  }, [orders, flashOrderId]);
 
   // Load linked installation detail when detailId changes
   useEffect(() => {
@@ -184,11 +254,17 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       remark: l.remark || '',
     }));
 
+    // 保存后要定位到这条记录 —— 先记住它的 id（编辑时就是被编辑的那条）
+    let targetOrderId = null;
     if (editingId) {
       await window.api.outsource.update({ orderId: editingId, header, items: lines });
+      targetOrderId = editingId;
     } else {
-      await window.api.outsource.create({ contractId, header, items: lines });
+      const created = await window.api.outsource.create({ contractId, header, items: lines });
+      targetOrderId = created && created.id ? created.id : null;
     }
+    // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
+    pendingFlashId = targetOrderId;
 
     setShowModal(false);
     resetForm();
@@ -198,6 +274,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     } catch (e) {
       alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
     }
+    // 等列表刷新完再定位（否则新卡片还没渲染，滚不到）
+    setFlashOrderId(targetOrderId);
   };
 
   const resetForm = () => {
@@ -436,7 +514,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   if (orders.length === 0 && !showModal) {
     return (
       <div>
-        <div className="toolbar">
+        <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>}
           </div>
@@ -448,8 +526,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   // 「外协结算上传」是独立模块（?tab=outsource-accept），这里只看全部外协记录。
   return (
-    <div>
-      <div className="toolbar">
+    <div ref={listRef}>
+      <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           {!readOnly && <button className="btn btn-primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</button>}
         </div>
@@ -467,12 +545,18 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       {orders.map(o => {
         const oItems = orderItems[o.id] || [];
         return (
-          <OutsourceCard
+          // 外层包裹一层：定位高亮打在包裹层上（卡片自身底色不动）
+          <div
             key={o.id}
-            order={o}
-            summary={{ itemCount: oItems.length }}
-            onClick={setDetailId}
-          />
+            data-record-id={o.id}
+            className={o.id === flashOrderId ? 'record-flash' : undefined}
+          >
+            <OutsourceCard
+              order={o}
+              summary={{ itemCount: oItems.length }}
+              onClick={setDetailId}
+            />
+          </div>
         );
       })}
 
