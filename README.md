@@ -23,7 +23,7 @@ npm run dist
 ## 打包与分发
 
 - `npm run pack` → 仅打 unpacked 目录到 `release/win-unpacked/`
-- `npm run dist` → NSIS 安装包到 `release/智慧工地项目管理工具 Setup <version>.exe`（当前 1.1.0，约 113 MB）
+- `npm run dist` → NSIS 安装包到 `release/智慧工地项目管理工具 Setup <version>.exe`（当前 1.2.0，约 113 MB）
 - `npm run dist:signed` → **签名版**安装包到 `release-signed/`（需先设好 `$env:WIN_CERT_FILE` / `$env:WIN_CERT_PASSWORD`，详见 [`scripts/sign-release.md`](scripts/sign-release.md)）
 - 安装器默认目标 `D:\智慧工地项目管理工具`（D 盘不存在时回退到用户目录）
 - 安装范围为**当前用户**（无需管理员权限）

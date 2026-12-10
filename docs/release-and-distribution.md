@@ -16,7 +16,7 @@ npm run dist          # NSIS 安装包 → release/智慧工地项目管理工�
 npm run dist:signed   # 签名版安装包 → release-signed/
 ```
 
-- 当前版本：**1.1.0**（`package.json` → `version`；git tag 同步）。
+- 当前版本：**1.2.0**（`package.json` → `version`；git tag 同步）。
 - 安装包约 **113 MB**（x64，NSIS）。
 - `electron` 与 `electron-builder` 在 **devDependencies**（electron-builder 26.x 的要求，运行期不需要它们）。
   ⚠️ **`electron-updater` 必须留在 `dependencies`** —— 它运行期要用，且是 webpack `externals` 条目
@@ -66,7 +66,7 @@ Windows SmartScreen 会拦，用户需点「更多信息 → 仍要运行」。
 验证签名是否生效：
 
 ```powershell
-Get-AuthenticodeSignature 'release-signed\智慧工地项目管理工具 Setup 1.1.0.exe' |
+Get-AuthenticodeSignature 'release-signed\智慧工地项目管理工具 Setup 1.2.0.exe' |
   Select-Object Status, StatusMessage, SignerCertificate
 ```
 
