@@ -1,3 +1,25 @@
+/**
+ * Polyfill HTMLDialogElement.showModal / close for jsdom.
+ *
+ * astryx 的 Dialog 走原生 <dialog> 元素（showModal 提供顶层渲染 + 焦点陷阱 +
+ * ::backdrop 蒙版）。jsdom 至今未实现这两个方法，直接调用会抛
+ * 「dialog.showModal is not a function」。Electron/Chromium 运行时原生支持，
+ * 所以这里只补 jsdom 环境：设置 open 属性并派发 close 事件，语义够测试用。
+ */
+if (typeof window !== 'undefined' && window.HTMLDialogElement) {
+  const proto = window.HTMLDialogElement.prototype;
+  if (typeof proto.showModal !== 'function') {
+    proto.showModal = function showModal() {
+      this.setAttribute('open', '');
+    };
+  }
+  if (typeof proto.close !== 'function') {
+    proto.close = function close() {
+      this.removeAttribute('open');
+      this.dispatchEvent(new window.Event('close'));
+    };
+  }
+}
 // Polyfill TextEncoder/TextDecoder for jsdom
 if (typeof TextEncoder === 'undefined') {
   const { TextEncoder, TextDecoder } = require('util');

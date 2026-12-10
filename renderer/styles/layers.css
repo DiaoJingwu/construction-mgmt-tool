@@ -1,0 +1,17 @@
+/* ==========================================================================
+   层叠层序声明（astryx 接入第一阶段）
+   ------------------------------------------------------------------------
+   CSS 层叠规则：未分层（unlayered）样式优先级**高于**任何 @layer 内的样式。
+   astryx 的组件样式全部放在 @layer astryx-base，主题令牌在 @layer astryx-theme，
+   reset 在 @layer reset。
+   若项目的 global.css 保持「未分层」，它的规则会整体压过 astryx 的所有层，
+   astryx 组件会被项目的全局 reset（* { margin:0; padding:0 }）打变形。
+   ——
+   因此本文件显式声明全局层序（必须在本项目任何 @layer 之前出现）：
+     reset      → astryx 的浏览器归一化（最低）
+     project    → 本项目的通用基线规则（低）
+     astryx-base→ astryx 组件样式（中）
+     astryx-theme → astryx 主题令牌与组件级覆盖（高）
+   本文件不含任何规则，只定顺序。
+   ========================================================================== */
+@layer reset, project, astryx-base, astryx-theme;

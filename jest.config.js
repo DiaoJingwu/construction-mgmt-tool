@@ -22,9 +22,14 @@ module.exports = {
   moduleNameMapper: {
     '\\.css$': 'identity-obj-proxy',
   },
+  moduleFileExtensions: ['js', 'jsx', 'mjs', 'json', 'node'],
   transform: {
-    '^.+\\.jsx?$': 'babel-jest',
+    '^.+\\.(jsx?|mjs)$': 'babel-jest',
   },
+  // astryx 以 ESM 分发（package type: module），默认不转译 node_modules 会解析失败
+  transformIgnorePatterns: [
+    '/node_modules/(?!(@astryxdesign|@stylexjs|lucide-react|intl-messageformat|@formatjs)/)',
+  ],
   setupFiles: ['./jest-setup.js'],
   setupFilesAfterEnv: ['@testing-library/jest-dom'],
   // ⚠️ `.worktrees/` 必须排除：git worktree 目录嵌套在仓库内，

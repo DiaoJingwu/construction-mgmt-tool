@@ -1,0 +1,118 @@
+/* ==========================================================================
+   astryx 适配层（第一阶段）
+   ------------------------------------------------------------------------
+   作用：把 astryx 官方组件的令牌「拉」回本项目的语义色与度量，
+   让 Button / TextInput / Badge / Dialog 等在本应用里呈现「智慧工地」既有视觉，
+   而不是 astryx 中性主题的另一套灰蓝与另一套圆角。
+
+   为什么只作用在 astryx 组件根节点（作用域收窄）：
+     astryx 与本项目有 8 个同名令牌（--color-accent / --color-border /
+     --color-success / --color-warning / --color-info / --color-text-secondary /
+     --color-text-disabled / --duration-fast），但语义并不相同：
+       项目的 --color-accent 是「琥珀文字色」（#b45309），
+       astryx 的 --color-accent 是「品牌填充色」（默认 #1b1b1b / #0064E0）。
+     若在 :root 或 [data-astryx-theme] 上整体覆写，项目自有组件读到的同名令牌
+     会被一起改掉（例如「增补」标记的琥珀字变成深蓝）。
+     CSS 自定义属性沿 DOM 继承，因此只在 astryx 组件根节点上覆写，
+     astryx 组件内部照常取到项目色，项目自有组件完全不受影响。
+
+   同名令牌的两种处理：
+     · 语义一致、项目已定义（--color-border / --color-text-secondary /
+       --color-text-disabled / --duration-fast）→ 不覆写。
+       项目 global.css 未分层，优先级高于 astryx 的 @layer astryx-theme，
+       因此 :root 上的同名令牌就是 astryx 组件继承到的值。
+     · 语义不同（accent / success / warning / info / error）→ 按语义映射，
+       且一律引用「不同名」的项目令牌，避免 CSS 自引用导致变量整体失效。
+
+   完整映射表见 docs/ui/astryx-token-mapping.md
+   ========================================================================== */
+
+/* ---- astryx 组件根节点：令牌桥接 ---- */
+.astryx-button,
+.astryx-field,
+.astryx-badge,
+.astryx-dialog {
+  /* 品牌主色：astryx 默认蓝黑，项目主色是深蓝 #1e40af */
+  --color-accent: var(--color-primary);
+  --color-accent-muted: var(--color-primary-soft);
+  --color-on-accent: var(--color-on-primary);
+  --color-text-accent: var(--color-primary);
+  --color-icon-accent: var(--color-primary);
+
+  /* 正文色：astryx 默认近黑，项目是 #0f172a */
+  --color-text-primary: var(--color-text);
+
+  /* 状态色：astryx 的这些令牌是「填充色」，项目的同名令牌是「文字色」，
+     因此引用项目的 *-solid / *-text 系列，而不是同名令牌 */
+  --color-success: var(--color-success-solid);
+  --color-on-success: var(--color-on-success-solid);
+  --color-warning: var(--color-accent-solid);
+  --color-on-warning: var(--color-on-accent-solid);
+  --color-info: var(--color-info-text);
+  --color-on-info: var(--color-on-primary);
+  --color-error: var(--color-danger-solid);
+  --color-on-error: var(--color-on-danger-solid);
+
+  /* 状态文字色：astryx 用「浅底上的深字」，项目已有对应的文字级令牌 */
+  --color-text-success: var(--color-success-text);
+  --color-text-warning: var(--color-warning-text);
+  --color-text-error: var(--color-danger);
+  --color-text-info: var(--color-info-text);
+
+  /* 圆角：项目用 px 节奏，astryx 用 rem */
+  --radius-inner: var(--radius-sm);
+  --radius-element: var(--radius-md);
+  --radius-container: var(--radius-lg);
+  --radius-full: var(--radius-pill);
+
+  /* 字体：沿用项目系统字体栈（不引 Google Fonts，守 CSP R6） */
+  --font-family-body: var(--font-sans);
+  --font-family-heading: var(--font-sans);
+  --font-family-code: var(--font-mono);
+
+  /* 焦点环：沿用项目的可见焦点环 */
+  --focus-outline-color: var(--color-ring);
+  --focus-outline-width: var(--focus-ring-width);
+  --focus-outline-offset: var(--focus-ring-offset);
+}
+
+/* ==========================================================================
+   弹窗外壳（astryx Dialog + 项目三段式骨架）
+   ------------------------------------------------------------------------
+   astryx Dialog 渲染成原生 <dialog>（顶层元素 + ::backdrop），
+   项目既有骨架是 .modal-overlay > .modal-content > 头/体/尾。
+   这里做三件事：
+     1) 让 <dialog> 铺满视口、背景透明 —— 遮罩交给 ::backdrop（原生模态语义）；
+     2) 把 astryx 在 children 外套的那层 div 变成 display:contents，
+        让 .modal-content 重新成为 flex 子项，项目原有布局与滚动规则原样生效；
+     3) 未 open 的 <dialog> 强制 display:none —— 项目 .modal-overlay 是未分层规则，
+        若不兜底，showModal() 之前会闪现一次未打开的弹窗。
+   ========================================================================== */
+dialog.modal-overlay {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+dialog.modal-overlay:not([open]) {
+  display: none;
+}
+
+dialog.modal-overlay::backdrop {
+  background: var(--color-scrim);
+}
+
+dialog.modal-overlay > div:first-child {
+  display: contents;
+}

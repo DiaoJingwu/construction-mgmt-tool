@@ -143,12 +143,6 @@
   --z-lightbox: 2000;
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
 html,
 body,
 #root {
@@ -165,33 +159,9 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* 表单控件默认不继承字体与字号 —— 统一继承，避免中英文混排跳变 */
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-a {
-  text-decoration: none;
-  color: inherit;
-}
-a:hover {
-  opacity: 0.85;
-}
-
 ::selection {
   background: var(--color-primary-border);
   color: var(--color-text);
-}
-
-/* ---- 可见焦点环（键盘可达性）---- */
-:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 /* ==========================================================================
@@ -2427,6 +2397,20 @@ tbody tr:last-child td {
 .row-actions {
   display: flex;
   gap: var(--space-1);
+}
+
+/* astryx Button 的标签是「单行 + 省略号」策略，窄列里会被压成「编..」。
+   行内操作区的按钮不允许被压缩 —— 宁可整列变宽、按钮换行，也不截断文案。 */
+.row-actions .astryx-button {
+  flex: 0 0 auto;
+  padding-inline: 6px;
+}
+
+/* astryx Button 里有一个空的状态播报 span（role=status，loading 时才有内容），
+   非 loading 时它仍占 1px 宽度 —— 行内操作区一共 3 个按钮，累积起来会把
+   表格最后一列挤出横向滚动条。非 loading 时直接不显示它。 */
+.row-actions .astryx-button > span[role='status']:empty {
+  display: none;
 }
 
 /* 表尾合计行 */

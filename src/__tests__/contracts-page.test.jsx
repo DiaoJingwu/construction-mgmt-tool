@@ -173,12 +173,18 @@ describe('场景 B · 项目管理页', () => {
     });
     fireEvent.click(table().getAllByText('删除')[0]);
 
+    // astryx Button 的禁用态用 aria-disabled（保持焦点可达），不是原生 disabled 属性
     const confirmBtn = await screen.findByText('确认删除');
-    expect(confirmBtn).toBeDisabled();
+    expect(confirmBtn.closest('button')).toHaveAttribute('aria-disabled', 'true');
+    // 禁用态下点「确认删除」不应触发删除
+    fireEvent.click(confirmBtn);
+    expect(window.api.db.run).not.toHaveBeenCalledWith('DELETE FROM contracts WHERE id = ?', [1]);
 
     const input = await screen.findByPlaceholderText('请输入「海怡英济项目」');
     fireEvent.change(input, { target: { value: '海怡英济项目' } });
-    await waitFor(() => expect(screen.getByText('确认删除')).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.getByText('确认删除').closest('button')).not.toHaveAttribute('aria-disabled', 'true')
+    );
     fireEvent.click(screen.getByText('确认删除'));
 
     await waitFor(() => {
