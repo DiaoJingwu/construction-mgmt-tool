@@ -210,3 +210,36 @@ dialog.modal-overlay > div:first-child {
   display: none;
 }
 
+
+/* ==========================================================================
+   astryx 适配层（第二阶段第二批）：弹窗内表单字段压样式
+   ------------------------------------------------------------------------
+   astryx 的 TextInput / TextArea 是两层结构：
+     外壳 .astryx-text-input / .astryx-text-area —— 边框、内边距、底色、焦点内阴影；
+     内层真正的 <input> / <textarea>。
+   项目的 .form-group input / .form-group textarea 是**后代选择器**，
+   会命中 astryx 的内层控件；再叠上 astryx 外壳自带的边框，
+   就会出现「外框 + 内框」的双层描边，控件被撑高一截。
+
+   本轮只做「换壳不改观感」：外壳透明化，边框 / 高度 / 字号继续由项目规则负责；
+   视觉接管（让 astryx 自己的控件皮肤上位）留到单独评审那一批。
+
+   选择器一律高于 global.css 的 .form-group input（0,1,1），
+   因此不依赖样式表的引入顺序（global.css 在 astryx-theme.css 之后引入）。
+   ========================================================================== */
+
+/* astryx 字段外壳透明化：描边 / 内边距 / 底色 / 焦点内阴影交还项目规则 */
+.form-group .astryx-text-input,
+.form-group .astryx-text-area {
+  border-width: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 字段容器的行间距交给 label 自身的 margin-bottom（项目 .form-group label 已有），
+   避免 astryx 的 gap 与项目 margin 叠加成 8px */
+.form-group .astryx-field {
+  gap: 0;
+}
