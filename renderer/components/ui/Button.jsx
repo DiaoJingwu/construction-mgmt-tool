@@ -70,6 +70,11 @@ export default function Button({
       size={astryxSize}
       isLoading={loading}
       isDisabled={disabled}
+      // 原生 disabled 属性（第二阶段补）：astryx 只给 aria-disabled（保持焦点可达），
+      // 而项目里大量断言用 jest-dom 的 toBeDisabled() —— 它只认原生 disabled 属性。
+      // 两个一起给：aria-disabled 保留可读性，disabled 让断言与原生语义同时成立。
+      // 注意：href 形态渲染成 <a>，那里不能挂 disabled（无障碍反模式）。
+      disabled={disabled && !rest.href ? true : undefined}
       className={classes}
     >
       {visible}
