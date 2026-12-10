@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import AttachmentImage from './AttachmentImage';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -64,162 +66,160 @@ export default function OutsourceDetailModal({
 
   const imageAttachments = attachments.filter(a => a.file_type === 'image');
 
+  const title = `外协详情 · ${order.order_date} · ${order.outsourcer}`;
+
   return (
-    <div className="modal-overlay">
-      <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>外协详情 · {order.order_date} · {order.outsourcer}</span>
-          <button className="modal-close" onClick={onClose}>✕</button>
-        </div>
-
-        <div className="modal-body">
-        <div className="remark-bar">
-          备注：{order.remark || '（无）'}
-        </div>
-
-        {linkedInstallation && (
-          <section className="linked-panel">
-            <h4 className="modal-section-title">关联安装记录</h4>
-            <div className="record-card-sub">
-              <div>日期：{linkedInstallation.record_date}</div>
-              <div>
-                设备明细：{linkedInstallation.items.map(it => `${it.name} ×${it.quantity}`).join('、') || '无明细'}
-              </div>
+    <Modal
+      title={title}
+      size="lg"
+      onClose={onClose}
+      footer={
+        <div className="modal-footer">
+          {!readOnly && (
+            <div className="toolbar-right">
+              <Button variant="primary" onClick={() => onEdit?.(order.id)}>编辑</Button>
+              <Button variant="danger" onClick={() => onDelete(order.id)}>删除外协记录</Button>
             </div>
-            {linkedInstallation.images && linkedInstallation.images.length > 0 && (
-              <div style={{ marginTop: 'var(--space-2)' }}>
-                <div className="record-card-meta" style={{ marginBottom: 'var(--space-1)' }}>安装现场图片：</div>
-                <div className="gallery-grid">
-                  {linkedInstallation.images.map((img, idx) => (
-                    <div
-                      key={img.id}
-                      className="gallery-item"
-                    >
-                      <AttachmentImage
-                        filePath={img.file_path}
-                        alt={img.original_name}
-                        className="attachment-image"
-                        onClick={() => onImageClick ? onImageClick(linkedInstallation.images, idx) : onOpenFile(img.file_path)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-        )}
+          )}
+        </div>
+      }
+    >
+      <div className="remark-bar">
+        备注：{order.remark || '（无）'}
+      </div>
 
-          {/* Section 1: 费用明细 */}
-          <section className="modal-section">
-            <div className="modal-section-title">
-              <h4>费用明细 ({items.length} 项)</h4>
-              <button className="btn btn-sm" onClick={onExportItems}>导出Excel</button>
+      {linkedInstallation && (
+        <section className="linked-panel">
+          <h4 className="modal-section-title">关联安装记录</h4>
+          <div className="record-card-sub">
+            <div>日期：{linkedInstallation.record_date}</div>
+            <div>
+              设备明细：{linkedInstallation.items.map(it => `${it.name} ×${it.quantity}`).join('、') || '无明细'}
             </div>
-            <table className="detail-table">
-              <thead>
-                <tr>
-                  <th>类别</th>
-                  <th style={{ textAlign: 'left' }}>项目名称</th>
-                  <th style={{ textAlign: 'right' }}>数量</th>
-                  <th style={{ textAlign: 'right' }}>单价</th>
-                  <th style={{ textAlign: 'right' }}>金额</th>
-                  <th>规格型号</th>
-                  <th>单位</th>
-                  <th>备注</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map(it => (
-                  <tr key={it.id}>
-                    <td>
-                      <span className="tag tag-gray">{it.category}</span>
-                    </td>
-                    <td className="cell-ellipsis" title={it.name}>{it.name}</td>
-                    <td className="col-right num">{it.quantity}</td>
-                    <td className="col-right num">{formatCurrency(it.unit_price)}</td>
-                    <td className="col-right num cell-strong">{formatCurrency(it.total_price)}</td>
-                    <td className="cell-muted cell-ellipsis" title={it.spec || ''}>{it.spec || '-'}</td>
-                    <td>{it.unit || '-'}</td>
-                    <td className="cell-muted cell-ellipsis" title={it.remark || ''}>{it.remark || '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="footer-row footer-row-inside">
-                  <td colSpan={4} style={{ textAlign: 'right' }}>合计</td>
-                  <td className="col-right num" style={{ color: '#e65100' }}>
-                    {formatCurrency(items.reduce((s, it) => s + (it.total_price || 0), 0))}
-                  </td>
-                  <td colSpan={3}></td>
-                </tr>
-              </tfoot>
-            </table>
-          </section>
-
-          <hr className="modal-divider" />
-
-          {/* 图片库（现场照片，按单条记录上传；确认单与结算状态已收敛到「外协结算上传」工作台） */}
-          <section className="modal-section">
-            <h4 className="modal-section-title">图片库</h4>
-            {imageAttachments.length > 0 ? (
+          </div>
+          {linkedInstallation.images && linkedInstallation.images.length > 0 && (
+            <div style={{ marginTop: 'var(--space-2)' }}>
+              <div className="record-card-meta" style={{ marginBottom: 'var(--space-1)' }}>安装现场图片：</div>
               <div className="gallery-grid">
-                {imageAttachments.map(img => (
+                {linkedInstallation.images.map((img, idx) => (
                   <div
                     key={img.id}
-                    data-testid={`thumbnail-${img.id}`}
                     className="gallery-item"
                   >
                     <AttachmentImage
                       filePath={img.file_path}
                       alt={img.original_name}
                       className="attachment-image"
-                      onClick={() => onOpenFile(img.file_path)}
+                      onClick={() => onImageClick ? onImageClick(linkedInstallation.images, idx) : onOpenFile(img.file_path)}
                     />
-                    {!readOnly && (
-                      <button
-                        data-testid={`thumb-delete-${img.id}`}
-                        type="button"
-                        aria-label={`删除 ${img.original_name}`}
-                        onClick={() => onDeleteImage(img)}
-                        className="gallery-remove"
-                      >×</button>
-                    )}
                   </div>
                 ))}
               </div>
-            ) : null}
-            {!readOnly && (
-              <div
-                data-testid="drop-zone"
-                role="button"
-                tabIndex={0}
-                onClick={handleClickUpload}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleClickUpload();
-                  }
-                }}
-                onDrop={handleDrop}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                className={`drop-zone${isDragOver ? ' is-over' : ''}`}
-              >
-                拖拽图片到此处或点击上传
-              </div>
-            )}
-          </section>
-        </div>
-
-        <div className="modal-footer">
-          {!readOnly && (
-            <div className="toolbar-right">
-              <button className="btn btn-primary" onClick={() => onEdit?.(order.id)}>编辑</button>
-              <button className="btn btn-danger" onClick={() => onDelete(order.id)}>删除外协记录</button>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+        </section>
+      )}
+
+        {/* Section 1: 费用明细 */}
+        <section className="modal-section">
+          <div className="modal-section-title">
+            <h4>费用明细 ({items.length} 项)</h4>
+            <Button size="sm" onClick={onExportItems}>导出Excel</Button>
+          </div>
+          <table className="detail-table">
+            <thead>
+              <tr>
+                <th>类别</th>
+                <th style={{ textAlign: 'left' }}>项目名称</th>
+                <th style={{ textAlign: 'right' }}>数量</th>
+                <th style={{ textAlign: 'right' }}>单价</th>
+                <th style={{ textAlign: 'right' }}>金额</th>
+                <th>规格型号</th>
+                <th>单位</th>
+                <th>备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map(it => (
+                <tr key={it.id}>
+                  <td>
+                    <span className="tag tag-gray">{it.category}</span>
+                  </td>
+                  <td className="cell-ellipsis" title={it.name}>{it.name}</td>
+                  <td className="col-right num">{it.quantity}</td>
+                  <td className="col-right num">{formatCurrency(it.unit_price)}</td>
+                  <td className="col-right num cell-strong">{formatCurrency(it.total_price)}</td>
+                  <td className="cell-muted cell-ellipsis" title={it.spec || ''}>{it.spec || '-'}</td>
+                  <td>{it.unit || '-'}</td>
+                  <td className="cell-muted cell-ellipsis" title={it.remark || ''}>{it.remark || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="footer-row footer-row-inside">
+                <td colSpan={4} style={{ textAlign: 'right' }}>合计</td>
+                <td className="col-right num" style={{ color: '#e65100' }}>
+                  {formatCurrency(items.reduce((s, it) => s + (it.total_price || 0), 0))}
+                </td>
+                <td colSpan={3}></td>
+              </tr>
+            </tfoot>
+          </table>
+        </section>
+
+        <hr className="modal-divider" />
+
+        {/* 图片库（现场照片，按单条记录上传；确认单与结算状态已收敛到「外协结算上传」工作台） */}
+        <section className="modal-section">
+          <h4 className="modal-section-title">图片库</h4>
+          {imageAttachments.length > 0 ? (
+            <div className="gallery-grid">
+              {imageAttachments.map(img => (
+                <div
+                  key={img.id}
+                  data-testid={`thumbnail-${img.id}`}
+                  className="gallery-item"
+                >
+                  <AttachmentImage
+                    filePath={img.file_path}
+                    alt={img.original_name}
+                    className="attachment-image"
+                    onClick={() => onOpenFile(img.file_path)}
+                  />
+                  {!readOnly && (
+                    <button
+                      data-testid={`thumb-delete-${img.id}`}
+                      type="button"
+                      aria-label={`删除 ${img.original_name}`}
+                      onClick={() => onDeleteImage(img)}
+                      className="gallery-remove"
+                    >×</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {!readOnly && (
+            <div
+              data-testid="drop-zone"
+              role="button"
+              tabIndex={0}
+              onClick={handleClickUpload}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleClickUpload();
+                }
+              }}
+              onDrop={handleDrop}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              className={`drop-zone${isDragOver ? ' is-over' : ''}`}
+            >
+              拖拽图片到此处或点击上传
+            </div>
+          )}
+        </section>
+    </Modal>
   );
 }

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import AttachmentImage from './AttachmentImage';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
 
 export default function InstallationDetailModal({
   installation,
@@ -57,108 +59,108 @@ export default function InstallationDetailModal({
 
   const imageAttachments = attachments.filter(a => a.file_type === 'image');
 
+  const title =
+    `安装详情 · ${installation.record_date}` +
+    (installation.remark ? ` · ${installation.remark}` : '');
+
   return (
-    <div className="modal-overlay">
-      <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>安装详情 · {installation.record_date}{installation.remark ? ` · ${installation.remark}` : ''}</span>
-          <button className="modal-close" onClick={onClose}>✕</button>
-        </div>
-
-        <div className="modal-body">
-          {/* Section 1: 安装明细 */}
-          <section className="modal-section">
-            <h4 className="modal-section-title">安装明细 ({items.length} 项)</h4>
-            <table className="detail-table">
-              <thead>
-                <tr>
-                  <th style={{ textAlign: 'left' }}>设备</th>
-                  <th>规格</th>
-                  <th style={{ textAlign: 'right' }}>已发货</th>
-                  <th style={{ textAlign: 'right' }}>累计已装</th>
-                  <th style={{ textAlign: 'right' }}>本次</th>
-                  <th>安装位置</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map(it => (
-                  <tr key={it.id}>
-                    <td className="cell-ellipsis" title={it.name}>{it.name}</td>
-                    <td className="cell-muted cell-ellipsis" title={it.spec || ''}>{it.spec}</td>
-                    <td className="col-right num">{it.shipped_qty ?? '-'}</td>
-                    <td className="col-right num">{it.cumulative_installed ?? '-'}</td>
-                    <td className="col-right num cell-strong">{it.quantity}</td>
-                    <td className="cell-muted cell-ellipsis" title={it.remark || ''}>{it.remark || '-'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-
-          <hr className="modal-divider" />
-
-          {/* 图片库（现场照片，按单条记录上传；确认单上传已收敛到「验收上传」工作台） */}
-          <section className="modal-section">
-            <h4 className="modal-section-title">图片库</h4>
-            {imageAttachments.length > 0 ? (
-              <div className="gallery-grid">
-                {imageAttachments.map((img, idx) => (
-                  <div
-                    key={img.id}
-                    data-testid={`thumbnail-${img.id}`}
-                    className="gallery-item"
-                  >
-                    <AttachmentImage
-                      filePath={img.file_path}
-                      alt={img.original_name}
-                      className="attachment-image"
-                      onClick={() => onImageClick ? onImageClick(imageAttachments, idx) : onOpenFile(img.file_path)}
-                    />
-                    {!readOnly && (
-                      <button
-                        data-testid={`thumb-delete-${img.id}`}
-                        type="button"
-                        aria-label={`删除 ${img.original_name}`}
-                        onClick={() => onDeleteImage(img)}
-                        className="gallery-remove"
-                      >×</button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : null}
-            {!readOnly && (
-              <div
-                data-testid="drop-zone"
-                role="button"
-                tabIndex={0}
-                onClick={handleClickUpload}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleClickUpload();
-                  }
-                }}
-                onDrop={handleDrop}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                className={`drop-zone${isDragOver ? ' is-over' : ''}`}
-              >
-                拖拽图片到此处或点击上传
-              </div>
-            )}
-          </section>
-        </div>
-
+    <Modal
+      title={title}
+      size="lg"
+      onClose={onClose}
+      footer={
         <div className="modal-footer">
           {!readOnly && (
             <div className="toolbar-right">
-              <button className="btn btn-primary" onClick={() => onEdit?.(installation.id)}>编辑</button>
-              <button className="btn btn-danger" onClick={() => onDelete(installation.id)}>删除安装记录</button>
+              <Button variant="primary" onClick={() => onEdit?.(installation.id)}>编辑</Button>
+              <Button variant="danger" onClick={() => onDelete(installation.id)}>删除安装记录</Button>
             </div>
           )}
         </div>
-      </div>
-    </div>
+      }
+    >
+      {/* Section 1: 安装明细 */}
+      <section className="modal-section">
+        <h4 className="modal-section-title">安装明细 ({items.length} 项)</h4>
+        <table className="detail-table">
+          <thead>
+            <tr>
+              <th style={{ textAlign: 'left' }}>设备</th>
+              <th>规格</th>
+              <th style={{ textAlign: 'right' }}>已发货</th>
+              <th style={{ textAlign: 'right' }}>累计已装</th>
+              <th style={{ textAlign: 'right' }}>本次</th>
+              <th>安装位置</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(it => (
+              <tr key={it.id}>
+                <td className="cell-ellipsis" title={it.name}>{it.name}</td>
+                <td className="cell-muted cell-ellipsis" title={it.spec || ''}>{it.spec}</td>
+                <td className="col-right num">{it.shipped_qty ?? '-'}</td>
+                <td className="col-right num">{it.cumulative_installed ?? '-'}</td>
+                <td className="col-right num cell-strong">{it.quantity}</td>
+                <td className="cell-muted cell-ellipsis" title={it.remark || ''}>{it.remark || '-'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <hr className="modal-divider" />
+
+      {/* 图片库（现场照片，按单条记录上传；确认单上传已收敛到「验收上传」工作台） */}
+      <section className="modal-section">
+        <h4 className="modal-section-title">图片库</h4>
+        {imageAttachments.length > 0 ? (
+          <div className="gallery-grid">
+            {imageAttachments.map((img, idx) => (
+              <div
+                key={img.id}
+                data-testid={`thumbnail-${img.id}`}
+                className="gallery-item"
+              >
+                <AttachmentImage
+                  filePath={img.file_path}
+                  alt={img.original_name}
+                  className="attachment-image"
+                  onClick={() => onImageClick ? onImageClick(imageAttachments, idx) : onOpenFile(img.file_path)}
+                />
+                {!readOnly && (
+                  <button
+                    data-testid={`thumb-delete-${img.id}`}
+                    type="button"
+                    aria-label={`删除 ${img.original_name}`}
+                    onClick={() => onDeleteImage(img)}
+                    className="gallery-remove"
+                  >×</button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {!readOnly && (
+          <div
+            data-testid="drop-zone"
+            role="button"
+            tabIndex={0}
+            onClick={handleClickUpload}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleClickUpload();
+              }
+            }}
+            onDrop={handleDrop}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            className={`drop-zone${isDragOver ? ' is-over' : ''}`}
+          >
+            拖拽图片到此处或点击上传
+          </div>
+        )}
+      </section>
+    </Modal>
   );
 }

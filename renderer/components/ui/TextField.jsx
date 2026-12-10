@@ -10,6 +10,8 @@ import { TextArea } from '@astryxdesign/core/TextArea';
  *   value / onChange(e) / placeholder / disabled / required / rows(multiline)
  *
  * 兼容点：
+ *   · rows 在 multiline 分支显式透传给 astryx TextArea（astryx 默认 3 行，
+ *     项目原生 textarea 用的是 2 行，不透传会被撒高）；
  *   · onChange 仍是 React 合成事件（astryx 原生是 (value, e)），
  *     这里转回 (e) 以免改动全部调用点；
  *   · 项目 CSS 里的 .form-group input 规则不再命中 astryx 渲染的控件
@@ -47,6 +49,7 @@ export default function TextField({
         htmlName={name}
         hasAutoFocus={autoFocus}
         containerClassName={className}
+        rows={rows}
       />
     );
   }
