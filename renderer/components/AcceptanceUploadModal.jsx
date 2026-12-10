@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import RecordPickerModal from './RecordPickerModal';
+import Modal from './ui/Modal';
+import Button from './ui/Button';
+import TextField from './ui/TextField';
+import Checkbox from './ui/Checkbox';
 
 /**
  * AcceptanceUploadModal — 新建 / 编辑验收上传单
@@ -134,29 +138,41 @@ export default function AcceptanceUploadModal({
   };
 
   return (
-    <div className="modal-overlay">
-      <div className="modal-content modal-lg" onClick={e => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{isEdit ? '编辑验收上传单' : '新建验收上传单'}</span>
-          <button className="modal-close" onClick={onClose}>✕</button>
-        </div>
-
-        <div className="modal-body">
+    <>
+      <Modal
+        title={isEdit ? '编辑验收上传单' : '新建验收上传单'}
+        size="lg"
+        onClose={onClose}
+        footer={
+          <div className="form-actions">
+            <Button onClick={onClose}>取消</Button>
+            {!readOnly && (
+              <Button variant="primary" onClick={handleSave} disabled={!canSave || saving}>
+                {saving ? '保存中...' : '确定'}
+              </Button>
+            )}
+          </div>
+        }
+      >
           <div className="form-row">
             <div className="form-group">
               <label>上传日期 *</label>
               <input type="date" value={uploadDate} onChange={e => setUploadDate(e.target.value)} />
             </div>
             <div className="form-group">
-              <label>备注</label>
-              <input value={remark} onChange={e => setRemark(e.target.value)} placeholder="可选" />
+              <TextField
+                label="备注"
+                value={remark}
+                onChange={e => setRemark(e.target.value)}
+                placeholder="可选"
+              />
             </div>
           </div>
 
           <section className="modal-section">
             <div className="modal-section-title">
               <h4>关联记录</h4>
-              {!readOnly && <button className="btn btn-sm" onClick={() => setShowPicker(true)}>🔗 选择记录</button>}
+              {!readOnly && <Button size="sm" onClick={() => setShowPicker(true)}>🔗 选择记录</Button>}
             </div>
             {recordIds.length === 0 ? (
               <div className="cell-muted">尚未选择关联记录</div>
@@ -165,12 +181,12 @@ export default function AcceptanceUploadModal({
                 {recordIds.map(id => (
                   <li key={id} className="file-chip" style={{ marginBottom: 4 }}>
                     <span>{labelOf(id)}</span>
-                    <button
-                      className="btn btn-sm"
+                    <Button
+                      size="sm"
                       onClick={() => setRecordIds(prev => prev.filter(x => x !== id))}
                     >
                       移除
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -187,8 +203,7 @@ export default function AcceptanceUploadModal({
                 <div className="record-card-meta" style={{ marginBottom: 'var(--space-1)' }}>已有附件</div>
                 {existingAttachments.map(a => (
                   <div key={a.id} className="file-chip" style={{ marginBottom: 4 }}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={keepIds.has(a.id)}
                       onChange={e => {
                         const next = new Set(keepIds);
@@ -196,7 +211,8 @@ export default function AcceptanceUploadModal({
                         else next.delete(a.id);
                         setKeepIds(next);
                       }}
-                      style={{ width: 'auto', marginRight: 6 }}
+                      label={`保留 ${a.original_name}`}
+                      className="file-chip-check"
                     />
                     <span>{a.original_name}</span>
                     <span className="cell-muted">（取消勾选即删除）</span>
@@ -229,12 +245,12 @@ export default function AcceptanceUploadModal({
                 {newFiles.map((f, i) => (
                   <div key={`${f.path}-${i}`} className="file-chip">
                     <span>{f.name}</span>
-                    <button
-                      className="btn btn-sm"
+                    <Button
+                      size="sm"
                       onClick={() => setNewFiles(prev => prev.filter((_, idx) => idx !== i))}
                     >
                       移除
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -244,25 +260,17 @@ export default function AcceptanceUploadModal({
           {error && (
             <div className="alert-block alert-block-danger" style={{ marginTop: 12 }}>{error}</div>
           )}
-        </div>
+      </Modal>
 
-        <div className="form-actions">
-          <button className="btn" onClick={onClose}>取消</button>
-          {!readOnly && <button className="btn btn-primary" onClick={handleSave} disabled={!canSave || saving}>
-            {saving ? '保存中...' : '确定'}
-          </button>}
-        </div>
-
-        {showPicker && (
-          <RecordPickerModal
-            title="选择要关联的记录"
-            candidates={candidates}
-            selected={recordIds}
-            onConfirm={(ids) => { setRecordIds(ids); setShowPicker(false); }}
-            onClose={() => setShowPicker(false)}
-          />
-        )}
-      </div>
-    </div>
+      {showPicker && (
+        <RecordPickerModal
+          title="选择要关联的记录"
+          candidates={candidates}
+          selected={recordIds}
+          onConfirm={(ids) => { setRecordIds(ids); setShowPicker(false); }}
+          onClose={() => setShowPicker(false)}
+        />
+      )}
+    </>
   );
 }

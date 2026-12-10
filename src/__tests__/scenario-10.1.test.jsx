@@ -178,7 +178,7 @@ describe('场景 10.2：必填字段汇总', () => {
     fireEvent.click(screen.getByText('发货记录'));
     // 点「记录发货」打开弹窗
     fireEvent.click(await screen.findByText(/记录发货/));
-    const saveBtn = await screen.findByText('保存');
+    const saveBtn = await screen.findByRole('button', { name: '保存' });
     // 初始默认日期已填充，但 formLines 为空 → 应 disabled
     expect(saveBtn).toBeDisabled();
     // 清空日期 - 通过 type=date 找到输入框
@@ -196,7 +196,7 @@ describe('场景 10.2：必填字段汇总', () => {
     await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('安装记录'));
     fireEvent.click(await screen.findByText(/记录安装/));
-    const saveBtn = await screen.findByText('保存');
+    const saveBtn = await screen.findByRole('button', { name: '保存' });
     // 默认日期已填充，formLines 为空 → disabled
     expect(saveBtn).toBeDisabled();
     // 清空日期
@@ -214,7 +214,7 @@ describe('场景 10.2：必填字段汇总', () => {
     await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('外协记录'));
     fireEvent.click(await screen.findByText(/记录外协/));
-    const saveBtn = await screen.findByText('保存');
+    const saveBtn = await screen.findByRole('button', { name: '保存' });
     // 默认日期已填充、单位为空 → disabled
     expect(saveBtn).toBeDisabled();
     // 清空日期
@@ -239,7 +239,7 @@ describe('场景 10.2：必填字段汇总', () => {
     fireEvent.click(await screen.findByText(/记录外协/));
     const unitInput = await screen.getByPlaceholderText(/单位名称/);
     fireEvent.change(unitInput, { target: { value: '某工程公司' } });
-    const saveBtn = screen.getByText('保存');
+    const saveBtn = screen.getByRole('button', { name: '保存' });
     expect(saveBtn).toBeDisabled();
   });
 });

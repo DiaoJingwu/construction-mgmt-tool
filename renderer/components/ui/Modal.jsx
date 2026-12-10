@@ -26,8 +26,24 @@ export default function Modal({
   footer,
   className = '',
   bodyClassName = '',
+  variant = 'default',
 }) {
   const sizeClass = size === 'sm' ? 'modal-sm' : size === 'lg' ? 'modal-lg' : 'modal-md';
+
+  // variant='picker'：选择器 / 列表类弹窗。
+  //   这类弹窗的项目契约与普通弹窗不同（modal-picker-scroll.test.jsx 锁定）：
+  //     .modal-content.modal-picker 自身不滚，
+  //     .modal-picker-list 是唯一滚动容器（纵向记录 + 横向宽表），
+  //     .modal-header 与 .form-actions 是 .modal-content 的直接子元素 → 常驻可见可点。
+  //   因此这里**不套 .modal-body**（套了会让 .modal-content:not(:has(> .modal-body))
+  //   的「整体滚动」分支与 .modal-picker 的 flex 列布局打架），
+  //   children 直接摊在 .modal-content 下，footer 仍由调用方给 .form-actions。
+  const isPicker = variant === 'picker';
+  const contentClass = `modal-content ${sizeClass}${isPicker ? ' modal-picker' : ''}`;
+  const body = isPicker
+    ? children
+    : <div className={`modal-body ${bodyClassName}`}>{children}</div>;
+
   return (
     <Dialog
       isOpen={true}
@@ -36,12 +52,12 @@ export default function Modal({
       aria-label={title}
       className={`modal-overlay ${className}`}
     >
-      <div className={`modal-content ${sizeClass}`}>
+      <div className={contentClass}>
         <div className="modal-header">
           <span>{title}</span>
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
-        <div className={`modal-body ${bodyClassName}`}>{children}</div>
+        {body}
         {footer}
       </div>
     </Dialog>

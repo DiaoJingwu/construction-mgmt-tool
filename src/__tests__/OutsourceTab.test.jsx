@@ -103,8 +103,8 @@ describe('OutsourceTab - with records', () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
     await screen.findByText('华润安装');
     fireEvent.click(screen.getByText(/导出外协明细表/));
-    const exportBtn = screen.getByText('导出明细表');
-    expect(exportBtn.disabled).toBe(true);
+    const exportBtn = screen.getByRole('button', { name: '导出明细表' });
+    expect(exportBtn).toBeDisabled();
   });
 
   test('export calls IPC with selected order ids', async () => {
@@ -116,8 +116,8 @@ describe('OutsourceTab - with records', () => {
     const rowCheckboxes = document.querySelectorAll('tbody input[type="checkbox"]');
     fireEvent.click(rowCheckboxes[0]);
     // Click export
-    const exportBtn = screen.getByText('导出明细表');
-    expect(exportBtn.disabled).toBe(false);
+    const exportBtn = screen.getByRole('button', { name: '导出明细表' });
+    expect(exportBtn).not.toBeDisabled();
     fireEvent.click(exportBtn);
     expect(window.api.excel.generateOutsourceDetail).toHaveBeenCalledWith({
       contractId: 1,
