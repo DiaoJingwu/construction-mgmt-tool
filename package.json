@@ -1,6 +1,6 @@
 {
   "name": "construction-mgmt-tool",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "智慧工地项目管理工具",
   "main": "dist/main/main.js",
@@ -58,6 +58,9 @@
     ]
   },
   "dependencies": {
+    "@astryxdesign/core": "0.7.22",
+    "@astryxdesign/theme-neutral": "0.7.22",
+    "@stylexjs/stylex": "^0.19.2",
     "adm-zip": "^0.5.17",
     "electron-updater": "^6.8.9",
     "exceljs": "^4.4.0",
@@ -68,6 +71,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.22",
     "@babel/core": "^8.0.1",
     "@babel/preset-env": "^8.0.1",
     "@babel/preset-react": "^8.0.1",

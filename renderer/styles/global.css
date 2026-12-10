@@ -143,12 +143,6 @@
   --z-lightbox: 2000;
 }
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
 html,
 body,
 #root {
@@ -165,33 +159,9 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* 表单控件默认不继承字体与字号 —— 统一继承，避免中英文混排跳变 */
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-a {
-  text-decoration: none;
-  color: inherit;
-}
-a:hover {
-  opacity: 0.85;
-}
-
 ::selection {
   background: var(--color-primary-border);
   color: var(--color-text);
-}
-
-/* ---- 可见焦点环（键盘可达性）---- */
-:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 /* ==========================================================================
