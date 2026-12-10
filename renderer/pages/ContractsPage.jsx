@@ -4,6 +4,8 @@ import ContractMetadataModal from '../components/ContractMetadataModal';
 import ContractDeleteModal from '../components/ContractDeleteModal';
 import ContractStatusModal from '../components/ContractStatusModal';
 import { useContractScope, ARCHIVED_STATUS } from '../context/ContractContext';
+import Button from '../components/ui/Button';
+import Badge from '../components/ui/Badge';
 
 /** 新建项目后目标行的高亮时长（毫秒）。 */
 const FLASH_DURATION = 1800;
@@ -130,7 +132,7 @@ export default function ContractsPage() {
       {contracts.length > 0 && (
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
-            <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>新建项目</button>
+            <Button variant="primary" onClick={() => setShowCreateModal(true)}>新建项目</Button>
           </div>
           <div className="toolbar-right">
             <div className="segmented" role="group" aria-label="状态筛选">
@@ -153,7 +155,7 @@ export default function ContractsPage() {
       {contracts.length === 0 ? (
         <div className="empty-state">
           <p>暂无项目，点击新建</p>
-          <button className="btn btn-primary" onClick={() => setShowCreateModal(true)}>新建项目</button>
+          <Button variant="primary" onClick={() => setShowCreateModal(true)}>新建项目</Button>
         </div>
       ) : (
         <div className="table-wrap table-wrap-scroll" ref={contractsTableRef}>
@@ -195,20 +197,20 @@ export default function ContractsPage() {
                   <td className="cell-muted">{c.client_name || '-'}</td>
                   <td className="col-right num">{formatCurrency(c.contract_amount)}</td>
                   <td>
-                    <span className={`tag ${isArchived ? 'tag-gray' : 'tag-green'}`}>
+                    <Badge variant={isArchived ? 'gray' : 'green'}>
                       {c.status || '进行中'}
-                    </span>
+                    </Badge>
                   </td>
                   <td className="cell-muted cell-nowrap">{c.created_at || '-'}</td>
                   <td>
                     <div className="row-actions" onClick={e => e.stopPropagation()}>
                       {isArchived ? (
-                        <button className="btn btn-sm" onClick={() => setStatusTarget({ contract: c, mode: 'restore' })}>恢复</button>
+                        <Button size="sm" onClick={() => setStatusTarget({ contract: c, mode: 'restore' })}>恢复</Button>
                       ) : (
                         <>
-                          <button className="btn btn-sm" onClick={() => setEditingContract(c)}>编辑</button>
-                          <button className="btn btn-sm" onClick={() => setStatusTarget({ contract: c, mode: 'archive' })}>归档</button>
-                          <button className="btn btn-sm btn-danger" onClick={() => setDeletingContract(c)}>删除</button>
+                          <Button size="sm" onClick={() => setEditingContract(c)}>编辑</Button>
+                          <Button size="sm" onClick={() => setStatusTarget({ contract: c, mode: 'archive' })}>归档</Button>
+                          <Button size="sm" variant="danger" onClick={() => setDeletingContract(c)}>删除</Button>
                         </>
                       )}
                     </div>

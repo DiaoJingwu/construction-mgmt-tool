@@ -39,7 +39,7 @@ export default function Modal({
       <div className={`modal-content ${sizeClass}`}>
         <div className="modal-header">
           <span>{title}</span>
-          <button className="modal-close" onClick={onClose} aria-label="关闭">✕</button>
+          <button className="modal-close" onClick={onClose}>✕</button>
         </div>
         <div className={`modal-body ${bodyClassName}`}>{children}</div>
         {footer}

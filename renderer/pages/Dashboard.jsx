@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import Modal from '../components/ui/Modal';
+import TextField from '../components/ui/TextField';
+import Button from '../components/ui/Button';
 import { useSearchParams } from 'react-router-dom';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
 import { IconAlert } from '../components/Icons';
@@ -222,25 +225,22 @@ export default function Dashboard() {
   function renderNewModal() {
     if (!showNewModal) return null;
     return (
-      <div className="modal-overlay">
-        <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>新建项目</span>
-            <button className="modal-close" onClick={() => setShowNewModal(false)}>✕</button>
-          </div>
-          <div className="modal-body">
-            <div className="form-group">
-              <label htmlFor="new-contract-name">请输入项目名称</label>
-              <input id="new-contract-name" placeholder="项目名称" value={newName} onChange={e => setNewName(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleCreateContract()} autoFocus />
-            </div>
-            <div className="form-actions">
-              <button className="btn" onClick={() => setShowNewModal(false)}>取消</button>
-              <button className="btn btn-primary" onClick={handleCreateContract} disabled={!newName.trim()}>确定</button>
-            </div>
-          </div>
+      <Modal title="新建项目" size="md" onClose={() => setShowNewModal(false)}>
+        {/* Enter 直接提交：keydown 从输入框冒泡到这层容器 */}
+        <div onKeyDown={e => { if (e.key === 'Enter') handleCreateContract(); }}>
+          <TextField
+            label="请输入项目名称"
+            placeholder="项目名称"
+            value={newName}
+            onChange={e => setNewName(e.target.value)}
+            autoFocus
+          />
         </div>
-      </div>
+        <div className="form-actions">
+          <Button onClick={() => setShowNewModal(false)}>取消</Button>
+          <Button variant="primary" onClick={handleCreateContract} disabled={!newName.trim()}>确定</Button>
+        </div>
+      </Modal>
     );
   }
 }
