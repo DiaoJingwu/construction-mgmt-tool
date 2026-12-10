@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ShipmentCard from './ShipmentCard';
 import ShipmentDetailModal from './ShipmentDetailModal';
+import ShipmentExpressModal from './ShipmentExpressModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { IconAlert, IconInfo } from './Icons';
@@ -9,6 +10,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   const [shipments, setShipments] = useState([]);
   const [shipmentItems, setShipmentItems] = useState({});
   const [attachmentsMap, setAttachments] = useState({});
+  const [expressMap, setExpressMap] = useState({});
   const [detailId, setDetailId] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [showSelectItems, setShowSelectItems] = useState(false);
@@ -29,6 +31,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   // Batch import state
   const [showImportPreview, setShowImportPreview] = useState(false);
   const [importPreview, setImportPreview] = useState(null);
+
+  // 运单（快递单号）弹窗状态：null=关闭；{express} 为编辑态，{} 为新增态
+  const [expressModal, setExpressModal] = useState(null);
+  // 项目联系电话（查快递取其后四位）
+  const [contactPhone, setContactPhone] = useState('');
 
   // Image viewer state
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
@@ -73,6 +80,61 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       attachmentsMap[s.id] = atts;
     }
     setAttachments(attachmentsMap);
+
+    // 运单（快递单号）：一条 SELECT 取回运单 + 关联货物明细，按 shipment_id 归组
+    const expressRows = await window.api.db.query(
+      `SELECT e.id, e.shipment_id, e.express_no, e.carrier, e.remark,
+              ei.item_id, ei.quantity AS express_qty,
+              ci.name, ci.spec
+       FROM shipment_express e
+       LEFT JOIN shipment_express_items ei ON ei.express_id = e.id
+       LEFT JOIN contract_items ci ON ci.id = ei.item_id
+       WHERE e.contract_id = ?
+       ORDER BY e.id, ei.id`,
+      [contractId]
+    );
+    const byShipment = {};
+    for (const row of expressRows) {
+      if (!byShipment[row.shipment_id]) {
+        byShipment[row.shipment_id] = [];
+      }
+      const list = byShipment[row.shipment_id];
+      let target = list.find(e => e.id === row.id);
+      if (!target) {
+        target = {
+          id: row.id,
+          express_no: row.express_no,
+          carrier: row.carrier,
+          remark: row.remark,
+          items: [],
+          goodsSummary: '',
+        };
+        list.push(target);
+      }
+      if (row.item_id != null) {
+        target.items.push({
+          item_id: row.item_id,
+          quantity: row.express_qty,
+          name: row.name,
+          spec: row.spec,
+        });
+      }
+    }
+    for (const list of Object.values(byShipment)) {
+      for (const ex of list) {
+        ex.goodsSummary = ex.items
+          .map(it => `${it.name} ×${it.quantity}`)
+          .join('、');
+      }
+    }
+    setExpressMap(byShipment);
+
+    // 项目联系电话：查快递需要手机号后四位（取自项目基础信息）
+    const contractRows = await window.api.db.query(
+      'SELECT contact_phone FROM contracts WHERE id = ?',
+      [contractId]
+    );
+    setContactPhone(contractRows[0]?.contact_phone || '');
   };
 
   useEffect(() => { loadData(); }, [contractId]);
@@ -330,6 +392,77 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     setShowConfirmModal(true);
   };
 
+  // --- 运单（快递单号）相关 ---
+
+  /** 当前详情弹窗对应的发货单 id（运单操作都作用在它上面）。 */
+  const expressTargetShipmentId = detailId;
+
+  /** 其他运单已占用的数量：{ [item_id]: 已占用数量 }，用于填「本单号数量」默认值。 */
+  const getUsedQty = (shipmentId, excludeExpressId) => {
+    const used = {};
+    for (const ex of (expressMap[shipmentId] || [])) {
+      if (excludeExpressId && ex.id === excludeExpressId) continue;
+      for (const link of ex.items) {
+        used[link.item_id] = (used[link.item_id] || 0) + (Number(link.quantity) || 0);
+      }
+    }
+    return used;
+  };
+
+  /** 项目联系电话的后四位（查快递用）。 */
+  const getPhoneTail = () => {
+    const digits = String(contactPhone || '').replace(/\D/g, '');
+    return digits.length >= 4 ? digits.slice(-4) : '';
+  };
+
+  const handleSaveExpress = async (payload) => {
+    const editing = expressModal && expressModal.express;
+    if (editing) {
+      await window.api.express.update({
+        id: editing.id,
+        expressNo: payload.expressNo,
+        carrier: payload.carrier,
+        remark: payload.remark,
+        items: payload.items,
+      });
+    } else {
+      const result = await window.api.express.create({
+        contractId,
+        shipmentId: expressTargetShipmentId,
+        expressNo: payload.expressNo,
+        carrier: payload.carrier,
+        remark: payload.remark,
+        items: payload.items,
+      });
+      if (result && result.merged) {
+        alert('该运单号已存在，已合并到原运单。');
+      }
+    }
+    setExpressModal(null);
+    await loadData();
+  };
+
+  const handleRemoveExpress = async (ex) => {
+    if (!window.confirm(`确定删除运单 ${ex.express_no}？`)) return;
+    try {
+      await window.api.express.remove({ id: ex.id });
+      await loadData();
+    } catch (e) {
+      alert('删除运单失败: ' + (e.message || e));
+    }
+  };
+
+  const handleTrackExpress = async (ex) => {
+    try {
+      const res = await window.api.express.openTracking({ id: ex.id });
+      if (res && res.phoneTail) {
+        alert(`已打开快递查询页，手机号后四位 ${res.phoneTail} 已复制到剪贴板，请在查询页粘贴。`);
+      }
+    } catch (e) {
+      alert('打开快递查询页失败: ' + (e.message || e));
+    }
+  };
+
   // --- Batch import functions ---
 
   // Sort items same as report: by is_supplement, sort_order
@@ -565,6 +698,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
             summary={summary}
             items={sItems}
             imageAttachments={imageAtts}
+            expresses={expressMap[s.id] || []}
             onClick={setDetailId}
             onImageClick={handleImageClick}
             onExportRequisition={handleExportRequisition}
@@ -585,7 +719,13 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
             shipment={detailShipment}
             items={shipmentItems[detailId] || []}
             attachments={attachmentsMap[detailId] || []}
+            expresses={expressMap[detailId] || []}
+            phoneTail={getPhoneTail()}
             onClose={() => setDetailId(null)}
+            onAddExpress={() => setExpressModal({ express: null })}
+            onEditExpress={(ex) => setExpressModal({ express: ex })}
+            onRemoveExpress={handleRemoveExpress}
+            onTrackExpress={handleTrackExpress}
             onDelete={handleDelete}
             onEdit={handleEdit}
             onUploadImages={(imgs) => handleUploadImages(detailId, imgs)}
@@ -596,6 +736,17 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           />
         );
       })()}
+
+      {expressModal !== null && (
+        <ShipmentExpressModal
+          express={expressModal.express}
+          items={shipmentItems[expressTargetShipmentId] || []}
+          usedQty={getUsedQty(expressTargetShipmentId, expressModal.express?.id)}
+          phoneTail={getPhoneTail()}
+          onClose={() => setExpressModal(null)}
+          onSave={handleSaveExpress}
+        />
+      )}
 
       {imageViewer.visible && (
         <ImageViewer

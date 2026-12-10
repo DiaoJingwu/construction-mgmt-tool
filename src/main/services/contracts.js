@@ -30,6 +30,7 @@ const CONTRACT_METADATA_FIELDS = [
   'signing_org',
   'delivery_address',
   'contact_person',
+  'contact_phone',
   'our_rep',
   'project_overview',
 ];
@@ -52,6 +53,9 @@ async function create(name) {
  */
 async function remove(id) {
   await assertContractWritable(id);
+  // 运单显式清理：真实 App 里 FK 级联不生效（见 services/express.js 注释）
+  const { removeByContract } = require('./express');
+  await removeByContract(id);
   return transaction(async () => {
     const result = await runInTransaction('DELETE FROM contracts WHERE id = ?', [id]);
     return { changes: result.changes };

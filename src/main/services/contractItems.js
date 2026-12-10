@@ -79,6 +79,9 @@ async function update(id, contractId, fields) {
  */
 async function remove(id, contractId, opts = {}) {
   await assertContractWritable(contractId);
+  // 运单关联显式清理：真实 App 里 FK 级联不生效（见 services/express.js 注释）
+  const { removeItemLinks } = require('./express');
+  await removeItemLinks([id]);
   return transaction(async () => {
     await runInTransaction('DELETE FROM contract_items WHERE id = ?', [id]);
     if (opts.is_supplement !== undefined && opts.sort_order !== undefined) {
@@ -97,6 +100,10 @@ async function remove(id, contractId, opts = {}) {
 async function bulkDelete(ids, contractId) {
   await assertContractWritable(contractId);
   if (ids.length === 0) return { changes: 0 };
+
+  // 运单关联显式清理：真实 App 里 FK 级联不生效（见 services/express.js 注释）
+  const { removeItemLinks } = require('./express');
+  await removeItemLinks(ids);
 
   return transaction(async () => {
     const placeholders = ids.map(() => '?').join(',');

@@ -16,6 +16,7 @@ const FIELDS = [
   { key: 'signing_org', label: '签约单位', placeholder: '签约单位', type: 'input' },
   { key: 'delivery_address', label: '配送地址', placeholder: '配送地址', type: 'textarea' },
   { key: 'contact_person', label: '收货联系人', placeholder: '收货联系人', type: 'input' },
+  { key: 'contact_phone', label: '联系电话', placeholder: '联系电话', type: 'input' },
   { key: 'our_rep', label: '乙方负责人', placeholder: '乙方负责人', type: 'input' },
   { key: 'project_overview', label: '项目概况', placeholder: '项目概况', type: 'textarea' },
 ];

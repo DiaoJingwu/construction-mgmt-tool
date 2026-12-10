@@ -32,11 +32,11 @@ describe('Migration v9 — 验收上传单', () => {
     expect(tables).toContain('acceptance_upload_items');
   });
 
-  test('版本号升到 9', () => {
+  test('版本号升到 10', () => {
     simulateV8();
     runMigrations();
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(9);
+    expect(versions[0].max_ver).toBe(10);
   });
 
   test('老 PDF 确认附件被收编为历史上传单，附件行改指向新单', () => {

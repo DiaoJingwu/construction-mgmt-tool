@@ -240,6 +240,16 @@ export function IconKey({ size }) {
   );
 }
 
+/** 运单（快递单号） */
+export function IconTruck({ size }) {
+  <Svg size={size}>
+    <path d="M2.5 6.5h10v9h-10z" />
+    <path d="M12.5 9.5h3.5l3 3v3h-6.5z" />
+    <circle cx="6" cy="17" r="1.6" />
+    <circle cx="15.5" cy="17" r="1.6" />
+  </Svg>
+}
+
 /** 侧栏：报表（柱状图） */
 export function IconChart({ size }) {
   return (

@@ -68,6 +68,7 @@ const OWNER_RESOLVERS = {
     [id]
   ),
   acceptance_upload: (id) => query('SELECT contract_id FROM acceptance_uploads WHERE id = ?', [id]),
+  shipment_express: (id) => query('SELECT contract_id FROM shipment_express WHERE id = ?', [id]),
 };
 
 /**

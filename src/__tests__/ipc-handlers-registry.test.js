@@ -49,6 +49,7 @@ const EXPECTED_CHANNELS = [
   'contractItem:reorder', 'contractItem:bulkImport',
   'shipment:create', 'shipment:update', 'shipment:remove',
   'shipment:batchImport',
+  'express:create', 'express:update', 'express:remove', 'express:openTracking',
   'installation:create', 'installation:update', 'installation:remove',
   'installation:batchImport',
   'outsource:create', 'outsource:update', 'outsource:remove',
@@ -134,6 +135,42 @@ describe('R9 · IPC handler 注册表', () => {
 
     test('shipment:create 缺 recordDate → 拒绝', () => {
       expect(() => invoke('shipment:create', { contractId: 1, header: {}, items: [] })).toThrow(/recordDate/);
+    });
+
+    test('express:create 缺 expressNo → 拒绝', () => {
+      expect(() => invoke('express:create', {
+        contractId: 1, shipmentId: 1, items: [{ item_id: 1, quantity: 1 }],
+      })).toThrow(/expressNo/);
+    });
+
+    test('express:create contractId 非正整数 → 拒绝', () => {
+      expect(() => invoke('express:create', {
+        contractId: 0, shipmentId: 1, expressNo: 'SF1', items: [],
+      })).toThrow(/contractId/);
+    });
+
+    test('express:create items 含负数量 → 拒绝', () => {
+      expect(() => invoke('express:create', {
+        contractId: 1, shipmentId: 1, expressNo: 'SF1', items: [{ item_id: 1, quantity: -1 }],
+      })).toThrow(/quantity/);
+    });
+
+    test('express:create items 的 item_id 非正整数 → 拒绝', () => {
+      expect(() => invoke('express:create', {
+        contractId: 1, shipmentId: 1, expressNo: 'SF1', items: [{ item_id: 'x', quantity: 1 }],
+      })).toThrow(/item_id/);
+    });
+
+    test('express:update 缺 id → 拒绝', () => {
+      expect(() => invoke('express:update', { expressNo: 'SF1', items: [] })).toThrow(/id/);
+    });
+
+    test('express:remove 缺 id → 拒绝', () => {
+      expect(() => invoke('express:remove', {})).toThrow(/id/);
+    });
+
+    test('express:openTracking 缺 id → 拒绝', () => {
+      expect(() => invoke('express:openTracking', {})).toThrow(/id/);
     });
 
     test('acceptanceUpload:create 缺 contractId → 拒绝', () => {

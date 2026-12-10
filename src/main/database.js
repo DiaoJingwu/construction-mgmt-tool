@@ -2,6 +2,7 @@ const initSqlJs = require('sql.js');
 const fs = require('fs');
 const path = require('path');
 const { getDbPath, isDataDirWritable } = require('./paths');
+const { createEnsureExpressSchema } = require('./database/express-schema');
 
 let db = null;
 let inMemory = false;
@@ -51,11 +52,24 @@ async function initDatabase() {
     saveDb();
   } else {
     runMigrations();
+    // 每次启动都做一次运单表结构对账：
+    // 库可能已被标成 v10 但表结构不对（如早期版本用 tracking_no 建的旧表）。
+    ensureExpressSchema();
     saveDb();
   }
 
   return db;
 }
+
+/**
+ * 发货运单表结构对账（缺表则建、旧结构则重建并搬数据）。
+ * 依赖由本模块注入，避免与 express-schema.js 形成循环依赖。
+ */
+const ensureExpressSchema = createEnsureExpressSchema({
+  getDb: () => db,
+  query: (...args) => query(...args),
+  run: (...args) => run(...args),
+});
 
 function columnExists(tableName, columnName) {
   const rows = query(`PRAGMA table_info(${tableName})`);
@@ -218,6 +232,21 @@ function runMigrations() {
     }
     db.run('INSERT INTO db_version (version) VALUES (9)');
   }
+
+  if (currentVersion < 10) {
+    // 发货运单（快递单号）：一张发货单可挂多个运单，一个运单可对应多条货物明细。
+    // ⚠️ shipment_express_items.item_id 指向 contract_items（清单项）而非 shipment_items：
+    //    编辑发货单会删旧建新地重建 shipment_items 行，其 id 每次都变，指向它会让
+    //    运单关联在用户改一次发货单后全部悬空。
+    if (!columnExists('contracts', 'contact_phone')) {
+      db.run('ALTER TABLE contracts ADD COLUMN contact_phone TEXT');
+    }
+    // 表结构对账（缺表则建、旧结构则重建并搬数据）——
+    // 不能只用 CREATE TABLE IF NOT EXISTS：表已存在但列不同会被静默跳过。
+    ensureExpressSchema();
+
+    db.run('INSERT INTO db_version (version) VALUES (10)');
+  }
 }
 
 function saveDb() {
@@ -321,4 +350,5 @@ function close() {
   }
 }
 
-module.exports = { initDatabase, initInMemory, query, run, runInTransaction, transaction, close, saveDb, setInitSqlPath, runMigrations, getDbPath };
+module.exports = {
+  ensureExpressSchema, initDatabase, initInMemory, query, run, runInTransaction, transaction, close, saveDb, setInitSqlPath, runMigrations, getDbPath };

@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS contracts (
   signing_org TEXT,
   delivery_address TEXT,
   contact_person TEXT,
+  contact_phone TEXT,
   our_rep TEXT,
   project_overview TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
@@ -158,3 +159,31 @@ CREATE TABLE IF NOT EXISTS acceptance_upload_items (
 
 CREATE INDEX IF NOT EXISTS idx_acc_items_upload ON acceptance_upload_items(upload_id);
 CREATE INDEX IF NOT EXISTS idx_acc_items_source ON acceptance_upload_items(source_id);
+
+-- 发货运单：快递单号（一个单号可对应多条货物明细）
+CREATE TABLE IF NOT EXISTS shipment_express (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  express_no TEXT NOT NULL,
+  carrier TEXT,
+  remark TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+-- 同一发货单内单号唯一（重复录入走合并，见 services/express.js）
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shipment_express_uniq ON shipment_express(shipment_id, express_no);
+CREATE INDEX IF NOT EXISTS idx_shipment_express_contract ON shipment_express(contract_id);
+
+-- 运单 ↔ 货物明细行（多对多）
+-- ⚠️ item_id 指向 contract_items（清单项）而非 shipment_items：
+--    编辑发货单会删旧建新地重建 shipment_items 行，其 id 每次都变，
+--    指向它会让运单关联在用户改一次发货单后全部悬空。
+CREATE TABLE IF NOT EXISTS shipment_express_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  express_id INTEGER NOT NULL REFERENCES shipment_express(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL REFERENCES contract_items(id) ON DELETE CASCADE,
+  quantity REAL NOT NULL DEFAULT 0,
+  UNIQUE(express_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_shipment_express_items_item ON shipment_express_items(item_id);

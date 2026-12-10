@@ -610,8 +610,8 @@ tbody tr:last-child td {
   box-shadow: var(--shadow-lg);
   max-width: 720px;
   width: 100%;
-  max-height: 85vh;
-  overflow-y: auto;
+  /* 整体高度不超过视口（上下各留 --space-6 的蒙版内边距）*/
+  max-height: calc(100vh - var(--space-6) * 2);
   animation: modal-in var(--duration-base) var(--ease);
 }
 
@@ -632,6 +632,30 @@ tbody tr:last-child td {
 
 .modal-body {
   padding: var(--space-5);
+}
+
+/* 有正文的弹窗：正文区自己滚动，头部与底部操作条常驻可见 */
+.modal-content:has(> .modal-body) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-content:has(> .modal-body) > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* 头部与底部操作条不参与压缩 —— 保证长内容弹窗里也始终看得见、点得到 */
+.modal-content:has(> .modal-body) > .modal-header,
+.modal-content:has(> .modal-body) > .modal-footer,
+.modal-content:has(> .modal-body) > .form-actions {
+  flex: 0 0 auto;
+}
+
+/* 无 .modal-body 的表单弹窗（发货/安装/外协录入、导入预览）：
+   整体滚动，底部操作条用 sticky 常驻 */
+.modal-content:not(:has(> .modal-body)) {
+  overflow-y: auto;
 }
 
 /* ==========================================================================
@@ -2139,6 +2163,137 @@ tbody tr:last-child td {
 .confirm-input:focus {
   border-color: var(--color-danger);
   box-shadow: var(--focus-ring-shadow-danger);
+}
+
+
+/* ==========================================================================
+   发货运单（快递单号）
+   ========================================================================== */
+/* 运单行：单号 | 公司 | 关联货物 | 操作 */
+.express-row-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.express-row {
+  display: grid;
+  grid-template-columns: 168px 78px 1fr auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+/* 快递单号用等宽数字，便于核对长串字符 */
+.express-no {
+  font-family: var(--font-mono);
+  font-size: var(--text-base);
+  color: var(--color-text);
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.express-goods {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.express-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 图标按钮（编辑 / 删除运单） */
+.btn-icon-only {
+  padding: 0;
+  width: 26px;
+  min-width: 26px;
+}
+
+/* 卡片上的运单摘要行 */
+.card-express-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+/* 快递公司 chip 按钮组（不用原生 select：合同详情页内禁用） */
+.carrier-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.carrier-chip {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease),
+    color var(--duration-fast) var(--ease);
+}
+
+.carrier-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.carrier-chip.on {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+/* 「本单号数量」输入框 */
+.express-qty-input {
+  width: 74px;
+  min-height: 26px;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  text-align: right;
+  outline: none;
+}
+
+.express-qty-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring-shadow);
+}
+
+.express-qty-input:disabled {
+  background: var(--color-surface-muted);
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+/* 后四位提示条 */
+.express-hint-box {
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-info-soft);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--color-info-text);
 }
 
 /* ==========================================================================

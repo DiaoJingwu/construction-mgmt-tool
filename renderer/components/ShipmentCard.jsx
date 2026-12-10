@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { IconPackage, IconImage } from './Icons';
+import { IconPackage, IconImage, IconTruck } from './Icons';
 
 function formatDeviceLine(items, maxShow = 3) {
   if (!items || items.length === 0) return '暂无明细';
@@ -11,7 +11,7 @@ function formatDeviceLine(items, maxShow = 3) {
   return text;
 }
 
-export default function ShipmentCard({ shipment, summary, items, imageAttachments, onClick, onExportRequisition, onImageClick }) {
+export default function ShipmentCard({ shipment, summary, items, imageAttachments, expresses = [], onClick, onExportRequisition, onImageClick }) {
   const confirmed = !!shipment.customer_confirmed;
   const images = imageAttachments || [];
 
@@ -76,6 +76,14 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
           <div className="record-card-sub">
             {items ? formatDeviceLine(items) : `${summary.itemCount} 项 · 共 ${summary.totalQty} 件`}
           </div>
+          {expresses.length > 0 ? (
+            <div className="card-express-line">
+              <span className="icon icon-sm"><IconTruck /></span>
+              {expresses.length} 个运单 · {expresses.map(e => e.express_no).join(' / ')}
+            </div>
+          ) : (
+            <div className="card-express-line cell-muted">未回填快递单号</div>
+          )}
         </div>
         <div>
           {confirmed ? (

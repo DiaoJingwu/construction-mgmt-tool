@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import AttachmentImage from './AttachmentImage';
+import { IconPencil, IconTrash } from './Icons';
 
 export default function ShipmentDetailModal({
   shipment,
   items,
   attachments,
+  expresses = [],
+  phoneTail = '',
   onClose,
   onDelete,
   onEdit,
@@ -12,6 +15,10 @@ export default function ShipmentDetailModal({
   onDeleteImage,
   onOpenFile,
   onImageClick,
+  onAddExpress,
+  onEditExpress,
+  onRemoveExpress,
+  onTrackExpress,
   readOnly = false,
 }) {
   const [isDragOver, setIsDragOver] = useState(false);
@@ -94,6 +101,72 @@ export default function ShipmentDetailModal({
                 ))}
               </tbody>
             </table>
+          </section>
+
+          <hr className="modal-divider" />
+
+          {/* 快递与物流（运单 ↔ 货物明细 多对多；查物流走浏览器打开快递查询页） */}
+          <section className="modal-section">
+            <h4 className="modal-section-title">快递与物流 ({expresses.length} 个运单)</h4>
+            {expresses.length > 0 ? (
+              <div className="express-row-list">
+                {expresses.map(ex => (
+                  <div className="express-row" key={ex.id}>
+                    <span className="express-no">{ex.express_no}</span>
+                    {ex.carrier
+                      ? <span className="tag tag-blue">{ex.carrier}</span>
+                      : <span className="tag tag-gray">自动识别</span>}
+                    <span className="express-goods" title={ex.goodsSummary}>
+                      {ex.goodsSummary || '未关联货物'}
+                    </span>
+                    <span className="express-actions">
+                      <button
+                        className="btn btn-sm"
+                        onClick={() => onTrackExpress?.(ex)}
+                        title="用系统浏览器打开快递查询页"
+                      >
+                        🔍 查物流
+                      </button>
+                      {!readOnly && (
+                        <>
+                          <button
+                            className="btn btn-sm btn-icon-only"
+                            aria-label={`编辑运单 ${ex.express_no}`}
+                            title="编辑运单"
+                            onClick={() => onEditExpress?.(ex)}
+                          >
+                            <IconPencil size={12} />
+                          </button>
+                          <button
+                            className="btn btn-sm btn-icon-only"
+                            aria-label={`删除运单 ${ex.express_no}`}
+                            title="删除运单"
+                            onClick={() => onRemoveExpress?.(ex)}
+                          >
+                            <IconTrash size={12} />
+                          </button>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="cell-muted">未回填快递单号</div>
+            )}
+
+            {!readOnly && (
+              <div style={{ marginTop: 'var(--space-3)' }}>
+                <button className="btn btn-sm" onClick={() => onAddExpress?.()}>+ 添加运单</button>
+              </div>
+            )}
+
+            <div className="express-hint-box">
+              「查物流」用系统浏览器打开快递100查询页，运单号自动带入；
+              {phoneTail
+                ? <>顺丰 / 中通等需校验手机号后四位 —— 点「查物流」时会自动把 <strong>{phoneTail}</strong> 复制到剪贴板。</>
+                : <>部分快递公司需校验手机号后四位 —— 请先在项目基础信息里填写「联系电话」。</>}
+            </div>
           </section>
 
           <hr className="modal-divider" />

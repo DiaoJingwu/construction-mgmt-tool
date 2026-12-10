@@ -65,6 +65,12 @@ async function update(shipmentId, header, items) {
         [shipmentId, line.item_id, line.quantity]
       );
     }
+
+    // 明细重建后清理运单关联：被移出本单的货物，对应运单关联行一并清掉
+    // （运单关联挂在 contract_items 上，不会随 shipment_items 重建自动失效）。
+    const { pruneItems } = require('./express');
+    await pruneItems(shipmentId, items.map(l => l.item_id));
+
     return { changes: 1 };
   });
 }
@@ -78,6 +84,9 @@ async function remove(shipmentId) {
   await assertEntityWritable('shipment', shipmentId);
   const { detachRecords } = require('./acceptanceUploads');
   await detachRecords('shipment', shipmentId);
+  // 运单显式清理：真实 App 里 FK 级联不生效（见 services/express.js 注释）
+  const { removeByShipment } = require('./express');
+  await removeByShipment(shipmentId);
   return transaction(async () => {
     const result = await runInTransaction('DELETE FROM shipments WHERE id = ?', [shipmentId]);
     return { changes: result.changes };

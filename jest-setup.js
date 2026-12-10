@@ -95,7 +95,7 @@ window.api = {
 // ---------------------------------------------------------------------------
 
 const services = require('./jest-service-backend');
-const { contracts, contractItems, shipments, installations, outsource, credentials, attachments, acceptanceUploads } = services;
+const { contracts, contractItems, shipments, installations, outsource, credentials, attachments, acceptanceUploads, express } = services;
 
 /** 写域业务 API 的默认返回值（业务语义上的"成功"形状）。 */
 const WRITE_API_DEFAULTS = {
@@ -116,6 +116,10 @@ const WRITE_API_DEFAULTS = {
   'shipment.update': { changes: 1 },
   'shipment.remove': { changes: 1 },
   'shipment.batchImport': { count: 2 },
+  'express.create': { id: 1, merged: false },
+  'express.update': { changes: 1 },
+  'express.remove': { changes: 1 },
+  'express.openTracking': { url: '', phoneTail: '' },
   'installation.create': { id: 1 },
   'installation.update': { changes: 1 },
   'installation.remove': { changes: 1 },
@@ -168,6 +172,13 @@ const WRITE_API_IMPLS = {
   'shipment.update': (o) => shipments.update(o.shipmentId, o.header, o.items),
   'shipment.remove': (o) => shipments.remove(o.shipmentId),
   'shipment.batchImport': (o) => shipments.batchImport(o.contractId, o.imports),
+
+  'express.create': (o) =>
+    express.create(o.contractId, o.shipmentId, o.expressNo, o.carrier, o.remark, o.items),
+  'express.update': (o) =>
+    express.update(o.id, { expressNo: o.expressNo, carrier: o.carrier, remark: o.remark, entries: o.items }),
+  'express.remove': (o) => express.remove(o.id),
+  'express.openTracking': (o) => express.resolveTracking(o.id),
 
   'installation.create': (o) => installations.create(o.contractId, o.header, o.items),
   'installation.update': (o) => installations.update(o.recordId, o.header, o.items),

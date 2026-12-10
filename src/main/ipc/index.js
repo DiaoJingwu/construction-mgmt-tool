@@ -12,6 +12,7 @@ const { registerExcelHandlers } = require('./excel');
 const { registerWordHandlers } = require('./word');
 const { registerContractHandlers } = require('./contracts');
 const { registerShipmentHandlers } = require('./shipments');
+const { registerExpressHandlers } = require('./express');
 const { registerInstallationHandlers } = require('./installations');
 const { registerOutsourceHandlers } = require('./outsource');
 const { registerCredentialHandlers } = require('./credentials');
@@ -25,6 +26,7 @@ function registerIpcHandlers() {
   registerWordHandlers();
   registerContractHandlers();
   registerShipmentHandlers();
+  registerExpressHandlers();
   registerInstallationHandlers();
   registerOutsourceHandlers();
   registerCredentialHandlers();

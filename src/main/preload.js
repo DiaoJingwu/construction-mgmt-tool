@@ -58,6 +58,14 @@ contextBridge.exposeInMainWorld('api', {
     batchImport: (opts) => ipcRenderer.invoke('shipment:batchImport', opts),
   },
 
+  // 发货运单（快递单号）：一个单号可对应多条货物明细
+  express: {
+    create: (opts) => ipcRenderer.invoke('express:create', opts),
+    update: (opts) => ipcRenderer.invoke('express:update', opts),
+    remove: (opts) => ipcRenderer.invoke('express:remove', opts),
+    openTracking: (opts) => ipcRenderer.invoke('express:openTracking', opts),
+  },
+
   installation: {
     create: (opts) => ipcRenderer.invoke('installation:create', opts),
     update: (opts) => ipcRenderer.invoke('installation:update', opts),
