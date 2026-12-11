@@ -82,7 +82,7 @@ renderer 组件
 ```
 
 - **打包后**：`installDir = dirname(app.getPath('exe'))` → 数据库跟着安装包走，便于整体迁移 / 分享。
-- **开发模式**（`npm run dev`）：`installDir = app.getAppPath()` → 落在仓库根 `data/`（已 gitignore）。
+- **开发模式**（`npx electron .`；`npm run dev` 因缺 `cross-env` 不可用）：`installDir = app.getAppPath()` → 落在仓库根 `data/`（已 gitignore）。
 - **首次启动迁移**（`src/main/migrate.js`，在 `main.js` 里 `initDatabase` 之前调用）：
   检测到旧 `%APPDATA%/construction-mgmt-tool/` 数据时弹模态询问「迁移 / 跳过」；
   迁移会复制库与附件、把 `attachments.file_path` 改写成相对路径 `files/<uuid>.<ext>`、写迁移标记；
@@ -112,7 +112,7 @@ db_version (迁移版本追踪)
 ### 5.2 迁移
 
 新库直接吃 `init.sql` 的全量 DDL；旧库走 `database.js` 的 `runMigrations()`，
-按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：10**。
+按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：11**。
 
 > ⚠️ 新增表**必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移（`database.js` 的 `initDatabase()`），
 > 单测的内存库同理。
@@ -129,15 +129,20 @@ db_version (迁移版本追踪)
 | v8 | 重算 `contracts.contract_amount`，排除「合同外」项 |
 | v9 | `acceptance_uploads` + `acceptance_upload_items`；存量确认附件（pdf/word）按 `(source_type, source_id)` 收编为历史单据 |
 | v10 | `shipment_express` + `shipment_express_items`（发货运单 / 快递单号）+ `contracts.contact_phone`（联系电话，查快递取后四位） |
+| v11 | 发货「发货单号」改名为「备注」：把存量 `shipments.doc_no` 复制进 `shipments.remark`（**幂等**：仅当 remark 为空且 doc_no 非空才写；`doc_no` 列保留不删） |
 
 ### 5.3 关键不变量
 
 - **安装量 ≤ 发货量**：超量只标红「超出!」提示，**不阻止保存**（设计如此，非 bug）。
+- **发货「备注」取代「发货单号」**：表单与展示一律读写 `shipments.remark`；
+  `shipments.doc_no` 仅作历史遗留列保留（不再由表单写入，也不 DROP），
+  v11 迁移把存量 `doc_no` 复制进 `remark`（幂等：仅当 remark 为空且 doc_no 非空才写）。
+  展示处（发货卡片副标题、详情弹窗标题、到货确认单列、首页最近动态、验收上传候选标签）统一读 remark。
 - **归档项目只读**：`contracts.status = '归档'` 的项目，一切写入被
   `src/main/services/contractGuard.js` 拒绝（抛「项目已归档，不可修改」）；
   **唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
   归档判定：**仅 `'归档'` 视为归档**，其余取值一律视为进行中 → 存量数据零改动。
-  （归档判定本身不需要迁移；`db_version` 现为 10 是因为 v10 引入了发货运单功能。）
+  （归档判定本身不需要迁移；`db_version` 现为 11，v10 引入发货运单、v11 是发货「备注」改名。）
   闸门放在 **service 层**（唯一持有写 SQL 的地方），渲染层隐藏按钮只是体验层；
   `update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。
   详见 [CLAUDE.md 业务不变量](../CLAUDE.md#业务不变量改数据逻辑前必看)。
@@ -177,10 +182,10 @@ db_version (迁移版本追踪)
 
 ## 6. 业务域
 
-8 个业务域，对应 `src/main/services/` 下的 8 个模块（外加接缝 `db.js`）：
+9 个业务域，对应 `src/main/services/` 下的模块（外加接缝 `db.js`）：
 `contracts` / `contractItems` / `shipments` / `installations` / `outsource` / `credentials` / `attachments` /
-`acceptanceUploads`。
-每个域的具名函数列表见 [api-reference.md](api-reference.md#写通道8-个业务域)。
+`acceptanceUploads` / `express`（发货运单 / 快递单号）。
+每个域的具名函数列表见 [api-reference.md](api-reference.md#3-写通道9-个业务域)。
 
 ## 6.1 前端外壳与导航
 
@@ -218,11 +223,20 @@ db_version (迁移版本追踪)
     5 个 Tab + 3 个验收工作台 → 所有写入口隐藏，**查看与导出全部保留**。
   - 真正的闸门在主进程 `services/contractGuard.js`（见 §5.3）。
 
-## 7. 已知技术债（不阻塞使用）
+## 7. 已知技术债与未修缺陷
+
+### 7.1 未修缺陷（会真实影响用户）
+
+| 项 | 影响 | 说明 |
+|---|---|---|
+| **`src/main/init.sql` 未打进产物** | 新装环境首次启动缺表 | `database.js` 从 `path.join(__dirname, 'init.sql')` 读 DDL，而 `webpack.config.js` 只打包 `dist/**/*`，`src/main/init.sql` **不会**被复制到 `dist/main/` → 新库走 `initDatabase()` 的「isNew」分支时读不到文件。修法：在 webpack 加 copy 步骤，或把 DDL 内联进 `database.js` |
+| **`npm run dev` 不可用** | 开发启动报 `'cross-env' is not recognized` | `package.json` 的 `dev` 脚本用 `cross-env`，但该依赖未安装。开发启动改用 `npx electron .`（用旧 bundle，改代码后须先 `npm run build`） |
+| **`release/win-unpacked` 的 `app.asar` 被占用** | 覆盖式打包失败 | 系统进程（疑似安全软件 / 索引器）持有句柄，删不掉也覆盖不了。绕行：`npx electron-builder --config.directories.output=release-temp`，再把产物搬回 `release/`（`release-*/` 已在 `.gitignore`） |
+
+### 7.2 技术债（不阻塞使用）
 
 | 项 | 现状 | 建议 |
 |---|---|---|
-| `src/main/ipc/excel.js`（16 KB）、`word.js`（18 KB） | 单文件偏大 | 继续加导出逻辑前按「生成器」维度拆 |
+| `src/main/ipc/excel.js`、`word.js` | 单文件偏大 | 继续加导出逻辑前按「生成器」维度拆 |
 | 无 Electron 层 E2E（Playwright / Spectron） | 迁移、`saveDb`、updater、NSIS 安装无自动化覆盖 | 改动这几段时靠人工兜底 |
-| 合同状态切换（进行中 / 归档） | ✅ 已实现（2026-12-08） | 归档项目只读；见 §5.3 与 §6.1 |
-| 发货 / 安装报表「导出Excel」按钮 | 按钮可见但无 `onClick` | 产品待排期（见 QA 文档 B4 / B5） |
+| astryx 改造停在批次 6 | 批次 5「视觉接管」已撤销；全局样式未降层，astryx 组件封装与令牌桥接仍在用 | 详见 [ui/astryx-token-mapping.md](ui/astryx-token-mapping.md) 的「接入状态」 |

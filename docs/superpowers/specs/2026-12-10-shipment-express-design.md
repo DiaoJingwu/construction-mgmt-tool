@@ -198,7 +198,7 @@ ALTER TABLE contracts ADD COLUMN contact_phone TEXT;   -- 联系电话（取后�
 | IPC（R9/R2） | 4 个 channel 注册；**非法入参被拒**（缺 expressNo、items 越界、quantity 为负、id 非整数）；channel 总数 53→57 |
 | 迁移 | v10：加 contact_phone + 两张表；幂等（重复跑不报错）；新列默认 NULL |
 | 渲染层 | 详情弹窗渲染运单；添加运单弹窗可勾选；「查物流」调用 `express:openTracking`；归档态隐藏写入口 |
-| 回归 | 全量 `npm test` 保持全绿（现 85 套件 / 774 用例） |
+| 回归 | 全量 `npm test` 保持全绿（当前基线 100 套件 / 908 用例） |
 
 ## 10. 文档同步清单（实现时同步）
 

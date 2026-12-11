@@ -8,16 +8,19 @@
 # 首次安装
 npm install
 
-# 启动应用（开发模式会自动打开 DevTools）
-npm run dev
-
-# 或生产模式启动
+# 构建 + 启动
 npm run start
+
+# 或直接启动已构建的 bundle（不重新构建）
+npx electron .
 
 # 打包为可分发的桌面应用（输出在 release/）
 npm run dist
 ```
 
+> ⚠️ `npm run dev` 当前**不可用**：脚本依赖的 `cross-env` 不在 devDependencies 里，执行报 `'cross-env' is not recognized`。
+> 开发时用 `npm run build` 重新构建后 `npx electron .` 启动（它跑的是已构建的 bundle，改源码不重新构建不生效）。
+>
 > 根目录的 `启动.bat` 用国内镜像源（`ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`）启动 Electron，适合国内网络环境。修改源码后需先 `npm run build` 再用 `启动.bat`。
 
 ## 打包与分发
@@ -44,7 +47,7 @@ npm run dist
 ```
 
 - **首次启动**：如果旧版数据在 `%APPDATA%/construction-mgmt-tool/` 下，应用会自动弹模态询问是否迁移到新位置（保留旧数据 + 写迁移标记）。
-- **开发模式**（`npm run dev`）：`data/` 落在仓库根目录（已 `.gitignore`）。
+- **开发模式**（`npx electron .`）：`data/` 落在仓库根目录（已 `.gitignore`）。
 - 删除整个 `data/` 子目录可重置全部数据（首次启动会自动重建 schema）。
 
 ## 核心功能
@@ -63,8 +66,8 @@ npm run dist
 | 文件 | 受众 | 内容 |
 |---|---|---|
 | [CLAUDE.md](CLAUDE.md) | AI 助手 | 规则手册：分层约定、业务不变量、安全红线 R1–R9、踩坑警示 |
-| [docs/architecture.md](docs/architecture.md) | 新人 / 开发者 | 系统怎么搭的：进程模型、R1 分层、数据目录、14 张表与迁移 v1–v9、技术债 |
-| [docs/api-reference.md](docs/api-reference.md) | 开发者 | `window.api` 完整接口 + 52 个 IPC channel 注册表 + 入参校验工具 |
+| [docs/architecture.md](docs/architecture.md) | 新人 / 开发者 | 系统怎么搭的：进程模型、R1 分层、数据目录、16 张表与迁移 v1–v11、技术债 |
+| [docs/api-reference.md](docs/api-reference.md) | 开发者 | `window.api` 完整接口 + 57 个 IPC channel 注册表 + 入参校验工具 |
 | [docs/release-and-distribution.md](docs/release-and-distribution.md) | 运维 / 发版人 | 打包、代码签名、发版、自动更新、用户常见问题 |
 | [docs/重构说明-R1安全重构.md](docs/重构说明-R1安全重构.md) | 开发者 / 审计 | 2026-12-04 R1 安全重构的来龙去脉（分层决策、事务回滚、测试改造） |
 | [docs/测试场景与成功标准.md](docs/测试场景与成功标准.md) | 测试人员 / QA | 12 模块 / 69 个测试场景 + 已知未实现清单 (B1-B10) |
@@ -75,7 +78,7 @@ npm run dist
 ## 技术栈
 
 - **主进程**: Electron + sql.js（纯 JS SQLite，**非** better-sqlite3）
-- **渲染进程**: React + HashRouter（2 个路由）
+- **渲染进程**: React + HashRouter（3 个路由：项目总览 / 项目管理 / 合同详情）
 - **构建**: Webpack（3 个独立 config：main / preload / renderer）
 - **测试**: Jest + @testing-library/jest-dom
 
@@ -96,4 +99,8 @@ npx jest src/__tests__/database.test.js
 npm run test:watch
 ```
 
-测试覆盖：**82 套件 / 741 用例**（2026-12-08 复测全绿）。
+测试覆盖：**100 套件 / 908 用例**（2026-12-11 复测全绿）。
+
+> ⚠️ **在 `.worktrees/` 下的工作树里**跑测试：仓库 `jest.config.js` 的 `testPathIgnorePatterns` 含 `/\.worktrees/`，
+> 直接 `npm test` 报 `No tests found`。改用
+> `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`。

@@ -27,7 +27,7 @@ window.api.db.query(sql, params)   // SELECT → rows array
 - 关键字黑名单：`INSERT UPDATE DELETE DROP ALTER CREATE REPLACE TRUNCATE PRAGMA ATTACH DETACH
   VACUUM BEGIN COMMIT ROLLBACK SAVEPOINT RELEASE REINDEX ANALYZE`。
 
-## 3. 写通道（8 个业务域）
+## 3. 写通道（9 个业务域）
 
 参数一律是**单个对象**。
 
@@ -74,7 +74,11 @@ window.api.shipment.remove({ shipmentId })
 window.api.shipment.batchImport({ contractId, imports })
 ```
 
-> ⚠️ 没有 `setConfirmed` —— 发货的确认状态只由验收上传单驱动（见 §3.8）。
+`header` 字段：`recordDate`（必填）、`remark`（发货「备注」，2026-12-11 起取代原「发货单号」）、
+`deliveryDate`、`serviceEntryDate`。⚠️ 表单**不再写** `doc_no`；该列仅作历史遗留保留，
+由 v11 迁移把存量值复制进 `remark`（见 architecture.md §5.2）。
+
+> ⚠️ 没有 `setConfirmed` —— 发货的确认状态只由验收上传单驱动（见 §3.9）。
 
 ### 3.4 installation（与 shipment 同构，主键字段名是 `recordId`）
 
@@ -93,7 +97,7 @@ window.api.outsource.update({ orderId, header, items })
 window.api.outsource.remove({ orderId })
 ```
 
-> ⚠️ 没有 `setSettled` —— 外协的结算状态只由验收上传单驱动（见 §3.8）。
+> ⚠️ 没有 `setSettled` —— 外协的结算状态只由验收上传单驱动（见 §3.9）。
 
 ### 3.6 credential
 
@@ -116,7 +120,18 @@ window.api.attachment.listBySource({ sourceType, sourceId })
 
 `sourceType` 取值：`shipment` / `installation` / `outsource` / `credential_platform` / **`acceptance_upload`**。
 
-### 3.8 acceptanceUpload（验收上传单）
+### 3.8 express（发货运单 / 快递单号）
+
+```js
+window.api.express.create({ contractId, shipmentId, expressNo, carrier, remark, items })
+window.api.express.update({ id, expressNo, carrier, remark, items })
+window.api.express.remove({ id })
+window.api.express.openTracking({ id })   // 主进程查库 → 拼快递100查询页 → 复制电话后四位 → 开系统浏览器
+```
+
+入参明细与幂等规则见 §5.1。
+
+### 3.9 acceptanceUpload（验收上传单）
 
 一张上传单关联多条同类型记录，**并独家驱动这些记录的确认 / 结算状态**。
 
@@ -200,9 +215,9 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（p
 | `ipc/excel.js` | `excel:parseWorkbook` `excel:generateWorkbook` `excel:generateRequisition` `excel:generateOutsourceDetail` |
 | `ipc/word.js` | `word:generateConfirmation` `word:generateAcceptance` |
 | `ipc/contracts.js` | `contract:list` `contract:create` `contract:remove` `contract:recalcAmount` `contract:update` `contract:setStatus` `contractItem:create` `contractItem:update` `contractItem:remove` `contractItem:bulkDelete` `contractItem:bulkMarkSupplement` `contractItem:reorder` `contractItem:bulkImport` |
-| `ipc/shipments.js` | `shipment:create` `shipment:update` `shipment:remove` ``shipment:batchImport` |
+| `ipc/shipments.js` | `shipment:create` `shipment:update` `shipment:remove` `shipment:batchImport` |
 | `ipc/express.js` | `express:create` `express:update` `express:remove` `express:openTracking` |
-| `ipc/installations.js` | `installation:create` `installation:update` `installation:remove` ``installation:batchImport` |
+| `ipc/installations.js` | `installation:create` `installation:update` `installation:remove` `installation:batchImport` |
 | `ipc/outsource.js` | `outsource:create` `outsource:update` `outsource:remove` |
 | `ipc/credentials.js` | `credential:createPlatform` `credential:updatePlatform` `credential:removePlatform` `credential:removeAccount` `credential:bulkImport` |
 | `ipc/attachments.js` | `attachment:create` `attachment:remove` `attachment:removeByPath` `attachment:listBySource` |
@@ -227,7 +242,8 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（p
 
 ## 6. 入参校验工具
 
-`src/main/ipc/validate.js` 导出 19 个工具，每个 `ipcMain.handle` 都要在主进程过一遍：
+`src/main/ipc/validate.js` 导出 **17 项**（16 个校验工具 + `ValidationError`），
+每个 `ipcMain.handle` 都要在主进程过一遍：
 
 `ValidationError` · `requireInt` · `optionalInt` · `requireNumber` · `requireString` ·
 `optionalString` · `requireEnum` · `requireArray` · `requireIntArray` · `requireObject` ·

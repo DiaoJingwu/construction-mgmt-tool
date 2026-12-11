@@ -11,16 +11,46 @@
 ```bash
 npm test              # 全量单测（发版前必跑）
 npm run build         # 编译 main / preload / renderer
+npm run start         # 构建后启动 Electron
+npx electron .        # 开发启动（见下方说明，npm run dev 当前不可用）
 npm run pack          # 仅打 unpacked 目录 → release/win-unpacked/
 npm run dist          # NSIS 安装包 → release/智慧工地项目管理工具 Setup <version>.exe
 npm run dist:signed   # 签名版安装包 → release-signed/
 ```
+
+> ⚠️ **`npm run dev` 当前不可用**：脚本是 `cross-env NODE_ENV=development npm run start`，
+> 但仓库**没有安装 `cross-env`** → 报 `'cross-env' is not recognized`。
+> 开发启动用 `npx electron .`（根目录 `启动.bat` 同此）；它跑的是**已构建的 bundle**，
+> 改完代码必须先 `npm run build` 才生效。
+>
+> ⚠️ **在 `.worktrees/**` 工作树里跑测试**：仓库 `jest.config.js` 的 `testPathIgnorePatterns`
+> 含 `/\.worktrees/`，工作树里直接 `npm test` 会报 `No tests found`。用：
+>
+> ```bash
+> npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand
+> ```
+>
+> `--runInBand` 用于避开既有 scenario-11.3 的 jsdom 定时器竞态。
+> 工作树的 `node_modules` 应是指向主仓库的**目录联接**（junction），
+> 否则 `scenario-12.x` 会因找不到 `node_modules/sql.js/dist/sql-wasm.wasm` 而失败。
 
 - 当前版本：**1.2.0**（`package.json` → `version`；git tag 同步）。
 - 安装包约 **113 MB**（x64，NSIS）。
 - `electron` 与 `electron-builder` 在 **devDependencies**（electron-builder 26.x 的要求，运行期不需要它们）。
   ⚠️ **`electron-updater` 必须留在 `dependencies`** —— 它运行期要用，且是 webpack `externals` 条目
   （有动态 require 且会读自己的 package.json，不能被打进 bundle）。
+
+## 1.1 打包输出被占用时的绕行
+
+若 `release/win-unpacked` 下的 `app.asar` / `default_app.asar` 被系统进程占用
+（任务管理器里看不到对应应用进程，疑似安全软件 / 索引器持有句柄），删除与覆盖都会失败：
+
+```bash
+npx electron-builder --config.directories.output=release-temp
+# 再把 release-temp 里的产物搬回 release/
+```
+
+`release-*/` 已在 `.gitignore`，临时输出目录不会污染仓库。
 
 ## 2. NSIS 安装配置
 
@@ -115,6 +145,7 @@ electron-builder 会把 `Setup <version>.exe`、它的 `.blockmap` 和 `latest.y
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 安装时弹「Windows 已保护你的电脑」 | 包未签名 | 点「更多信息 → 仍要运行」；或改用签名包 |
+| 新装环境启动后缺表 / 报读不到 schema | **`src/main/init.sql` 没有被打进产物**（webpack 只打包 `dist/**/*`），新库走 `initDatabase()` 的 isNew 分支时找不到 DDL 文件 | 已知未修缺陷，见 architecture.md §7.1；在修复前可从源码目录手动把 `init.sql` 放到 `dist/main/` 后再打包 |
 | 升级后数据没了 | 从 v1.0.3 及更早版本升级，旧卸载器删了 `data/` | 找回备份；后续版本已修 |
 | 装在 `C:\Program Files\` 下启动即报错 | 安装目录只读，`data/` 写不进去 | 改装到用户目录 |
 | 自动更新一直不提示 | 仓库转私有 / 网络不通 / 版本号没变 | 查 `latest.yml` 是否可匿名访问 |
