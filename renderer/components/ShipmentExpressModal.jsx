@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import Modal from './ui/Modal';
+import Checkbox from './ui/Checkbox';
 
 /**
  * ShipmentExpressModal — 发货运单（快递单号）录入 / 编辑弹窗
@@ -11,7 +12,9 @@ import Modal from './ui/Modal';
  * UI 约定：
  *  - 快递公司用 chip 按钮组，**不用原生 select**（合同详情页内禁用原生 select）；
  *  - 弹窗只能通过页头 ✕ 关闭（蒙版点击不关闭）；
- *  - 勾选行才可编辑「本单号数量」，默认填「本次发货量 - 其他运单已占用」。
+ *  - 勾选行才可编辑「本单号数量」，默认填「本次发货量 - 其他运单已占用」；
+ *  - 关联货物的勾选框用项目统一的 ui/Checkbox（与「从合同清单选择」「导出到货确认单」
+ *    两个表格选择器一致）：带无障碍名称「选择该行」，尺寸与表格刻度一致。
  *
  * ⚠️ 外壳必须走 ui/Modal（astryx Dialog → 原生 <dialog>）：
  *   本弹窗是从「发货详情」弹窗里点「+ 添加运单」打开的，而发货详情已经是
@@ -165,10 +168,10 @@ export default function ShipmentExpressModal({
                   return (
                     <tr key={it.item_id}>
                       <td className="col-check">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={!!r.checked}
                           onChange={e => toggleRow(it.item_id, e.target.checked)}
+                          label="选择该行"
                         />
                       </td>
                       <td className="cell-ellipsis" title={it.name}>{it.name}</td>
