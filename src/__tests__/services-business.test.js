@@ -203,7 +203,7 @@ describe('services/shipments', () => {
     const it = await contractItems.create(c.id, item());
 
     const r = await shipments.create(c.id, {
-      recordDate: '2026-06-18', docNo: 'SH-001', customerConfirmed: false,
+      recordDate: '2026-06-18', remark: 'SH-001', customerConfirmed: false,
       deliveryDate: '', serviceEntryDate: '',
     }, [{ item_id: it.id, quantity: 4 }]);
 
@@ -217,18 +217,18 @@ describe('services/shipments', () => {
     const c = await contracts.create('项目A');
     const it = await contractItems.create(c.id, item());
     const s = await shipments.create(c.id, {
-      recordDate: '2026-06-18', docNo: '', customerConfirmed: false,
+      recordDate: '2026-06-18', remark: '', customerConfirmed: false,
     }, [{ item_id: it.id, quantity: 4 }]);
 
     await shipments.update(s.id, {
-      recordDate: '2026-06-19', docNo: 'SH-002', customerConfirmed: true,
+      recordDate: '2026-06-19', remark: 'SH-002', customerConfirmed: true,
     }, [{ item_id: it.id, quantity: 9 }]);
 
     const rows = query('SELECT * FROM shipment_items WHERE shipment_id = ?', [s.id]);
     expect(rows).toHaveLength(1);
     expect(rows[0].quantity).toBe(9);
     const head = query('SELECT * FROM shipments WHERE id = ?', [s.id])[0];
-    expect(head.doc_no).toBe('SH-002');
+    expect(head.remark).toBe('SH-002');
     // 确认状态只由验收上传单驱动 —— 即使表单带了 customerConfirmed: true 也不写
     expect(head.customer_confirmed).toBe(0);
   });
@@ -271,7 +271,7 @@ describe('services/shipments', () => {
     // 第二条明细的 item_id 不存在 → 外键约束失败
     await expect(
       shipments.create(c.id, {
-        recordDate: '2026-06-18', docNo: '', customerConfirmed: false,
+        recordDate: '2026-06-18', remark: '', customerConfirmed: false,
       }, [
         { item_id: it.id, quantity: 1 },
         { item_id: 999999, quantity: 1 },

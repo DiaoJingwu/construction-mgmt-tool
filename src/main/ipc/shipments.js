@@ -20,7 +20,7 @@ function validateShipmentHeader(h, name) {
   requireObject(h, name);
   return {
     recordDate: requireDateString(h.recordDate, `${name}.recordDate`),
-    docNo: optionalString(h.docNo, `${name}.docNo`, { max: 200 }),
+    remark: optionalString(h.remark, `${name}.remark`, { max: 1000 }),
     deliveryDate: optionalDateString(h.deliveryDate, `${name}.deliveryDate`),
     serviceEntryDate: optionalDateString(h.serviceEntryDate, `${name}.serviceEntryDate`),
   };

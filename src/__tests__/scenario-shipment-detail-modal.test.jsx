@@ -14,7 +14,7 @@ describe('Scenario: 发货详情模态框', () => {
     jest.clearAllMocks();
     window.api.db.query.mockImplementation(async (sql, params) => {
       if (sql.startsWith('SELECT * FROM shipments')) {
-        return [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }];
+        return [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }];
       }
       if (sql.includes('SUM(si.quantity) FROM shipment_items') && sql.includes('GROUP BY si.item_id')) {
         return [{ item_id: 1, total: 5 }];

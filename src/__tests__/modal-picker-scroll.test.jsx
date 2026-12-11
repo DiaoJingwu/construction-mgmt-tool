@@ -235,7 +235,7 @@ describe('安装记录 · 「引用发货记录」「从合同清单选择」弹
     { id: 1, contract_id: 1, record_date: '2026-02-20', customer_confirmed: 1, remark: '一期', created_at: '2026-02-20 10:00' },
   ];
   const mockShipments = [
-    { id: 7, contract_id: 1, record_date: '2026-01-15', doc_no: 'FH-001', customer_confirmed: 1, remark: '', created_at: '2026-01-15 10:00', item_count: 2 },
+    { id: 7, contract_id: 1, record_date: '2026-01-15', customer_confirmed: 1, remark: 'FH-001', created_at: '2026-01-15 10:00', item_count: 2 },
   ];
 
   beforeEach(() => {

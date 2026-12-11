@@ -73,7 +73,7 @@ async function seed() {
     quantity: 10, unit_price: 100, remark: '', is_supplement: 0, sort_order: 2,
   });
   const s = await shipments.create(cid,
-    { recordDate: '2026-12-08', docNo: 'SF-001' },
+    { recordDate: '2026-12-08', remark: 'SF-001' },
     [{ item_id: a.id, quantity: 5 }, { item_id: b.id, quantity: 5 }]
   );
   const e = await expressService.create(cid, s.id, 'SF1234567890', '顺丰', '', [

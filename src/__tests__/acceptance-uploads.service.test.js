@@ -41,10 +41,10 @@ afterEach(() => {
 });
 
 /** 造一条发货记录并挂一条明细。 */
-function makeShipment(date, docNo, qty) {
+function makeShipment(date, remark, qty) {
   const s = database.run(
-    'INSERT INTO shipments (contract_id, record_date, doc_no) VALUES (?, ?, ?)',
-    [contractId, date, docNo]
+    'INSERT INTO shipments (contract_id, record_date, remark) VALUES (?, ?, ?)',
+    [contractId, date, remark]
   );
   const sid = s.lastInsertRowid;
   if (qty) {
@@ -359,14 +359,14 @@ describe('既有 service · 状态字段归属', () => {
     expect(query('SELECT customer_confirmed FROM shipments WHERE id = ?', [s1])[0].customer_confirmed).toBe(1);
 
     // 表单不再带 customerConfirmed
-    await shipments.update(s1, { recordDate: '2026-12-02', docNo: 'A2' }, [
+    await shipments.update(s1, { recordDate: '2026-12-02', remark: 'A2' }, [
       { item_id: itemId, quantity: 1 },
     ]);
     expect(query('SELECT customer_confirmed FROM shipments WHERE id = ?', [s1])[0].customer_confirmed).toBe(1);
   });
 
   test('新建发货 / 安装记录一律从「未确认」开始', async () => {
-    const s = await shipments.create(contractId, { recordDate: '2026-12-01', docNo: 'N' }, [
+    const s = await shipments.create(contractId, { recordDate: '2026-12-01', remark: 'N' }, [
       { item_id: itemId, quantity: 1 },
     ]);
     expect(query('SELECT customer_confirmed FROM shipments WHERE id = ?', [s.id])[0].customer_confirmed).toBe(0);

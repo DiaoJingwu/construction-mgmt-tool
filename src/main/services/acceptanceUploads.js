@@ -57,7 +57,7 @@ const SUMMARY_SQL = {
 
 /** 候选记录 SQL：只列该合同该类型的记录（占用情况由 service 过滤）。 */
 const CANDIDATE_SQL = {
-  shipment: `SELECT s.id, s.record_date, s.doc_no, s.customer_confirmed,
+  shipment: `SELECT s.id, s.record_date, s.remark AS doc_no, s.customer_confirmed,
        (SELECT COUNT(*) FROM shipment_items si WHERE si.shipment_id = s.id) AS item_count
      FROM shipments s WHERE s.contract_id = ? ORDER BY s.record_date DESC, s.id DESC`,
   installation: `SELECT i.id, i.record_date, i.remark AS doc_no, i.customer_confirmed,

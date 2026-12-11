@@ -71,7 +71,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   // Form state
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
-  const [formDocNo, setFormDocNo] = useState('');
+  const [formRemark, setFormRemark] = useState('');
   const [formLines, setFormLines] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [formDeliveryDate, setFormDeliveryDate] = useState('');
@@ -266,7 +266,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     // ⚠️ header 不带 customerConfirmed —— 确认状态只由验收上传单驱动
     const header = {
       recordDate: formDate,
-      docNo: formDocNo,
+      remark: formRemark,
       deliveryDate: formDeliveryDate,
       serviceEntryDate: formServiceEntryDate,
     };
@@ -298,7 +298,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   const resetForm = () => {
     setFormDate(new Date().toISOString().slice(0, 10));
-    setFormDocNo('');
+    setFormRemark('');
     setFormLines([]);
     setEditingId(null);
     setFormDeliveryDate('');
@@ -313,7 +313,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
     // Pre-fill form state
     setFormDate(shipment.record_date);
-    setFormDocNo(shipment.doc_no || '');
+    setFormRemark(shipment.remark || '');
     setFormDeliveryDate(shipment.delivery_date || '');
     setFormServiceEntryDate(shipment.service_entry_date || '');
 
@@ -869,8 +869,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
               <input type="date" value={formDate} onChange={e => setFormDate(e.target.value)} />
             </div>
             <div className="form-group">
-              <label>发货单号</label>
-              <input value={formDocNo} onChange={e => setFormDocNo(e.target.value)} placeholder="可选" />
+              <label>备注</label>
+              <input value={formRemark} onChange={e => setFormRemark(e.target.value)} placeholder="可选" />
             </div>
           </div>
           <div className="form-row">
@@ -1097,7 +1097,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                       }} label="选择该行" />
                   </th>
                   <th>日期</th>
-                  <th>单号</th>
+                  <th>备注</th>
                   <th style={{ textAlign: 'right' }}>设备项数</th>
                   <th style={{ textAlign: 'right' }}>总件数</th>
                   <th>确认状态</th>
@@ -1110,7 +1110,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                       <Checkbox checked={!!confirmSelected[s.id]} disabled={s.effectiveCount === 0} onChange={e => setConfirmSelected(prev => ({ ...prev, [s.id]: e.target.checked }))} label="选择该行" />
                     </td>
                     <td>{s.record_date}</td>
-                    <td style={{ color: s.doc_no ? undefined : 'var(--color-text-muted)' }}>{s.doc_no || '-'}</td>
+                    <td style={{ color: s.remark ? undefined : 'var(--color-text-muted)' }}>{s.remark || '-'}</td>
                     <td style={{ textAlign: 'right' }}>{s.effectiveCount}</td>
                     <td style={{ textAlign: 'right' }}>{s.totalQty}</td>
                     <td>{s.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>

@@ -247,6 +247,18 @@ function runMigrations() {
 
     db.run('INSERT INTO db_version (version) VALUES (10)');
   }
+
+  if (currentVersion < 11) {
+    // 发货「单号」改名为「备注」：把存量 doc_no 复制进 remark。
+    // ⚠️ 幂等：只在 remark 为空且 doc_no 非空时写，重复执行不会覆盖已有备注；
+    //    doc_no 列保留不动（不再由表单写入，也不 DROP），历史数据不丢。
+    if (columnExists('shipments', 'remark')) {
+      db.run(`UPDATE shipments SET remark = doc_no
+              WHERE (remark IS NULL OR remark = '')
+                AND doc_no IS NOT NULL AND doc_no <> ''`);
+    }
+    db.run('INSERT INTO db_version (version) VALUES (11)');
+  }
 }
 
 function saveDb() {

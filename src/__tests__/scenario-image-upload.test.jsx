@@ -40,7 +40,7 @@ describe('Scenario: 图片上传与删除', () => {
 
   it('点击拖拽区触发文件选择并插入 attachments', async () => {
     setupMocks(
-      [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }],
+      [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }],
       { 1: [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }] }
     );
     window.api.file.selectFiles.mockResolvedValueOnce(['C:\\fake\\img1.png']);
@@ -63,7 +63,7 @@ describe('Scenario: 图片上传与删除', () => {
 
   it('拖拽图片到 drop zone 调用 onUploadImages 并过滤非图片', async () => {
     setupMocks(
-      [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }],
+      [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }],
       { 1: [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }] }
     );
     window.alert = jest.fn();
@@ -88,7 +88,7 @@ describe('Scenario: 图片上传与删除', () => {
 
   it('拖拽多张图片逐张处理（任一失败不影响其他）', async () => {
     setupMocks(
-      [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }],
+      [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }],
       { 1: [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }] }
     );
     window.api.file.saveFile
@@ -125,11 +125,11 @@ describe('Scenario: 图片上传与删除', () => {
   it('点击缩略图删除按钮从 state 和 DB 删除', async () => {
     const imageAtt = { id: 50, file_type: 'image', file_path: '/p/img.png', original_name: 'img.png', source_id: 1 };
     setupMocks(
-      [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }],
+      [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }],
       { 1: [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }] }
     );
     window.api.db.query.mockImplementation(async (sql, params) => {
-      if (sql.startsWith('SELECT * FROM shipments')) return [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }];
+      if (sql.startsWith('SELECT * FROM shipments')) return [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }];
       if (sql.includes('SELECT si.*, ci.name')) {
         const sid = params?.[0];
         if (sid === 1) return [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }];

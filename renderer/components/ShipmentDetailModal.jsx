@@ -69,7 +69,7 @@ export default function ShipmentDetailModal({
 
   const title =
     `发货详情 · ${shipment.record_date}` +
-    (shipment.doc_no ? ` · ${shipment.doc_no}` : '') +
+    (shipment.remark ? ` · ${shipment.remark}` : '') +
     (shipment.delivery_date ? ` · 到货 ${shipment.delivery_date}` : '') +
     (shipment.service_entry_date ? ` · 进场 ${shipment.service_entry_date}` : '');
 
