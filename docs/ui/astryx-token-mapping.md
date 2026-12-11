@@ -5,6 +5,21 @@
 > 依赖版本：`@astryxdesign/core@0.7.22`、`@astryxdesign/theme-neutral@0.7.22`、`@stylexjs/stylex@0.19.x`
 >
 > 本轮**不做暗色模式**，下表只记录浅色取值。
+>
+> **接入状态（2026-12-11）**：astryx 改造分批推进——**批次 1–4 保留**；**批次 5「视觉接管」已撤销**
+> （`git revert --no-ff -m 1`，撤销提交 `c826a99`）；**批次 6「报表表格区域自适应」完整保留**
+> （`.matrix-wrap` 限高 `calc(100vh - var(--space-6) * 7)`）。
+>
+> 批次 5 撤销的**具体内容**：`global.css` 里 `.btn` / `.modal-close` / `.tag` 三段
+> `@layer project` 降层包裹（恢复为未分层），以及 `astryx-theme.css` 末尾 75 行徽标色板 /
+> 危险按钮 / 关闭按钮字形桥接。因此 `astryx-theme.css` 相对 `d1092c4` **零差异**。
+>
+> **仍生效的部分**：`base-layer.css` 的 `@layer project` 全局基线（批次 1–4 引入，未被撤销）、
+> `layers.css` 的层序声明、`astryx-theme.css` 的令牌桥接与弹窗外壳适配、`renderer/components/ui/`
+> 下的 9 个组件封装（Button / Badge / Checkbox / EmptyState / IconButton / Modal / Selector / TextField / AppTheme）。
+>
+> 换言之：**astryx 组件封装在用，但项目的全局视觉没有被 astryx 接管**——
+> 改样式前先确认目标选择器当前到底在不在 `@layer project` 里。
 
 ## 1. 接入结构
 

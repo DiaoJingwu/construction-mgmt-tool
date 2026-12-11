@@ -12,7 +12,8 @@
 | 调接口、扩功能 | [api-reference.md](api-reference.md) | 开发者 |
 | 出包、签名、发版 | [release-and-distribution.md](release-and-distribution.md) | 运维 / 发版人 |
 | 人工验收、查功能边界 | [测试场景与成功标准.md](测试场景与成功标准.md) | 测试 / QA |
-| 了解 R1 安全重构的来龙去脉 | [重构说明-R1安全重构.md](重构说明-R1安全重构.md) | 开发者 / 审计 |
+| 查 astryx 令牌映射与接入现状 | [ui/astryx-token-mapping.md](ui/astryx-token-mapping.md) | 开发者 |
+| 了解 R1 安全重构的来龙去脉 | [重构说明-R1安全重构.md](重构说明-R1安全重构.md) | 开发者 / 审计（**历史过程记录**，数量以 [../README.md](../README.md) 为准） |
 
 ## 文档分工
 
@@ -26,6 +27,7 @@
 | 文档 | 说明 |
 |---|---|
 | [FINAL-SUMMARY-REPORT.md](FINAL-SUMMARY-REPORT.md) | 2026-06-22 的测试与修复总结**快照**，数字已过时 |
+| [重构说明-R1安全重构.md](重构说明-R1安全重构.md) | 2026-12-04 R1 安全重构的**过程记录**，其中的数量为当时值 |
 | [fix-reports/](fix-reports/) | 2026-06 那批 7 个 bug（A–G）的根因与修复记录 |
 | [superpowers/specs/](superpowers/specs/)、[superpowers/plans/](superpowers/plans/) | 各特性的设计文档与实施计划 |
 
@@ -39,4 +41,6 @@
 - 文档统一用 **UTF-8 无 BOM**、**CRLF** 换行（仓库 `core.autocrlf=true`）。
 - 唯一的例外：`build/installer.nsh` **必须带 BOM**（NSIS 要求，见
   [release-and-distribution.md §2.1](release-and-distribution.md)）。
-- 相对时间（今天 / 昨天 / 最近）不要写进文档，用**绝对日期**。
+- 文档一律写**绝对日期**（如 `2026-12-11`），不用相对时间表述。
+- 文档里的**测试基线**（套件数 / 用例数）以 [../README.md](../README.md) 与 [../CLAUDE.md](../CLAUDE.md) 为准，
+  其余文档只做指针，不重复抄写数字；核对方式见 CLAUDE.md「Commands → 工作树跑测试」。
