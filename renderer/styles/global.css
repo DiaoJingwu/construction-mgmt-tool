@@ -392,10 +392,6 @@ body {
 /* ==========================================================================
    按钮
    ========================================================================== */
-
-/* ↓ @layer project：让 astryx 的组件皮肤上位（层序见 styles/layers.css） */
-/*   按钮（astryx Button 接管） —— 不降层的话，本项目的未分层规则会整体压过 astryx */
-@layer project {
 .btn {
   display: inline-flex;
   align-items: center;
@@ -480,8 +476,6 @@ body {
   cursor: not-allowed;
   pointer-events: none;
 }
-}
-
 
 /* ==========================================================================
    卡片
@@ -897,10 +891,6 @@ tbody tr:last-child td {
 }
 
 /* 关闭按钮：图标按钮，给足点击区 */
-
-/* ↓ @layer project：让 astryx 的组件皮肤上位（层序见 styles/layers.css） */
-/*   弹窗关闭按钮（astryx Button 接管） —— 不降层的话，本项目的未分层规则会整体压过 astryx */
-@layer project {
 .modal-close {
   display: inline-flex;
   align-items: center;
@@ -922,8 +912,6 @@ tbody tr:last-child td {
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
-}
-
 
 /* ==========================================================================
    表单
@@ -1031,10 +1019,6 @@ tbody tr:last-child td {
 /* ==========================================================================
    标签 / 徽标
    ========================================================================== */
-
-/* ↓ @layer project：让 astryx 的组件皮肤上位（层序见 styles/layers.css） */
-/*   徽标（astryx Badge 接管） —— 不降层的话，本项目的未分层规则会整体压过 astryx */
-@layer project {
 .tag {
   display: inline-flex;
   align-items: center;
@@ -1071,8 +1055,6 @@ tbody tr:last-child td {
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
-}
-
 
 /* ==========================================================================
    筛选标记（上传视图：仅待确认 / 仅未结算）
@@ -1572,10 +1554,6 @@ tbody tr:last-child td {
   font-weight: 600;
   font-size: var(--text-md);
 }
-
-/* ↓ @layer project：让 astryx 的组件皮肤上位（层序见 styles/layers.css） */
-/*   账号数量徽标（astryx Badge 接管） —— 不降层的话，本项目的未分层规则会整体压过 astryx */
-@layer project {
 .tag-accounts {
   display: inline-flex;
   align-items: center;
@@ -1588,8 +1566,6 @@ tbody tr:last-child td {
   margin-left: var(--space-1);
   vertical-align: middle;
 }
-}
-
 .credential-url {
   color: var(--color-primary);
   font-size: var(--text-sm);
@@ -1634,10 +1610,6 @@ tbody tr:last-child td {
   font-size: var(--text-md);
   user-select: none;
 }
-
-/* ↓ @layer project：让 astryx 的组件皮肤上位（层序见 styles/layers.css） */
-/*   复制按钮（astryx IconButton 接管） —— 不降层的话，本项目的未分层规则会整体压过 astryx */
-@layer project {
 .copy-btn {
   opacity: 0;
   background: none;
@@ -1662,8 +1634,6 @@ tbody tr:last-child td {
   color: var(--color-primary);
   background: var(--color-primary-soft);
 }
-}
-
 
 /* 备注 */
 .remark-cell {
@@ -1698,10 +1668,6 @@ tbody tr:last-child td {
   display: flex;
   gap: var(--space-1);
 }
-
-/* ↓ @layer project：让 astryx 的组件皮肤上位（层序见 styles/layers.css） */
-/*   表格行内操作按钮（astryx IconButton 接管） —— 不降层的话，本项目的未分层规则会整体压过 astryx */
-@layer project {
 .table-actions .action-btn {
   display: inline-flex;
   align-items: center;
@@ -1726,8 +1692,6 @@ tbody tr:last-child td {
   background: var(--color-danger-soft);
   color: var(--color-danger);
 }
-}
-
 
 /* 账号弹窗 */
 .credential-modal {
@@ -2571,17 +2535,11 @@ tbody tr:last-child td {
 }
 
 /* 图标按钮（编辑 / 删除运单） */
-
-/* ↓ @layer project：让 astryx 的组件皮肤上位（层序见 styles/layers.css） */
-/*   仅图标按钮尺寸（astryx Button 接管） —— 不降层的话，本项目的未分层规则会整体压过 astryx */
-@layer project {
 .btn-icon-only {
   padding: 0;
   width: 26px;
   min-width: 26px;
 }
-}
-
 
 /* 卡片上的运单摘要行 */
 .card-express-line {

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import AttachmentImage from './AttachmentImage';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
-import Badge from './ui/Badge';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -144,7 +143,7 @@ export default function OutsourceDetailModal({
               {items.map(it => (
                 <tr key={it.id}>
                   <td>
-                    <Badge variant="gray" label={it.category} />
+                    <span className="tag tag-gray">{it.category}</span>
                   </td>
                   <td className="cell-ellipsis" title={it.name}>{it.name}</td>
                   <td className="col-right num">{it.quantity}</td>

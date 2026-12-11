@@ -64,10 +64,7 @@ describe('场景 3.2 - 新增清单项必填校验（留空设备名称）', () 
     expect(nameInput.value).toBe('');
 
     // 找到保存按钮
-    // （按钮换壳成 astryx Button 后，可见文字落在组件内部的文字 span 上，
-    //   getByText 取到的是那个 span —— 不是可以 disabled 的按钮元素；
-    //   改用 getByRole 按无障碍名取按钮本体，disabled 语义断言完全不变）
-    const saveButton = screen.getByRole('button', { name: '保存' });
+    const saveButton = screen.getByText('保存');
 
     // 验证：保存按钮被禁用
     expect(saveButton).toBeDisabled();
@@ -94,7 +91,7 @@ describe('场景 3.2 - 新增清单项必填校验（留空设备名称）', () 
     // 输入纯空格
     fireEvent.change(nameInput, { target: { value: '   ' } });
 
-    const saveButton = screen.getByRole('button', { name: '保存' });
+    const saveButton = screen.getByText('保存');
     // trim 后为空，保存按钮应置灰
     expect(saveButton).toBeDisabled();
 
@@ -151,7 +148,7 @@ describe('场景 3.2b - 名称非空 + 数量 0 + 单价 0 → 保存成功', ()
     expect(numberInputs.length).toBeGreaterThanOrEqual(2);
 
     // 保存按钮可点（启用）
-    const saveButton = screen.getByRole('button', { name: '保存' });
+    const saveButton = screen.getByText('保存');
     expect(saveButton).not.toBeDisabled();
 
     // 点击保存

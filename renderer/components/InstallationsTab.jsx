@@ -7,7 +7,6 @@ import { IconAlert, IconInfo, IconSearch } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
-import Badge from './ui/Badge';
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
@@ -838,7 +837,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                     <td style={{ color: r.remark ? undefined : 'var(--color-text-muted)' }}>{r.remark || '-'}</td>
                     <td style={{ textAlign: 'right' }}>{r.effectiveCount}</td>
                     <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
-                    <td>{r.customer_confirmed ? <Badge variant="green" label="已确认" /> : <Badge variant="yellow" label="待确认" />}</td>
+                    <td>{r.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
                   </tr>
                 ))}
               </tbody>

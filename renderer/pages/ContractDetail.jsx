@@ -433,7 +433,7 @@ export default function ContractDetail() {
       <div className="page-content">
         <div className="card card-danger mt-8">
           <p className="card-error-text">{error}</p>
-          <Button variant="primary" className="mt-8" onClick={loadData}>重试</Button>
+          <button className="btn btn-primary mt-8" onClick={loadData}>重试</button>
         </div>
       </div>
     );
@@ -687,7 +687,7 @@ export default function ContractDetail() {
         <div className="modal-content" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{title}</span>
-            <Button variant="ghost" size="sm" className="modal-close" label="✕" onClick={() => setShowItemModal(false)}>✕</Button>
+            <button className="modal-close" onClick={() => setShowItemModal(false)}>✕</button>
           </div>
           <div className="modal-body">
           <div className="form-row">
@@ -754,8 +754,8 @@ export default function ContractDetail() {
             />
           </div>
           <div className="form-actions">
-            <Button onClick={() => setShowItemModal(false)}>取消</Button>
-            <Button variant="primary" onClick={handleSaveItem} disabled={!itemForm.name.trim()}>保存</Button>
+            <button className="btn" onClick={() => setShowItemModal(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleSaveItem} disabled={!itemForm.name.trim()}>保存</button>
           </div>
           </div>
         </div>
@@ -804,18 +804,18 @@ export default function ContractDetail() {
         <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>批量更改标记 — 合同外 → 增补</span>
-            <Button variant="ghost" size="sm" className="modal-close" label="✕" onClick={() => setShowBatchMarkerModal(false)}>✕</Button>
+            <button className="modal-close" onClick={() => setShowBatchMarkerModal(false)}>✕</button>
           </div>
           <div className="modal-body">
           <table className="mini-table">
             <thead>
               <tr>
                 <th className="col-check">
-                  <Checkbox
+                  <input type="checkbox"
+                    ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
                     checked={allChecked}
-                    indeterminate={someChecked && !allChecked}
                     onChange={handleToggleAll}
-                  />
+                    style={{ width: 'auto' }} />
                 </th>
                 <th>设备名称</th>
                 <th>规格</th>
@@ -826,10 +826,9 @@ export default function ContractDetail() {
               {outsideItems.map(item => (
                 <tr key={item.id}>
                   <td className="col-check">
-                    <Checkbox
-                      checked={!!batchMarkerSelected[item.id]}
-                      onChange={e => setBatchMarkerSelected(prev => ({ ...prev, [item.id]: e.target.checked }))}
-                    />
+                    <input type="checkbox" checked={!!batchMarkerSelected[item.id]}
+                      style={{ width: 'auto' }}
+                      onChange={e => setBatchMarkerSelected(prev => ({ ...prev, [item.id]: e.target.checked }))} />
                   </td>
                   <td>{item.name}</td>
                   <td className="cell-muted">{item.spec}</td>
@@ -844,8 +843,8 @@ export default function ContractDetail() {
           </div>
           </div>
           <div className="modal-footer">
-            <Button onClick={() => setShowBatchMarkerModal(false)}>取消</Button>
-            <Button variant="primary" onClick={handleBatchConfirm} disabled={selectedCount === 0}>确定</Button>
+            <button className="btn" onClick={() => setShowBatchMarkerModal(false)}>取消</button>
+            <button className="btn btn-primary" onClick={handleBatchConfirm} disabled={selectedCount === 0}>确定</button>
           </div>
         </div>
       </div>

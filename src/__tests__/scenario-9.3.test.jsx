@@ -130,8 +130,7 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     fireEvent.change(numberInputs[0], { target: { value: '99' } });
 
     expect(screen.queryByText('超出!')).toBeNull();
-    // 换壳成 astryx Button 后按无障碍名取按钮本体（原来取到的是内部文字 span，断言空转）
-    expect(screen.getByRole('button', { name: '保存' })).not.toBeDisabled();
+    expect(screen.getByText('保存')).not.toBeDisabled();
   });
 
   test('边界对照：安装数量 101 > 已发货 100，应显示「超出!」', async () => {

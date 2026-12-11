@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { IconSearch, IconPlus, IconPencil, IconTrash, IconCopy, IconPaperclip, IconDownload, IconUpload, IconChevronRight, IconNote, IconFileText } from './Icons';
 import Button from './ui/Button';
-import Badge from './ui/Badge';
 import IconButton from './ui/IconButton';
 import EmptyState from './ui/EmptyState';
 import Modal from './ui/Modal';
@@ -357,7 +356,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
         <div className="modal-content credential-modal" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <h3>{editingPlatform ? '编辑平台' : '新增平台'}</h3>
-            <Button variant="ghost" size="sm" className="modal-close" label="✕" onClick={() => { setShowModal(false); resetForm(); }}>✕</Button>
+            <button className="modal-close" onClick={() => { setShowModal(false); resetForm(); }}>✕</button>
           </div>
           <div className="modal-body">
             <div className="form-group">
@@ -395,9 +394,9 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
             <div className="form-group">
               <label>附件</label>
               <div className="attachment-list">
-                <Button size="sm" label="上传文件" onClick={handleUploadAttachment}>
+                <button type="button" className="btn btn-sm" onClick={handleUploadAttachment}>
                   <span className="icon icon-sm"><IconPaperclip /></span>上传文件
-                </Button>
+                </button>
                 {allDisplayAttachments.map((att, idx) => {
                   const isNew = idx >= formAttachments.length;
                   const fileId = isNew ? `new-${idx - formAttachments.length}` : att.id;
@@ -424,9 +423,9 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
             <div className="form-group">
               <div className="form-label-row">
                 <label className="form-label-plain">账号列表</label>
-                <Button size="sm" variant="primary" label="添加账号" onClick={addAccountRow}>
+                <button type="button" className="btn btn-sm btn-primary" onClick={addAccountRow}>
                   <span className="icon icon-sm"><IconPlus /></span>添加账号
-                </Button>
+                </button>
               </div>
               {formAccounts.length === 0 ? (
                 <p className="empty-inline">暂无账号，点击"添加账号"</p>
@@ -469,8 +468,8 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
             </div>
           </div>
           <div className="modal-footer">
-            <Button onClick={() => { setShowModal(false); resetForm(); }}>取消</Button>
-            <Button variant="primary" onClick={handleSave}>保存</Button>
+            <button className="btn" onClick={() => { setShowModal(false); resetForm(); }}>取消</button>
+            <button className="btn btn-primary" onClick={handleSave}>保存</button>
           </div>
         </div>
       </div>
@@ -605,7 +604,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
                           <IconChevronRight size={12} />
                         </span>
                         <span className="platform-name">{p.name}</span>
-                        <Badge variant="blue" className="tag-accounts" label={`${accs.length} 个账号`} />
+                        <span className="tag tag-accounts">{accs.length} 个账号</span>
                       </td>
                       <td>
                         {p.url ? (

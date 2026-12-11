@@ -1,6 +1,5 @@
 import React from 'react';
 import { IconToolbox, IconWrench, IconNote } from './Icons';
-import Badge from './ui/Badge';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -47,9 +46,9 @@ export default function OutsourceCard({ order, summary, onClick }) {
         </div>
         <div>
           {settled ? (
-            <Badge variant="green" label="已结算" />
+            <span className="tag tag-green">已结算</span>
           ) : (
-            <Badge variant="yellow" label="未结算" />
+            <span className="tag tag-yellow">未结算</span>
           )}
         </div>
       </div>

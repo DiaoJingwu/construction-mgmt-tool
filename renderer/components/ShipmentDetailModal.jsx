@@ -4,7 +4,6 @@ import { IconPencil, IconTrash } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import IconButton from './ui/IconButton';
-import Badge from './ui/Badge';
 
 export default function ShipmentDetailModal({
   shipment,
@@ -128,8 +127,8 @@ export default function ShipmentDetailModal({
               <div className="express-row" key={ex.id}>
                 <span className="express-no">{ex.express_no}</span>
                 {ex.carrier
-                  ? <Badge variant="blue" label={ex.carrier} />
-                  : <Badge variant="gray" label="自动识别" />}
+                  ? <span className="tag tag-blue">{ex.carrier}</span>
+                  : <span className="tag tag-gray">自动识别</span>}
                 <span className="express-goods" title={ex.goodsSummary}>
                   {ex.goodsSummary || '未关联货物'}
                 </span>

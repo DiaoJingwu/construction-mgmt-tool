@@ -1,6 +1,5 @@
 import React from 'react';
 import { Dialog } from '@astryxdesign/core/Dialog';
-import Button from './Button';
 
 /**
  * Modal — 项目弹窗容器（基于 astryx 官方 Dialog）
@@ -56,7 +55,7 @@ export default function Modal({
       <div className={contentClass}>
         <div className="modal-header">
           <span>{title}</span>
-          <Button variant="ghost" size="sm" className="modal-close" label="✕" onClick={onClose}>✕</Button>
+          <button className="modal-close" onClick={onClose}>✕</button>
         </div>
         {body}
         {footer}

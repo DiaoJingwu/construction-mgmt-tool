@@ -146,20 +146,18 @@ describe('场景 2.8 - 最近动态列表', () => {
     await screen.findByText('最近动态');
 
     // 验证至少一个「发货」tag 拥有 tag-green 类
-    // （徽标换壳成 astryx Badge 后：类名挂在外层包装元素上，可见文字落在内层文字 span，
-    //   因此改为沿 DOM 向上找带 tag-green 的祖先 —— 断言的语义「这枚徽标属于 tag-green 这一类」不变）
     const shipmentTags = screen.getAllByText('发货');
-    const hasGreen = shipmentTags.some((el) => el.closest('.tag-green'));
+    const hasGreen = shipmentTags.some((el) => el.className.includes('tag-green'));
     expect(hasGreen).toBe(true);
 
     // 验证至少一个「安装」tag 拥有 tag-orange 类
     const installTags = screen.getAllByText('安装');
-    const hasOrange = installTags.some((el) => el.closest('.tag-orange'));
+    const hasOrange = installTags.some((el) => el.className.includes('tag-orange'));
     expect(hasOrange).toBe(true);
 
     // 验证至少一个「外协」tag 拥有 tag-gray 类
     const outsourceTags = screen.getAllByText('外协');
-    const hasGray = outsourceTags.some((el) => el.closest('.tag-gray'));
+    const hasGray = outsourceTags.some((el) => el.className.includes('tag-gray'));
     expect(hasGray).toBe(true);
   });
 
@@ -174,9 +172,9 @@ describe('场景 2.8 - 最近动态列表', () => {
     const installTag = screen.getAllByText('安装')[0];
     const outsourceTag = screen.getAllByText('外协')[0];
 
-    expect(shipmentTag.closest('.tag-green')).toBeTruthy();
-    expect(installTag.closest('.tag-orange')).toBeTruthy();
-    expect(outsourceTag.closest('.tag-gray')).toBeTruthy();
+    expect(shipmentTag.className).toContain('tag-green');
+    expect(installTag.className).toContain('tag-orange');
+    expect(outsourceTag.className).toContain('tag-gray');
   });
 
   test('日期与单号显示正确（最近动态中包含最新一条 SH-NEWEST-001）', async () => {
