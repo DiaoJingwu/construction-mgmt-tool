@@ -32,7 +32,7 @@ describe('渲染层 · 发货运单（快递单号）', () => {
           item_id: 2, express_qty: 1, name: '混凝土输送泵', spec: 'HBT60',
         },
       ],
-      shipments = [{ id: 1, record_date: '2026-12-08', doc_no: 'SF-2026-1208', customer_confirmed: 0 }],
+      shipments = [{ id: 1, record_date: '2026-12-08', remark: 'SF-2026-1208', customer_confirmed: 0 }],
     } = opts;
 
     window.api.db.query.mockImplementation(async (sql) => {

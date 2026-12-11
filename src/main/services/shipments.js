@@ -17,16 +17,16 @@ const { assertContractWritable, assertEntityWritable } = require('./contractGuar
  *    （见 services/acceptanceUploads.js）。
  *
  * @param {number} contractId
- * @param {object} header { recordDate, docNo, deliveryDate, serviceEntryDate }
+ * @param {object} header { recordDate, remark, deliveryDate, serviceEntryDate }
  * @param {Array<{item_id:number, quantity:number}>} items
  */
 async function create(contractId, header, items) {
   await assertContractWritable(contractId);
   return transaction(async () => {
     const result = await runInTransaction(
-      `INSERT INTO shipments (contract_id, record_date, doc_no, customer_confirmed, delivery_date, service_entry_date)
+      `INSERT INTO shipments (contract_id, record_date, remark, customer_confirmed, delivery_date, service_entry_date)
        VALUES (?, ?, ?, 0, ?, ?)`,
-      [contractId, header.recordDate, header.docNo || '',
+      [contractId, header.recordDate, header.remark || '',
        header.deliveryDate || null, header.serviceEntryDate || null]
     );
     const shipmentId = result.lastInsertRowid;
@@ -51,10 +51,10 @@ async function update(shipmentId, header, items) {
   await assertEntityWritable('shipment', shipmentId);
   return transaction(async () => {
     await runInTransaction(
-      `UPDATE shipments SET record_date = ?, doc_no = ?,
+      `UPDATE shipments SET record_date = ?, remark = ?,
        delivery_date = ?, service_entry_date = ?,
        updated_at = datetime('now','localtime') WHERE id = ?`,
-      [header.recordDate, header.docNo || '',
+      [header.recordDate, header.remark || '',
        header.deliveryDate || null, header.serviceEntryDate || null, shipmentId]
     );
 

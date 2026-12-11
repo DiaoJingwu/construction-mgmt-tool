@@ -46,8 +46,8 @@ const mockItems = [
 
 // 1 张发货单，含有 2 个子项（item_id=1 qty=5、item_id=2 qty=10）
 const mockShipment1 = {
-  id: 100, contract_id: 1, record_date: '2026-06-15', doc_no: 'FH-001',
-  customer_confirmed: 1, remark: '', created_at: '2026-06-15 10:00',
+  id: 100, contract_id: 1, record_date: '2026-06-15', remark: 'FH-001',
+  customer_confirmed: 1, created_at: '2026-06-15 10:00',
 };
 
 const mockShipmentItems1 = [

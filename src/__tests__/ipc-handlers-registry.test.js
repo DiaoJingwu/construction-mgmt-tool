@@ -137,6 +137,24 @@ describe('R9 · IPC handler 注册表', () => {
       expect(() => invoke('shipment:create', { contractId: 1, header: {}, items: [] })).toThrow(/recordDate/);
     });
 
+    test('shipment:create header.remark 非字符串 → 拒绝（发货「备注」字段入参校验）', () => {
+      expect(() => invoke('shipment:create', {
+        contractId: 1, header: { recordDate: '2026-12-01', remark: 123 }, items: [],
+      })).toThrow(/remark/);
+    });
+
+    test('shipment:create header.remark 超长（>1000）→ 拒绝', () => {
+      expect(() => invoke('shipment:create', {
+        contractId: 1, header: { recordDate: '2026-12-01', remark: 'x'.repeat(1001) }, items: [],
+      })).toThrow(/remark/);
+    });
+
+    test('shipment:update header.remark 非字符串 → 拒绝', () => {
+      expect(() => invoke('shipment:update', {
+        shipmentId: 1, header: { recordDate: '2026-12-01', remark: {} }, items: [],
+      })).toThrow(/remark/);
+    });
+
     test('express:create 缺 expressNo → 拒绝', () => {
       expect(() => invoke('express:create', {
         contractId: 1, shipmentId: 1, items: [{ item_id: 1, quantity: 1 }],

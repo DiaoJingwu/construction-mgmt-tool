@@ -36,7 +36,7 @@ describe('Migration v9 — 验收上传单', () => {
     simulateV8();
     runMigrations();
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(10);
+    expect(versions[0].max_ver).toBe(11);
   });
 
   test('老 PDF 确认附件被收编为历史上传单，附件行改指向新单', () => {

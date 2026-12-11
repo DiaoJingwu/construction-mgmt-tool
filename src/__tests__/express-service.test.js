@@ -46,7 +46,7 @@ beforeEach(async () => {
     quantity: 10, unit_price: 100, remark: '', is_supplement: 0, sort_order: 2,
   })).id;
   const s = await shipments.create(contractId,
-    { recordDate: '2026-12-08', docNo: 'SF-001' },
+    { recordDate: '2026-12-08', remark: 'SF-001' },
     [{ item_id: itemA, quantity: 4 }, { item_id: itemB, quantity: 2 }]
   );
   shipmentId = s.id;
@@ -168,7 +168,7 @@ describe('services/express', () => {
     ]);
     // 把 itemA 从发货单明细里去掉（编辑发货单会删旧建新地重建 shipment_items）
     await shipments.update(shipmentId,
-      { recordDate: '2026-12-08', docNo: 'SF-001' },
+      { recordDate: '2026-12-08', remark: 'SF-001' },
       [{ item_id: itemB, quantity: 2 }]
     );
     // itemA 的关联被清掉，itemB 的关联保留 → 运单仍在
@@ -181,7 +181,7 @@ describe('services/express', () => {
   test('运单覆盖的货物被全部移出 → 空运单一并删除', async () => {
     const r = await expressService.create(contractId, shipmentId, 'SF443', '', '', [{ item_id: itemA, quantity: 1 }]);
     await shipments.update(shipmentId,
-      { recordDate: '2026-12-08', docNo: 'SF-001' },
+      { recordDate: '2026-12-08', remark: 'SF-001' },
       [{ item_id: itemB, quantity: 2 }]
     );
     expect(query('SELECT * FROM shipment_express_items WHERE express_id = ?', [r.id])).toHaveLength(0);
@@ -192,7 +192,7 @@ describe('services/express', () => {
   test('发货单移除该货物后再删清单项 → 不残留悬空关联', async () => {
     const r = await expressService.create(contractId, shipmentId, 'SF442', '', '', [{ item_id: itemA, quantity: 1 }]);
     await shipments.update(shipmentId,
-      { recordDate: '2026-12-08', docNo: 'SF-001' },
+      { recordDate: '2026-12-08', remark: 'SF-001' },
       [{ item_id: itemB, quantity: 2 }]
     );
     await contractItems.remove(itemA, contractId, { is_supplement: 0, sort_order: 1 });

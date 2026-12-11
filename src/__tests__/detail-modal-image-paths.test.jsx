@@ -66,7 +66,7 @@ describe('detail modal thumbnails resolve attachment paths via readFile', () => 
     render(
       <ShipmentDetailModal
         {...commonProps}
-        shipment={{ id: 3, record_date: '2026-08-02', doc_no: 'SH-001', customer_confirmed: 0 }}
+        shipment={{ id: 3, record_date: '2026-08-02', remark: 'SH-001', customer_confirmed: 0 }}
       />
     );
 

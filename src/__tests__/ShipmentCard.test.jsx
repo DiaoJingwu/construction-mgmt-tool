@@ -9,7 +9,7 @@ describe('ShipmentCard', () => {
   const baseShipment = {
     id: 1,
     record_date: '2026-06-20',
-    doc_no: 'SH-001',
+    remark: 'SH-001',
     customer_confirmed: 0,
   };
 

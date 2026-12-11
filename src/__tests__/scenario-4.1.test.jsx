@@ -127,8 +127,8 @@ describe('场景 4.1 进入发货 Tab', () => {
       if (sql.includes('SELECT * FROM contract_items')) return mockItems;
       if (sql.includes('SELECT * FROM shipments WHERE')) {
         return [
-          { id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: 'FH-001', customer_confirmed: 1, created_at: '2026-01-15 10:00' },
-          { id: 2, contract_id: 1, record_date: '2026-03-15', doc_no: 'FH-002', customer_confirmed: 0, created_at: '2026-03-15 14:00' },
+          { id: 1, contract_id: 1, record_date: '2026-01-15', remark: 'FH-001', customer_confirmed: 1, created_at: '2026-01-15 10:00' },
+          { id: 2, contract_id: 1, record_date: '2026-03-15', remark: 'FH-002', customer_confirmed: 0, created_at: '2026-03-15 14:00' },
         ];
       }
       if (sql.includes('shipment_items si JOIN')) {

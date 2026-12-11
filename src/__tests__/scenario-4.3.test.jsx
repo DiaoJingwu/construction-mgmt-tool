@@ -144,7 +144,7 @@ function setupDefaultMocks() {
         id: lastShipmentId,
         contract_id: params[0],
         record_date: params[1],
-        doc_no: params[2],
+        remark: params[2],
         // 新建记录恒为未确认（确认状态只由验收上传单驱动，SQL 里写死 0）
         customer_confirmed: 0,
         created_at: new Date().toISOString(),
@@ -287,7 +287,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     // 13) 验证 DB 中存在该发货单，且 customer_confirmed=0（状态由验收上传单写）
     expect(mockShipments.length).toBe(1);
     expect(mockShipments[0].record_date).toBe('2026-06-18');
-    expect(mockShipments[0].doc_no).toBe('FH-001');
+    expect(mockShipments[0].remark).toBe('FH-001');
     expect(mockShipments[0].customer_confirmed).toBe(0);
 
     // 14) 验证 shipment_items 写入了 2 条

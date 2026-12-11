@@ -981,7 +981,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                       <Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={handleToggleAll} label="选择该行" />
                     </th>
                     <th>发货日期</th>
-                    <th>单号</th>
+                    <th>备注</th>
                     <th style={{ textAlign: 'right' }}>货物项数</th>
                   </tr>
                 </thead>
@@ -992,7 +992,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                         <Checkbox checked={!!selectedShipmentIds[s.id]} onChange={e => handleCheck(s.id, e.target.checked)} label="选择该行" />
                       </td>
                       <td>{s.record_date}</td>
-                      <td>{s.doc_no || '-'}</td>
+                      <td>{s.remark || '-'}</td>
                       <td style={{ textAlign: 'right' }}>{s.item_count}</td>
                     </tr>
                   ))}

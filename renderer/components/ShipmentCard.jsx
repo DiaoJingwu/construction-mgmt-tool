@@ -69,8 +69,8 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
           <div className="record-card-title">
             <span className="icon icon-md"><IconPackage /></span>
             <span className="record-card-date">{shipment.record_date}</span>
-            {shipment.doc_no && (
-              <span className="record-card-ref">{shipment.doc_no}</span>
+            {shipment.remark && (
+              <span className="record-card-ref">{shipment.remark}</span>
             )}
           </div>
           <div className="record-card-sub">

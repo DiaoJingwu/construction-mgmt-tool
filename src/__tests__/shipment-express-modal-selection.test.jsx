@@ -29,7 +29,7 @@ describe('回归 · 回填快递单号弹窗的货物选择', () => {
     jest.clearAllMocks();
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.startsWith('SELECT * FROM shipments')) {
-        return [{ id: 1, record_date: '2026-12-08', doc_no: 'SF-2026-1208', customer_confirmed: 0 }];
+        return [{ id: 1, record_date: '2026-12-08', remark: 'SF-2026-1208', customer_confirmed: 0 }];
       }
       if (sql.includes('FROM shipment_express')) return [];
       if (sql.includes('SUM(si.quantity) FROM shipment_items')) return [{ item_id: 1, total: 5 }];

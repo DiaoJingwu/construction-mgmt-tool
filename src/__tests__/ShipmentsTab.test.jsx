@@ -24,8 +24,8 @@ describe('ShipmentsTab - empty state', () => {
 
 describe('ShipmentsTab - with shipments', () => {
   const mockShipments = [
-    { id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: 'FH-001', customer_confirmed: 1, remark: '', created_at: '2026-01-15 10:00' },
-    { id: 2, contract_id: 1, record_date: '2026-03-15', doc_no: '', customer_confirmed: 0, remark: '', created_at: '2026-03-15 14:00' },
+    { id: 1, contract_id: 1, record_date: '2026-01-15', customer_confirmed: 1, remark: 'FH-001', created_at: '2026-01-15 10:00' },
+    { id: 2, contract_id: 1, record_date: '2026-03-15', customer_confirmed: 0, remark: '', created_at: '2026-03-15 14:00' },
   ];
 
   const mockShipmentItems = {
@@ -214,7 +214,7 @@ describe('ShipmentsTab - 确认单上传已收敛到验收上传工作台', () =
     window.api.file.deleteFile.mockReset();
 
     const mockShipments = [
-      { id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: '', customer_confirmed: 0, remark: '', created_at: '2026-01-15 10:00' },
+      { id: 1, contract_id: 1, record_date: '2026-01-15', customer_confirmed: 0, remark: '', created_at: '2026-01-15 10:00' },
     ];
     const mockShipmentItems = {
       1: [{ id: 1, item_id: 1, quantity: 5, name: '枪机', spec: 'DS-2CD', unit: '台', contract_qty: 10, cumulative: 5 }],
@@ -258,7 +258,7 @@ describe('ShipmentsTab - attachment link', () => {
   test('发货详情弹窗里不再展示确认单 PDF 附件（已属验收上传单）', async () => {
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM shipments WHERE')) {
-        return [{ id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: '', customer_confirmed: 1 }];
+        return [{ id: 1, contract_id: 1, record_date: '2026-01-15', remark: '', customer_confirmed: 1 }];
       }
       if (sql.includes('FROM attachments')) {
         return [{ id: 1, source_type: 'shipment', source_id: 1, file_type: 'pdf',
@@ -298,7 +298,7 @@ describe('ShipmentsTab - handleDelete attachment cleanup', () => {
 
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM shipments WHERE')) {
-        return [{ id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: '', customer_confirmed: 1 }];
+        return [{ id: 1, contract_id: 1, record_date: '2026-01-15', remark: '', customer_confirmed: 1 }];
       }
       if (sql.includes('FROM attachments')) {
         return params?.[0] === 1 ? attachments : [];  // shipment_id = 1
@@ -467,7 +467,7 @@ describe('ShipmentCard integration', () => {
   it('shows device name and quantity on card', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.startsWith('SELECT * FROM shipments')) {
-        return [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }];
+        return [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }];
       }
       if (sql.includes('SUM(si2.quantity) FROM shipment_items si2')) {
         return [{ id: 1, item_id: 1, name: '设备A', spec: 'X', unit: '台', contract_qty: 10, quantity: 5, cumulative: 5 }];
@@ -485,7 +485,7 @@ describe('ShipmentCard integration', () => {
   it('opens detail modal when card is clicked', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.startsWith('SELECT * FROM shipments')) {
-        return [{ id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 }];
+        return [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }];
       }
       if (sql.includes('SUM(si2.quantity) FROM shipment_items si2')) {
         return [{ id: 1, item_id: 1, name: '设备A', spec: 'X', unit: '台', contract_qty: 10, quantity: 5, cumulative: 5 }];

@@ -341,7 +341,7 @@ describe('场景 12.5 - 单号含 `/` 与特殊分隔符', () => {
     expect(docNoInput.value).toBe(SPECIAL_DOC_NO);
   });
 
-  test('12.5.2 保存时 db.run 收到的 doc_no 参数完整无损', async () => {
+  test('12.5.2 保存时 db.run 收到的 remark 参数完整无损', async () => {
     setupShipmentTabMocks();
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 77 });
 
@@ -389,7 +389,7 @@ describe('场景 12.5 - 单号含 `/` 与特殊分隔符', () => {
     );
     expect(insertCall).toBeDefined();
 
-    // INSERT INTO shipments (contract_id, record_date, doc_no, customer_confirmed)
+    // INSERT INTO shipments (contract_id, record_date, remark, customer_confirmed, ...)
     const params = insertCall[1];
     expect(params[2]).toBe(SPECIAL_DOC_NO);
     expect(params[2]).toContain('/');
@@ -402,8 +402,8 @@ describe('场景 12.5 - 单号含 `/` 与特殊分隔符', () => {
     // 模拟"已存"的发货记录，含特殊单号
     const shipment = {
       id: 77, contract_id: 1, record_date: '2026-06-22',
-      doc_no: SPECIAL_DOC_NO, customer_confirmed: 0,
-      remark: '', created_at: '2026-06-22 10:00:00',
+      remark: SPECIAL_DOC_NO, customer_confirmed: 0,
+      created_at: '2026-06-22 10:00:00',
     };
     setupShipmentTabMocks([shipment]);
 

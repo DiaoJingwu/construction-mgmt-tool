@@ -160,10 +160,10 @@ async function createContractWithItems() {
   return { contractId: cid, itemIdA: a.lastInsertRowid, itemIdB: b.lastInsertRowid };
 }
 
-async function createShipment(contractId, itemId, qty, docNo = 'SH-001') {
+async function createShipment(contractId, itemId, qty, remark = 'SH-001') {
   const s = liveRun(
-    'INSERT INTO shipments (contract_id, record_date, doc_no, customer_confirmed, remark) VALUES (?, ?, ?, ?, ?)',
-    [contractId, '2026-06-10', docNo, 0, '']
+    'INSERT INTO shipments (contract_id, record_date, remark, customer_confirmed) VALUES (?, ?, ?, 0)',
+    [contractId, '2026-06-10', remark]
   );
   liveRun(
     'INSERT INTO shipment_items (shipment_id, item_id, quantity) VALUES (?, ?, ?)',
@@ -280,7 +280,7 @@ describe('场景 12.1 - 数据持久化：重启后所有数据完整保留', ()
     expect(items[1].total_price).toBe(1050);
 
     const shipments = liveQuery('SELECT * FROM shipments');
-    expect(shipments[0].doc_no).toBe('SH-001');
+    expect(shipments[0].remark).toBe('SH-001');
     expect(shipments[0].record_date).toBe('2026-06-10');
 
     const install = liveQuery('SELECT * FROM installations');

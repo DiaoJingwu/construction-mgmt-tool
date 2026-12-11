@@ -18,8 +18,8 @@ const mockItems = [
 ];
 
 const mockShipments = [
-  { id: 101, contract_id: 1, record_date: '2026-06-20', doc_no: 'SH-001', customer_confirmed: 0 },
-  { id: 102, contract_id: 1, record_date: '2026-06-21', doc_no: 'SH-002', customer_confirmed: 1 },
+  { id: 101, contract_id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 },
+  { id: 102, contract_id: 1, record_date: '2026-06-21', remark: 'SH-002', customer_confirmed: 1 },
 ];
 
 const mockShipmentItems = {

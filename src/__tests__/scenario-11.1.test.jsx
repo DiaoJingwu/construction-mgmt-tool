@@ -181,8 +181,8 @@ function makeRunHandler() {
         id,
         contract_id: params[0],
         record_date: params[1],
-        doc_no: params[2],
-        customer_confirmed: params[3],
+        remark: params[2],
+        customer_confirmed: 0,
       });
       return { changes: 1, lastInsertRowid: id };
     }

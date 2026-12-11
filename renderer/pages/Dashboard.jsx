@@ -62,7 +62,7 @@ export default function Dashboard() {
             `SELECT COALESCE(SUM(total_price), 0) AS total FROM contract_items WHERE contract_id = ?`, [cid]
           ),
           window.api.db.query(
-            `SELECT 'shipment' as type, record_date as date, doc_no as ref, created_at FROM shipments WHERE contract_id = ?
+            `SELECT 'shipment' as type, record_date as date, remark as ref, created_at FROM shipments WHERE contract_id = ?
              UNION ALL SELECT 'installation' as type, record_date as date, '' as ref, created_at FROM installations WHERE contract_id = ?
              UNION ALL SELECT 'outsource' as type, order_date as date, outsourcer as ref, created_at FROM outsource_orders WHERE contract_id = ?
              ORDER BY created_at DESC LIMIT 10`, [cid, cid, cid]

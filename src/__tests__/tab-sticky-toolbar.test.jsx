@@ -143,7 +143,7 @@ async function expectLocatedAndFlashed(recordId) {
 describe('三个 Tab 的吸顶工具栏 · 结构', () => {
   test('发货记录：有数据时工具栏带 toolbar-sticky', async () => {
     setupShipmentsMock([
-      { id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: 'FH-001', created_at: '2026-01-15 10:00' },
+      { id: 1, contract_id: 1, record_date: '2026-01-15', remark: 'FH-001', created_at: '2026-01-15 10:00' },
     ]);
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('FH-001');
@@ -246,11 +246,11 @@ describe('三个 Tab 的吸顶工具栏 · 样式前提', () => {
 describe('三个 Tab 的保存后定位', () => {
   test('发货记录新增保存后：新记录滚动到视口中部并高亮', async () => {
     const rows = [
-      { id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: 'FH-001', created_at: '2026-01-15 10:00' },
+      { id: 1, contract_id: 1, record_date: '2026-01-15', remark: 'FH-001', created_at: '2026-01-15 10:00' },
     ];
     setupShipmentsMock(rows);
     window.api.shipment.create.mockImplementation(async () => {
-      rows.unshift({ id: NEW_ID, contract_id: 1, record_date: '2026-12-10', doc_no: 'FH-999', created_at: '2026-12-10 10:00' });
+      rows.unshift({ id: NEW_ID, contract_id: 1, record_date: '2026-12-10', remark: 'FH-999', created_at: '2026-12-10 10:00' });
       return { id: NEW_ID };
     });
 
@@ -338,11 +338,11 @@ describe('三个 Tab 的保存后定位', () => {
 
   test('高亮是短暂的：到期自动撤掉（发货记录）', async () => {
     const rows = [
-      { id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: 'FH-001', created_at: '2026-01-15 10:00' },
+      { id: 1, contract_id: 1, record_date: '2026-01-15', remark: 'FH-001', created_at: '2026-01-15 10:00' },
     ];
     setupShipmentsMock(rows);
     window.api.shipment.create.mockImplementation(async () => {
-      rows.unshift({ id: NEW_ID, contract_id: 1, record_date: '2026-12-10', doc_no: 'FH-999', created_at: '2026-12-10 10:00' });
+      rows.unshift({ id: NEW_ID, contract_id: 1, record_date: '2026-12-10', remark: 'FH-999', created_at: '2026-12-10 10:00' });
       return { id: NEW_ID };
     });
 
@@ -403,11 +403,11 @@ describe('三个 Tab 的保存后定位 · 滚动容器', () => {
 
   test('发货记录：把滚动容器滚到目标记录位于可视区中部', async () => {
     const rows = [
-      { id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: 'FH-001', created_at: '2026-01-15 10:00' },
+      { id: 1, contract_id: 1, record_date: '2026-01-15', remark: 'FH-001', created_at: '2026-01-15 10:00' },
     ];
     setupShipmentsMock(rows);
     window.api.shipment.create.mockImplementation(async () => {
-      rows.unshift({ id: NEW_ID, contract_id: 1, record_date: '2026-12-10', doc_no: 'FH-999', created_at: '2026-12-10 10:00' });
+      rows.unshift({ id: NEW_ID, contract_id: 1, record_date: '2026-12-10', remark: 'FH-999', created_at: '2026-12-10 10:00' });
       return { id: NEW_ID };
     });
 
@@ -467,11 +467,11 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
 
   test('发货记录：重挂后仍定位到新记录并高亮', async () => {
     const rows = [
-      { id: 1, contract_id: 1, record_date: '2026-01-15', doc_no: 'FH-001', created_at: '2026-01-15 10:00' },
+      { id: 1, contract_id: 1, record_date: '2026-01-15', remark: 'FH-001', created_at: '2026-01-15 10:00' },
     ];
     setupShipmentsMock(rows);
     window.api.shipment.create.mockImplementation(async () => {
-      rows.unshift({ id: NEW_ID, contract_id: 1, record_date: '2026-12-10', doc_no: 'FH-999', created_at: '2026-12-10 10:00' });
+      rows.unshift({ id: NEW_ID, contract_id: 1, record_date: '2026-12-10', remark: 'FH-999', created_at: '2026-12-10 10:00' });
       return { id: NEW_ID };
     });
 
