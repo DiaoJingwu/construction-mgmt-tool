@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 
@@ -35,6 +36,44 @@ const rendererConfig = {
   devtool: 'source-map',
 };
 
+/**
+ * 把 src/main/init.sql 原样复制到产物目录（dist/main/init.sql）。
+ *
+ * 为什么必须做：src/main/database.js 用 path.join(__dirname, 'init.sql') 读建库脚本，
+ * 打包后 __dirname 就是 dist/main。之前三个 webpack config 都没有复制静态资源，
+ * 干净构建产出的 dist/main 里没有 init.sql —— 那个文件只是历史上手工拷进去的残留，
+ * 于是打包出来的安装包缺建库脚本，新用户首次启动（走建库分支）直接失败。
+ *
+ * 为什么不用 copy-webpack-plugin：仓库不引入新依赖，用 webpack 5 内置的
+ * processAssets 钩子把源文件作为 asset 发出来即可。
+ */
+class CopyInitSqlPlugin {
+  constructor(options) {
+    this.from = options.from;
+    this.to = options.to;
+  }
+
+  apply(compiler) {
+    compiler.hooks.thisCompilation.tap('CopyInitSqlPlugin', (compilation) => {
+      compilation.hooks.processAssets.tap(
+        {
+          name: 'CopyInitSqlPlugin',
+          stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL,
+        },
+        () => {
+          const source = fs.readFileSync(this.from);
+          const asset = new compiler.webpack.sources.RawSource(source);
+          if (compilation.getAsset(this.to)) {
+            compilation.updateAsset(this.to, asset);
+          } else {
+            compilation.emitAsset(this.to, asset);
+          }
+        }
+      );
+    });
+  }
+}
+
 const mainConfig = {
   mode: process.env.NODE_ENV || 'production',
   target: 'electron-main',
@@ -71,6 +110,12 @@ const mainConfig = {
     __dirname: false,
     __filename: false,
   },
+  plugins: [
+    new CopyInitSqlPlugin({
+      from: path.resolve(__dirname, 'src/main/init.sql'),
+      to: 'init.sql',
+    }),
+  ],
   devtool: 'source-map',
 };
 
