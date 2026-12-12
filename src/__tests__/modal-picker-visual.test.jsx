@@ -232,7 +232,7 @@ describe('选择器弹窗 · 计数、提示区与空态', () => {
     expect(screen.queryByText(/选择发货记录/)).toBeNull();
   });
 
-  test('外协·选择外协记录：「已选 N 条」同样并入底部操作条', async () => {
+  test('外协·导出外协明细表改为列表勾选驱动：未勾选时禁用，也没有「选择外协记录」弹窗', async () => {
     window.api.db.query.mockImplementation((sql) => {
       if (sql.includes('FROM outsource_orders o')) return [{
         id: 3, contract_id: 1, order_date: '2026-02-01', outsourcer: '某某安装队',
@@ -245,17 +245,15 @@ describe('选择器弹窗 · 计数、提示区与空态', () => {
 
     const OutsourceTab = require('../../renderer/components/OutsourceTab').default;
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    fireEvent.click(await screen.findByText('导出外协明细表'));
+    const exportBtn = await screen.findByRole('button', { name: '导出外协明细表' });
 
-    const modal = await waitFor(() => {
-      const m = modalByHeader('选择外协记录');
-      expect(m).toBeTruthy();
-      return m;
-    });
+    // 未勾选任何行 → 导出按钮禁用
+    expect(exportBtn).toBeDisabled();
+    fireEvent.click(exportBtn);
 
-    const info = modal.querySelector(':scope > .form-actions .form-actions-info');
-    expect(info).toBeTruthy();
-    expect(info.textContent).toMatch(/已选 \d+ 条，共 \d+ 项外协明细/);
+    // 不再有「选择外协记录」多选弹窗
+    expect(modalByHeader('选择外协记录')).toBeFalsy();
+    expect(screen.queryByText(/选择外协记录/)).toBeNull();
   });
 
   test('安装·引用发货记录：空数据时只渲染一处空态（不再空表 + 空文案同时出现）', async () => {

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
 
 describe('OutsourceTab - empty state', () => {
@@ -43,7 +43,7 @@ describe('OutsourceTab - with records', () => {
     });
   });
 
-  test('shows outsource cards', async () => {
+  test('外协记录显示在表格里', async () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
     await screen.findByText('华润安装');
     expect(screen.getByText(/8,?500/)).toBeInTheDocument();
@@ -66,62 +66,117 @@ describe('OutsourceTab - with records', () => {
     expect(screen.getByText(/导出外协明细表/)).toBeInTheDocument();
   });
 
-  test('opens batch export modal on button click', async () => {
+  test('点行打开只读抽屉，操作列只有 编辑 / 删除', async () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByText('华润安装');
-    fireEvent.click(screen.getByText(/导出外协明细表/));
-    expect(screen.getByText(/选择外协记录/)).toBeInTheDocument();
+    const table = await screen.findByTestId('outsource-table');
+
+    const row = table.querySelectorAll('tbody tr')[0];
+    expect(within(row).getByText('编辑')).toBeInTheDocument();
+    expect(within(row).getByText('删除')).toBeInTheDocument();
+    // 附件列下线
+    expect(within(table).queryByText('附件')).toBeNull();
+
+    fireEvent.click(row);
+    const drawer = await screen.findByText(/外协详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+    expect(panel).toBeTruthy();
+    expect(within(panel).queryByText('删除外协记录')).toBeNull();
+    expect(within(panel).queryByText('编辑')).toBeNull();
+  });
+});
+
+describe('OutsourceTab — 导出外协明细表', () => {
+  const mockOrders = [
+    { id: 1, contract_id: 1, outsourcer: '华润安装', order_date: '2026-03-01', remark: '', total_amount: 8500, is_settled: 0, created_at: '' },
+    { id: 2, contract_id: 1, outsourcer: '中劲建工', order_date: '2026-03-05', remark: '', total_amount: 3200, is_settled: 1, created_at: '' },
+  ];
+  const mockItems = {
+    1: [
+      { id: 1, order_id: 1, category: '设备安装费', name: '枪机安装调试', spec: '', unit: '台', quantity: 10, unit_price: 500, total_price: 5000 },
+    ],
+    2: [
+      { id: 3, order_id: 2, category: '设备安装费', name: '球机安装', spec: '国产', unit: '台', quantity: 3, unit_price: 300, total_price: 900 },
+    ],
+  };
+
+  beforeEach(() => {
+    window.api.db.query.mockReset();
+    window.api.excel.generateOutsourceDetail.mockClear();
+    window.api.excel.generateOutsourceDetail.mockResolvedValue('/fake/path.xlsx');
+    window.api.db.query.mockImplementation((sql, params) => {
+      if (sql.includes('FROM outsource_orders')) return mockOrders;
+      if (sql.includes('outsource_items WHERE')) return mockItems[params?.[0]] || [];
+      if (sql.includes('attachments')) return [];
+      return [];
+    });
   });
 
-  test('batch modal shows order rows with checkboxes', async () => {
+  test('未勾选任何行时导出按钮禁用', async () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByText('华润安装');
-    fireEvent.click(screen.getByText(/导出外协明细表/));
-    // Both order companies appear (one in card + one in modal = duplicates OK with getAllByText)
-    expect(screen.getAllByText('华润安装').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('中劲建工').length).toBeGreaterThanOrEqual(2);
-    // Checkboxes should be present
-    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
-    expect(checkboxes.length).toBeGreaterThanOrEqual(3);
-  });
-
-  test('select-all toggles all valid orders', async () => {
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByText('华润安装');
-    fireEvent.click(screen.getByText(/导出外协明细表/));
-    const checkboxes = document.querySelectorAll('input[type="checkbox"]');
-    // First checkbox is select-all
-    expect(checkboxes[0].checked).toBe(false);
-    fireEvent.click(checkboxes[0]);
-    // After select-all, row checkboxes should be checked
-    const rowCheckboxes = document.querySelectorAll('tbody input[type="checkbox"]');
-    expect(rowCheckboxes[0].checked).toBe(true);
-    expect(rowCheckboxes[1].checked).toBe(true);
-  });
-
-  test('export button disabled when nothing selected', async () => {
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByText('华润安装');
-    fireEvent.click(screen.getByText(/导出外协明细表/));
-    const exportBtn = screen.getByRole('button', { name: '导出明细表' });
+    const exportBtn = await screen.findByRole('button', { name: '导出外协明细表' });
     expect(exportBtn).toBeDisabled();
   });
 
-  test('export calls IPC with selected order ids', async () => {
-    window.api.excel.generateOutsourceDetail.mockResolvedValue('/fake/path.xlsx');
+  test('勾选后直接导出，不再弹多选窗口', async () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByText('华润安装');
-    fireEvent.click(screen.getByText(/导出外协明细表/));
-    // Check the first order
-    const rowCheckboxes = document.querySelectorAll('tbody input[type="checkbox"]');
-    fireEvent.click(rowCheckboxes[0]);
-    // Click export
-    const exportBtn = screen.getByRole('button', { name: '导出明细表' });
-    expect(exportBtn).not.toBeDisabled();
-    fireEvent.click(exportBtn);
-    expect(window.api.excel.generateOutsourceDetail).toHaveBeenCalledWith({
-      contractId: 1,
-      orderIds: [1],
+    const table = await screen.findByTestId('outsource-table');
+
+    fireEvent.click(table.querySelectorAll('tbody input[type="checkbox"]')[0]);
+    await waitFor(() => expect(screen.getByRole('button', { name: '导出外协明细表' })).not.toBeDisabled());
+
+    fireEvent.click(screen.getByRole('button', { name: '导出外协明细表' }));
+    await waitFor(() => {
+      expect(window.api.excel.generateOutsourceDetail).toHaveBeenCalledWith({
+        contractId: 1,
+        orderIds: [1],
+      });
     });
+    expect(screen.queryByText(/选择外协记录/)).toBeNull();
+  });
+
+  test('表头全选后导出带上全部 id', async () => {
+    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('outsource-table');
+
+    fireEvent.click(table.querySelector('thead input[type="checkbox"]'));
+    await waitFor(() => expect(screen.getByRole('button', { name: '导出外协明细表' })).not.toBeDisabled());
+
+    fireEvent.click(screen.getByRole('button', { name: '导出外协明细表' }));
+    await waitFor(() => {
+      expect(window.api.excel.generateOutsourceDetail).toHaveBeenCalledWith({
+        contractId: 1,
+        orderIds: [1, 2],
+      });
+    });
+  });
+});
+
+describe('OutsourceTab — 上传入口', () => {
+  const mockOrders = [
+    { id: 1, contract_id: 1, outsourcer: '华润安装', order_date: '2026-03-01', remark: '', total_amount: 8500, is_settled: 0, created_at: '' },
+  ];
+  const mockItems = { 1: [] };
+
+  beforeEach(() => {
+    window.api.db.query.mockReset();
+    window.api.db.query.mockImplementation((sql, params) => {
+      if (sql.includes('FROM outsource_orders')) return mockOrders;
+      if (sql.includes('outsource_items WHERE')) return mockItems[params?.[0]] || [];
+      if (sql.includes('attachments')) return [];
+      return [];
+    });
+  });
+
+  test('图片与附件的上传入口在新增/编辑弹窗里，列表与抽屉内都没有上传区', async () => {
+    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('outsource-table');
+
+    expect(within(table).queryByTestId('outsource-image-drop-zone')).toBeNull();
+    expect(within(table).queryByTestId('outsource-file-drop-zone')).toBeNull();
+
+    fireEvent.click(screen.getByText(/记录外协/));
+    await screen.findByText(/外协录入/);
+    expect(screen.getByTestId('outsource-image-drop-zone')).toBeInTheDocument();
+    expect(screen.getByTestId('outsource-file-drop-zone')).toBeInTheDocument();
   });
 });

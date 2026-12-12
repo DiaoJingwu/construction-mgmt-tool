@@ -120,12 +120,9 @@ describe('场景 6.5 - 删除外协单', () => {
     // 验证初始总成本 = 8500 + 3000 = 11500
     expect(screen.getByText('11,500')).toBeInTheDocument();
 
-    // 点击华润安装卡片打开详情模态框
-    fireEvent.click(screen.getByText('华润安装'));
-    await screen.findByText(/外协详情/);
-
-    // 在详情模态框中点击「删除外协记录」
-    const deleteBtn = screen.getByText('删除外协记录');
+    // 删除入口在列表操作列
+    const row = screen.getByText('华润安装').closest('tr');
+    const deleteBtn = within(row).getByText('删除');
     fireEvent.click(deleteBtn);
 
     // 确认 window.confirm 被调用
@@ -181,12 +178,9 @@ describe('场景 6.5 - 删除外协单', () => {
     // 验证总成本初始 = 11500
     expect(screen.getByText('11,500')).toBeInTheDocument();
 
-    // 点击宏达施工卡片打开详情弹窗
-    fireEvent.click(screen.getByText('宏达施工'));
-    await screen.findByText(/外协详情/);
-
-    // 在详情模态框中点击「删除外协记录」
-    const deleteBtn = screen.getByText('删除外协记录');
+    // 删除入口在列表操作列
+    const row = screen.getByText('宏达施工').closest('tr');
+    const deleteBtn = within(row).getByText('删除');
     fireEvent.click(deleteBtn);
 
     // 确认 window.confirm 被调用
@@ -257,8 +251,8 @@ describe('Bug F 回归 - loadData 必须等待所有子项查询完成', () => {
     // 用 findByText 等待：卡片先渲染，明细随子查询完成后再出现
     expect(await screen.findByText('枪机安装调试')).toBeInTheDocument();
 
-    // 关闭弹窗（仅 ✕ 可关闭）
-    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    // 关闭抽屉（底部「关闭」按钮）
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
 
     // 点击宏达施工卡片
     fireEvent.click(screen.getByText('宏达施工'));

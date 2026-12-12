@@ -200,15 +200,18 @@ describe('Scenario: 外协记录tab页', () => {
     });
   });
 
-  it('详情模态框渲染2个section（明细/图片库），结算区与确认单区已移除', async () => {
+  it('详情抽屉渲染基本信息 / 设备明细 / 图片 / 附件分区，结算按钮与确认单入口已移除', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText(/费用明细/)).toBeInTheDocument();
-    expect(screen.getByText(/图片库/)).toBeInTheDocument();
-    expect(screen.queryByText(/结算状态/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/上传确认附件/)).not.toBeInTheDocument();
+    const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
+    expect(within(drawer).getByText(/设备明细/)).toBeInTheDocument();
+    expect(within(drawer).getByText(/图片/)).toBeInTheDocument();
+    expect(within(drawer).getByText(/附件/)).toBeInTheDocument();
+    expect(within(drawer).queryByText(/上传确认附件/)).not.toBeInTheDocument();
+    expect(within(drawer).queryByText('💰 确认结算')).not.toBeInTheDocument();
+    expect(within(drawer).queryByText('取消结算')).not.toBeInTheDocument();
   });
 
   it('详情模态框显示订单级备注', async () => {
@@ -224,8 +227,9 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText('设备1')).toBeInTheDocument();
-    expect(screen.getByText('备注1')).toBeInTheDocument();
+    const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
+    expect(within(drawer).getByText('设备1')).toBeInTheDocument();
+    expect(within(drawer).getByText('备注1')).toBeInTheDocument();
   });
 
   it('详情模态框有导出Excel按钮', async () => {
@@ -236,12 +240,12 @@ describe('Scenario: 外协记录tab页', () => {
     expect(screen.getByText('导出Excel')).toBeInTheDocument();
   });
 
-  it('详情模态框 ✕ 关闭按钮关闭弹窗', async () => {
+  it('详情抽屉底部「关闭」按钮关闭抽屉', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await waitFor(() => {
       expect(screen.queryByText(/外协详情/)).not.toBeInTheDocument();
     });
@@ -308,10 +312,11 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    // 断言收敛到详情弹窗内（列表行的附件区负责下载，会显示文件名）
-    const modal = screen.getByText(/外协详情/).closest('.modal-content');
-    expect(within(modal).queryByText(/确认单\.pdf/)).not.toBeInTheDocument();
-    expect(within(modal).queryByText(/确认单\.docx/)).not.toBeInTheDocument();
+    // 抽屉只读：PDF / Word 进附件区可单个下载，但不进图片区
+    const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
+    expect(within(drawer).getByLabelText(/下载 确认单\.pdf/)).toBeInTheDocument();
+    expect(within(drawer).getByLabelText(/下载 确认单\.docx/)).toBeInTheDocument();
+    expect(drawer.querySelectorAll('.record-thumb').length).toBe(0);
   });
 
   it('图片附件仍显示在图片库里', async () => {
@@ -334,10 +339,11 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    // 图片库里的图片以缩略图呈现（文件名在缩略图的 title / alt 上）
-    const thumb = document.querySelector('[data-testid="thumbnail-3"]');
-    expect(thumb).toBeTruthy();
-    expect(thumb.innerHTML).toContain('现场照片');
+    // 图片区以缩略图呈现（文件名在缩略图的 title 上）
+    const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
+    const thumbs = drawer.querySelectorAll('.record-thumb');
+    expect(thumbs.length).toBe(1);
+    expect(thumbs[0].getAttribute('title')).toContain('现场照片');
   });
 
   it('混合附件里只有图片进入图片库', async () => {
@@ -362,26 +368,23 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    // 断言收敛到详情弹窗内（列表行的附件区负责下载，会显示文件名）
-    const modal = screen.getByText(/外协详情/).closest('.modal-content');
-    expect(within(modal).queryByText(/确认单\.pdf/)).not.toBeInTheDocument();
-    expect(within(modal).queryByText(/说明\.docx/)).not.toBeInTheDocument();
-    // 只有图片进了图片库
-    const thumbs = document.querySelectorAll('[data-testid^="thumbnail-"]');
+    // 只有图片进了图片区
+    const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
+    const thumbs = drawer.querySelectorAll('.record-thumb');
     expect(thumbs.length).toBe(1);
   });
 
   // === Attachment: Image Tests ===
 
-  it('图片库显示拖拽区域', async () => {
+  it('详情抽屉里没有上传区（上传入口在新增/编辑弹窗）', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByTestId('drop-zone')).toBeInTheDocument();
-    // 上传入口已合并到拖拽区（单独的「+ 上传图片」按钮已移除），拖拽区本身可点击
-    expect(screen.queryByText('+ 上传图片')).not.toBeInTheDocument();
-    expect(screen.getByTestId('drop-zone')).toHaveAttribute('role', 'button');
+    const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
+    expect(within(drawer).queryByTestId('drop-zone')).not.toBeInTheDocument();
+    expect(within(drawer).queryByTestId('outsource-image-drop-zone')).not.toBeInTheDocument();
+    expect(within(drawer).queryByText('+ 上传图片')).not.toBeInTheDocument();
   });
 
   it('有图片时显示缩略图', async () => {
@@ -404,13 +407,15 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByTestId('thumbnail-10')).toBeInTheDocument();
-    expect(screen.getByTestId('thumb-delete-10')).toBeInTheDocument();
+    const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
+    expect(drawer.querySelector('[aria-label^="查看图片"]')).toBeTruthy();
+    // 抽屉只读：没有删除图片的入口
+    expect(drawer.querySelector('[data-testid^="thumb-delete-"]')).toBeNull();
   });
 
   // === Delete Tests ===
 
-  it('删除外协记录清理附件并关闭弹窗', async () => {
+  it('删除外协记录清理附件并刷新列表', async () => {
     window.confirm = jest.fn(() => true);
     const onDataChange = jest.fn().mockResolvedValue();
 
@@ -431,10 +436,10 @@ describe('Scenario: 外协记录tab页', () => {
 
     render(<OutsourceTab contractId={contractId} onDataChange={onDataChange} />);
     await waitFor(() => screen.getByText('施工单位A'));
-    fireEvent.click(screen.getByText('施工单位A'));
-    await waitFor(() => screen.getByText(/外协详情/));
 
-    fireEvent.click(screen.getByText('删除外协记录'));
+    // 删除入口在列表操作列
+    const row = screen.getByText('施工单位A').closest('tr');
+    fireEvent.click(within(row).getByText('删除'));
     await waitFor(() => {
       expect(window.api.file.deleteFile).toHaveBeenCalledWith('C:\\test\\photo.jpg');
       expect(window.api.db.run).toHaveBeenCalledWith(
