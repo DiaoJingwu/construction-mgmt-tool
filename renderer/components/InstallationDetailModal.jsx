@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import AttachmentImage from './AttachmentImage';
+import DropZone, { IMAGE_EXTS } from './DropZone';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 
@@ -16,46 +17,9 @@ export default function InstallationDetailModal({
   onImageClick,
   readOnly = false,
 }) {
-  const [isDragOver, setIsDragOver] = useState(false);
-
-  const handleClickUpload = async () => {
-    const paths = await window.api.file.selectFiles('image');
-    if (!paths || paths.length === 0) return;
-    const items = paths.map(p => ({
-      name: p.split(/[\\/]/).pop(),
-      path: p,
-    }));
-    onUploadImages(items);
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    const files = Array.from(e.dataTransfer.files);
-    const items = files
-      .filter(f => f.type.startsWith('image/'))
-      .map(f => {
-        const path = window.api.webUtils.getPathForFile(f);
-        return path ? { name: f.name, path } : null;
-      })
-      .filter(Boolean);
-    if (items.length === 0) {
-      alert('请拖入有效的图片文件');
-      return;
-    }
-    onUploadImages(items);
-  };
-
-  const handleDragOver = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(true);
-  };
-
-  const handleDragLeave = (e) => {
-    e.preventDefault();
-    setIsDragOver(false);
-  };
+  // 拖拽 / 点击选择统一走共用的 DropZone（见 hooks/useDropImport.js）：
+  // 主进程一次异步完成「授权 + 复制进 data/files」，这里只把导入结果交给上层建附件记录。
+  const handleUploaded = (files) => onUploadImages(files);
 
   const imageAttachments = attachments.filter(a => a.file_type === 'image');
 
@@ -141,24 +105,16 @@ export default function InstallationDetailModal({
           </div>
         ) : null}
         {!readOnly && (
-          <div
-            data-testid="drop-zone"
-            role="button"
-            tabIndex={0}
-            onClick={handleClickUpload}
-            onKeyDown={e => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                handleClickUpload();
-              }
-            }}
-            onDrop={handleDrop}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            className={`drop-zone${isDragOver ? ' is-over' : ''}`}
-          >
-            拖拽图片到此处或点击上传
-          </div>
+          <DropZone
+            testId="drop-zone"
+            label="拖拽图片到此处或点击上传"
+            accept={IMAGE_EXTS}
+            acceptLabel="图片文件"
+            invalidLabel="图片文件"
+            pickType="image"
+            onFiles={handleUploaded}
+            onError={(message) => alert(message)}
+          />
         )}
       </section>
     </Modal>

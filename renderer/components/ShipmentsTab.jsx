@@ -439,20 +439,21 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     const newAttachments = [];
     for (const item of items) {
       try {
-        const dest = await window.api.file.saveFile(item.path);
+        // 文件已由主进程导入 data/files（file:importFiles，一次异步完成
+        // 「授权 + 复制」），这里直接建附件记录，不再二次复制。
         const result = await window.api.attachment.create({
           sourceType: 'shipment',
           sourceId: shipmentId,
-          fileType: 'image',
-          filePath: dest,
+          fileType: item.fileType || 'image',
+          filePath: item.filePath,
           originalName: item.name,
         });
         newAttachments.push({
           id: result.id,
           source_type: 'shipment',
           source_id: shipmentId,
-          file_type: 'image',
-          file_path: dest,
+          file_type: item.fileType || 'image',
+          file_path: item.filePath,
           original_name: item.name,
         });
       } catch (e) {

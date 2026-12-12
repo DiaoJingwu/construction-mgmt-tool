@@ -11,6 +11,8 @@
 
 const { ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
+/** 异步文件 API：拖拽 / 预览 / 打包链路一律不用同步 IO（同步 IO 会卡住主进程）。 */
+const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 /**
@@ -23,9 +25,11 @@ const {
   resolveAttachmentPathSafe,
   isInsideDataDir,
 } = require('../paths');
+const { fileTypeOf } = require('../services/acceptanceUploadFiles');
 const {
   requireEnum,
   requireString,
+  optionalString,
   requireArray,
   requireObject,
   requireAttachmentPath,
@@ -53,6 +57,39 @@ function isAuthorizedPath(p) {
 /** 仅测试用：清空授权集合。 */
 function _resetAuthorizedPaths() {
   authorizedPaths.clear();
+}
+
+/**
+ * 本会话内「已导入文件」登记表：相对路径 → { fileType, originalName }。
+ *
+ * 外部文件导入（拖拽 / 对话框选中 → 复制进 data/files）时登记一次；
+ * 验收上传单只允许引用登记在册的文件 —— 防止渲染层把**别的记录已有的附件**
+ * 再挂一份（同一物理文件被两条记录引用，删掉一条就会把另一条的文件一起删掉）。
+ */
+const importedFiles = new Map();
+const IMPORTED_FILES_LIMIT = 500;
+
+function registerImportedFile(relPath, meta) {
+  importedFiles.set(relPath, meta);
+  while (importedFiles.size > IMPORTED_FILES_LIMIT) {
+    const oldest = importedFiles.keys().next().value;
+    importedFiles.delete(oldest);
+  }
+}
+
+/** 是否是本会话导入的文件。 */
+function isImportedFile(relPath) {
+  return typeof relPath === 'string' && importedFiles.has(relPath);
+}
+
+/** 取导入登记信息（不存在返回 null）。 */
+function getImportedFile(relPath) {
+  return typeof relPath === 'string' ? (importedFiles.get(relPath) || null) : null;
+}
+
+/** 仅测试用：清空导入登记表。 */
+function _resetImportedFiles() {
+  importedFiles.clear();
 }
 
 /** 允许上传的外部文件扩展名。 */
@@ -114,12 +151,10 @@ function registerFileHandlers() {
     }
 
     const filesDir = getFilesDir();
-    if (!fs.existsSync(filesDir)) {
-      fs.mkdirSync(filesDir, { recursive: true });
-    }
+    await fsp.mkdir(filesDir, { recursive: true });
     const filename = crypto.randomUUID() + ext;
     const destAbs = path.join(filesDir, filename);
-    fs.copyFileSync(s, destAbs);
+    await fsp.copyFile(s, destAbs);
     // 返回相对路径，附件 file_path 才能跨机器可移植
     return path.posix.join('files', filename);
   });
@@ -128,8 +163,12 @@ function registerFileHandlers() {
   ipcMain.handle('file:readFile', async (_event, filePath) => {
     const p = requireAttachmentPath(filePath, 'filePath');
     const abs = resolveAttachmentPathSafe(p);
-    if (!fs.existsSync(abs)) return null;
-    const data = fs.readFileSync(abs);
+    let data;
+    try {
+      data = await fsp.readFile(abs);
+    } catch {
+      return null;
+    }
     return { data: data.toString('base64'), ext: path.extname(abs) };
   });
 
@@ -158,7 +197,7 @@ function registerFileHandlers() {
       filters: [{ name: '所有文件', extensions: ['*'] }],
     });
     if (result.canceled || !result.filePath) return null;
-    fs.copyFileSync(abs, result.filePath);
+    await fsp.copyFile(abs, result.filePath);
     authorizePath(result.filePath);
     return result.filePath;
   });
@@ -188,6 +227,7 @@ function registerFileHandlers() {
 
     const zip = new AdmZip();
     const used = new Set();
+    const named = [];
     items.forEach((item) => {
       let name = item.name;
       let seq = 1;
@@ -197,15 +237,26 @@ function registerFileHandlers() {
         name = `${base}(${seq++})${ext}`;
       }
       used.add(name.toLowerCase());
-      zip.addFile(name, fs.readFileSync(item.abs));
+      named.push({ abs: item.abs, name });
     });
+
+    // ⚠️ 用 addLocalFileAsync 从磁盘路径**直接**加文件：不再把每个附件整读进内存
+    //    （旧的 fs.readFileSync + zip.addFile 会一次性吃掉全部附件体积）。
+    for (const item of named) {
+      await new Promise((resolve, reject) => {
+        zip.addLocalFileAsync({ localPath: item.abs, zipName: item.name }, (err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+    }
 
     const result = await dialog.showSaveDialog({
       defaultPath: sanitizeFileName(defaultName || '附件打包.zip', 'defaultName', '附件打包.zip'),
       filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }],
     });
     if (result.canceled || !result.filePath) return null;
-    fs.writeFileSync(result.filePath, zip.toBuffer());
+    await fsp.writeFile(result.filePath, zip.toBuffer());
     authorizePath(result.filePath);
     return result.filePath;
   });
@@ -228,16 +279,86 @@ function registerFileHandlers() {
     });
     if (result.canceled) return null;
     const buffer = Buffer.from(base64, 'base64');
-    fs.writeFileSync(result.filePath, buffer);
+    await fsp.writeFile(result.filePath, buffer);
     authorizePath(result.filePath);
     return result.filePath;
   });
 
-  // 拖拽上传：preload 在把真实 File 对象转成路径的那一刻同步授权。
-  // 安全依据：webUtils.getPathForFile 只接受真实 File 对象（来自用户手势），
-  // 渲染层无法凭空伪造任意路径，且该 channel 没有经 contextBridge 暴露给渲染层。
-  ipcMain.on('file:authorizeDropped', (_event, absPath) => {
-    authorizePath(absPath);
+  // 外部文件一次性导入（拖拽 / 对话框选中）：
+  // 「授权 + 复制进 data/files」在主进程**一次异步完成**，渲染层只 await。
+  //
+  // ⚠️ 安全（R2/R3）：
+  //   - source='drop' 的路径由 preload 用 webUtils.getPathForFile 从真实 File 解析，
+  //     渲染层无法凭空指定磁盘路径（preload 只接受 File 对象；字符串会被判成 dialog）。
+  //   - source='dialog' 的路径必须在本会话授权集合内（系统对话框选出来的），
+  //     否则**整个请求拒绝**（不让渲染层把任意路径变成读文件原语）。
+  //   - 扩展名白名单 + 目标文件名随机化（uuid）+ 落点固定在 data/files 内。
+  //
+  // 单个文件失败不影响其它：成功进 files，失败进 failed（带可见原因）。
+  ipcMain.handle('file:importFiles', (_event, entries) => {
+    const list = requireArray(entries, 'entries', { maxLen: 100, nonEmpty: true });
+
+    // ⚠️ 入参校验**同步**完成（R9：非法入参必须同步抛错，不能变成 Promise rejection）。
+    //    这里只做形状 / 授权校验，真正的读盘与复制放到后面的异步段。
+    const prepared = [];
+    const rejected = [];
+    for (let i = 0; i < list.length; i++) {
+      const entry = requireObject(list[i], `entries[${i}]`);
+      const source = requireEnum(entry.source, `entries[${i}].source`, ['drop', 'dialog']);
+      const src = requireString(entry.path, `entries[${i}].path`, { max: 4096, trim: false, allowEmpty: true });
+      const label =
+        path.basename(optionalString(entry.name, `entries[${i}].name`, { max: 500 }) || '') ||
+        path.basename(src) ||
+        `文件${i + 1}`;
+      if (!src) {
+        rejected.push({ name: label, reason: '不是磁盘文件' });
+        continue;
+      }
+      if (!path.isAbsolute(src)) {
+        throw new Error(`entries[${i}].path 必须是绝对路径`);
+      }
+      if (source === 'dialog' && !isAuthorizedPath(src)) {
+        throw new Error('src 必须是本次会话中经对话框选中的文件');
+      }
+      prepared.push({ src, label });
+    }
+
+    return (async () => {
+      const files = [];
+      const failed = rejected.slice();
+      for (const item of prepared) {
+        const ext = path.extname(item.src).toLowerCase();
+        if (!UPLOAD_EXTENSIONS.includes(ext)) {
+          failed.push({ name: item.label, reason: '不支持的文件类型' });
+          continue;
+        }
+        let stat;
+        try {
+          stat = await fsp.stat(item.src);
+        } catch {
+          failed.push({ name: item.label, reason: '源文件不存在' });
+          continue;
+        }
+        if (!stat.isFile()) {
+          failed.push({ name: item.label, reason: '不是普通文件' });
+          continue;
+        }
+        try {
+          const filesDir = getFilesDir();
+          await fsp.mkdir(filesDir, { recursive: true });
+          const filename = crypto.randomUUID() + ext;
+          await fsp.copyFile(item.src, path.join(filesDir, filename));
+          const rel = path.posix.join('files', filename);
+          const originalName = path.basename(item.src);
+          const fileType = fileTypeOf(item.src);
+          registerImportedFile(rel, { fileType, originalName });
+          files.push({ name: originalName, filePath: rel, fileType, ext });
+        } catch (e) {
+          failed.push({ name: item.label, reason: e.message || String(e) });
+        }
+      }
+      return { files, failed };
+    })();
   });
 
   // 打开本地文件：附件（data 内）或本会话授权的导出文件
@@ -270,5 +391,8 @@ module.exports = {
   isAuthorizedPath,
   assertSafeExternalUrl,
   _resetAuthorizedPaths,
+  isImportedFile,
+  getImportedFile,
+  _resetImportedFiles,
   UPLOAD_EXTENSIONS,
 };

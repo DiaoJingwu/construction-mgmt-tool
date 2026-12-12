@@ -6,6 +6,8 @@
  */
 
 const fs = require('fs');
+/** 异步文件 API：复制走异步，避免大文件把主进程卡住。 */
+const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 
@@ -38,19 +40,29 @@ function fileTypeOf(srcPath) {
   return EXT_TO_FILE_TYPE[path.extname(srcPath).toLowerCase()] || null;
 }
 
-/** 复制外部文件进 data/files/<uuid>.<ext>，返回 { filePath, fileType, originalName }。 */
-function copyIntoDataDir(srcPath) {
+/**
+ * 复制外部文件进 data/files/<uuid>.<ext>，返回 { filePath, fileType, originalName }。
+ *
+ * ⚠️ 走 fs.promises：旧的 copyFileSync 会把整个复制过程堵在主进程事件循环上。
+ */
+async function copyIntoDataDir(srcPath) {
   const fileType = fileTypeOf(srcPath);
   if (!fileType) throw new Error('只支持 PDF / Word / 图片文件');
   if (!path.isAbsolute(srcPath)) throw new Error('src 必须是绝对路径');
-  if (!fs.existsSync(srcPath) || !fs.statSync(srcPath).isFile()) {
+  let stat;
+  try {
+    stat = await fsp.stat(srcPath);
+  } catch {
+    throw new Error('源文件不存在');
+  }
+  if (!stat.isFile()) {
     throw new Error('源文件不存在');
   }
   const filesDir = paths().getFilesDir();
-  if (!fs.existsSync(filesDir)) fs.mkdirSync(filesDir, { recursive: true });
+  await fsp.mkdir(filesDir, { recursive: true });
   const ext = path.extname(srcPath).toLowerCase();
   const filename = crypto.randomUUID() + ext;
-  fs.copyFileSync(srcPath, path.join(filesDir, filename));
+  await fsp.copyFile(srcPath, path.join(filesDir, filename));
   return {
     filePath: path.posix.join('files', filename),
     fileType,

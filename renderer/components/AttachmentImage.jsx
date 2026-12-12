@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { IconImage } from './Icons';
+import useImageDataUrl from '../hooks/useImageDataUrl';
 
 /**
  * Renders an attachment image by loading it through the IPC bridge as a base64
@@ -9,41 +10,15 @@ import { IconImage } from './Icons';
  * stored RELATIVE (`files/<uuid>.<ext>`) so it is portable across machines, and
  * only the main process knows the data directory it resolves against.
  * `window.api.file.readFile` does that resolution via `paths.resolveAttachmentPath`.
+ *
+ * 读取走共享的 LRU 缓存（utils/imageCache.js）：命中不再读盘，超上限自动淘汰，
+ * 避免翻大图把渲染进程内存吃穿。
  */
 export default function AttachmentImage({ filePath, alt, style, className, onClick, placeholderStyle }) {
-  const [src, setSrc] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const { url, failed } = useImageDataUrl(filePath);
 
-  useEffect(() => {
-    let cancelled = false;
-    setSrc(null);
-    setFailed(false);
-
-    if (!filePath) {
-      setFailed(true);
-      return undefined;
-    }
-
-    (async () => {
-      try {
-        const result = await window.api.file.readFile(filePath);
-        if (cancelled) return;
-        if (result && result.data) {
-          const ext = (result.ext || '.jpg').replace('.', '');
-          setSrc(`data:image/${ext};base64,${result.data}`);
-        } else {
-          setFailed(true);
-        }
-      } catch {
-        if (!cancelled) setFailed(true);
-      }
-    })();
-
-    return () => { cancelled = true; };
-  }, [filePath]);
-
-  if (src) {
-    return <img src={src} alt={alt} style={style} className={className} onClick={onClick} />;
+  if (url) {
+    return <img src={url} alt={alt} style={style} className={className} onClick={onClick} />;
   }
 
   return (
