@@ -68,3 +68,12 @@ test('新增样式段里没有裸 hex（只用语义令牌）', () => {
   const hexes = tail.match(/#[0-9a-fA-F]{3,8}/g) || [];
   expect(hexes).toEqual([]);
 });
+
+test('报表表头与合同清单 / 通用表格同底色（浅灰）', () => {
+  const reportTh = rule('.matrix-wrap .matrix-table thead th');
+  expect(reportTh['background']).toBe('var(--color-surface-muted)');
+  expect(reportTh['color']).toBe('var(--color-text-secondary)');
+  // 通用表格表头底色与合同清单表头底色是同一个令牌
+  expect(rule('.datatable thead th')['background-color'])
+    .toBe(rule('.table-wrap-scroll thead th')['background-color']);
+});

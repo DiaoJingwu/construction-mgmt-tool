@@ -2074,10 +2074,15 @@ tbody tr:last-child td {
   border-collapse: separate;
   border-spacing: 0;
 }
-/* 表头固定：随 .matrix-wrap 纵向滚动停在顶部 */
+/* 表头固定：随 .matrix-wrap 纵向滚动停在顶部。
+   底色与合同清单 / 通用表格统一（浅灰 + 细边框），只作用于 .matrix-wrap 下的报表表；
+   弹窗里的 .matrix-table（选择记录弹窗）保持原配色不动。 */
 .matrix-wrap .matrix-table thead th {
   top: 0;
   z-index: 3;
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  box-shadow: inset 0 -1px 0 0 var(--color-border);
 }
 /* 表头与冻结列交叉处层级最高 */
 .matrix-wrap .matrix-table thead th.matrix-col-seq,
