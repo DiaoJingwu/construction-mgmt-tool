@@ -535,7 +535,7 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
     // 初始 DB 中 customer_confirmed = 0
     expect(mockShipments[0].customer_confirmed).toBe(0);
 
-    // 点摘要卡片打开 ShipmentDetailModal
+    // 点摘要卡片打开只读抽屉（RecordDrawer）
     const card = screen.getByText('2026-06-10').closest('tr');
     expect(card).toBeTruthy();
     fireEvent.click(card);

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import AcceptanceUploadModal from './AcceptanceUploadModal';
-import AttachmentViewerModal from './AttachmentViewerModal';
-import { TruncatedText } from './RecordTable';
-import AttachmentCell, { AttachmentZipButton, useAttachmentSelection } from './RecordAttachments';
+import DataTable, { TruncatedText } from './DataTable';
+import RecordDrawer from './RecordDrawer';
+import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
 import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
 
@@ -12,9 +12,17 @@ import EmptyState from './ui/EmptyState';
  * 一个组件服务三个工作台（发货验收上传 / 安装验收上传 / 外协结算上传），
  * 按 sourceType 参数化：状态字段、金额口径、日期字段不同。
  *
- * 页面只有一列清单：上传日期 / 关联金额 / 关联日期 / 备注 / 附件 / 操作。
+ * 页面只有一列清单：上传日期 / 关联金额 / 关联日期 / 备注 / 操作。
  * 刻意**不显示**：待处理记录区、单据条数统计、关联记录数、关联记录摘要 ——
  * 这些都在「新建上传单」弹窗里由用户按需选择。
+ *
+ * 列表用通用表格（DataTable）：左侧复选框列 + 表头全选、列宽可拖拽、吸顶表头。
+ * 点单行打开右侧只读抽屉（RecordDrawer），展示单条单据的全部内容
+ * （基本信息 + 附件，附件可单个下载 / 勾选打包 zip）。
+ * 列表里不显示附件列，也不再有「查看附件」按钮 —— 抽屉取代了它。
+ *
+ * ⚠️ 本页**没有批量导出接口**（导出入口在发货 / 安装 / 外协记录页），
+ * 复选框列只做选择状态与全选，工具栏显示「已选 N 条」，不新增任何 IPC。
  */
 function formatCurrency(n) {
   return '¥' + Number(n || 0).toLocaleString('zh-CN', {
@@ -29,16 +37,81 @@ function formatRange(from, to) {
   return `${from}~${to}`;
 }
 
+/**
+ * 验收上传单列定义。
+ * 附件列下线（附件在抽屉里看）；备注列固定放在操作列前一格。
+ * 宽度是百分比：可拖拽列合计 80%，剩下 20% 留给 DataTable 自动加的
+ * 复选框列（4%，固定不可拖）与操作列（16%，固定不可拖）。
+ */
+const UPLOAD_COLUMNS = [
+  {
+    key: 'upload_date',
+    title: '上传日期',
+    width: 16,
+    render: (u) => u.upload_date,
+  },
+  {
+    key: 'total_amount',
+    title: '关联金额',
+    width: 16,
+    align: 'right',
+    render: (u) => <span className="num">{formatCurrency(u.total_amount)}</span>,
+  },
+  {
+    key: 'date_range',
+    title: '关联日期',
+    width: 20,
+    render: (u) => formatRange(u.date_from, u.date_to),
+  },
+  {
+    key: 'remark',
+    title: '备注',
+    width: 28,
+    render: (u) => <TruncatedText text={u.remark} />,
+  },
+];
+
 export default function AcceptanceWorkbench({ contractId, sourceType, onDataChange, readOnly = false }) {
   const [uploads, setUploads] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [viewing, setViewing] = useState(null);
+  // 详情抽屉（点单行打开，只读）
+  const [drawerUploadId, setDrawerUploadId] = useState(null);
+  // 列表勾选（只做选择状态与全选；本页没有批量导出接口）
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [error, setError] = useState(null);
 
   // 多选附件（打包 zip 下载）的选择状态
   const attachmentSelection = useAttachmentSelection();
+
+  // DataTable 用的勾选状态
+  const selection = {
+    checked: selectedIds,
+    toggle: (key, checked) => {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (checked) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    },
+    toggleAll: (keys) => {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        const allOn = keys.length > 0 && keys.every((key) => next.has(key));
+        keys.forEach((key) => {
+          if (allOn) next.delete(key);
+          else next.add(key);
+        });
+        return next;
+      });
+    },
+  };
+
+  // 抽屉取数（只读展示用）
+  const drawerUpload = uploads.find((u) => u.id === drawerUploadId) || null;
+  const drawerAttachments = drawerUpload ? (drawerUpload.attachments || []) : [];
 
   const loadData = useCallback(async () => {
     try {
@@ -76,7 +149,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
     }
   };
 
-  // 行内补传附件成功后刷新列表
+  // 附件变化后刷新列表（抽屉只读，这里只是兜底刷新）
   const handleAttachmentChanged = () => { loadData(); };
 
   // 多选附件打包成 zip 一次下载
@@ -100,6 +173,23 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
     setShowModal(true);
   };
 
+  /** 列定义里的操作列要在最后，且不可拖拽（固定宽度）。 */
+  const uploadColumns = [
+    ...UPLOAD_COLUMNS,
+    {
+      key: 'ops',
+      title: '操作',
+      width: 16,
+      resizable: false,
+      render: (u) => (
+        <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+          {!readOnly && <Button size="sm" onClick={() => openEdit(u)}>编辑</Button>}
+          {!readOnly && <Button size="sm" variant="danger" onClick={() => handleDelete(u)}>删除</Button>}
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div>
       <div className="toolbar">
@@ -114,7 +204,9 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           )}
         </div>
         <div className="toolbar-right">
-          <AttachmentZipButton count={attachmentSelection.count} onClick={handleDownloadZip} />
+          <span className="cell-muted matrix-export-scope">
+            已选 {selectedIds.size} 条
+          </span>
         </div>
       </div>
 
@@ -129,51 +221,17 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           title={readOnly ? '还没有上传单' : '还没有上传单，点击「新建验收上传单」开始'}
         />
       ) : (
-        <div className="table-wrap table-wrap-scroll">
-          <table className="matrix-table">
-            <thead>
-              <tr>
-                <th>上传日期</th>
-                <th className="col-right">关联金额</th>
-                <th>关联日期</th>
-                <th>备注</th>
-                <th>附件</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {uploads.map(u => (
-                <tr key={u.id}>
-                  <td>{u.upload_date}</td>
-                  <td className="col-right num">{formatCurrency(u.total_amount)}</td>
-                  <td>{formatRange(u.date_from, u.date_to)}</td>
-                  <td className="cell-muted"><TruncatedText text={u.remark} /></td>
-                  <td>
-                    <AttachmentCell
-                      attachments={u.attachments || []}
-                      sourceType="acceptance_upload"
-                      sourceId={u.id}
-                      readOnly={readOnly}
-                      selection={attachmentSelection}
-                      onChanged={handleAttachmentChanged}
-                    />
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                      <Button size="sm" onClick={() => setViewing(u)}>查看附件</Button>
-                      {!readOnly && (
-                        <>
-                          <Button size="sm" onClick={() => openEdit(u)}>编辑</Button>
-                          <Button size="sm" variant="danger" onClick={() => handleDelete(u)}>删除</Button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        /* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 点单行打开只读抽屉 */
+        <DataTable
+          tableId="acceptance-uploads"
+          columns={uploadColumns}
+          rows={uploads}
+          rowKey="id"
+          selectable
+          selection={selection}
+          onRowClick={(u) => { attachmentSelection.clear(); setDrawerUploadId(u.id); }}
+          testId="acceptance-table"
+        />
       )}
 
       {showModal && (
@@ -188,12 +246,43 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
         />
       )}
 
-      {viewing && (
-        <AttachmentViewerModal
-          uploadDate={viewing.upload_date}
-          attachments={viewing.attachments}
-          onClose={() => setViewing(null)}
-        />
+      {drawerUpload && (
+        <RecordDrawer
+          open
+          title={'验收单详情 · ' + drawerUpload.upload_date}
+          onClose={() => setDrawerUploadId(null)}
+        >
+          <section className="record-drawer-section">
+            <h4 className="record-drawer-section-title">基本信息</h4>
+            <table className="detail-table">
+              <tbody>
+                <tr><td>上传日期</td><td>{drawerUpload.upload_date}</td></tr>
+                <tr><td>关联金额</td><td>{formatCurrency(drawerUpload.total_amount)}</td></tr>
+                <tr><td>关联日期</td><td>{formatRange(drawerUpload.date_from, drawerUpload.date_to)}</td></tr>
+                <tr><td>备注</td><td>{drawerUpload.remark || '-'}</td></tr>
+                <tr>
+                  <td>关联记录</td>
+                  <td>{(drawerUpload.record_ids || []).length} 条</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section className="record-drawer-section">
+            <h4 className="record-drawer-section-title">附件 ({drawerAttachments.length})</h4>
+            <AttachmentCell
+              attachments={drawerAttachments}
+              sourceType="acceptance_upload"
+              sourceId={drawerUpload.id}
+              readOnly
+              selection={attachmentSelection}
+              onChanged={handleAttachmentChanged}
+            />
+            <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
+              打包下载 ({attachmentSelection.count})
+            </Button>
+          </section>
+        </RecordDrawer>
       )}
     </div>
   );

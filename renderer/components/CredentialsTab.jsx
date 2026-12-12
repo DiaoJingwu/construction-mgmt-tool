@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { IconSearch, IconPlus, IconPencil, IconTrash, IconCopy, IconPaperclip, IconDownload, IconUpload, IconChevronRight, IconNote, IconFileText } from './Icons';
+import { IconPlus, IconPencil, IconTrash, IconCopy, IconPaperclip, IconDownload, IconUpload, IconChevronRight, IconNote, IconFileText } from './Icons';
 import Button from './ui/Button';
 import IconButton from './ui/IconButton';
 import EmptyState from './ui/EmptyState';
 import Modal from './ui/Modal';
+import SearchInput from './SearchInput';
 
 export default function CredentialsTab({ contractId, onDataChange, readOnly = false }) {
   const [platforms, setPlatforms] = useState([]);
@@ -67,7 +68,6 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
       )
     );
   });
-  const totalAccountCount = Object.values(accountsMap).reduce((sum, accs) => sum + accs.length, 0);
 
   // --- Expand / Collapse ---
   const toggleExpand = (platformId) => {
@@ -503,17 +503,12 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     return (
       <div>
         <div className="credential-toolbar">
-          <div className="credential-search-wrap">
-            <span className="credential-search-icon"><IconSearch size={16} /></span>
-            <input
-              className="credential-search-input"
-              type="text"
-              placeholder="搜索平台/网址/账号/备注..."
-              value={searchText}
-              onChange={e => setSearchText(e.target.value)}
-            />
-          </div>
-          <span className="credential-count">共 0 个平台 · 0 个账号</span>
+          <SearchInput
+            value={searchText}
+            onChange={setSearchText}
+            placeholder="搜索平台/网址/账号/备注..."
+            label="搜索平台/网址/账号/备注"
+          />
           <div className="toolbar-spacer" />
           <Button label="下载模板" onClick={handleDownloadTemplate}>
             <span className="icon icon-sm"><IconFileText /></span>下载模板
@@ -547,17 +542,12 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     <div>
       {/* Toolbar */}
       <div className="credential-toolbar">
-        <div className="credential-search-wrap">
-          <span className="credential-search-icon"><IconSearch size={16} /></span>
-          <input
-            className="credential-search-input"
-            type="text"
-            placeholder="搜索平台/网址/账号/备注..."
-            value={searchText}
-            onChange={e => setSearchText(e.target.value)}
-          />
-        </div>
-        <span className="credential-count">共 {platforms.length} 个平台 · {totalAccountCount} 个账号</span>
+        <SearchInput
+          value={searchText}
+          onChange={setSearchText}
+          placeholder="搜索平台/网址/账号/备注..."
+          label="搜索平台/网址/账号/备注"
+        />
         <div className="toolbar-spacer" />
         <Button label="下载模板" onClick={handleDownloadTemplate}>
             <span className="icon icon-sm"><IconFileText /></span>下载模板

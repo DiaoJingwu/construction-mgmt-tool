@@ -1,18 +1,20 @@
 /**
  * @jest-environment jsdom
  *
- * Regression tests: detail modals must render attachment thumbnails through
- * window.api.file.readFile (base64 data URL), NOT via a raw `file:///` src.
+ * Regression tests: 详情抽屉里的图片缩略图必须经 window.api.file.readFile
+ * 取 base64 data URL，NOT via a raw `file:///` src.
  *
  * Bug: `<img src={`file:///${img.file_path}`}>` broke for RELATIVE paths
  * (files/<uuid>.jpg) — the browser resolved them to file:///files/... which
- * does not exist, so every thumbnail in 安装详情 / 发货详情 / 外包详情
+ * does not exist, so every thumbnail in 发货 / 安装 / 外协 详情抽屉
  * rendered as a broken image showing only the alt text.
+ *
+ * 详情载体已从「详情弹窗」换成「只读抽屉」（RecordDrawer），断言随之收敛到
+ * .record-drawer-panel 内（列表的「图片」列也有同名缩略图，必须按抽屉面板取）。
  */
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
-import InstallationDetailModal from '../../renderer/components/InstallationDetailModal';
-import ShipmentDetailModal from '../../renderer/components/ShipmentDetailModal';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import { clearImageCache } from '../../renderer/utils/imageCache';
 
 const REL_PATH = 'files/0c931736-de51-49f5-7a1a-74ac2f0b02f4.jpg';
@@ -24,21 +26,26 @@ const imageAttachment = {
   original_name: '现场照片.jpg',
 };
 
-const noop = () => {};
+function mockShipmentQueries() {
+  window.api.db.query.mockReset();
+  window.api.db.query.mockImplementation((sql) => {
+    if (sql.includes('SELECT * FROM shipments WHERE')) {
+      return [{ id: 3, contract_id: 1, record_date: '2026-08-02', remark: 'SH-001', customer_confirmed: 0, created_at: '' }];
+    }
+    if (sql.includes('FROM attachments')) return [imageAttachment];
+    return [];
+  });
+}
 
-const commonProps = {
-  items: [],
-  attachments: [imageAttachment],
-  onClose: noop,
-  onDelete: noop,
-  onEdit: noop,
-  onUploadPdf: noop,
-  onDeletePdf: noop,
-  onUploadImages: noop,
-  onDeleteImage: noop,
-  onOpenFile: noop,
-  onImageClick: noop,
-};
+/** 打开发货记录页并点开第一条记录的只读抽屉，返回抽屉面板。 */
+async function openShipmentDrawer() {
+  mockShipmentQueries();
+  const { container } = render(<ShipmentsTab contractId={1} items={[]} onDataChange={() => {}} />);
+  await screen.findByText('2026-08-02');
+  fireEvent.click(container.querySelector('[data-record-id="3"]'));
+  const drawer = await screen.findByText(/发货详情/);
+  return drawer.closest('.record-drawer-panel');
+}
 
 beforeEach(() => {
   // 缩略图走共享 LRU 缓存（utils/imageCache.js）：用例之间清一次，
@@ -48,58 +55,34 @@ beforeEach(() => {
   window.api.file.readFile.mockResolvedValue({ data: 'QUJD', ext: '.jpg' });
 });
 
-describe('detail modal thumbnails resolve attachment paths via readFile', () => {
-  test('InstallationDetailModal loads the image through readFile', async () => {
-    render(
-      <InstallationDetailModal
-        {...commonProps}
-        installation={{ id: 7, record_date: '2026-08-02', customer_confirmed: 0 }}
-      />
-    );
+describe('详情抽屉缩略图经 readFile 解析附件路径', () => {
+  test('发货抽屉里的图片通过 readFile 读成 base64 data URL', async () => {
+    const panel = await openShipmentDrawer();
 
     await waitFor(() => {
       expect(window.api.file.readFile).toHaveBeenCalledWith(REL_PATH);
     });
 
-    const img = await screen.findByAltText('现场照片.jpg');
-    expect(img.getAttribute('src')).toBe('data:image/jpg;base64,QUJD');
-    expect(img.getAttribute('src')).not.toMatch(/^file:/);
+    // 列表的「图片」列也有同名缩略图 —— 必须收敛到抽屉面板内取
+    const imgs = await within(panel).findAllByAltText('现场照片.jpg');
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0].getAttribute('src')).toBe('data:image/jpg;base64,QUJD');
+    expect(imgs[0].getAttribute('src')).not.toMatch(/^file:/);
   });
 
-  test('ShipmentDetailModal loads the image through readFile', async () => {
-    render(
-      <ShipmentDetailModal
-        {...commonProps}
-        shipment={{ id: 3, record_date: '2026-08-02', remark: 'SH-001', customer_confirmed: 0 }}
-      />
-    );
-
-    await waitFor(() => {
-      expect(window.api.file.readFile).toHaveBeenCalledWith(REL_PATH);
-    });
-
-    const img = await screen.findByAltText('现场照片.jpg');
-    expect(img.getAttribute('src')).toBe('data:image/jpg;base64,QUJD');
-  });
-
-  test('renders a placeholder instead of a broken <img> when the file is gone', async () => {
+  test('文件缺失时渲染占位而不是破图 <img>', async () => {
     window.api.file.readFile.mockResolvedValue(null);
 
-    render(
-      <InstallationDetailModal
-        {...commonProps}
-        installation={{ id: 7, record_date: '2026-08-02', customer_confirmed: 0 }}
-      />
-    );
+    const panel = await openShipmentDrawer();
 
     await waitFor(() => {
       expect(window.api.file.readFile).toHaveBeenCalledWith(REL_PATH);
     });
 
     await waitFor(() => {
-      expect(screen.queryByAltText('现场照片.jpg')).toBeNull();
+      expect(within(panel).queryByAltText('现场照片.jpg')).toBeNull();
     });
-    // The thumbnail slot itself still exists (delete button remains reachable)
-    expect(screen.getByTestId('thumbnail-42')).toBeInTheDocument();
+    // 缩略图位还在（只是没有图）
+    expect(panel.querySelector('.record-thumb')).toBeInTheDocument();
   });
 });

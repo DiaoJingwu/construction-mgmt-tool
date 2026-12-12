@@ -7,13 +7,12 @@
  *  - 表单 label 是「备注」，不再出现「发货单号」
  *  - 提交时写 header.remark（payload 里不再有 docNo）
  *  - 编辑态预填读 shipment.remark
- *  - 卡片 / 详情标题展示 remark
+ *  - 卡片 / 抽屉标题展示 remark
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import ShipmentCard from '../../renderer/components/ShipmentCard';
-import ShipmentDetailModal from '../../renderer/components/ShipmentDetailModal';
 
 const mockItems = [
   { id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', quantity: 10, unit_price: 325, total_price: 3250 },
@@ -107,19 +106,16 @@ describe('发货展示 · 统一读 remark', () => {
     expect(screen.getByText('首批到货说明')).toBeInTheDocument();
   });
 
-  test('详情标题带 remark', () => {
-    render(
-      <ShipmentDetailModal
-        shipment={{ id: 1, record_date: '2026-06-20', remark: '首批到货说明', customer_confirmed: 0 }}
-        items={[]}
-        attachments={[]}
-        onClose={() => {}}
-        onDelete={() => {}}
-        onUploadImages={() => {}}
-        onDeleteImage={() => {}}
-        onOpenFile={() => {}}
-      />
-    );
-    expect(screen.getByText('发货详情 · 2026-06-20 · 首批到货说明')).toBeInTheDocument();
+  test('抽屉标题带 remark（详情改走只读抽屉）', async () => {
+    mockShipmentQueries([
+      { id: 1, contract_id: 1, record_date: '2026-06-20', remark: '首批到货说明', customer_confirmed: 0, created_at: '' },
+    ]);
+
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    await screen.findByText('2026-06-20');
+
+    // 点单行打开只读抽屉
+    fireEvent.click(screen.getByTestId('shipment-table').querySelectorAll('tbody tr')[0]);
+    expect(await screen.findByText('发货详情 · 2026-06-20 · 首批到货说明')).toBeInTheDocument();
   });
 });

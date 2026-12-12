@@ -262,4 +262,130 @@ describe('记录列表 · 表格化', () => {
       });
     });
   });
+
+describe('记录详情 · 只读抽屉（取代旧详情弹窗）', () => {
+  beforeEach(() => {
+    window.api.file.readFile.mockReset();
+    window.api.file.readFile.mockResolvedValue({ data: 'AAAA', ext: '.jpg' });
+    window.api.file.selectFiles.mockReset();
+    window.api.file.importFiles.mockClear();
+    window.api.file.downloadAttachment.mockClear();
+    window.api.file.downloadZip.mockClear();
+    global.resetWriteMocks();
+  });
+
+  test('发货抽屉展示单条记录的全部内容（明细 / 图片 / 附件）', async () => {
+    mockShipmentQueries();
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('shipment-table');
+
+    fireEvent.click(table.querySelectorAll('tbody tr')[0]);
+    const drawer = await screen.findByText(/发货详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+
+    // 明细表：设备 / 规格 / 合同量 / 累计已发 / 本次
+    expect(within(panel).getByText('枪机')).toBeInTheDocument();
+    expect(within(panel).getByText('DS-2CD')).toBeInTheDocument();
+    expect(within(panel).getAllByText('10').length).toBeGreaterThanOrEqual(1);
+    // 图片：缩略图走 readFile 读成 base64
+    const img = await within(panel).findByAltText('现场照片.jpg');
+    expect(img.getAttribute('src')).toBe('data:image/jpg;base64,AAAA');
+    // 附件：单个可下载
+    expect(within(panel).getByLabelText('下载 到货确认单.pdf')).toBeTruthy();
+    // 确认单区已收敛到验收上传工作台，抽屉里不再有
+    expect(within(panel).queryByText(/客户确认单/)).toBeNull();
+    expect(within(panel).queryByText(/上传 PDF 确认/)).toBeNull();
+  });
+
+  test('抽屉是只读的：没有编辑 / 删除 / 上传入口', async () => {
+    mockShipmentQueries();
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('shipment-table');
+
+    fireEvent.click(table.querySelectorAll('tbody tr')[0]);
+    const drawer = await screen.findByText(/发货详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+
+    expect(within(panel).queryByText('编辑')).toBeNull();
+    expect(within(panel).queryByText('删除')).toBeNull();
+    expect(within(panel).queryByLabelText('上传附件')).toBeNull();
+    expect(within(panel).queryByText(/拖拽图片到此处或点击上传/)).toBeNull();
+  });
+});
+
+
+describe('记录详情 · 只读抽屉（续：旧详情弹窗覆盖的行为迁到抽屉）', () => {
+  beforeEach(() => {
+    window.api.file.readFile.mockReset();
+    window.api.file.readFile.mockResolvedValue({ data: 'AAAA', ext: '.jpg' });
+    window.api.file.selectFiles.mockReset();
+    window.api.file.importFiles.mockClear();
+    window.api.file.downloadAttachment.mockClear();
+    window.api.file.downloadZip.mockClear();
+    global.resetWriteMocks();
+  });
+
+  test('发货抽屉展示基本信息（发货日期 / 到货日期 / 进场日期 / 确认状态）', async () => {
+    mockShipmentQueries();
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('shipment-table');
+
+    fireEvent.click(table.querySelectorAll('tbody tr')[0]);
+    const panel = (await screen.findByText(/发货详情/)).closest('.record-drawer-panel');
+
+    expect(within(panel).getByText('发货日期')).toBeInTheDocument();
+    expect(within(panel).getByText('到货日期')).toBeInTheDocument();
+    expect(within(panel).getByText('进场日期')).toBeInTheDocument();
+    expect(within(panel).getByText('确认状态')).toBeInTheDocument();
+    // 未回填的日期显示占位
+    expect(within(panel).getAllByText('-').length).toBeGreaterThanOrEqual(2);
+  });
+
+  test('发货抽屉展示快递与物流段（已回填运单 / 未回填空态）', async () => {
+    mockShipmentQueries();
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('shipment-table');
+
+    fireEvent.click(table.querySelectorAll('tbody tr')[0]);
+    const panel = (await screen.findByText(/发货详情/)).closest('.record-drawer-panel');
+
+    expect(within(panel).getByText(/快递与物流/)).toBeInTheDocument();
+    // 默认没有运单 → 空态提示
+    expect(within(panel).getByText('未回填快递单号')).toBeInTheDocument();
+  });
+
+  test('发货抽屉底部只有一个「关闭」按钮，没有编辑 / 删除 / 上传', async () => {
+    mockShipmentQueries();
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('shipment-table');
+
+    fireEvent.click(table.querySelectorAll('tbody tr')[0]);
+    const panel = (await screen.findByText(/发货详情/)).closest('.record-drawer-panel');
+
+    const buttons = within(panel).queryAllByRole('button');
+    // 关闭 + 每个附件的下载按钮（2 个附件各 1 个下载按钮）
+    expect(within(panel).getByText('关闭')).toBeInTheDocument();
+    expect(within(panel).queryByText('编辑')).toBeNull();
+    expect(within(panel).queryByText('删除')).toBeNull();
+    expect(within(panel).queryByLabelText('上传附件')).toBeNull();
+    expect(buttons.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test('归档项目：操作列没有编辑 / 删除，点行仍可只读打开抽屉', async () => {
+    mockShipmentQueries();
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} readOnly />);
+    const table = await screen.findByTestId('shipment-table');
+
+    const opsCell = table.querySelectorAll('tbody tr')[0].querySelectorAll('td');
+    const ops = opsCell[opsCell.length - 1];
+    expect(within(ops).queryByText('编辑')).toBeNull();
+    expect(within(ops).queryByText('删除')).toBeNull();
+
+    // 只读项目仍可查看详情
+    fireEvent.click(table.querySelectorAll('tbody tr')[0]);
+    const panel = (await screen.findByText(/发货详情/)).closest('.record-drawer-panel');
+    expect(within(panel).getByText('枪机')).toBeInTheDocument();
+  });
+});
+
 });

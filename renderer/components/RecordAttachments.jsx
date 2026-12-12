@@ -2,7 +2,7 @@
  * RecordAttachments —— 表格行内的附件区（上传 / 单个下载 / 多选打包下载）
  *
  * 一个附件一条 chip：勾选框（多选打包用）+ 文件名（省略号截断）+ 下载按钮。
- * 打包下载的入口在工具栏（<AttachmentZipButton>），选择状态由
+ * 打包下载的入口在只读抽屉里（列表页的附件列已下线），选择状态由
  * useAttachmentSelection() 持有 —— 跨行多选时状态必须活在列表页这一层。
  *
  * 下载链路（主进程）：
@@ -172,12 +172,3 @@ export default function AttachmentCell({
   );
 }
 
-/** 工具栏上的「打包下载」入口（仅在有勾选时出现）。 */
-export function AttachmentZipButton({ count, onClick }) {
-  if (!count) return null;
-  return (
-    <Button size="sm" onClick={onClick} title="把勾选的附件打包成 zip 下载">
-      打包下载{count ? ` (${count})` : ''}
-    </Button>
-  );
-}

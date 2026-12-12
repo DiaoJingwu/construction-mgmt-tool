@@ -76,4 +76,16 @@ describe('InstallReport', () => {
 
     expect(window.api.shell.openPath).toHaveBeenCalledWith('C:\\test\\安装报表.xlsx');
   });
+
+  test('筛选框统一为 SearchInput，且没有计数文字', async () => {
+    render(<InstallReport contractId={1} items={mockItems} />);
+    const input = await screen.findByLabelText('按设备名称筛选');
+    expect(input.closest('.search-input-wrap')).toBeTruthy();
+    expect(document.querySelector('.search-input-icon')).toBeTruthy();
+    // 输入后不再出现「显示 N / M 项」「导出范围：…」这类计数文字
+    fireEvent.change(input, { target: { value: '枪' } });
+    expect(screen.queryByText(/显示 \d+ \/ \d+ 项/)).toBeNull();
+    expect(screen.queryByText(/导出范围/)).toBeNull();
+  });
+
 });

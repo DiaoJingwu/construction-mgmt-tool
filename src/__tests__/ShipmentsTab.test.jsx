@@ -55,7 +55,7 @@ describe('ShipmentsTab - with shipments', () => {
 
   // Bug D regression: 卡片正文必须渲染发货明细。
   // loadData 用 data.forEach(async ...) 是 fire-and-forget，导致 itemsMap 永远空
-  // 现在卡片改为 ShipmentCard + ShipmentDetailModal，明细在 modal 内表格展示「设备」「规格」「合同量」「累计已发」「本次」列。
+  // 现在列表用 DataTable + 只读抽屉，明细在抽屉内的表格展示「设备」「规格」「合同量」「累计已发」「本次」列。
   test('cards render item lines in a table with cumulative column (Bug D regression)', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 等待卡片出现

@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  *
- * 验收上传工作台：列表列、弹窗流程、只读查看附件
+ * 验收上传工作台：通用表格列表、只读抽屉、弹窗流程
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -42,43 +42,52 @@ test('列表显示上传日期、关联金额、关联日期、备注', async ()
   expect(screen.getByText('海电望亭')).toBeInTheDocument();
 });
 
-test('附件列逐个列出附件，并提供单个下载与多选打包入口', async () => {
-  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
-  // 附件名逐个列出（文件名同时出现在勾选框的无障碍标签里，这里只看附件名元素）
-  await waitFor(() => {
-    expect(document.querySelectorAll('.record-attachment-name').length).toBe(2);
-  });
-  const names = Array.from(document.querySelectorAll('.record-attachment-name')).map((el) => el.textContent);
-  expect(names).toEqual(['到货确认单.pdf', '扫描件.jpg']);
-  // 每个附件一个下载按钮
-  expect(screen.getByLabelText('下载 到货确认单.pdf')).toBeTruthy();
-  expect(screen.getByLabelText('下载 扫描件.jpg')).toBeTruthy();
-  // 勾选后工具栏出现「打包下载」
-  const boxes = document.querySelectorAll('.record-attachment-chip input[type="checkbox"]');
-  expect(boxes.length).toBe(2);
-  fireEvent.click(boxes[0]);
-  expect(screen.getByText(/打包下载/)).toBeInTheDocument();
-});
-
-test('操作列有 查看附件 / 编辑 / 删除', async () => {
+test('列表没有附件列、没有「查看附件」按钮，点行打开抽屉', async () => {
   render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
   await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
-  expect(screen.getByText('查看附件')).toBeInTheDocument();
-  expect(screen.getByText('编辑')).toBeInTheDocument();
-  expect(screen.getByText('删除')).toBeInTheDocument();
+
+  const table = screen.getByTestId('acceptance-table');
+  const headers = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent);
+  expect(headers).not.toContain('附件');
+  expect(screen.queryByText('查看附件')).toBeNull();
+  // 附件不在列表里渲染
+  expect(document.querySelector('.record-attachments')).toBeNull();
+
+  fireEvent.click(table.querySelectorAll('tbody tr')[0]);
+  const drawer = await screen.findByText(/验收单详情/);
+  const panel = drawer.closest('.record-drawer-panel');
+  expect(within(panel).getByText('到货确认单.pdf')).toBeInTheDocument();
+  expect(within(panel).getByText('扫描件.jpg')).toBeInTheDocument();
+  // 抽屉只读：没有上传 / 删除入口
+  expect(within(panel).queryByLabelText('上传附件')).toBeNull();
 });
 
-test('点查看附件打开只读弹窗，列出全部附件', async () => {
+test('抽屉里附件可单个下载、可勾选打包下载', async () => {
   render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
-  await waitFor(() => expect(screen.getByText('查看附件')).toBeInTheDocument());
-  fireEvent.click(screen.getByText('查看附件'));
-  await waitFor(() => expect(screen.getByText(/验收单附件/)).toBeInTheDocument());
-  // 断言收敛到只读弹窗内（列表行的附件区也显示文件名）
-  const modal = screen.getByText(/验收单附件/).closest('.modal-content');
-  expect(within(modal).getByText('到货确认单.pdf')).toBeInTheDocument();
-  expect(within(modal).getByText('扫描件.jpg')).toBeInTheDocument();
-  // 只读弹窗里没有上传 / 删除入口
-  expect(screen.queryByText('拖拽文件到此处，或点击选择')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
+  fireEvent.click(screen.getByTestId('acceptance-table').querySelectorAll('tbody tr')[0]);
+
+  const panel = (await screen.findByText(/验收单详情/)).closest('.record-drawer-panel');
+  expect(within(panel).getByLabelText('下载 到货确认单.pdf')).toBeTruthy();
+  expect(within(panel).getByLabelText('下载 扫描件.jpg')).toBeTruthy();
+  const boxes = panel.querySelectorAll('.record-attachment-chip input[type="checkbox"]');
+  expect(boxes.length).toBe(2);
+  fireEvent.click(boxes[0]);
+  expect(within(panel).getByText(/打包下载/)).toBeInTheDocument();
+});
+
+test('表头有全选复选框，工具栏显示已选条数', async () => {
+  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
+  await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
+  const table = screen.getByTestId('acceptance-table');
+  const head = table.querySelector('thead input[type="checkbox"]');
+  expect(head).toBeTruthy();
+  expect(screen.getByText('已选 0 条')).toBeInTheDocument();
+
+  // 勾选一行 → 已选条数跟着变
+  const rowBox = table.querySelector('tbody input[type="checkbox"]');
+  fireEvent.click(rowBox);
+  await waitFor(() => expect(screen.getByText('已选 1 条')).toBeInTheDocument());
 });
 
 test('新建弹窗默认上传日期为当天', async () => {
@@ -115,4 +124,23 @@ test('删除上传单走二次确认', async () => {
   expect(confirmSpy).toHaveBeenCalled();
   expect(window.api.acceptanceUpload.remove).not.toHaveBeenCalled();
   confirmSpy.mockRestore();
+
+
+});
+
+test('抽屉展示单据全部内容（基本信息 + 关联记录条数 + 附件数）', async () => {
+  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
+  await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
+  fireEvent.click(screen.getByTestId('acceptance-table').querySelectorAll('tbody tr')[0]);
+
+  const panel = (await screen.findByText(/验收单详情/)).closest('.record-drawer-panel');
+  expect(within(panel).getByText('上传日期')).toBeInTheDocument();
+  expect(within(panel).getByText('关联金额')).toBeInTheDocument();
+  expect(within(panel).getByText('关联日期')).toBeInTheDocument();
+  expect(within(panel).getByText('备注')).toBeInTheDocument();
+  // 关联记录条数（record_ids 有 2 条）
+  expect(within(panel).getByText('关联记录')).toBeInTheDocument();
+  expect(within(panel).getByText('2 条')).toBeInTheDocument();
+  // 附件段带数量
+  expect(within(panel).getByText('附件 (2)')).toBeInTheDocument();
 });

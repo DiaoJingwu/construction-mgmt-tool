@@ -68,3 +68,25 @@ test('新增样式段里没有裸 hex（只用语义令牌）', () => {
   const hexes = tail.match(/#[0-9a-fA-F]{3,8}/g) || [];
   expect(hexes).toEqual([]);
 });
+
+test('报表表头与合同清单 / 通用表格同底色（浅灰）', () => {
+  const reportTh = rule('.matrix-wrap .matrix-table thead th');
+  expect(reportTh['background']).toBe('var(--color-surface-muted)');
+  expect(reportTh['color']).toBe('var(--color-text-secondary)');
+  // 通用表格表头底色与合同清单表头底色是同一个令牌
+  expect(rule('.datatable thead th')['background-color'])
+    .toBe(rule('.table-wrap-scroll thead th')['background-color']);
+});
+
+test('账号管理表头也是浅灰底（与合同清单一致）', () => {
+  expect(rule('.credential-table thead th')['background']).toBe('var(--color-surface-muted)');
+  expect(rule('.credential-table thead th')['color']).toBe('var(--color-text-secondary)');
+});
+
+test('所有列表的表头底色是同一个令牌（合同清单 / 通用表格 / 报表 / 账号管理）', () => {
+  const contract = rule('.table-wrap-scroll thead th')['background-color'];
+  expect(contract).toBe('var(--color-surface-muted)');
+  expect(rule('.datatable thead th')['background-color']).toBe(contract);
+  expect(rule('.matrix-wrap .matrix-table thead th')['background']).toBe(contract);
+  expect(rule('.credential-table thead th')['background']).toBe(contract);
+});
