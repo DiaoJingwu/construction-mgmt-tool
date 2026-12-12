@@ -127,7 +127,7 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       expect(rowNames(container)).toEqual(['外:网线']);
     });
 
-    test('「清空」按钮恢复全部行', async () => {
+    test('搜索框内的清空按钮恢复全部行', async () => {
       const { container } = render(<ShipmentReport contractId={1} items={items} />);
       await screen.findByText('2026-01-15');
 
@@ -135,7 +135,7 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       fireEvent.change(input, { target: { value: '枪机' } });
       expect(bodyRows(container)).toHaveLength(1);
 
-      fireEvent.click(screen.getByRole('button', { name: '清空' }));
+      fireEvent.click(screen.getByRole('button', { name: '清空搜索' }));
 
       expect(bodyRows(container)).toHaveLength(3);
       expect(input.value).toBe('');
@@ -234,7 +234,7 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       expect(rowNames(container)).toEqual(['支架']);
       expect(footerCells(container)[1].textContent).toBe('20');
 
-      fireEvent.click(screen.getByRole('button', { name: '清空' }));
+      fireEvent.click(screen.getByRole('button', { name: '清空搜索' }));
       expect(bodyRows(container)).toHaveLength(3);
     });
 

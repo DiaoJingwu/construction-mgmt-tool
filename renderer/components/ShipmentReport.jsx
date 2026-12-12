@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import Button from './ui/Button';
-import TextField from './ui/TextField';
 import { getItemDisplayName } from '../utils/marker';
-import { IconSearch } from './Icons';
+import SearchInput from './SearchInput';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -188,32 +187,14 @@ export default function ShipmentReport({ contractId, items }) {
     <div>
       <div className="toolbar matrix-toolbar">
         <div className="toolbar-left">
-          <div className="matrix-filter">
-            <IconSearch size={14} />
-            <TextField
-              label="按设备名称筛选"
-              hideLabel
-              className="matrix-filter-input"
-              placeholder="按设备名称筛选"
-              value={filter}
-              onChange={e => setFilter(e.target.value)}
-            />
-            {filter ? (
-              <Button size="sm" className="matrix-filter-clear" onClick={() => setFilter('')}>
-                清空
-              </Button>
-            ) : null}
-          </div>
-          {filter.trim() ? (
-            <span className="cell-muted matrix-filter-count">
-              显示 {visibleItems.length} / {items.length} 项
-            </span>
-          ) : null}
+          <SearchInput
+            value={filter}
+            onChange={setFilter}
+            placeholder="按设备名称筛选"
+            label="按设备名称筛选"
+          />
         </div>
         <div className="toolbar-right">
-          <span className="cell-muted matrix-export-scope">
-            导出范围：{filter.trim() ? `当前筛选（${visibleItems.length} 项）` : `全部（${items.length} 项）`}
-          </span>
           <Button onClick={handleExportExcel} disabled={exporting}>
             {exporting ? '导出中...' : '导出Excel'}
           </Button>
