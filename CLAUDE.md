@@ -16,6 +16,7 @@ npm run start       # 构建后启动 Electron
 npx electron .      # 已构建 bundle 直接启动（npm run dev 不可用，见下）
 npm test            # 全量单测
 npm run test:watch  # watch 模式
+npm run seed:demo   # 往本地库灌一套演示/验收测试数据（--reset 可重灌）
 npm run pack        # 仅打 unpacked 目录 → release/win-unpacked/
 npm run dist        # NSIS 安装包 → release/智慧工地项目管理工具 Setup <version>.exe
 npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CERT_PASSWORD）
@@ -98,7 +99,11 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
   `'已完成'`、空串、NULL）一律视为进行中 → 存量数据零改动，**归档判定本身不需要迁移**。闸门在 **service 层**，不是只靠
   渲染层隐藏按钮；`update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。顶栏切换栏只列进行中项目，
   查看归档项目时用灰色「XXX（已归档）」`disabled` option 承接；项目管理页归档行置灰，只剩「恢复」。
-- **级联删除**：删合同 → FK 级联清掉清单 / 发货 / 安装 / 外协 / 凭据。
+- **级联删除（⚠️ 不靠外键）**：删合同 → **service 层显式 DELETE** 清单 / 发货 / 安装 / 外协 / 凭据 /
+  验收上传单 / 附件（`services/contracts.js` 的 `purgeContractData`，按依赖顺序删）。
+  **不要指望 `ON DELETE CASCADE`**：sql.js 的 `db.export()` 会把 `PRAGMA foreign_keys` 重置为 0，
+  真实 App 里级联全程不生效（实测：删合同后各子表残留 1 行）。回归用例必须走**真实落盘路径**：
+  `src/__tests__/uat-1.3.0-disk.test.js`（UAT-21）。
 - **`contract_amount` = Σ(清单项 `total_price`)，排除「合同外」项**（`is_supplement != 1`）→ 只含「普通 + 增补」；「合同外」
   合计在 Dashboard 与合同详情**单独展示**。
 - **`is_supplement` 三态**：`0` 普通 / `1` 合同外（蓝底 `#e3f2fd`，前缀「外:」）/ `2` 增补（黄底 `#fffde7`，前缀「补:」）。排序恒为
@@ -144,7 +149,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - `db.run` 落点带 **R1 守卫**（调用栈出现 `renderer/` 且无 `src/main/services/` 就抛错——渲染层直连写库当场炸）；mock 可复位：`global.resetWriteMocks()`、`global.writeApiMock('contract.create')`。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：100 套件 / 908 用例，全绿**（2026-12-11 复测）。改完须重跑，不要把旧数字当基线。
+- **当前基线：106 套件 / 1016 用例，全绿**（2026-12-12 UAT 复测）。改完须重跑，不要把旧数字当基线。
 
 ### 状态管理
 
@@ -235,7 +240,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   `src/__tests__/r1-renderer-no-write.test.js` 断言 preload 无 `db.run`、渲染层源码无 `api.db.run`。
 
 **R2 · IPC 入参一律在主进程校验**
-- 现状：校验工具集中在 `src/main/ipc/validate.js`（17 项），每个 `ipcMain.handle` 都过一遍，不通过就 reject。
+- 现状：校验工具集中在 `src/main/ipc/validate.js`（19 项），每个 `ipcMain.handle` 都过一遍，不通过就 reject。
 - 红线：新增 / 修改 handler 时同步补校验（正常路径 + 拒绝路径）。`shell:openExternal` 只允许 `http:` / `https:`（`ipc/files.js` 的
   `assertSafeExternalUrl`）——校验必须落在主进程，渲染层自己拼 `https://` 前缀不构成防护。键名白名单：`contract:update` /
   `contractItem:*` 的字段名走 `requireAllowedKeys`，防止键名被拼进 SQL（services 层再校验一次）。

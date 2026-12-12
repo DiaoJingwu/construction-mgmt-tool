@@ -99,7 +99,7 @@ npx jest src/__tests__/database.test.js
 npm run test:watch
 ```
 
-测试覆盖：**100 套件 / 908 用例**（2026-12-11 复测全绿）。
+测试覆盖：**106 套件 / 1016 用例**（2026-12-12 复测全绿）。
 
 > ⚠️ **在 `.worktrees/` 下的工作树里**跑测试：仓库 `jest.config.js` 的 `testPathIgnorePatterns` 含 `/\.worktrees/`，
 > 直接 `npm test` 报 `No tests found`。改用

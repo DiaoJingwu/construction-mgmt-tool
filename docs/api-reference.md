@@ -242,10 +242,11 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（p
 
 ## 6. 入参校验工具
 
-`src/main/ipc/validate.js` 导出 **17 项**（16 个校验工具 + `ValidationError`），
+`src/main/ipc/validate.js` 导出 **19 项**（18 个校验工具 + `ValidationError`），
 每个 `ipcMain.handle` 都要在主进程过一遍：
 
-`ValidationError` · `requireInt` · `optionalInt` · `requireNumber` · `requireString` ·
+`ValidationError` · `requireInt` · `optionalInt` · `requireNumber` · `requireNonNegativeNumber` ·
+`requirePositiveNumber` · `requireString` ·
 `optionalString` · `requireEnum` · `requireArray` · `requireIntArray` · `requireObject` ·
 `requireAllowedKeys` · `requireDateString` · `optionalDateString` · `requireExternalExcelPath` ·
 `requireAttachmentPath` · `sanitizeFileName` · `requireBase64`
