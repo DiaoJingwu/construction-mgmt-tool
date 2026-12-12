@@ -4,6 +4,7 @@ import Modal from './ui/Modal';
 import Button from './ui/Button';
 import TextField from './ui/TextField';
 import Checkbox from './ui/Checkbox';
+import DropZone, { DOCUMENT_EXTS } from './DropZone';
 
 /**
  * AcceptanceUploadModal — 新建 / 编辑验收上传单
@@ -12,14 +13,11 @@ import Checkbox from './ui/Checkbox';
  *   上传日期（新建默认当天）+ 备注 + 关联记录（引用弹窗选）+ 文件（拖拽移入）
  *
  * 编辑态：已有附件用「保留」勾选框控制，新文件走拖拽区追加。
- * 拖拽取真实路径沿用 window.api.webUtils.getPathForFile（preload 内部同步授权）。
+ *
+ * ⚠️ 拖拽 / 点击选中的文件在**主进程一次异步完成**「授权 + 复制进 data/files」，
+ *    弹窗里拿到的已经是 data/files 下的相对路径（filePath），保存时直接引用，
+ *    不再二次复制 —— 旧的同步授权通道（sendSync）会卡死渲染进程。
  */
-const ACCEPTED_EXT = ['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'];
-
-function extOf(name) {
-  const i = name.lastIndexOf('.');
-  return i < 0 ? '' : name.slice(i).toLowerCase();
-}
 
 export default function AcceptanceUploadModal({
   mode,
@@ -44,7 +42,6 @@ export default function AcceptanceUploadModal({
   );
   const [candidates, setCandidates] = useState([]);
   const [showPicker, setShowPicker] = useState(false);
-  const [isDragOver, setIsDragOver] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -62,37 +59,13 @@ export default function AcceptanceUploadModal({
     return () => { cancelled = true; };
   }, [contractId, sourceType, isEdit, initial]);
 
-  const addPaths = (paths) => {
-    const accepted = [];
-    const rejected = [];
-    for (const p of paths) {
-      const name = p.split(/[\\/]/).pop();
-      if (!ACCEPTED_EXT.includes(extOf(name))) rejected.push(name);
-      else accepted.push({ path: p, name });
-    }
-    if (accepted.length > 0) setNewFiles(prev => [...prev, ...accepted]);
-    if (rejected.length > 0) {
-      setError(`不支持的文件类型：${rejected.join('、')}（只支持 PDF / Word / 图片）`);
-    }
-  };
-
-  const handlePickFiles = async () => {
-    const paths = await window.api.file.selectFiles('document');
-    if (paths && paths.length) addPaths(paths);
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    const files = Array.from(e.dataTransfer.files || []);
-    const paths = files
-      .map(f => window.api.webUtils.getPathForFile(f))
-      .filter(Boolean);
-    if (paths.length === 0) {
-      setError('请拖入有效的文件');
-      return;
-    }
-    addPaths(paths);
+  // 拖拽 / 点击选中的文件已由主进程导入 data/files，这里只登记待上传列表。
+  const addImported = (files) => {
+    if (!files || files.length === 0) return;
+    setNewFiles(prev => [
+      ...prev,
+      ...files.map(f => ({ filePath: f.filePath, name: f.name, fileType: f.fileType })),
+    ]);
   };
 
   const existingAttachments = (isEdit && initial && initial.attachments) ? initial.attachments : [];
@@ -112,7 +85,7 @@ export default function AcceptanceUploadModal({
           remark,
           recordIds,
           keepAttachmentIds: existingAttachments.filter(a => keepIds.has(a.id)).map(a => a.id),
-          addSources: newFiles.map(f => ({ path: f.path, name: f.name })),
+          addFiles: newFiles.map(f => ({ filePath: f.filePath })),
         });
       } else {
         await window.api.acceptanceUpload.create({
@@ -121,7 +94,7 @@ export default function AcceptanceUploadModal({
           uploadDate,
           remark,
           recordIds,
-          sources: newFiles.map(f => ({ path: f.path, name: f.name })),
+          files: newFiles.map(f => ({ filePath: f.filePath })),
         });
       }
       onSaved();
@@ -221,29 +194,23 @@ export default function AcceptanceUploadModal({
               </div>
             )}
 
-            {!readOnly && (<div
-              data-testid="acc-drop-zone"
-              role="button"
-              tabIndex={0}
-              onClick={handlePickFiles}
-              onKeyDown={e => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handlePickFiles();
-                }
-              }}
-              onDrop={handleDrop}
-              onDragOver={e => { e.preventDefault(); e.stopPropagation(); setIsDragOver(true); }}
-              onDragLeave={e => { e.preventDefault(); e.stopPropagation(); setIsDragOver(false); }}
-              className={`drop-zone${isDragOver ? ' is-over' : ''}`}
-            >
-                拖拽文件到此处，或点击选择
-            </div>)}
+            {!readOnly && (
+              <DropZone
+                testId="acc-drop-zone"
+                label="拖拽文件到此处，或点击选择"
+                accept={DOCUMENT_EXTS}
+                acceptLabel="PDF / Word / 图片"
+                invalidLabel="文件"
+                pickType="document"
+                onFiles={addImported}
+                onError={setError}
+              />
+            )}
 
             {newFiles.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', marginTop: 'var(--space-2)' }}>
                 {newFiles.map((f, i) => (
-                  <div key={`${f.path}-${i}`} className="file-chip">
+                  <div key={`${f.filePath}-${i}`} className="file-chip">
                     <span>{f.name}</span>
                     <Button
                       size="sm"

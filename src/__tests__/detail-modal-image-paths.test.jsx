@@ -13,6 +13,7 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import InstallationDetailModal from '../../renderer/components/InstallationDetailModal';
 import ShipmentDetailModal from '../../renderer/components/ShipmentDetailModal';
+import { clearImageCache } from '../../renderer/utils/imageCache';
 
 const REL_PATH = 'files/0c931736-de51-49f5-7a1a-74ac2f0b02f4.jpg';
 
@@ -40,6 +41,9 @@ const commonProps = {
 };
 
 beforeEach(() => {
+  // 缩略图走共享 LRU 缓存（utils/imageCache.js）：用例之间清一次，
+  // 保证每条用例都真的走一次 readFile（这条回归要盯的就是"经 readFile 解析路径"）。
+  clearImageCache();
   window.api.file.readFile.mockReset();
   window.api.file.readFile.mockResolvedValue({ data: 'QUJD', ext: '.jpg' });
 });

@@ -153,6 +153,7 @@ window.api.acceptanceUpload.create({
   remark,                        // 可空
   recordIds,                     // 正整数数组，非空
   sources: [{ path, name }],     // 外部文件绝对路径（须本会话授权，或本就在 data 目录内）
+  files: [{ filePath }],         // 已导入文件的相对路径（见 file:importFiles），可空
 })
 // → { id }
 
@@ -161,6 +162,7 @@ window.api.acceptanceUpload.update({
   uploadId, uploadDate, remark, recordIds,
   keepAttachmentIds,             // 数组，可空
   addSources: [{ path, name }],
+  addFiles: [{ filePath }],      // 已导入文件的相对路径，可空
 })
 // → { id }
 
@@ -185,6 +187,9 @@ window.api.acceptanceUpload.remove({ uploadId })
 window.api.file.selectFiles(type)            // 'image' | 'pdf' | 'document' | 'all' → 文件路径数组
 window.api.file.saveFile(src)                // 复制到 <installDir>/data/files/<uuid>.<ext>
                                              // → 返回**相对路径** "files/<uuid>.<ext>"（可直接入库）
+window.api.file.importFiles(entries)         // 一次性导入外部文件（拖拽 / 对话框选中）
+                                             // entries: File 对象[]（拖拽）或 绝对路径[]（对话框）
+                                             // → { files: [{name, filePath, fileType}], failed: [{name, reason}] }
 window.api.file.readFile(path)               // 接受相对或绝对路径 → { data: base64, ext }
 window.api.file.deleteFile(path)             // 接受相对或绝对路径
 window.api.file.downloadAttachment(opts)     // { filePath, defaultName } → 另存为路径（取消则 null）
@@ -199,21 +204,21 @@ window.api.word.generateConfirmation(opts)    // { shipmentIds, contractId } →
 window.api.word.generateAcceptance(opts)      // { installationIds, contractId } → 保存路径（项目验收单）
 window.api.shell.openPath(filePath)          // 打开 data 内附件或本会话导出的文件
 window.api.shell.openExternal(url)            // 仅放行 http: / https:
-window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（preload 内同步授权给主进程）
+window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（**只解析路径，不发 IPC**）
 ```
 
 > ⚠️ `file.readFile` / `file.deleteFile` / `shell.openPath` 内部走 `paths.resolveAttachmentPath()`，
 > 越界（`../`）直接抛错。`file.saveFile` 与 `excel.parseWorkbook` 走「会话内授权路径集合」，
 > **不要**拿 data 目录边界去卡它们。
 
-## 5. IPC 通道注册表（59 个）
+## 5. IPC 通道注册表（60 个）
 
 全部走 `ipcMain.handle`（invoke / await），**没有裸事件通道**。注册入口 `src/main/ipc/index.js`。
 
 | 文件 | 通道 |
 |---|---|
 | `ipc/db.js` | `db:query` |
-| `ipc/files.js` | `file:selectFiles` `file:saveFile` `file:readFile` `file:deleteFile` `file:downloadAttachment` `file:downloadZip` `dialog:selectExcel` `dialog:saveFile` `shell:openPath` `shell:openExternal` |
+| `ipc/files.js` | `file:selectFiles` `file:saveFile` `file:importFiles` `file:readFile` `file:deleteFile` `file:downloadAttachment` `file:downloadZip` `dialog:selectExcel` `dialog:saveFile` `shell:openPath` `shell:openExternal` |
 | `ipc/excel.js` | `excel:parseWorkbook` `excel:generateWorkbook` `excel:generateRequisition` `excel:generateOutsourceDetail` |
 | `ipc/word.js` | `word:generateConfirmation` `word:generateAcceptance` |
 | `ipc/contracts.js` | `contract:list` `contract:create` `contract:remove` `contract:recalcAmount` `contract:update` `contract:setStatus` `contractItem:create` `contractItem:update` `contractItem:remove` `contractItem:bulkDelete` `contractItem:bulkMarkSupplement` `contractItem:reorder` `contractItem:bulkImport` |
@@ -254,6 +259,33 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（p
 > zip 打包用依赖里已有的 `adm-zip`（webpack 里按 externals 处理，不打进 bundle），
 > 单次最多 200 个附件、合计 512MB，超限直接拒绝。
 > 用户取消「另存为」时返回 `null`，不写文件。
+> zip 打包用 `adm-zip` 的 **`addLocalFileAsync`**（从磁盘路径直接加文件），
+> **不再**用 `fs.readFileSync` 把所有附件整读进内存。
+
+### 5.3 拖拽 / 外部文件导入链路（`ipc/files.js`）
+
+| channel | 入参 | 说明 |
+|---|---|---|
+| `file:importFiles` | `entries[{ path, name, source }]` | 一次性导入外部文件：`source='drop'` 的路径由 preload 用 `webUtils.getPathForFile` 从**真实 File 对象**现场解析；`source='dialog'` 的路径必须在本会话授权集合内（系统对话框选出来的） |
+
+> ⚠️ **拖拽链路上不允许出现同步 IPC**（`sendSync`）：同步 IPC 会阻塞渲染进程，
+> 拖大文件时整个窗口失去响应（P0 卡死）。现在「授权 + 复制进 data/files」合并成
+> `file:importFiles` **一次异步**完成（`fs.promises.copyFile`），渲染层只 await。
+>
+> 安全模型没有放松：preload 只接受 **File 对象**并现场解析路径 —— 渲染层无法凭空指定
+> 磁盘路径；主进程再叠一层扩展名白名单（`UPLOAD_EXTENSIONS`）、目标文件名随机化
+> （uuid）、落点固定在 `data/files/` 内；`source='dialog'` 未授权的路径**整个请求拒绝**。
+>
+> 单个文件失败不影响其它：成功进 `files`，失败进 `failed`（带可见原因，渲染层必须提示出来）。
+>
+> 导入成功的文件会登记进主进程的「本会话导入登记表」，
+> `acceptanceUpload:create` / `:update` 的 `files` / `addFiles` **只能引用登记表里的文件**
+> （防止把别的记录已有的附件再挂一份 —— 同一物理文件被两条记录引用，删一条就删掉另一条的文件）。
+>
+> 渲染层四个拖拽区（发货 / 安装 / 外协详情弹窗 + 验收上传弹窗）共用同一套实现：
+> `renderer/hooks/useDropImport.js` + `renderer/components/DropZone.jsx`；
+> document 级拖放兜底在 `renderer/components/DragDropGuard.jsx`（第一道防线，
+> 主进程 `main.js` 的 `will-navigate` 是第二道）。
 
 ## 6. 入参校验工具
 

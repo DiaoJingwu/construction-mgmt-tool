@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ShipmentDetailModal from '../../renderer/components/ShipmentDetailModal';
 
 describe('ShipmentDetailModal', () => {
@@ -214,11 +214,14 @@ describe('ShipmentDetailModal', () => {
         />
       );
       fireEvent.click(screen.getByTestId('drop-zone'));
-      await new Promise(r => setTimeout(r, 0));
-      expect(handleUploadImages).toHaveBeenCalledWith([{ name: 'img.png', path: 'C:\\fake\\img.png' }]);
+      await waitFor(() => expect(handleUploadImages).toHaveBeenCalled());
+      // 导入后交给上层的是 data/files 里的相对路径（主进程一次异步完成授权 + 复制）
+      expect(handleUploadImages).toHaveBeenCalledWith([
+        expect.objectContaining({ name: 'img.png', filePath: expect.stringMatching(/^files\//) }),
+      ]);
     });
 
-    it('drop event with image files calls onUploadImages with items', () => {
+    it('drop event with image files calls onUploadImages with items', async () => {
       const handleUploadImages = jest.fn();
       render(
         <ShipmentDetailModal
@@ -236,7 +239,10 @@ describe('ShipmentDetailModal', () => {
       const file = { name: 'drop.png', type: 'image/png', path: '/path/drop.png' };
       const dataTransfer = { files: [file] };
       fireEvent.drop(dropZone, { dataTransfer });
-      expect(handleUploadImages).toHaveBeenCalledWith([{ name: 'drop.png', path: '/path/drop.png' }]);
+      await waitFor(() => expect(handleUploadImages).toHaveBeenCalled());
+      expect(handleUploadImages).toHaveBeenCalledWith([
+        expect.objectContaining({ name: 'drop.png', filePath: expect.stringMatching(/^files\//) }),
+      ]);
     });
 
     it('drop event filters out non-image files', () => {

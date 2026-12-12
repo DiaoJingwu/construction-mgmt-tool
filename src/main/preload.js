@@ -1,6 +1,34 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 /**
+ * 把渲染层给的导入条目规范化成主进程要的形状。
+ *
+ * ⚠️ 安全（R2/R3）：拖拽条目只接受**真实 File 对象**，磁盘路径由 preload 用
+ *    webUtils.getPathForFile 现场解析 —— 渲染层无法凭空指定任意磁盘路径。
+ *    字符串条目只可能来自系统对话框（file:selectFiles），标记 source='dialog'，
+ *    主进程会再核对「会话内授权集合」，未授权一律拒绝。
+ */
+function normalizeImportEntries(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  return list.map((entry) => {
+    if (typeof entry === 'string') {
+      return { path: entry, name: null, source: 'dialog' };
+    }
+    let resolved = '';
+    try {
+      resolved = webUtils.getPathForFile(entry) || '';
+    } catch {
+      resolved = '';
+    }
+    return {
+      path: resolved,
+      name: entry && entry.name ? entry.name : null,
+      source: 'drop',
+    };
+  });
+}
+
+/**
  * preload.js — 渲染层唯一的能力入口
  *
  * R1：不再暴露任何写入通道（db.run 已移除）。
@@ -16,6 +44,9 @@ contextBridge.exposeInMainWorld('api', {
   file: {
     selectFiles: (fileType) => ipcRenderer.invoke('file:selectFiles', fileType),
     saveFile: (src) => ipcRenderer.invoke('file:saveFile', src),
+    // 一次性导入外部文件（拖拽 / 对话框选中）：主进程一次异步完成
+    // 「授权 + 复制进 data/files」，返回 { files: [{name, filePath, fileType}], failed: [{name, reason}] }
+    importFiles: (entries) => ipcRenderer.invoke('file:importFiles', normalizeImportEntries(entries)),
     readFile: (path) => ipcRenderer.invoke('file:readFile', path),
     deleteFile: (path) => ipcRenderer.invoke('file:deleteFile', path),
     // 附件另存为 / 多选附件打包下载
@@ -117,13 +148,17 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   webUtils: {
-    // 拖拽上传的路径没有经过系统对话框，这里在把真实 File 转成路径的同时
-    // 同步授权给主进程（主进程 file:saveFile 要求 src 在授权集合内）。
+    // 只做「File 对象 → 磁盘路径」的解析，**不做任何 IPC**。
+    // ⚠️ 旧实现在这里 sendSync 授权给主进程：同步 IPC 会阻塞渲染线程，
+    //    拖拽大文件时整个窗口失去响应（卡死）。现在授权与复制合并到
+    //    file.importFiles 一次异步完成（见上）。
     // 安全依据：getPathForFile 只接受真实 File 对象，渲染层无法伪造任意路径。
     getPathForFile: (file) => {
-      const p = webUtils.getPathForFile(file);
-      if (p) ipcRenderer.sendSync('file:authorizeDropped', p);
-      return p;
+      try {
+        return webUtils.getPathForFile(file) || '';
+      } catch {
+        return '';
+      }
     },
   },
 });

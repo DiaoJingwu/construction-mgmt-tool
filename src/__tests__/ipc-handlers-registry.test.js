@@ -35,7 +35,7 @@ const EXPECTED_CHANNELS = [
   'db:query',
   // 文件 / 对话框
   'file:selectFiles', 'file:saveFile', 'file:readFile', 'file:deleteFile',
-  'file:downloadAttachment', 'file:downloadZip',
+  'file:downloadAttachment', 'file:downloadZip', 'file:importFiles',
   'dialog:selectExcel', 'dialog:saveFile',
   // Excel / Word 导出
   'excel:generateWorkbook', 'excel:parseWorkbook',
@@ -210,6 +210,22 @@ describe('R9 · IPC handler 注册表', () => {
 
     test('credential:bulkImport groups 为空 → 拒绝', () => {
       expect(() => invoke('credential:bulkImport', { contractId: 1, groups: [] })).toThrow(/groups/);
+    });
+
+    test('file:importFiles 入参不是数组 → 拒绝', () => {
+      expect(() => invoke('file:importFiles', 'not-an-array')).toThrow(/entries/);
+    });
+
+    test('file:importFiles 未授权的对话框路径 → 拒绝', () => {
+      expect(() => invoke('file:importFiles', [
+        { path: 'C:\\pics\\a.jpg', name: 'a.jpg', source: 'dialog' },
+      ])).toThrow(/会话/);
+    });
+
+    test('file:importFiles source 非法 → 拒绝', () => {
+      expect(() => invoke('file:importFiles', [
+        { path: 'C:\\pics\\a.jpg', name: 'a.jpg', source: 'evil' },
+      ])).toThrow(/source/);
     });
 
     test('attachment:create sourceType 非法 → 拒绝', () => {

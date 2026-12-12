@@ -138,6 +138,34 @@ window.api = {
   file: {
     selectFiles: jest.fn(),
     saveFile: jest.fn(),
+    // 外部文件一次性导入（拖拽 / 对话框选中）：主进程一次异步完成「授权 + 复制进 data/files」。
+    // 渲染层拿到的就是 data/files 下的相对路径，不再二次复制。
+    importFiles: jest.fn(async (entries) => {
+      const list = Array.isArray(entries) ? entries : [];
+      const typeOf = (ext) => {
+        if (['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'].includes(ext)) return 'image';
+        if (ext === '.pdf') return 'pdf';
+        if (ext === '.doc' || ext === '.docx') return 'word';
+        return null;
+      };
+      return {
+        files: list.map((entry) => {
+          global.__importFileSeq = (global.__importFileSeq || 0) + 1;
+          const seq = global.__importFileSeq;
+          const rawName = (entry && entry.name)
+            || (typeof entry === 'string' ? entry.split(/[\\/]/).pop() : 'file.png');
+          const dot = rawName.lastIndexOf('.');
+          const ext = dot < 0 ? '.png' : rawName.slice(dot).toLowerCase();
+          return {
+            name: rawName,
+            filePath: `files/import-${seq}${ext}`,
+            fileType: typeOf(ext),
+            ext,
+          };
+        }),
+        failed: [],
+      };
+    }),
     readFile: jest.fn(),
     deleteFile: jest.fn(),
     // 附件另存为 / 多选附件打包 zip

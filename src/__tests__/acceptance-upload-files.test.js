@@ -35,11 +35,11 @@ describe('acceptanceUploadFiles', () => {
     expect(fileTypeOf('a')).toBeNull();
   });
 
-  test('copyIntoDataDir 把文件复制进 data/files 并返回相对路径', () => {
+  test('copyIntoDataDir 把文件复制进 data/files 并返回相对路径', async () => {
     const src = path.join(TMP_ROOT, '源文件.pdf');
     fs.writeFileSync(src, 'hello');
 
-    const out = copyIntoDataDir(src);
+    const out = await copyIntoDataDir(src);
     expect(out.fileType).toBe('pdf');
     expect(out.originalName).toBe('源文件.pdf');
     expect(out.filePath.startsWith('files/')).toBe(true);
@@ -49,20 +49,21 @@ describe('acceptanceUploadFiles', () => {
     expect(fs.readFileSync(abs, 'utf-8')).toBe('hello');
   });
 
-  test('copyIntoDataDir 拒绝不支持的扩展名', () => {
+  test('copyIntoDataDir 拒绝不支持的扩展名', async () => {
     const src = path.join(TMP_ROOT, '表格.xlsx');
     fs.writeFileSync(src, 'x');
-    expect(() => copyIntoDataDir(src)).toThrow(/只支持/);
+    // 复制走异步 API（fs.promises）：失败表现为 Promise rejection
+    await expect(copyIntoDataDir(src)).rejects.toThrow(/只支持/);
   });
 
-  test('copyIntoDataDir 拒绝不存在的文件', () => {
-    expect(() => copyIntoDataDir(path.join(TMP_ROOT, '不存在.pdf'))).toThrow(/不存在/);
+  test('copyIntoDataDir 拒绝不存在的文件', async () => {
+    await expect(copyIntoDataDir(path.join(TMP_ROOT, '不存在.pdf'))).rejects.toThrow(/不存在/);
   });
 
-  test('removePhysicalFiles 删掉 data 内的文件', () => {
+  test('removePhysicalFiles 删掉 data 内的文件', async () => {
     const src = path.join(TMP_ROOT, '待删.pdf');
     fs.writeFileSync(src, 'x');
-    const out = copyIntoDataDir(src);
+    const out = await copyIntoDataDir(src);
     const abs = path.join(getFilesDir(), path.basename(out.filePath));
     expect(fs.existsSync(abs)).toBe(true);
 

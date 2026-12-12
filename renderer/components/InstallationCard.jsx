@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { IconWrench, IconImage } from './Icons';
+import { getCachedImage, cacheImage } from '../utils/imageCache';
 
 function formatDeviceLine(items, maxShow = 3) {
   if (!items || items.length === 0) return '暂无明细';
@@ -28,11 +29,19 @@ export default function InstallationCard({ installation, summary, items, imageAt
       const errors = {};
       for (const img of toLoad) {
         try {
+          // 命中共享缓存就不再读盘（缓存有上限，超出自动淘汰）
+          const cached = getCachedImage(img.file_path);
+          if (cached) {
+            if (!cancelled) results[img.id] = cached;
+            continue;
+          }
           const result = await window.api.file.readFile(img.file_path);
           if (!cancelled) {
             if (result && result.data) {
               const ext = (result.ext || '.jpg').replace('.', '');
-              results[img.id] = `data:image/${ext};base64,${result.data}`;
+              const url = `data:image/${ext};base64,${result.data}`;
+              cacheImage(img.file_path, url);
+              results[img.id] = url;
             } else {
               errors[img.id] = true;
             }
