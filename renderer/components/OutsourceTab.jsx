@@ -1,11 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react';
-import OutsourceCard from './OutsourceCard';
 import OutsourceDetailModal from './OutsourceDetailModal';
 import ImageViewer from './ImageViewer';
+import { RecordTable, TruncatedText } from './RecordTable';
+import RecordThumbnails from './RecordThumbnails';
+import AttachmentCell, { AttachmentZipButton, useAttachmentSelection } from './RecordAttachments';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 import SelectorControl from './ui/Selector';
+
+/**
+ * 外协记录表格的列定义（宽度百分比，合计 100%）。
+ */
+const OUTSOURCE_COLUMNS = [
+  { key: 'date', title: '日期', width: '9%' },
+  { key: 'outsourcer', title: '外协单位', width: '13%' },
+  { key: 'items', title: '明细', width: '11%', align: 'right' },
+  { key: 'amount', title: '金额', width: '11%', align: 'right' },
+  { key: 'installation', title: '关联安装', width: '12%' },
+  { key: 'remark', title: '备注', width: '15%' },
+  { key: 'images', title: '图片', width: '9%' },
+  { key: 'files', title: '附件', width: '12%' },
+  { key: 'status', title: '状态', width: '8%' },
+];
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
@@ -86,6 +103,9 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [selectedInstallationDate, setSelectedInstallationDate] = useState('');
   const [linkedInstallDetail, setLinkedInstallDetail] = useState(null);
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
+
+  // 多选附件（打包 zip 下载）的选择状态
+  const attachmentSelection = useAttachmentSelection();
   const [showBatchExportModal, setShowBatchExportModal] = useState(false);
   const [batchExportSelected, setBatchExportSelected] = useState({});
 
@@ -101,6 +121,23 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       images: (imageAttachments || []).map(a => ({ path: a.file_path, name: a.original_name })),
       startIndex: startIndex || 0,
     });
+  };
+
+  // 行内上传附件成功后，把新附件挂到对应记录上
+  const handleAttachmentAdded = (sourceId, attachment) => {
+    setAttachments(prev => ({ ...prev, [sourceId]: [...(prev[sourceId] || []), attachment] }));
+  };
+
+  // 多选附件打包成 zip 一次下载
+  const handleDownloadZip = async () => {
+    const entries = attachmentSelection.entries;
+    if (entries.length === 0) return;
+    try {
+      const out = await window.api.file.downloadZip({ entries, defaultName: '附件打包.zip' });
+      if (out) attachmentSelection.clear();
+    } catch (e) {
+      alert('打包下载失败: ' + (e.message || e));
+    }
   };
 
   const loadData = async () => {
@@ -543,26 +580,63 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           <span style={{ fontSize: 13, color: 'var(--color-text-muted)', marginRight: 8 }}>
             外协总成本: <strong style={{ color: '#e65100' }}>{formatCurrency(orders.reduce((s, o) => s + o.total_amount, 0))}</strong>
           </span>
+          <AttachmentZipButton count={attachmentSelection.count} onClick={handleDownloadZip} />
 </div>
       </div>
 
-      {orders.map(o => {
-        const oItems = orderItems[o.id] || [];
-        return (
-          // 外层包裹一层：定位高亮打在包裹层上（卡片自身底色不动）
-          <div
-            key={o.id}
-            data-record-id={o.id}
-            className={o.id === flashOrderId ? 'record-flash' : undefined}
-          >
-            <OutsourceCard
-              order={o}
-              summary={{ itemCount: oItems.length }}
-              onClick={setDetailId}
-            />
-          </div>
-        );
-      })}
+      {/* 记录列表：表格（比例列宽）· 每行一条记录 · 长文本省略号截断 */}
+      <RecordTable columns={OUTSOURCE_COLUMNS} testId="outsource-table">
+        {orders.map(o => {
+          const oItems = orderItems[o.id] || [];
+          const atts = attachmentsMap[o.id] || [];
+          const imageAtts = atts.filter(a => a.file_type === 'image');
+          return (
+            <tr
+              key={o.id}
+              data-record-id={o.id}
+              className={o.id === flashOrderId ? 'row-flash' : undefined}
+              onClick={() => setDetailId(o.id)}
+              tabIndex={0}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setDetailId(o.id);
+                }
+              }}
+            >
+              <td><TruncatedText text={o.order_date} /></td>
+              <td><TruncatedText text={o.outsourcer} className="cell-strong" /></td>
+              <td className="col-right num">{oItems.length} 项</td>
+              <td className="col-right num">¥{formatCurrency(o.total_amount)}</td>
+              <td>
+                <TruncatedText
+                  text={o.installation_date || ''}
+                  className={o.installation_date ? '' : 'cell-muted'}
+                />
+              </td>
+              <td><TruncatedText text={o.remark} /></td>
+              <td>
+                <RecordThumbnails images={imageAtts} onImageClick={handleImageClick} />
+              </td>
+              <td>
+                <AttachmentCell
+                  attachments={atts}
+                  sourceType="outsource"
+                  sourceId={o.id}
+                  readOnly={readOnly}
+                  selection={attachmentSelection}
+                  onChanged={(att) => handleAttachmentAdded(o.id, att)}
+                />
+              </td>
+              <td>
+                {o.is_settled
+                  ? <span className="tag tag-green">已结算</span>
+                  : <span className="tag tag-yellow">未结算</span>}
+              </td>
+            </tr>
+          );
+        })}
+      </RecordTable>
 
       {showModal && renderModal()}
       {showInstallSelector && renderInstallSelector()}

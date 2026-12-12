@@ -4,7 +4,7 @@
  * 验收上传工作台：列表列、弹窗流程、只读查看附件
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import AcceptanceWorkbench from '../../renderer/components/AcceptanceWorkbench';
 
 const uploads = [
@@ -42,10 +42,22 @@ test('列表显示上传日期、关联金额、关联日期、备注', async ()
   expect(screen.getByText('海电望亭')).toBeInTheDocument();
 });
 
-test('附件列只显示文件名与 +N 个，不放按钮', async () => {
+test('附件列逐个列出附件，并提供单个下载与多选打包入口', async () => {
   render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
-  await waitFor(() => expect(screen.getByText(/到货确认单\.pdf/)).toBeInTheDocument());
-  expect(screen.getByText(/\+1 个/)).toBeInTheDocument();
+  // 附件名逐个列出（文件名同时出现在勾选框的无障碍标签里，这里只看附件名元素）
+  await waitFor(() => {
+    expect(document.querySelectorAll('.record-attachment-name').length).toBe(2);
+  });
+  const names = Array.from(document.querySelectorAll('.record-attachment-name')).map((el) => el.textContent);
+  expect(names).toEqual(['到货确认单.pdf', '扫描件.jpg']);
+  // 每个附件一个下载按钮
+  expect(screen.getByLabelText('下载 到货确认单.pdf')).toBeTruthy();
+  expect(screen.getByLabelText('下载 扫描件.jpg')).toBeTruthy();
+  // 勾选后工具栏出现「打包下载」
+  const boxes = document.querySelectorAll('.record-attachment-chip input[type="checkbox"]');
+  expect(boxes.length).toBe(2);
+  fireEvent.click(boxes[0]);
+  expect(screen.getByText(/打包下载/)).toBeInTheDocument();
 });
 
 test('操作列有 查看附件 / 编辑 / 删除', async () => {
@@ -61,8 +73,10 @@ test('点查看附件打开只读弹窗，列出全部附件', async () => {
   await waitFor(() => expect(screen.getByText('查看附件')).toBeInTheDocument());
   fireEvent.click(screen.getByText('查看附件'));
   await waitFor(() => expect(screen.getByText(/验收单附件/)).toBeInTheDocument());
-  expect(screen.getByText('到货确认单.pdf')).toBeInTheDocument();
-  expect(screen.getByText('扫描件.jpg')).toBeInTheDocument();
+  // 断言收敛到只读弹窗内（列表行的附件区也显示文件名）
+  const modal = screen.getByText(/验收单附件/).closest('.modal-content');
+  expect(within(modal).getByText('到货确认单.pdf')).toBeInTheDocument();
+  expect(within(modal).getByText('扫描件.jpg')).toBeInTheDocument();
   // 只读弹窗里没有上传 / 删除入口
   expect(screen.queryByText('拖拽文件到此处，或点击选择')).not.toBeInTheDocument();
 });

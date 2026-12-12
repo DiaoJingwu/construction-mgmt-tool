@@ -13,7 +13,7 @@
  *  2. 样式前提：global.css 里 .toolbar-sticky 仍是 sticky + 不透明底 + 下边框 + z-index，
  *     且 .toolbar 本身的尺寸/间距规则没有被改成 sticky（避免吸顶与普通状态高度跳变）。
  *  3. 定位行为：新增保存后，目标记录被 scrollIntoView 定位到视口中部（block: 'center'），
- *     并带 record-flash 高亮标记 —— 断言的是真实 DOM 行为，不是「类名存在」。
+ *     并带 row-flash 高亮标记（记录已是表格行）—— 断言的是真实 DOM 行为，不是「类名存在」。
  *  4. 高亮是短暂的：到期自动撤掉。
  *  5. 父组件刷新导致本组件被卸载重挂时，定位与高亮依然生效
  *     （真实 App 踩到的坑：ContractDetail 的 loading 分支会把整页卸载重挂）。
@@ -123,7 +123,7 @@ async function expectLocatedAndFlashed(recordId) {
     expect(el).toBeTruthy();
     return el;
   });
-  expect(target.classList.contains('record-flash')).toBe(true);
+  expect(target.classList.contains('row-flash')).toBe(true);
 
   await waitFor(() => {
     expect(scrollIntoView).toHaveBeenCalled();
@@ -221,22 +221,17 @@ describe('三个 Tab 的吸顶工具栏 · 样式前提', () => {
     expect(body).toMatch(/margin-bottom:\s*var\(--space-3\)/);
   });
 
-  test('卡片高亮样式 .record-flash 落在工具栏区块内，且不改卡片自身底色', () => {
+  test('记录列表高亮用 .row-flash（表格行高亮），旧卡片高亮 .record-flash 仍保留', () => {
+    // 表格行高亮：改单元格底色 + 首列主色竖条
+    const rowFlash = css.match(/\.row-flash\s*>\s*td\s*\{([^}]*)\}/);
+    expect(rowFlash).not.toBeNull();
+    expect(rowFlash[1]).toMatch(/background-color/);
+
+    // 旧卡片高亮规则仍在（卡片组件本轮保留，等合并后统一清理）
     const m = css.match(/\.record-flash\s*\{([^}]*)\}/);
     expect(m).not.toBeNull();
-    const body = m[1];
-    // 只用外圈描边/光晕，不覆盖卡片白底
-    expect(body).not.toMatch(/background(-color)?\s*:/);
-    expect(body).toMatch(/box-shadow/);
-    expect(body).toMatch(/var\(--color-primary/);
-
-    // 位置在「工具栏」区块内（下一个区块是「统计卡片」）
-    const toolbarIdx = css.indexOf('工具栏');
-    const flashIdx = css.indexOf('.record-flash');
-    const nextSectionIdx = css.indexOf('统计卡片');
-    expect(toolbarIdx).toBeGreaterThan(-1);
-    expect(flashIdx).toBeGreaterThan(toolbarIdx);
-    expect(nextSectionIdx).toBeGreaterThan(flashIdx);
+    expect(m[1]).toMatch(/box-shadow/);
+    expect(m[1]).toMatch(/var\(--color-primary/);
   });
 });
 
@@ -366,7 +361,7 @@ describe('三个 Tab 的保存后定位', () => {
     await waitFor(() => {
       const el = document.querySelector(`[data-record-id="${NEW_ID}"]`);
       expect(el).toBeTruthy();
-      expect(el.classList.contains('record-flash')).toBe(false);
+      expect(el.classList.contains('row-flash')).toBe(false);
     }, { timeout: 5000 });
   });
 });
@@ -440,7 +435,7 @@ describe('三个 Tab 的保存后定位 · 滚动容器', () => {
       expect(host.scrollTop).toBe(1000);
     });
     const target = document.querySelector(`[data-record-id="${NEW_ID}"]`);
-    expect(target.classList.contains('record-flash')).toBe(true);
+    expect(target.classList.contains('row-flash')).toBe(true);
   });
 });
 

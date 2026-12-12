@@ -140,6 +140,9 @@ window.api = {
     saveFile: jest.fn(),
     readFile: jest.fn(),
     deleteFile: jest.fn(),
+    // 附件另存为 / 多选附件打包 zip
+    downloadAttachment: jest.fn().mockResolvedValue('C:\\test\\附件.pdf'),
+    downloadZip: jest.fn().mockResolvedValue('C:\\test\\附件打包.zip'),
   },
   dialog: {
     selectExcel: jest.fn(),

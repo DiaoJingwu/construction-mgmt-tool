@@ -1348,14 +1348,31 @@ tbody tr:last-child td {
 /* ==========================================================================
    图片查看器（灯箱）
    ========================================================================== */
+/* 图片查看器用原生 <dialog>：弹窗（astryx Dialog）在 top layer，
+   预览必须也进 top layer，否则会被弹窗盖住 —— 弹窗里点图片看不到大图。 */
 .image-viewer-overlay {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
   background: rgba(0, 0, 0, 0.88);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: var(--z-lightbox);
+  overflow: hidden;
+}
+/* 未打开的 dialog 必须保持 display:none（作者样式会盖掉 UA 的 display:none）*/
+.image-viewer-overlay:not([open]) {
+  display: none;
+}
+.image-viewer-overlay::backdrop {
+  background: transparent;
 }
 .image-viewer-img {
   max-width: 90vw;
@@ -1937,8 +1954,13 @@ tbody tr:last-child td {
 }
 .gallery-item {
   position: relative;
+  z-index: 1;
   width: 80px;
   height: 80px;
+}
+/* 悬停时抬到相邻缩略图之上，避免 × 按钮被下一格的图片盖住 */
+.gallery-item:hover {
+  z-index: 2;
 }
 .gallery-item .attachment-image {
   width: 100%;
@@ -1949,6 +1971,7 @@ tbody tr:last-child td {
 }
 .gallery-remove {
   position: absolute;
+  z-index: 3;
   top: -8px;
   right: -8px;
   width: 24px;
@@ -2269,6 +2292,166 @@ tbody tr:last-child td {
   padding-top: var(--space-2);
   border-top: 1px solid var(--color-divider);
 }
+
+/* ==========================================================================
+   记录列表（发货 / 安装 / 外协 的表格版）
+   --------------------------------------------------------------------------
+   表格化之后的三条硬约束：
+     · 列宽按比例 → colgroup 百分比 + table-layout: fixed，容器伸缩不溢出；
+     · 行高统一 → td 固定高度，单元格内容单行省略号截断，不撑高行；
+     · 长文本看全文 → 悬停浮层（.cell-tooltip），浮层挂在 body 上不被裁剪。
+   ========================================================================== */
+.record-table-wrap {
+  overflow: auto;
+  max-height: calc(100vh - var(--space-6) * 7);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.record-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.record-table th,
+.record-table td {
+  padding: var(--space-2) var(--space-3);
+  vertical-align: middle;
+  overflow: hidden;
+}
+.record-table td {
+  /* 行高统一：单元格内容不参与撑高 */
+  height: 44px;
+  color: var(--color-text);
+}
+.record-table tbody tr {
+  cursor: pointer;
+}
+.record-table tbody tr:hover {
+  background: var(--color-primary-soft);
+}
+.record-table tbody tr:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+/* 单行文本：省略号截断（不撑高行高、不拉宽列宽）*/
+.record-table .cell-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-table .cell-muted {
+  color: var(--color-text-muted);
+}
+.record-table .cell-strong {
+  font-weight: 600;
+}
+
+/* 悬停浮层：显示被截断的完整内容 */
+.cell-tooltip {
+  position: fixed;
+  z-index: var(--z-lightbox);
+  transform: translateX(-50%);
+  max-width: min(520px, 88vw);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-text);
+  color: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  pointer-events: none;
+}
+
+/* 行内图片缩略图 */
+.record-thumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow: hidden;
+}
+.record-thumb {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-disabled);
+  cursor: pointer;
+  overflow: hidden;
+}
+.record-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.record-thumb:hover {
+  box-shadow: 0 0 0 2px var(--color-primary-border);
+}
+.record-thumb-more {
+  background: var(--color-overlay-badge);
+  border-color: transparent;
+  color: var(--color-on-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* 行内附件条：上传 / 单个下载 / 勾选（多选打包 zip）*/
+.record-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  max-height: 46px;
+  overflow: hidden;
+}
+.record-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 1px var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+.record-attachment-name {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-attachment-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.record-attachment-btn:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+.record-attachment-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 
 .page-title-row {
   display: flex;

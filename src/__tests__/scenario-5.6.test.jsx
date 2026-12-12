@@ -92,7 +92,7 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
     expect(screen.getByText('2026-04-10')).toBeInTheDocument();
 
     // 找到 id=2 的卡片（2026-04-10 那一行），点击打开详情弹窗
-    const card2 = screen.getByText('2026-04-10').closest('.card');
+    const card2 = screen.getByText('2026-04-10').closest('tr');
     fireEvent.click(card2);
     await screen.findByText(/安装详情/);
 
@@ -138,7 +138,7 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
     await screen.findByText('2026-02-20');
 
     // 找到 id=2 卡片，点击打开详情弹窗 → 点「删除安装记录」
-    const card2b = screen.getByText('2026-04-10').closest('.card');
+    const card2b = screen.getByText('2026-04-10').closest('tr');
     fireEvent.click(card2b);
     await screen.findByText(/安装详情/);
     const modalB = document.querySelector('.modal-content');
@@ -208,7 +208,7 @@ describe('场景 5.6: 删除安装单 - 子步骤 B (取消删除)', () => {
     expect(screen.getByText('2026-04-10')).toBeInTheDocument();
 
     // 点击 id=2 卡片 → 打开详情弹窗 → 点「删除安装记录」
-    const card2c = screen.getByText('2026-04-10').closest('.card');
+    const card2c = screen.getByText('2026-04-10').closest('tr');
     fireEvent.click(card2c);
     await screen.findByText(/安装详情/);
     const modalC = document.querySelector('.modal-content');
