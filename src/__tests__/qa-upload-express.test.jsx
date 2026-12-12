@@ -1,0 +1,379 @@
+/**
+ * @jest-environment jsdom
+ *
+ * QA · 上传 / 快递单回写 / 验收记录上传 · 渲染层专项测试
+ *
+ * 覆盖：
+ *   D. 图片拖拽上传（正常 / 非图片 / 多文件 / 部分失败 / 拖到非上传区 / 取消）
+ *   E. 图片点击上传（正常 / 取消选择 / 重复上传 / 删除后重传）
+ *   F. 快递单回写（空单号 / 未勾选货物 / 数量超发货量 / 正常回写 / 合并提示）
+ *   G. 验收记录上传（不支持格式 / 无关联记录 / 无文件 / 保存失败提示 / 正常保存）
+ */
+
+import React from 'react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import AcceptanceUploadModal from '../../renderer/components/AcceptanceUploadModal';
+import ShipmentExpressModal from '../../renderer/components/ShipmentExpressModal';
+
+const contractItems = [{ id: 1, name: '塔式起重机', spec: 'QTZ80', quantity: 10, unit: '台', is_supplement: 0 }];
+
+function setupShipments(shipmentRows = [{ id: 1, record_date: '2026-12-08', remark: 'SH-001', customer_confirmed: 0 }]) {
+  jest.clearAllMocks();
+  window.api.db.query.mockImplementation(async (sql) => {
+    if (sql.startsWith('SELECT * FROM shipments')) return shipmentRows;
+    if (sql.includes('FROM shipment_express')) return [];
+    if (sql.includes('SUM(si.quantity) FROM shipment_items')) return [{ item_id: 1, total: 5 }];
+    if (sql.includes('SUM(si2.quantity) FROM shipment_items si2')) {
+      return [{ id: 1, item_id: 1, name: '塔式起重机', spec: 'QTZ80', unit: '台', contract_qty: 10, quantity: 2, cumulative: 2 }];
+    }
+    if (sql.includes('SELECT * FROM attachments')) return [];
+    if (sql.includes('SELECT contact_phone')) return [{ contact_phone: '13812345678' }];
+    return [];
+  });
+  window.api.db.run.mockResolvedValue({ lastInsertRowid: 1, changes: 1 });
+  window.api.file.selectFiles.mockResolvedValue([]);
+  window.api.file.saveFile.mockResolvedValue('C:/data/files/uuid.png');
+  window.api.file.deleteFile.mockResolvedValue(true);
+  window.api.shell.openPath.mockResolvedValue('');
+  window.api.webUtils.getPathForFile.mockImplementation(f => f?.path || '');
+  window.api.attachment.create.mockResolvedValue({ id: 77 });
+  window.api.express.create.mockResolvedValue({ id: 11, merged: false });
+  window.alert = jest.fn();
+}
+
+async function openDetail() {
+  render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
+  await waitFor(() => screen.getByText(/塔式起重机 ×2/));
+  fireEvent.click(screen.getByText(/塔式起重机 ×2/));
+  await waitFor(() => screen.getByText('发货明细 (1 项)'));
+}
+
+describe('D · 图片拖拽上传', () => {
+  beforeEach(() => setupShipments());
+
+  test('D01 拖入正常图片 → 生成附件记录', async () => {
+    await openDetail();
+    fireEvent.drop(screen.getByTestId('drop-zone'), {
+      dataTransfer: { files: [{ name: 'a.png', type: 'image/png', path: 'C:/p/a.png' }] },
+    });
+    await waitFor(() => {
+      expect(window.api.attachment.create).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceType: 'shipment', fileType: 'image' })
+      );
+    });
+  });
+
+  test('D02 拖入非图片文件 → 拒绝并弹出可定位警告，不写库', async () => {
+    await openDetail();
+    fireEvent.drop(screen.getByTestId('drop-zone'), {
+      dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
+    });
+    expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
+    expect(window.api.attachment.create).not.toHaveBeenCalled();
+  });
+
+  test('D03 拖入多个文件 → 逐个上传，任一失败不影响其它', async () => {
+    await openDetail();
+    window.api.file.saveFile
+      .mockResolvedValueOnce('C:/data/files/1.png')
+      .mockRejectedValueOnce(new Error('磁盘空间不足'))
+      .mockResolvedValueOnce('C:/data/files/3.png');
+    fireEvent.drop(screen.getByTestId('drop-zone'), {
+      dataTransfer: {
+        files: [
+          { name: '1.png', type: 'image/png', path: 'C:/p/1.png' },
+          { name: '2.png', type: 'image/png', path: 'C:/p/2.png' },
+          { name: '3.png', type: 'image/png', path: 'C:/p/3.png' },
+        ],
+      },
+    });
+    await waitFor(() => {
+      expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/上传 2\.png 失败/));
+    });
+    expect(window.api.attachment.create).toHaveBeenCalledTimes(2);
+  });
+
+  test('D04 拖到非上传区域（弹窗其它位置）→ 不触发上传', async () => {
+    await openDetail();
+    fireEvent.drop(screen.getByText('发货明细 (1 项)'), {
+      dataTransfer: { files: [{ name: 'a.png', type: 'image/png', path: 'C:/p/a.png' }] },
+    });
+    expect(window.api.attachment.create).not.toHaveBeenCalled();
+  });
+
+  test('D05 拖拽中途离开（dragLeave）→ 取消高亮，不上传', async () => {
+    await openDetail();
+    const zone = screen.getByTestId('drop-zone');
+    fireEvent.dragOver(zone, { dataTransfer: { files: [] } });
+    fireEvent.dragLeave(zone, { dataTransfer: { files: [] } });
+    fireEvent.drop(zone, { dataTransfer: { files: [] } });
+    expect(window.api.attachment.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('E · 图片点击上传', () => {
+  beforeEach(() => setupShipments());
+
+  test('E01 点击拖拽区 → 弹出选择 → 选中图片 → 生成附件', async () => {
+    await openDetail();
+    window.api.file.selectFiles.mockResolvedValue(['C:/p/a.png']);
+    fireEvent.click(screen.getByTestId('drop-zone'));
+    await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalled());
+  });
+
+  test('E02 取消选择 → 不上传、不报错', async () => {
+    await openDetail();
+    window.api.file.selectFiles.mockResolvedValue([]);
+    fireEvent.click(screen.getByTestId('drop-zone'));
+    await waitFor(() => expect(window.api.file.selectFiles).toHaveBeenCalled());
+    expect(window.api.attachment.create).not.toHaveBeenCalled();
+    expect(window.alert).not.toHaveBeenCalled();
+  });
+
+  test('E03 重复上传同一张图 → 产生两条独立附件（当前语义）', async () => {
+    await openDetail();
+    window.api.file.selectFiles.mockResolvedValue(['C:/p/a.png']);
+    fireEvent.click(screen.getByTestId('drop-zone'));
+    await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId('drop-zone'));
+    await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalledTimes(2));
+  });
+
+  test('E04 删除已上传附件 → 物理文件与记录都被清理', async () => {
+    const att = { id: 50, file_type: 'image', file_path: 'files/img.png', original_name: 'img.png', source_id: 1 };
+    setupShipments();
+    window.api.db.query.mockImplementation(async (sql) => {
+      if (sql.startsWith('SELECT * FROM shipments')) {
+        return [{ id: 1, record_date: '2026-12-08', remark: 'SH-001', customer_confirmed: 0 }];
+      }
+      if (sql.includes('FROM shipment_express')) return [];
+      if (sql.includes('SUM(si.quantity) FROM shipment_items')) return [{ item_id: 1, total: 5 }];
+      if (sql.includes('SUM(si2.quantity) FROM shipment_items si2')) {
+        return [{ id: 1, item_id: 1, name: '塔式起重机', spec: 'QTZ80', unit: '台', contract_qty: 10, quantity: 2, cumulative: 2 }];
+      }
+      if (sql.includes('SELECT * FROM attachments')) return [att];
+      if (sql.includes('SELECT contact_phone')) return [{ contact_phone: '13812345678' }];
+      return [];
+    });
+    window.confirm = jest.fn(() => true);
+    await openDetail();
+    await waitFor(() => expect(screen.getByTestId('thumbnail-50')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('thumb-delete-50'));
+    await waitFor(() => {
+      expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/img.png');
+      expect(window.api.attachment.remove).toHaveBeenCalledWith({ id: 50 });
+    });
+  });
+});
+
+describe('F · 快递单回写', () => {
+  beforeEach(() => setupShipments());
+
+  const openExpressModal = async () => {
+    render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
+    await waitFor(() => screen.getByText(/塔式起重机 ×2/));
+    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
+    await waitFor(() => screen.getByText('+ 添加运单'));
+    fireEvent.click(screen.getByText('+ 添加运单'));
+    await waitFor(() => screen.getByText('关联货物（可多选）'));
+  };
+
+  test('F01 单号为空 → 阻止提交并提示', async () => {
+    await openExpressModal();
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(window.alert).toHaveBeenCalledWith('请输入快递单号');
+    expect(window.api.express.create).not.toHaveBeenCalled();
+  });
+
+  test('F02 未勾选任何关联货物 → 阻止提交并提示', async () => {
+    await openExpressModal();
+    fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF123' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(window.alert).toHaveBeenCalledWith('请至少勾选一项关联货物');
+    expect(window.api.express.create).not.toHaveBeenCalled();
+  });
+
+  test('F03 正常回写 → 调用 express.create，载荷含单号/公司/关联货物', async () => {
+    await openExpressModal();
+    fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF1234567890' } });
+    fireEvent.click(screen.getByRole('button', { name: '顺丰' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(window.api.express.create).toHaveBeenCalled());
+    const call = window.api.express.create.mock.calls[0][0];
+    expect(call.expressNo).toBe('SF1234567890');
+    expect(call.carrier).toBe('顺丰');
+    expect(call.shipmentId).toBe(1);
+    expect(call.items).toEqual([{ item_id: 1, quantity: 2 }]);
+  });
+
+  test('F04 重复回写同一单号（后端返回 merged）→ 提示已合并', async () => {
+    setupShipments();
+    window.api.express.create.mockResolvedValue({ id: 11, merged: true });
+    render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
+    await waitFor(() => screen.getByText(/塔式起重机 ×2/));
+    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
+    await waitFor(() => screen.getByText('+ 添加运单'));
+    fireEvent.click(screen.getByText('+ 添加运单'));
+    await waitFor(() => screen.getByText('关联货物（可多选）'));
+    fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF123' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => {
+      expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/已合并到原运单/));
+    });
+  });
+
+  test('F05 回写失败（后端抛错）→ 弹出可定位警告，弹窗不关闭', async () => {
+    setupShipments();
+    window.api.express.create.mockRejectedValue(new Error('运单数量校验未通过：塔式起重机：本单号数量 99 超过本次发货量 2'));
+    render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
+    await waitFor(() => screen.getByText(/塔式起重机 ×2/));
+    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
+    await waitFor(() => screen.getByText('+ 添加运单'));
+    fireEvent.click(screen.getByText('+ 添加运单'));
+    await waitFor(() => screen.getByText('关联货物（可多选）'));
+    fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF123' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => {
+      expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/保存失败.*超过本次发货量/));
+    });
+    expect(screen.getByText('关联货物（可多选）')).toBeInTheDocument();
+  });
+
+  test('F06 运单弹窗单独渲染：空单号/未勾选 → 不调用 onSave', () => {
+    const onSave = jest.fn();
+    render(
+      <ShipmentExpressModal
+        express={null}
+        items={[{ item_id: 1, name: '塔式起重机', spec: 'QTZ80', quantity: 2 }]}
+        usedQty={{}}
+        onClose={jest.fn()}
+        onSave={onSave}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(window.alert).toHaveBeenCalledWith('请输入快递单号');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+});
+
+describe('G · 验收记录上传', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.api.acceptanceUpload.candidates.mockResolvedValue([
+      { id: 5, record_date: '2026-12-01', label: 'SH-001', item_count: 2, status_label: '待确认' },
+    ]);
+    window.api.acceptanceUpload.create.mockResolvedValue({ id: 9 });
+    window.api.file.selectFiles.mockResolvedValue([]);
+    window.api.webUtils.getPathForFile.mockImplementation(f => f?.path || '');
+    window.alert = jest.fn();
+  });
+
+  const openModal = () => {
+    render(
+      <AcceptanceUploadModal
+        mode="create"
+        initial={null}
+        contractId={1}
+        sourceType="shipment"
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    return screen.getByTestId('acc-drop-zone');
+  };
+
+  test('G01 未选关联记录 → 确定按钮禁用（阻止提交）', async () => {
+    openModal();
+    await waitFor(() => expect(screen.getByRole('button', { name: '确定' })).toBeDisabled());
+  });
+
+  test('G02 未选文件 → 确定按钮禁用（阻止提交）', async () => {
+    openModal();
+    await waitFor(() => expect(screen.getByRole('button', { name: /选择记录/ })).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: '确定' })).toBeDisabled();
+  });
+
+  test('G03 拖入不支持的文件类型 → 给出明确警告，不加入待上传列表', async () => {
+    const zone = openModal();
+    await waitFor(() => expect(zone).toBeInTheDocument());
+    fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
+      dataTransfer: { files: [{ name: 'a.exe', type: 'application/octet-stream', path: 'C:/p/a.exe' }] },
+    });
+    await waitFor(() => {
+      expect(screen.getByText(/不支持的文件类型/)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/只支持 PDF \/ Word \/ 图片/)).toBeInTheDocument();
+  });
+
+  test('G04 拖入空（无有效路径）→ 提示请拖入有效的文件', async () => {
+    const zone = openModal();
+    await waitFor(() => expect(zone).toBeInTheDocument());
+    window.api.webUtils.getPathForFile.mockImplementationOnce(() => '');
+    fireEvent.drop(screen.getByTestId('acc-drop-zone'), { dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: '' }] } });
+    await waitFor(() => {
+      expect(screen.getByText('请拖入有效的文件')).toBeInTheDocument();
+    });
+  });
+
+  test('G05 选好记录 + 文件 → 保存成功 → 载荷完整', async () => {
+    const zone = openModal();
+    await waitFor(() => expect(zone).toBeInTheDocument());
+    // 选关联记录
+    fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
+    await waitFor(() => expect(screen.getByText('选择要关联的记录')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
+    fireEvent.click(screen.getByRole('button', { name: /已选 1 条/ }));
+    // 加文件
+    fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
+      dataTransfer: { files: [{ name: '确认单.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
+    });
+    await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    await waitFor(() => expect(window.api.acceptanceUpload.create).toHaveBeenCalled());
+    const call = window.api.acceptanceUpload.create.mock.calls[0][0];
+    expect(call.recordIds).toEqual([5]);
+    expect(call.sources).toEqual([{ path: 'C:/p/a.pdf', name: 'a.pdf' }]);
+    expect(call.sourceType).toBe('shipment');
+  });
+
+  test('G06 保存失败（后端抛错）→ 弹窗内显示可定位错误，不静默', async () => {
+    window.api.acceptanceUpload.create.mockRejectedValue(new Error('记录 5 已被其它上传单关联'));
+    const zone = openModal();
+    await waitFor(() => expect(zone).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
+    await waitFor(() => expect(screen.getByText('选择要关联的记录')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
+    fireEvent.click(screen.getByRole('button', { name: /已选 1 条/ }));
+    fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
+      dataTransfer: { files: [{ name: '确认单.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
+    });
+    await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    await waitFor(() => {
+      expect(screen.getByText(/已被其它上传单关联/)).toBeInTheDocument();
+    });
+  });
+
+  test('G07 已添加的文件可移除 → 移除后确定按钮回到禁用', async () => {
+    const zone = openModal();
+    await waitFor(() => expect(zone).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
+    await waitFor(() => expect(screen.getByText('选择要关联的记录')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
+    fireEvent.click(screen.getByRole('button', { name: /已选 1 条/ }));
+    fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
+      dataTransfer: { files: [{ name: '确认单.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
+    });
+    await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: '确定' })).not.toBeDisabled();
+    fireEvent.click(screen.getAllByRole('button', { name: '移除' }).slice(-1)[0]);
+    await waitFor(() => expect(screen.queryByText('a.pdf')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: '确定' })).toBeDisabled();
+  });
+});
