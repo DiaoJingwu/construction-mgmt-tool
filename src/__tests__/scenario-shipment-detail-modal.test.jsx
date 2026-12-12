@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 
@@ -40,37 +40,40 @@ describe('Scenario: 发货详情模态框', () => {
     });
   });
 
-  it('模态框渲染 2 个 section（明细/图片库），确认单区已移除', async () => {
+  it('只读抽屉渲染明细与图片分区，确认单区已移除', async () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText('设备A ×5'));
     fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
-    expect(screen.getByText(/发货明细/)).toBeInTheDocument();
-    expect(screen.getByText(/图片库/)).toBeInTheDocument();
+    const panel = screen.getByText('发货详情 · 2026-06-20 · SH-001').closest('.record-drawer-panel');
+    expect(within(panel).getByText(/设备明细/)).toBeInTheDocument();
+    expect(within(panel).getByText(/^图片/)).toBeInTheDocument();
     expect(screen.queryByText(/客户确认单/)).not.toBeInTheDocument();
+    // 抽屉是只读的：没有编辑 / 删除 / 上传入口
+    expect(panel).toBeTruthy();
+    expect(within(panel).queryByText('删除发货记录')).toBeNull();
+    expect(within(panel).queryByText('编辑')).toBeNull();
   });
 
-  it('✕ 关闭按钮关闭模态框', async () => {
+  it('「关闭」按钮关闭抽屉', async () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText('设备A ×5'));
     fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
-    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await waitFor(() => {
       expect(screen.queryByText('发货详情 · 2026-06-20 · SH-001')).not.toBeInTheDocument();
     });
   });
 
-  it('删除发货记录关闭模态框并刷新列表', async () => {
+  it('列表操作列删除发货记录并刷新列表', async () => {
     window.confirm = jest.fn(() => true);
     const onDataChange = jest.fn().mockResolvedValue();
 
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={onDataChange} />);
     await waitFor(() => screen.getByText('设备A ×5'));
-    fireEvent.click(screen.getByText('设备A ×5'));
-    await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
 
-    fireEvent.click(screen.getByText('删除发货记录'));
+    fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]);
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
         'DELETE FROM shipments WHERE id = ?',

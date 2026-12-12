@@ -396,22 +396,22 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     // （确认单上传已收敛到「发货验收上传」工作台）
     fireEvent.click(card2);
     await screen.findByText(/发货详情/);
-    const modalContent = document.querySelector('.modal-content');
-    expect(modalContent).toBeTruthy();
-    expect(within(modalContent).queryByText(/上传 PDF 确认/)).toBeNull();
-    // 关闭模态框（仅 ✕ 可关闭）
-    fireEvent.click(within(modalContent).getByRole('button', { name: '✕' }));
+    const drawerPanel = document.querySelector('.record-drawer-panel');
+    expect(drawerPanel).toBeTruthy();
+    expect(within(drawerPanel).queryByText(/上传 PDF 确认/)).toBeNull();
+    // 关闭抽屉
+    fireEvent.click(within(drawerPanel).getByRole('button', { name: '关闭' }));
 
     // 点击已确认卡片 → 打开模态框 → 关键断言：模态框能正常打开，
     // 「已确认」标签仍存在 —— 由前面 card1 断言保证
     fireEvent.click(card1);
     await screen.findByText(/发货详情/);
-    const modalContent1 = document.querySelector('.modal-content');
-    expect(modalContent1).toBeTruthy();
-    expect(within(modalContent1).queryByText(/上传 PDF 确认/)).toBeNull();
-    // 模态框标题含有正确的日期+单号
-    expect(modalContent1.textContent).toContain('SH-001');
-    fireEvent.click(within(modalContent1).getByRole('button', { name: '✕' }));
+    const drawerPanel1 = document.querySelector('.record-drawer-panel');
+    expect(drawerPanel1).toBeTruthy();
+    expect(within(drawerPanel1).queryByText(/上传 PDF 确认/)).toBeNull();
+    // 抽屉标题含有正确的日期+单号
+    expect(drawerPanel1.textContent).toContain('SH-001');
+    fireEvent.click(within(drawerPanel1).getByRole('button', { name: '关闭' }));
 
     unmount();
 
@@ -458,10 +458,10 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     // （确认单上传已收敛到「安装验收上传」工作台；重启后状态标签仍在，已由上面的断言保证）
     fireEvent.click(pendingCardEl);
     await screen.findByText(/安装详情/);
-    const instModalContent = document.querySelector('.modal-content');
-    expect(instModalContent).toBeTruthy();
-    expect(within(instModalContent).queryByText(/上传 PDF 确认/)).toBeNull();
-    expect(within(instModalContent).getByText(/图片库/)).toBeInTheDocument();
+    const instDrawerPanel = document.querySelector('.record-drawer-panel');
+    expect(instDrawerPanel).toBeTruthy();
+    expect(within(instDrawerPanel).queryByText(/上传 PDF 确认/)).toBeNull();
+    expect(within(instDrawerPanel).getByText(/图片/)).toBeInTheDocument();
 
     unmount2();
   });

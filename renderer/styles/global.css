@@ -2910,3 +2910,240 @@ tbody tr:last-child td {
   border-radius: var(--radius-md);
   font-size: 13px;
 }
+
+
+/* ==========================================================================
+   记录列表与详情抽屉改版（通用表格 / 抽屉 / 搜索框）
+   --------------------------------------------------------------------------
+   新增段落：只追加，不改既有规则。
+   颜色 / 间距 / 圆角一律走 :root 语义令牌，不写裸 hex。
+   ========================================================================== */
+
+/* ---- 通用表格 ---- */
+.datatable-wrap {
+  overflow: auto;
+  max-height: calc(100vh - var(--space-6) * 7);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.datatable {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.datatable th,
+.datatable td {
+  padding: var(--space-2) var(--space-3);
+  vertical-align: middle;
+  overflow: hidden;
+}
+.datatable td {
+  height: 44px;
+  color: var(--color-text);
+}
+/* 表头与合同清单一致：浅灰底、细边框、吸顶 */
+.datatable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  box-shadow: inset 0 -1px 0 0 var(--color-border);
+}
+.datatable tbody tr {
+  cursor: pointer;
+}
+.datatable tbody tr:hover {
+  background: var(--color-primary-soft);
+}
+.datatable tbody tr:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+.datatable .cell-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.datatable .cell-muted {
+  color: var(--color-text-muted);
+}
+.datatable .cell-strong {
+  font-weight: 600;
+}
+.datatable th.col-check,
+.datatable td.col-check {
+  width: 56px;
+  text-align: center;
+}
+.datatable th.col-right,
+.datatable td.col-right {
+  text-align: right;
+}
+.datatable-empty-row td {
+  text-align: center;
+  color: var(--color-text-muted);
+}
+/* 列宽拖拽热区：表头右侧 6px */
+.datatable-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  user-select: none;
+}
+.datatable-resize-handle.is-resizing {
+  background-color: var(--color-primary);
+}
+
+/* ---- 右侧只读抽屉 ---- */
+.record-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: var(--color-scrim);
+  overflow: hidden;
+}
+.record-drawer-overlay::backdrop {
+  background: transparent;
+}
+.record-drawer-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 560px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+.record-drawer-header {
+  flex: none;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-divider);
+}
+.record-drawer-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.record-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-5);
+}
+.record-drawer-footer {
+  flex: none;
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--color-divider);
+}
+
+/* ---- 共用搜索框 ---- */
+.search-input-wrap {
+  position: relative;
+  width: 300px;
+  max-width: 100%;
+}
+.search-input-icon {
+  position: absolute;
+  left: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  display: inline-flex;
+  pointer-events: none;
+}
+.search-input {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 28px 5px 32px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--text-base);
+  outline: none;
+  transition: border-color var(--duration-fast) var(--ease),
+    box-shadow var(--duration-fast) var(--ease);
+}
+.search-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring-shadow);
+}
+.search-input-clear {
+  position: absolute;
+  right: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.search-input-clear:hover {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+/* ---------------------------------------------------------------------------
+   记录列表改版：只读抽屉的内容分节 + 新增/编辑弹窗里的待上传清单
+   （抽屉只读：这里只有排版，没有任何写操作入口）
+   --------------------------------------------------------------------------- */
+.record-drawer-section {
+  margin-bottom: var(--space-5);
+}
+.record-drawer-section:last-child {
+  margin-bottom: 0;
+}
+.record-drawer-section-title {
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.pending-upload-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.pending-upload-list li,
+.pending-upload-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.pending-upload-item > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

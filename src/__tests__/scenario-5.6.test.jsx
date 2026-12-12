@@ -91,14 +91,9 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
     await screen.findByText('2026-02-20');
     expect(screen.getByText('2026-04-10')).toBeInTheDocument();
 
-    // 找到 id=2 的卡片（2026-04-10 那一行），点击打开详情弹窗
+    // 找到 id=2 的那一行（2026-04-10），点操作列里的「删除」
     const card2 = screen.getByText('2026-04-10').closest('tr');
-    fireEvent.click(card2);
-    await screen.findByText(/安装详情/);
-
-    // 在详情弹窗中找到「删除安装记录」按钮
-    const modal = document.querySelector('.modal-content');
-    const deleteBtn = within(modal).getByText(/删除安装记录/);
+    const deleteBtn = within(card2).getByText('删除');
     fireEvent.click(deleteBtn);
 
     // confirm 弹窗点了「确定」
@@ -137,12 +132,9 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
 
     await screen.findByText('2026-02-20');
 
-    // 找到 id=2 卡片，点击打开详情弹窗 → 点「删除安装记录」
+    // 找到 id=2 那一行，点操作列里的「删除」
     const card2b = screen.getByText('2026-04-10').closest('tr');
-    fireEvent.click(card2b);
-    await screen.findByText(/安装详情/);
-    const modalB = document.querySelector('.modal-content');
-    fireEvent.click(within(modalB).getByText(/删除安装记录/));
+    fireEvent.click(within(card2b).getByText('删除'));
 
     // 等 DELETE 触发 loadData 完成
     await waitFor(() => {
@@ -207,12 +199,9 @@ describe('场景 5.6: 删除安装单 - 子步骤 B (取消删除)', () => {
     await screen.findByText('2026-02-20');
     expect(screen.getByText('2026-04-10')).toBeInTheDocument();
 
-    // 点击 id=2 卡片 → 打开详情弹窗 → 点「删除安装记录」
+    // 点击 id=2 那一行 → 点操作列里的「删除」
     const card2c = screen.getByText('2026-04-10').closest('tr');
-    fireEvent.click(card2c);
-    await screen.findByText(/安装详情/);
-    const modalC = document.querySelector('.modal-content');
-    fireEvent.click(within(modalC).getByText(/删除安装记录/));
+    fireEvent.click(within(card2c).getByText('删除'));
 
     // confirm 弹窗被弹出
     expect(window.confirm).toHaveBeenCalledTimes(1);

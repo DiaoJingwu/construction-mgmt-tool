@@ -60,21 +60,22 @@ describe('ShipmentsTab - with shipments', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 等待卡片出现
     await screen.findByText('2026-01-15');
-    // 点击第一条记录打开 detail modal（记录以表格行呈现）
+    // 点击第一条记录打开只读抽屉（记录以表格行呈现）
     fireEvent.click(screen.getByText('2026-01-15'));
-    // 等待异步填充 shipmentItems 完成（modal 内表格出现）
+    // 等待异步填充 shipmentItems 完成（抽屉内表格出现）
     await waitFor(() => {
       expect(screen.getAllByText('累计已发').length).toBeGreaterThan(0);
     });
     expect(screen.getAllByText('合同量').length).toBeGreaterThan(0);
     expect(screen.getAllByText('本次').length).toBeGreaterThan(0);
-    // Verify item rows: 枪机 in first modal — close modal, open second to verify 支架
-    expect(screen.getByText('枪机')).toBeInTheDocument();
-    // Close modal and open second shipment's modal
-    fireEvent.click(screen.getByRole('button', { name: /✕/ }));
+    // 明细在抽屉内表格展示
+    expect(screen.getAllByText('枪机').length).toBeGreaterThan(0);
+    // 关闭抽屉，再打开第二条
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByText(/发货详情/)).toBeNull());
     fireEvent.click(screen.getByText('2026-03-15'));
     await waitFor(() => {
-      expect(screen.getByText('支架')).toBeInTheDocument();
+      expect(screen.getAllByText('支架').length).toBeGreaterThan(0);
     });
   });
 
@@ -95,7 +96,7 @@ describe('ShipmentsTab - with shipments', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-01-15');
 
-    // 点击已确认的记录打开 detail modal
+    // 点击已确认的记录打开只读抽屉
     fireEvent.click(screen.getByText('2026-01-15'));
 
     await waitFor(() => {
@@ -119,12 +120,12 @@ describe('ShipmentsTab - with shipments', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 等待卡片出现
     await screen.findByText('2026-03-15');
-    // 点击未确认记录打开 modal（2026-03-15 是 customer_confirmed=0）
+    // 点击未确认记录打开只读抽屉（2026-03-15 是 customer_confirmed=0）
     fireEvent.click(screen.getByText('2026-03-15'));
-    // modal 内不再有「上传 PDF 确认」按钮
-    await waitFor(() => {
-      expect(screen.getByText(/发货明细/)).toBeInTheDocument();
-    });
+    // 抽屉内不再有「上传 PDF 确认」按钮
+    const drawer = await screen.findByText(/发货详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+    expect(within(panel).getByText(/设备明细/)).toBeInTheDocument();
     expect(screen.queryByText(/上传 PDF 确认/)).not.toBeInTheDocument();
   });
 
@@ -237,7 +238,7 @@ describe('ShipmentsTab - 确认单上传已收敛到验收上传工作台', () =
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-01-15');
     fireEvent.click(screen.getByText('2026-01-15'));
-    await screen.findByText(/发货明细/);
+    await screen.findByText(/发货详情/);
 
     expect(screen.queryByText(/上传 PDF 确认/)).not.toBeInTheDocument();
     expect(screen.queryByText(/重传/)).not.toBeInTheDocument();
@@ -255,7 +256,7 @@ describe('ShipmentsTab - attachment link', () => {
     window.api.db.query.mockReset();
   });
 
-  test('发货详情弹窗里不再展示确认单 PDF 附件（已属验收上传单）', async () => {
+  test('附件改在只读抽屉里查看（可下载、无上传入口）', async () => {
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM shipments WHERE')) {
         return [{ id: 1, contract_id: 1, record_date: '2026-01-15', remark: '', customer_confirmed: 1 }];
@@ -270,13 +271,14 @@ describe('ShipmentsTab - attachment link', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 等待记录出现
     await screen.findByText('2026-01-15');
-    // 点击记录打开 detail modal
+    // 点击记录打开只读抽屉
     fireEvent.click(screen.getByText('2026-01-15'));
-    await screen.findByText(/发货明细/);
-    // 弹窗里不展示确认单 PDF（列表行的附件区负责下载，不受影响）
-    const modal = screen.getByText(/发货明细/).closest('.modal-content');
-    expect(within(modal).queryByText(/confirm\.pdf/)).not.toBeInTheDocument();
-    expect(within(modal).queryByRole('button', { name: '查看' })).not.toBeInTheDocument();
+    const drawer = await screen.findByText(/发货详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+    // 抽屉的附件区可看到并下载附件，但没有任何写操作入口
+    expect(within(panel).getByText('confirm.pdf')).toBeInTheDocument();
+    expect(within(panel).queryByLabelText('上传附件')).toBeNull();
+    expect(within(panel).queryByRole('button', { name: '查看' })).toBeNull();
   });
 });
 
@@ -311,11 +313,10 @@ describe('ShipmentsTab - handleDelete attachment cleanup', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 等待记录出现
     await screen.findByText('2026-01-15');
-    // 点击记录打开 detail modal
-    fireEvent.click(screen.getByText('2026-01-15'));
-    const deleteBtn = await screen.findByRole('button', { name: /删除发货记录/ });
+    // 删除入口在列表操作列（抽屉只读，没有删除按钮）
+    const deleteBtn = await screen.findAllByRole('button', { name: '删除' });
 
-    fireEvent.click(deleteBtn);
+    fireEvent.click(deleteBtn[0]);
 
     await waitFor(() => {
       expect(window.api.file.deleteFile).toHaveBeenCalledWith('C:\\fake\\uuid1.pdf');

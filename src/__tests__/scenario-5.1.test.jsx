@@ -70,23 +70,25 @@ describe('场景 5.1 - 进入安装 Tab', () => {
     expect(screen.queryByText(/暂无安装记录/)).not.toBeInTheDocument();
 
     // 记录行存在（表格行）
-    const rows = document.querySelectorAll('.record-table tbody tr');
+    const rows = document.querySelectorAll('.datatable tbody tr');
     expect(rows.length).toBeGreaterThan(0);
 
     // 卡片显示「待确认」tag，但操作按钮已移至详情弹窗
     expect(screen.getByText('待确认')).toBeInTheDocument();
     expect(screen.queryByText(/客户确认并上传PDF/)).toBeNull();
-    expect(screen.queryByText('删除')).toBeNull();
+    // 列表操作列有「编辑 / 删除」，但确认入口仍只在校验上传工作台
+    expect(screen.getAllByText('删除').length).toBeGreaterThan(0);
 
     // 点击卡片打开详情弹窗，弹窗内不再有确认单上传入口（已收敛到验收上传工作台）
     const card = screen.getByText('2026-06-15').closest('tr');
     fireEvent.click(card);
     await screen.findByText(/安装详情/);
-    const modal = document.querySelector('.modal-content');
-    expect(modal).toBeTruthy();
-    expect(within(modal).queryByText(/上传 PDF 确认/)).toBeNull();
-    expect(within(modal).getByText(/图片库/)).toBeInTheDocument();
-    expect(within(modal).getByText(/删除安装记录/)).toBeInTheDocument();
+    const drawer = document.querySelector('.record-drawer-panel');
+    expect(drawer).toBeTruthy();
+    expect(within(drawer).queryByText(/上传 PDF 确认/)).toBeNull();
+    expect(within(drawer).getByText(/图片/)).toBeInTheDocument();
+    // 抽屉只读：删除入口在列表操作列
+    expect(within(drawer).queryByText(/删除安装记录/)).toBeNull();
   });
 
   // Bug E: loadData() 时序问题 — forEach(async ...) 不等待内部 await
@@ -123,7 +125,7 @@ describe('场景 5.1 - 进入安装 Tab', () => {
     await screen.findByText(/安装详情/);
 
     // 详情弹窗的明细表中应显示 A设备 和数量 5
-    const modal = document.querySelector('.modal-content');
+    const modal = document.querySelector('.record-drawer-panel');
     expect(modal).toBeTruthy();
     await waitFor(() => {
       expect(within(modal).getByText('A设备')).toBeInTheDocument();

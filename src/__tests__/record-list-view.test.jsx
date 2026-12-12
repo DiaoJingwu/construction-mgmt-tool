@@ -1,17 +1,18 @@
 /**
  * @jest-environment jsdom
  *
- * 记录列表（表格化）验收用例 —— 2026-12-12 界面改版
+ * 记录列表验收用例 —— 2026-12-12 界面改版
  *
  * 覆盖本轮的目标：
- *   1. 发货 / 安装 / 外协记录以表格（列表）展示，每行一条记录，不再是单据卡片；
+ *   1. 发货 / 安装 / 外协记录用通用表格（DataTable）展示，每行一条记录；
  *   2. 列宽按比例（colgroup 百分比 + table-layout: fixed），容器伸缩不溢出；
  *   3. 长文本（尤其备注）省略号截断，悬停浮层显示完整内容；
  *   4. 行内图片可点击进入大图预览；预览是原生 dialog（top layer），不会被弹窗盖住；
- *   5. 附件支持行内上传、单个下载、多选打包 zip 下载。
+ *   5. 附件不在列表里显示（附件列下线），改在只读抽屉里看：
+ *      单个下载 + 勾选打包 zip 下载；上传入口在新增/编辑弹窗里。
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
@@ -89,7 +90,7 @@ describe('记录列表 · 表格化', () => {
     window.api.file.readFile.mockReset();
     window.api.file.readFile.mockResolvedValue({ data: 'AAAA', ext: '.jpg' });
     window.api.file.selectFiles.mockReset();
-    window.api.file.saveFile.mockReset();
+    window.api.file.importFiles.mockClear();
     window.api.file.downloadAttachment.mockClear();
     window.api.file.downloadZip.mockClear();
     global.resetWriteMocks();
@@ -104,9 +105,11 @@ describe('记录列表 · 表格化', () => {
     expect(
       Array.from(table.querySelectorAll('tbody tr')).map((tr) => tr.getAttribute('data-record-id'))
     ).toEqual(['1', '2']);
-    // 表头：关键字段列都在
+    // 表头：关键字段列都在；数量列与附件列已下线
     const headers = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent);
-    expect(headers).toEqual(expect.arrayContaining(['日期', '备注', '设备明细', '数量', '图片', '附件', '状态']));
+    expect(headers).toEqual(expect.arrayContaining(['日期', '备注', '设备明细', '运单', '图片', '状态', '操作']));
+    expect(headers).not.toContain('数量');
+    expect(headers).not.toContain('附件');
     // 旧的单据卡片不再出现
     expect(document.querySelector('.record-card')).toBeNull();
   });
@@ -162,11 +165,11 @@ describe('记录列表 · 表格化', () => {
     expect(sum).toBeCloseTo(100);
 
     // 样式契约：固定列宽 + 单行省略号 + 统一行高
-    expect(rule('.record-table')['table-layout']).toBe('fixed');
-    expect(rule('.record-table .cell-text')['text-overflow']).toBe('ellipsis');
-    expect(rule('.record-table .cell-text')['white-space']).toBe('nowrap');
-    expect(rule('.record-table .cell-text')['overflow']).toBe('hidden');
-    expect(rule('.record-table td')['height']).toBe('44px');
+    expect(rule('.datatable')['table-layout']).toBe('fixed');
+    expect(rule('.datatable .cell-text')['text-overflow']).toBe('ellipsis');
+    expect(rule('.datatable .cell-text')['white-space']).toBe('nowrap');
+    expect(rule('.datatable .cell-text')['overflow']).toBe('hidden');
+    expect(rule('.datatable td')['height']).toBe('44px');
   });
 
   test('长文本（备注）以省略号截断，悬停浮层显示完整内容', async () => {
@@ -198,57 +201,57 @@ describe('记录列表 · 表格化', () => {
     expect(viewer.hasAttribute('open')).toBe(true);
   });
 
-  test('附件支持行内上传', async () => {
+  test('列表里没有附件列，上传入口只在新增/编辑弹窗里', async () => {
     mockShipmentQueries();
-    window.api.file.selectFiles.mockResolvedValue(['C:\\tmp\\到货资料.pdf']);
-    window.api.file.saveFile.mockResolvedValue('files/new.pdf');
-
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByTestId('shipment-table');
 
-    const uploadBtn = screen.getAllByLabelText('上传附件')[0];
-    fireEvent.click(uploadBtn);
+    // 列表里没有行内附件区
+    expect(document.querySelector('.record-attachments')).toBeNull();
+    expect(screen.queryByLabelText('上传附件')).toBeNull();
 
-    await waitFor(() => {
-      expect(window.api.file.saveFile).toHaveBeenCalledWith('C:\\tmp\\到货资料.pdf');
-    });
-    await waitFor(() => {
-      expect(global.writeApiMock('attachment.create')).toHaveBeenCalledWith(
-        expect.objectContaining({
-          sourceType: 'shipment',
-          sourceId: 1,
-          filePath: 'files/new.pdf',
-          originalName: '到货资料.pdf',
-        })
-      );
-    });
+    // 新增弹窗里有拖拽上传区（图片 + 附件）
+    fireEvent.click(screen.getByText(/记录发货/));
+    await screen.findByText(/发货录入/);
+    expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument();
+    expect(screen.getByTestId('shipment-file-drop-zone')).toBeInTheDocument();
   });
 
-  test('附件支持单个下载', async () => {
+  test('抽屉里可单个下载附件（列表不再有附件列）', async () => {
     mockShipmentQueries();
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByTestId('shipment-table');
+    const table = await screen.findByTestId('shipment-table');
 
-    fireEvent.click(screen.getByLabelText('下载 到货确认单.pdf'));
+    fireEvent.click(table.querySelectorAll('tbody tr')[0]);
+    const drawer = await screen.findByText(/发货详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+
+    fireEvent.click(within(panel).getByLabelText('下载 到货确认单.pdf'));
     await waitFor(() => {
       expect(window.api.file.downloadAttachment).toHaveBeenCalledWith({
         filePath: 'files/confirm.pdf',
         defaultName: '到货确认单.pdf',
       });
     });
+    // 抽屉是只读的：没有上传入口
+    expect(within(panel).queryByLabelText('上传附件')).toBeNull();
   });
 
-  test('附件可多选并打包成 zip 一次下载', async () => {
+  test('抽屉里附件可多选并打包成 zip 一次下载', async () => {
     mockShipmentQueries();
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByTestId('shipment-table');
+    const table = await screen.findByTestId('shipment-table');
 
-    const boxes = document.querySelectorAll('.record-attachment-chip input[type="checkbox"]');
+    fireEvent.click(table.querySelectorAll('tbody tr')[0]);
+    const drawer = await screen.findByText(/发货详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+
+    const boxes = within(panel).getAllByRole('checkbox').filter((b) => b.getAttribute('aria-label') !== '全选该表记录');
     expect(boxes.length).toBe(2);
     fireEvent.click(boxes[0]);
     fireEvent.click(boxes[1]);
 
-    fireEvent.click(screen.getByText(/打包下载/));
+    fireEvent.click(within(panel).getByText(/打包下载/));
     await waitFor(() => {
       expect(window.api.file.downloadZip).toHaveBeenCalledWith({
         entries: expect.arrayContaining([

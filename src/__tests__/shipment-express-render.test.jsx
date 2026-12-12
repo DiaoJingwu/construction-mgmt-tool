@@ -11,7 +11,7 @@
  *  - 归档只读：隐藏添加/编辑/删除入口
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 
@@ -60,7 +60,7 @@ describe('渲染层 · 发货运单（快递单号）', () => {
     expect(screen.getByText(/SF1234567890/)).toBeInTheDocument();
   });
 
-  it('详情弹窗渲染「快递与物流」区块，并列出关联的多个货物', async () => {
+  it('只读抽屉渲染「快递与物流」区块，并列出关联的多个货物', async () => {
     setup();
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText(/塔式起重机 ×2/));
@@ -70,20 +70,21 @@ describe('渲染层 · 发货运单（快递单号）', () => {
     expect(screen.getByText('塔式起重机 ×2、混凝土输送泵 ×1')).toBeInTheDocument();
   });
 
-  it('「添加运单」弹窗可勾选关联货物并提交（一对多录入）', async () => {
+  it('「回填快递单」弹窗可勾选关联货物并提交（一对多录入）', async () => {
     setup({ expressRows: [] });
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText(/塔式起重机 ×2/));
-    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
-    await waitFor(() => screen.getByText('+ 添加运单'));
-    fireEvent.click(screen.getByText('+ 添加运单'));
+    // 回填入口在列表操作列
+    fireEvent.click(screen.getByRole('button', { name: '回填快递单' }));
     await waitFor(() => screen.getByText('添加运单'));
 
     fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF1234567890' } });
-    const boxes = screen.getAllByRole('checkbox');
+    // 复选框要限定在回填弹窗内（页面列表也有复选框列）
+    const modal = screen.getByText('关联货物（可多选）').closest('.modal-content');
+    const boxes = within(modal).getAllByRole('checkbox');
     expect(boxes.length).toBeGreaterThan(0);
     fireEvent.click(boxes[0]);
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.click(within(modal).getByRole('button', { name: '保存' }));
 
     await waitFor(() => {
       expect(window.api.express.create).toHaveBeenCalled();
@@ -106,10 +107,12 @@ describe('渲染层 · 发货运单（快递单号）', () => {
     });
   });
 
-  it('归档只读：隐藏添加运单入口', async () => {
+  it('归档只读：隐藏回填快递单入口，抽屉仍可查物流', async () => {
     setup();
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} readOnly />);
     await waitFor(() => screen.getByText(/塔式起重机 ×2/));
+    // 操作列没有回填入口
+    expect(screen.queryByRole('button', { name: '回填快递单' })).toBeNull();
     fireEvent.click(screen.getByText(/塔式起重机 ×2/));
     await waitFor(() => screen.getByText(/快递与物流/));
     expect(screen.queryByText('+ 添加运单')).not.toBeInTheDocument();

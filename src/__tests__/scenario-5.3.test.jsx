@@ -307,17 +307,18 @@ describe('场景 5.5 - 客户确认', () => {
     const card = pendingTag.closest('tr');
     fireEvent.click(card);
     await screen.findByText(/安装详情/);
-    const modal = document.querySelector('.modal-content');
+    const drawer = document.querySelector('.record-drawer-panel');
 
-    // 弹窗内已无「📋 上传 PDF 确认」按钮
-    expect(within(modal).queryByText(/上传 PDF 确认/)).toBeNull();
-    expect(within(modal).getByText(/图片库/)).toBeInTheDocument();
+    // 抽屉内已无「📋 上传 PDF 确认」按钮
+    expect(within(drawer).queryByText(/上传 PDF 确认/)).toBeNull();
+    expect(within(drawer).getByText(/图片/)).toBeInTheDocument();
 
     // 整个安装 Tab 不再写确认状态
     const updates = window.api.db.run.mock.calls.filter(
       (call) => call[0] && call[0].includes('UPDATE installations SET customer_confirmed')
     );
     expect(updates.length).toBe(0);
-    expect(screen.getByText('待确认')).toBeInTheDocument();
+    // 列表状态列与抽屉「确认状态」都会显示「待确认」
+    expect(screen.getAllByText('待确认').length).toBeGreaterThan(0);
   });
 });
