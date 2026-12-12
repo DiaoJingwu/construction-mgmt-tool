@@ -1,27 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import InstallationDetailModal from './InstallationDetailModal';
-import { RecordTable, TruncatedText } from './RecordTable';
+import DataTable, { TruncatedText } from './DataTable';
+import RecordDrawer from './RecordDrawer';
+import DropZone from './DropZone';
+import { IMAGE_EXTS, DOCUMENT_EXTS } from '../hooks/useDropImport';
 import RecordThumbnails from './RecordThumbnails';
-import AttachmentCell, { AttachmentZipButton, useAttachmentSelection } from './RecordAttachments';
+import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { IconAlert, IconInfo, IconSearch } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
-
-/**
- * 安装记录表格的列定义（宽度百分比，合计 100%）。
- */
-const INSTALLATION_COLUMNS = [
-  { key: 'date', title: '日期', width: '10%' },
-  { key: 'remark', title: '备注', width: '17%' },
-  { key: 'items', title: '设备明细', width: '25%' },
-  { key: 'qty', title: '数量', width: '10%', align: 'right' },
-  { key: 'images', title: '图片', width: '12%' },
-  { key: 'files', title: '附件', width: '16%' },
-  { key: 'status', title: '状态', width: '10%' },
-];
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
@@ -87,16 +76,18 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   const [records, setRecords] = useState([]);
   const [recordItems, setRecordItems] = useState({});
   const [attachmentsMap, setAttachments] = useState({});
-  const [detailId, setDetailId] = useState(null);
+  // 详情抽屉：点单行打开（只读）
+  const [drawerId, setDrawerId] = useState(null);
+  // 列表勾选：驱动批量导出
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  // 新增/编辑弹窗里待上传的图片与附件（保存后挂到这条记录上）
+  const [pendingImages, setPendingImages] = useState([]);
+  const [pendingFiles, setPendingFiles] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [showSelectItems, setShowSelectItems] = useState(false);
   const [availableItems, setAvailableItems] = useState([]);
   const [selectedMap, setSelectedMap] = useState({});
   const [itemSearchTerm, setItemSearchTerm] = useState('');
-
-  // Acceptance export state
-  const [showAcceptanceModal, setShowAcceptanceModal] = useState(false);
-  const [acceptanceSelected, setAcceptanceSelected] = useState({});
 
   // Form state
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
@@ -119,6 +110,37 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   // 多选附件（打包 zip 下载）的选择状态
   const attachmentSelection = useAttachmentSelection();
 
+  // DataTable 用的勾选状态：列表勾选直接驱动批量导出
+  const selection = {
+    checked: selectedIds,
+    toggle: (key, checked) => {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (checked) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    },
+    toggleAll: (keys) => {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        const allOn = keys.length > 0 && keys.every((key) => next.has(key));
+        keys.forEach((key) => {
+          if (allOn) next.delete(key);
+          else next.add(key);
+        });
+        return next;
+      });
+    },
+  };
+
+  // 抽屉取数（只读展示用）
+  const drawerRecord = records.find((r) => r.id === drawerId) || null;
+  const drawerItems = drawerRecord ? (recordItems[drawerRecord.id] || []) : [];
+  const drawerAttachments = drawerRecord ? (attachmentsMap[drawerRecord.id] || []) : [];
+  const drawerImages = drawerAttachments.filter((a) => a.file_type === 'image');
+
+
   // 保存后需要滚动定位并短暂高亮的安装记录 id
   // 初值取模块级备份 —— 父组件刷新导致本组件重挂后仍知道要定位哪一条
   const [flashRecordId, setFlashRecordId] = useState(pendingFlashId);
@@ -131,11 +153,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       images: (imageAttachments || []).map(a => ({ path: a.file_path, name: a.original_name })),
       startIndex: startIndex || 0,
     });
-  };
-
-  // 行内上传附件成功后，把新附件挂到对应记录上
-  const handleAttachmentAdded = (sourceId, attachment) => {
-    setAttachments(prev => ({ ...prev, [sourceId]: [...(prev[sourceId] || []), attachment] }));
   };
 
   // 多选附件打包成 zip 一次下载
@@ -286,6 +303,11 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       const created = await window.api.installation.create({ contractId, header, items: lines });
       targetRecordId = created && created.id ? created.id : null;
     }
+    // 保存成功后，把弹窗里待上传的图片 / 附件挂到这条记录上
+    if (targetRecordId) {
+      await uploadPendingFiles(targetRecordId, pendingImages, pendingFiles);
+    }
+
     // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
     pendingFlashId = targetRecordId;
 
@@ -306,6 +328,8 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     setFormRemark('');
     setFormLines([]);
     setEditingId(null);
+    setPendingImages([]);
+    setPendingFiles([]);
   };
 
   const handleEdit = async (recordId) => {
@@ -357,7 +381,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
     setFormLines(lines);
     setEditingId(recordId);
-    setDetailId(null);
+    setDrawerId(null);
     setShowModal(true);
   };
 
@@ -375,7 +399,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
     await window.api.installation.remove({ recordId });
 
-    setDetailId(null);
+    setDrawerId(null);
     try {
       await Promise.all([loadData(), onDataChange?.()]);
     } catch (e) {
@@ -398,25 +422,15 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     }));
   };
 
-  const openAcceptanceExport = () => {
-    setAcceptanceSelected({});
-    setShowAcceptanceModal(true);
-  };
-
   const handleExportAcceptance = async () => {
-    const selectedIds = Object.keys(acceptanceSelected)
-      .filter(k => acceptanceSelected[k])
-      .map(Number);
-    if (selectedIds.length === 0) return;
+    const installationIds = Array.from(selectedIds);
+    if (installationIds.length === 0) return;
     try {
       const result = await window.api.word.generateAcceptance({
         contractId,
-        installationIds: selectedIds,
+        installationIds,
       });
-      if (result) {
-        setShowAcceptanceModal(false);
-        await window.api.shell.openPath(result);
-      }
+      if (result) await window.api.shell.openPath(result);
     } catch (e) {
       alert('导出项目验收单失败: ' + (e.message || e));
     }
@@ -596,43 +610,50 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     }
   };
 
-  const handleUploadImages = async (recordId, items) => {
-    const newAttachments = [];
-    for (const item of items) {
+
+  /** 附件类型（与 attachments.file_type 枚举一致：image / pdf / word） */
+  function guessFileType(name) {
+    const ext = (name || '').split('.').pop().toLowerCase();
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) return 'image';
+    if (ext === 'pdf') return 'pdf';
+    return 'word';
+  }
+
+  /**
+   * 把弹窗里待上传的文件挂到刚保存的记录上。
+   * filePath 已经是 data/files 下的相对路径（file.importFiles 一次异步完成
+   * 「授权 + 复制」），这里直接建附件记录，不再走 file.saveFile 二次复制。
+   */
+  const uploadPendingFiles = async (recordId, images, files) => {
+    const pending = [
+      ...images.map((f) => ({ ...f, fileType: 'image' })),
+      ...files.map((f) => ({ ...f, fileType: guessFileType(f.name) })),
+    ];
+    for (const file of pending) {
       try {
-        // 文件已由主进程导入 data/files（file:importFiles，一次异步完成
-        // 「授权 + 复制」），这里直接建附件记录，不再二次复制。
-        const result = await window.api.attachment.create({
+        await window.api.attachment.create({
           sourceType: 'installation',
           sourceId: recordId,
-          fileType: item.fileType || 'image',
-          filePath: item.filePath,
-          originalName: item.name,
-        });
-        newAttachments.push({
-          id: result.id,
-          source_type: 'installation',
-          source_id: recordId,
-          file_type: item.fileType || 'image',
-          file_path: item.filePath,
-          original_name: item.name,
+          fileType: file.fileType,
+          filePath: file.filePath,
+          originalName: file.name,
         });
       } catch (e) {
-        alert(`上传 ${item.name} 失败: ${e.message || e}`);
+        alert('上传 ' + file.name + ' 失败: ' + (e.message || e));
       }
-    }
-    if (newAttachments.length > 0) {
-      setAttachments(prev => ({
-        ...prev,
-        [recordId]: [...(prev[recordId] || []), ...newAttachments],
-      }));
     }
   };
 
-  const handleOpenFile = async (path) => {
-    const err = await window.api.shell.openPath(path);
-    if (err) alert('打开失败: ' + err);
+  // 抽屉里的附件变化（当前只读，保留回调以便后续扩展）
+  const handleAttachmentChanged = async (attachment) => {
+    if (!attachment) return;
+    const atts = await window.api.db.query(
+      "SELECT * FROM attachments WHERE source_type = 'installation' AND source_id = ?",
+      [attachment.source_id]
+    );
+    setAttachments(prev => ({ ...prev, [attachment.source_id]: atts }));
   };
+
 
   const openSelectItems = async () => {
     const shippedMap = {};
@@ -744,6 +765,74 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     );
   }
 
+  /**
+   * 安装记录列定义。
+   * 数量列保留；附件列下线；备注列固定放在操作列前一格。
+   * 可拖拽列合计 80%，剩下 20% 留给复选框列（4%）与操作列（16%）。
+   */
+  const installationColumns = [
+    {
+      key: 'date',
+      title: '日期',
+      width: 10,
+      render: (r) => <TruncatedText text={r.record_date} />,
+    },
+    {
+      key: 'items',
+      title: '设备明细',
+      width: 24,
+      render: (r) => <TruncatedText text={formatDeviceLine(recordItems[r.id] || [])} />,
+    },
+    {
+      key: 'qty',
+      title: '数量',
+      width: 9,
+      align: 'right',
+      render: (r) => {
+        const list = recordItems[r.id] || [];
+        const total = list.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+        return list.length + ' 项 / ' + total + ' 件';
+      },
+    },
+    {
+      key: 'images',
+      title: '图片',
+      width: 8,
+      render: (r) => (
+        <RecordThumbnails
+          images={(attachmentsMap[r.id] || []).filter((a) => a.file_type === 'image')}
+          onImageClick={handleImageClick}
+        />
+      ),
+    },
+    {
+      key: 'status',
+      title: '状态',
+      width: 7,
+      render: (r) => (r.customer_confirmed
+        ? <span className="tag tag-green">已确认</span>
+        : <span className="tag tag-yellow">待确认</span>),
+    },
+    {
+      key: 'remark',
+      title: '备注',
+      width: 22,
+      render: (r) => <TruncatedText text={r.remark} />,
+    },
+    {
+      key: 'ops',
+      title: '操作',
+      width: 16,
+      resizable: false,
+      render: (r) => (
+        <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+          {!readOnly && <Button size="sm" onClick={() => handleEdit(r.id)}>编辑</Button>}
+          {!readOnly && <Button size="sm" variant="danger" onClick={() => handleDelete(r.id)}>删除</Button>}
+        </div>
+      ),
+    },
+  ];
+
   // 「安装验收上传」是独立模块（?tab=installation-accept），这里只看全部安装记录。
   return (
     <div ref={listRef}>
@@ -754,84 +843,104 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         <div className="toolbar-right">
           <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
           {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
-          <Button onClick={openAcceptanceExport}>📋 导出项目验收单</Button>
-          <AttachmentZipButton count={attachmentSelection.count} onClick={handleDownloadZip} />
+          <Button onClick={handleExportAcceptance} disabled={selectedIds.size === 0}>
+            📋 导出项目验收单
+          </Button>
         </div>
       </div>
 
-      {/* 记录列表：表格（比例列宽）· 每行一条记录 · 长文本省略号截断 */}
-      <RecordTable columns={INSTALLATION_COLUMNS} testId="installation-table">
-        {records.map(r => {
-          const rItems = recordItems[r.id] || [];
-          const atts = attachmentsMap[r.id] || [];
-          const imageAtts = atts.filter(a => a.file_type === 'image');
-          const totalQty = rItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-          return (
-            <tr
-              key={r.id}
-              data-record-id={r.id}
-              className={r.id === flashRecordId ? 'row-flash' : undefined}
-              onClick={() => setDetailId(r.id)}
-              tabIndex={0}
-              onKeyDown={e => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setDetailId(r.id);
-                }
-              }}
-            >
-              <td><TruncatedText text={r.record_date} /></td>
-              <td><TruncatedText text={r.remark} /></td>
-              <td><TruncatedText text={formatDeviceLine(rItems)} /></td>
-              <td className="col-right num">{rItems.length} 项 / {totalQty} 件</td>
-              <td>
-                <RecordThumbnails images={imageAtts} onImageClick={handleImageClick} />
-              </td>
-              <td>
-                <AttachmentCell
-                  attachments={atts}
-                  sourceType="installation"
-                  sourceId={r.id}
-                  readOnly={readOnly}
-                  selection={attachmentSelection}
-                  onChanged={(att) => handleAttachmentAdded(r.id, att)}
-                />
-              </td>
-              <td>
-                {r.customer_confirmed
-                  ? <span className="tag tag-green">已确认</span>
-                  : <span className="tag tag-yellow">待确认</span>}
-              </td>
-            </tr>
-          );
-        })}
-      </RecordTable>
+
+      {/* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 每行一条记录 */}
+      <DataTable
+        tableId="installations"
+        columns={installationColumns}
+        rows={records}
+        rowKey="id"
+        selectable
+        selection={selection}
+        onRowClick={(r) => { attachmentSelection.clear(); setDrawerId(r.id); }}
+        rowClassName={(r) => (r.id === flashRecordId ? 'row-flash' : undefined)}
+        testId="installation-table"
+      />
 
       {showModal && renderModal()}
       {showSelectItems && renderItemSelector()}
       {showShipmentSelector && renderShipmentSelector()}
-      {showAcceptanceModal && renderAcceptanceModal()}
       {showImportPreview && renderImportPreviewModal()}
 
-      {detailId !== null && (() => {
-        const detailRecord = records.find(r => r.id === detailId);
-        if (!detailRecord) return null;
-        return (
-          <InstallationDetailModal
-            installation={detailRecord}
-            items={recordItems[detailId] || []}
-            attachments={attachmentsMap[detailId] || []}
-            onClose={() => setDetailId(null)}
-            onDelete={handleDelete}
-            onEdit={handleEdit}
-            onUploadImages={(imgs) => handleUploadImages(detailId, imgs)}
-            onDeleteImage={handleDeleteAttachment}
-            onOpenFile={handleOpenFile}
-            onImageClick={handleImageClick}
-            readOnly={readOnly}
-          />
-        );
-      })()}
+
+      {drawerRecord && (
+        <RecordDrawer
+          open
+          title={
+            '安装详情 · ' + drawerRecord.record_date +
+            (drawerRecord.remark ? ' · ' + drawerRecord.remark : '')
+          }
+          onClose={() => setDrawerId(null)}
+        >
+          <section className="record-drawer-section">
+            <h4 className="record-drawer-section-title">基本信息</h4>
+            <table className="detail-table">
+              <tbody>
+                <tr><td>安装日期</td><td>{drawerRecord.record_date}</td></tr>
+                <tr><td>备注</td><td>{drawerRecord.remark || '-'}</td></tr>
+                <tr>
+                  <td>确认状态</td>
+                  <td>{drawerRecord.customer_confirmed ? '已确认' : '待确认'}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section className="record-drawer-section">
+            <h4 className="record-drawer-section-title">设备明细 ({drawerItems.length} 项)</h4>
+            <table className="detail-table">
+              <thead>
+                <tr>
+                  <th style={{ textAlign: 'left' }}>设备</th>
+                  <th>规格</th>
+                  <th style={{ textAlign: 'right' }}>已发货</th>
+                  <th style={{ textAlign: 'right' }}>累计已装</th>
+                  <th style={{ textAlign: 'right' }}>本次</th>
+                  <th>安装位置</th>
+                </tr>
+              </thead>
+              <tbody>
+                {drawerItems.map((it) => (
+                  <tr key={it.id}>
+                    <td className="cell-ellipsis" title={it.name}>{it.name}</td>
+                    <td className="cell-muted cell-ellipsis" title={it.spec || ''}>{it.spec || ''}</td>
+                    <td className="col-right num">{it.shipped_qty ?? '-'}</td>
+                    <td className="col-right num">{it.cumulative_installed ?? '-'}</td>
+                    <td className="col-right num cell-strong">{it.quantity}</td>
+                    <td className="cell-muted cell-ellipsis" title={it.remark || ''}>{it.remark || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <section className="record-drawer-section">
+            <h4 className="record-drawer-section-title">图片 ({drawerImages.length})</h4>
+            <RecordThumbnails images={drawerImages} onImageClick={handleImageClick} max={6} />
+          </section>
+
+          <section className="record-drawer-section">
+            <h4 className="record-drawer-section-title">附件 ({drawerAttachments.length})</h4>
+            <AttachmentCell
+              attachments={drawerAttachments}
+              sourceType="installation"
+              sourceId={drawerRecord.id}
+              readOnly
+              selection={attachmentSelection}
+              onChanged={handleAttachmentChanged}
+            />
+            <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
+              打包下载 ({attachmentSelection.count})
+            </Button>
+          </section>
+        </RecordDrawer>
+      )}
 
       {imageViewer.visible && (
         <ImageViewer
@@ -843,79 +952,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       )}
     </div>
   );
-
-  function renderAcceptanceModal() {
-    const instList = records.map(r => {
-      const rItems = recordItems[r.id] || [];
-      const effectiveCount = rItems.filter(it => it.quantity > 0).length;
-      const totalQty = rItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-      return { ...r, effectiveCount, totalQty };
-    });
-
-    const validInsts = instList.filter(r => r.effectiveCount > 0);
-    const allChecked = validInsts.length > 0 && validInsts.every(r => acceptanceSelected[r.id]);
-    const someChecked = validInsts.some(r => acceptanceSelected[r.id]);
-    const selectedCount = validInsts.filter(r => acceptanceSelected[r.id]).length;
-    const selectedTotalQty = validInsts
-      .filter(r => acceptanceSelected[r.id])
-      .reduce((sum, r) => sum + r.totalQty, 0);
-
-    return (
-      <Modal
-        variant="picker"
-        size="md"
-        title="选择安装记录 — 导出项目验收单"
-        onClose={() => setShowAcceptanceModal(false)}
-        footer={
-            <div className="form-actions">
-            <span className="form-actions-info">已选 {selectedCount} 条，共 {selectedTotalQty} 件设备</span>
-            <Button onClick={() => setShowAcceptanceModal(false)}>取消</Button>
-            <Button variant="primary" onClick={handleExportAcceptance} disabled={selectedCount === 0 || selectedTotalQty === 0}>
-              生成验收单
-            </Button>
-            </div>
-        }
-      >
-
-          <div className="modal-picker-list">
-            <table>
-              <thead>
-                <tr>
-                  <th style={{ width: 40, textAlign: 'center' }}>
-                    <Checkbox checked={allChecked} indeterminate={someChecked && !allChecked} onChange={() => {
-                        const next = { ...acceptanceSelected };
-                        const target = !allChecked;
-                        validInsts.forEach(r => { next[r.id] = target; });
-                        setAcceptanceSelected(next);
-                      }} label="选择该行" />
-                  </th>
-                  <th>日期</th>
-                  <th>备注</th>
-                  <th style={{ textAlign: 'right' }}>设备项数</th>
-                  <th style={{ textAlign: 'right' }}>总件数</th>
-                  <th>确认状态</th>
-                </tr>
-              </thead>
-              <tbody>
-                {instList.map(r => (
-                  <tr key={r.id} style={r.effectiveCount === 0 ? { opacity: 0.4 } : undefined}>
-                    <td style={{ textAlign: 'center' }}>
-                      <Checkbox checked={!!acceptanceSelected[r.id]} disabled={r.effectiveCount === 0} onChange={e => setAcceptanceSelected(prev => ({ ...prev, [r.id]: e.target.checked }))} label="选择该行" />
-                    </td>
-                    <td>{r.record_date}</td>
-                    <td style={{ color: r.remark ? undefined : 'var(--color-text-muted)' }}>{r.remark || '-'}</td>
-                    <td style={{ textAlign: 'right' }}>{r.effectiveCount}</td>
-                    <td style={{ textAlign: 'right' }}>{r.totalQty}</td>
-                    <td>{r.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-      </Modal>
-    );
-  }
 
   function renderModal() {
     return (
@@ -1008,6 +1044,62 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             </div>
           )}
 
+
+          {/* 上传入口：新增/编辑弹窗是唯一的图片与附件上传入口（抽屉只读） */}
+          <div className="form-row">
+            <div className="form-group">
+              <label>现场图片</label>
+              <DropZone
+                testId="installation-image-drop-zone"
+                label="拖拽图片到此处或点击上传"
+                accept={IMAGE_EXTS}
+                acceptLabel="图片文件"
+                invalidLabel="图片文件"
+                pickType="image"
+                onFiles={(files) => setPendingImages((prev) => [...prev, ...files])}
+                onError={(msg) => alert(msg)}
+              />
+              {pendingImages.length > 0 && (
+                <ul className="pending-upload-list">
+                  {pendingImages.map((f, i) => <li key={f.filePath + i}>{f.name}</li>)}
+                </ul>
+              )}
+            </div>
+            <div className="form-group">
+              <label>附件</label>
+              <DropZone
+                testId="installation-file-drop-zone"
+                label="拖拽文件到此处或点击上传"
+                accept={DOCUMENT_EXTS}
+                acceptLabel="文档文件"
+                invalidLabel="文档文件"
+                pickType="document"
+                onFiles={(files) => setPendingFiles((prev) => [...prev, ...files])}
+                onError={(msg) => alert(msg)}
+              />
+              {pendingFiles.length > 0 && (
+                <ul className="pending-upload-list">
+                  {pendingFiles.map((f, i) => <li key={f.filePath + i}>{f.name}</li>)}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          {editingId && (attachmentsMap[editingId] || []).length > 0 && (
+            <div className="form-group">
+              <label>已有图片与附件</label>
+              <div className="pending-upload-list">
+                {(attachmentsMap[editingId] || []).map((att) => (
+                  <div key={att.id} className="pending-upload-item">
+                    <span>{att.original_name}</span>
+                    <Button size="sm" variant="danger" onClick={() => handleDeleteAttachment(att)}>
+                      移除
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
       </Modal>
     );
   }

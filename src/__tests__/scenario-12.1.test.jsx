@@ -458,10 +458,10 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     // （确认单上传已收敛到「安装验收上传」工作台；重启后状态标签仍在，已由上面的断言保证）
     fireEvent.click(pendingCardEl);
     await screen.findByText(/安装详情/);
-    const instModalContent = document.querySelector('.modal-content');
-    expect(instModalContent).toBeTruthy();
-    expect(within(instModalContent).queryByText(/上传 PDF 确认/)).toBeNull();
-    expect(within(instModalContent).getByText(/图片库/)).toBeInTheDocument();
+    const instDrawerPanel = document.querySelector('.record-drawer-panel');
+    expect(instDrawerPanel).toBeTruthy();
+    expect(within(instDrawerPanel).queryByText(/上传 PDF 确认/)).toBeNull();
+    expect(within(instDrawerPanel).getByText(/图片/)).toBeInTheDocument();
 
     unmount2();
   });

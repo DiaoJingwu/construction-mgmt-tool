@@ -45,21 +45,94 @@ describe('InstallationsTab - with records', () => {
     });
   });
 
-  test('shows installation cards', async () => {
+  test('安装记录显示在表格里', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-02-20');
     expect(screen.getByText('2026-04-10')).toBeInTheDocument();
   });
 
-  test('详情弹窗里不再有上传确认单按钮（已收敛到验收上传工作台）', async () => {
+  test('点行打开只读抽屉：抽屉里没有编辑与删除', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    // 记录行上无操作按钮，需先点击待确认记录打开详情弹窗
-    const pendingRow = (await screen.findByText('2026-04-10')).closest('tr');
-    fireEvent.click(pendingRow);
-    await screen.findByText(/安装详情/);
-    const modal = document.querySelector('.modal-content');
-    expect(within(modal).queryByText(/上传 PDF 确认/)).toBeNull();
-    expect(within(modal).getByText(/图片库/)).toBeInTheDocument();
+    const table = await screen.findByTestId('installation-table');
+
+    fireEvent.click(table.querySelectorAll('tbody tr')[1]);
+    const drawer = await screen.findByText(/安装详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+    expect(panel).toBeTruthy();
+    expect(within(panel).queryByText('删除安装记录')).toBeNull();
+    expect(within(panel).queryByText('编辑')).toBeNull();
+  });
+
+  test('详情抽屉里不再有上传确认单按钮（已收敛到验收上传工作台）', async () => {
+    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('installation-table');
+
+    fireEvent.click(table.querySelectorAll('tbody tr')[1]);
+    const drawer = await screen.findByText(/安装详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+    expect(within(panel).queryByText(/上传 PDF 确认/)).toBeNull();
+    expect(within(panel).getByText(/图片/)).toBeInTheDocument();
+  });
+});
+
+describe('InstallationsTab — 上传入口', () => {
+  const mockInstallations = [
+    { id: 1, contract_id: 1, record_date: '2026-02-20', customer_confirmed: 1, remark: '一期', created_at: '2026-02-20 10:00' },
+  ];
+  const mockInstallItems = {
+    1: [{ id: 1, item_id: 1, quantity: 4, remark: 'A栋', name: '枪机', spec: 'DS-2CD', unit: '台' }],
+  };
+  const mockItems = [
+    { id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', quantity: 10, unit_price: 325, total_price: 3250 },
+  ];
+
+  beforeEach(() => {
+    window.api.db.query.mockReset();
+    window.api.db.run.mockClear();
+    window.api.db.query.mockImplementation((sql, params) => {
+      if (sql.includes('SELECT * FROM installations WHERE')) return mockInstallations;
+      if (sql.includes('FROM installation_items ii')) {
+        return mockInstallItems[params?.[0]] || [];
+      }
+      if (sql.includes('attachments')) return [];
+      return [];
+    });
+  });
+
+  test('图片与附件的上传入口在新增/编辑弹窗里，列表与抽屉内都没有上传区', async () => {
+    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('installation-table');
+
+    expect(within(table).queryByTestId('installation-image-drop-zone')).toBeNull();
+    expect(within(table).queryByTestId('installation-file-drop-zone')).toBeNull();
+
+    fireEvent.click(screen.getByText(/记录安装/));
+    await screen.findByText(/安装录入/);
+    expect(screen.getByTestId('installation-image-drop-zone')).toBeInTheDocument();
+    expect(screen.getByTestId('installation-file-drop-zone')).toBeInTheDocument();
+  });
+
+  test('弹窗里选好图片后先进入待上传队列，保存时才落库', async () => {
+    window.api.file.selectFiles.mockResolvedValueOnce(['C:\\fake\\img1.png']);
+    window.api.file.importFiles.mockResolvedValueOnce({
+      files: [{ name: 'img1.png', filePath: 'files/aaa.png', fileType: 'image' }],
+      failed: [],
+    });
+
+    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    await screen.findByTestId('installation-table');
+
+    fireEvent.click(screen.getByText(/记录安装/));
+    await screen.findByText(/安装录入/);
+
+    fireEvent.click(screen.getByTestId('installation-image-drop-zone'));
+    await waitFor(() => expect(screen.getByText('img1.png')).toBeInTheDocument());
+
+    // 还没保存 → 不建附件记录
+    expect(window.api.db.run).not.toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO attachments'),
+      expect.anything()
+    );
   });
 });
 
@@ -105,67 +178,54 @@ describe('InstallationsTab — 导出项目验收单', () => {
     expect(await screen.findByText('📋 导出项目验收单')).toBeInTheDocument();
   });
 
-  test('clicking 导出项目验收单 opens multi-select modal', async () => {
+  test('未勾选任何行时导出按钮禁用', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText('📋 导出项目验收单');
-
-    fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    expect(await screen.findByText(/选择安装记录/)).toBeInTheDocument();
+    const exportBtn = await screen.findByRole('button', { name: /导出项目验收单/ });
+    expect(exportBtn).toBeDisabled();
   });
 
-  test('modal shows installations with checkboxes', async () => {
+  test('勾选后直接导出，不再弹多选窗口', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText('📋 导出项目验收单');
+    const table = await screen.findByTestId('installation-table');
+    const exportBtn = screen.getByRole('button', { name: /导出项目验收单/ });
 
-    fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    await screen.findByText(/选择安装记录/);
-    expect(screen.getAllByText('一期').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('已确认').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('待确认').length).toBeGreaterThanOrEqual(1);
-  });
+    fireEvent.click(table.querySelectorAll('tbody input[type="checkbox"]')[0]);
+    await waitFor(() => expect(screen.getByRole('button', { name: /导出项目验收单/ })).not.toBeDisabled());
 
-  test('生成验收单 button disabled when nothing selected', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText('📋 导出项目验收单');
-
-    fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    await screen.findByText(/选择安装记录/);
-
-    const generateBtn = screen.getByText('生成验收单');
-    expect(generateBtn.closest('button')).toBeDisabled();
-  });
-
-  test('selecting installations and clicking generate calls word.generateAcceptance', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText('📋 导出项目验收单');
-
-    fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    await screen.findByText(/选择安装记录/);
-
-    const checkboxes = screen.getAllByRole('checkbox');
-    fireEvent.click(checkboxes[0]);
-
-    fireEvent.click(screen.getByText('生成验收单'));
-
+    fireEvent.click(screen.getByRole('button', { name: /导出项目验收单/ }));
     await waitFor(() => {
       expect(window.api.word.generateAcceptance).toHaveBeenCalledWith({
         contractId: 1,
-        installationIds: expect.arrayContaining([1, 2]),
+        installationIds: [1],
+      });
+    });
+    // 不再有「选择安装记录」多选弹窗
+    expect(screen.queryByText(/选择安装记录/)).toBeNull();
+  });
+
+  test('表头全选后导出带上全部 id', async () => {
+    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('installation-table');
+
+    fireEvent.click(table.querySelector('thead input[type="checkbox"]'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /导出项目验收单/ })).not.toBeDisabled());
+
+    fireEvent.click(screen.getByRole('button', { name: /导出项目验收单/ }));
+    await waitFor(() => {
+      expect(window.api.word.generateAcceptance).toHaveBeenCalledWith({
+        contractId: 1,
+        installationIds: [1, 2, 3],
       });
     });
   });
 
   test('generateAcceptance opens file on success', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText('📋 导出项目验收单');
+    const table = await screen.findByTestId('installation-table');
 
-    fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    await screen.findByText(/选择安装记录/);
-
-    const checkboxes = screen.getAllByRole('checkbox');
-    fireEvent.click(checkboxes[0]);
-
-    fireEvent.click(screen.getByText('生成验收单'));
+    fireEvent.click(table.querySelectorAll('tbody input[type="checkbox"]')[0]);
+    await waitFor(() => expect(screen.getByRole('button', { name: /导出项目验收单/ })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole('button', { name: /导出项目验收单/ }));
 
     await waitFor(() => {
       expect(window.api.shell.openPath).toHaveBeenCalledWith('C:\\test\\项目验收单.docx');
@@ -175,16 +235,13 @@ describe('InstallationsTab — 导出项目验收单', () => {
   test('shows error alert on failure', async () => {
     window.api.word.generateAcceptance.mockRejectedValueOnce(new Error('测试错误'));
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText('📋 导出项目验收单');
+    const table = await screen.findByTestId('installation-table');
 
-    fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    await screen.findByText(/选择安装记录/);
-
-    const checkboxes = screen.getAllByRole('checkbox');
-    fireEvent.click(checkboxes[0]);
+    fireEvent.click(table.querySelectorAll('tbody input[type="checkbox"]')[0]);
+    await waitFor(() => expect(screen.getByRole('button', { name: /导出项目验收单/ })).not.toBeDisabled());
 
     const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
-    fireEvent.click(screen.getByText('生成验收单'));
+    fireEvent.click(screen.getByRole('button', { name: /导出项目验收单/ }));
 
     await waitFor(() => {
       expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('导出项目验收单失败'));
@@ -192,19 +249,15 @@ describe('InstallationsTab — 导出项目验收单', () => {
     alertSpy.mockRestore();
   });
 
-  test('installations with no items are disabled in modal', async () => {
+  test('数量列保留、附件列下线，操作列是 编辑 / 删除', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByText('📋 导出项目验收单');
+    const table = await screen.findByTestId('installation-table');
 
-    fireEvent.click(screen.getByText('📋 导出项目验收单'));
-    await screen.findByText(/选择安装记录/);
+    expect(within(table).getByText('数量')).toBeInTheDocument();
+    expect(within(table).queryByText('附件')).toBeNull();
 
-    // 只看选择弹窗里的行（列表页本身也是表格）
-    const modal = screen.getByText(/选择安装记录/).closest('.modal-content');
-    const rows = modal.querySelectorAll('tbody tr');
-    const disabledRow = Array.from(rows).find(r => r.textContent.includes('无设备'));
-    expect(disabledRow).toBeTruthy();
-    const disabledCheckbox = disabledRow.querySelector('input[type="checkbox"]');
-    expect(disabledCheckbox).toBeDisabled();
+    const row = table.querySelectorAll('tbody tr')[0];
+    expect(within(row).getByText('编辑')).toBeInTheDocument();
+    expect(within(row).getByText('删除')).toBeInTheDocument();
   });
 });
