@@ -124,4 +124,23 @@ test('删除上传单走二次确认', async () => {
   expect(confirmSpy).toHaveBeenCalled();
   expect(window.api.acceptanceUpload.remove).not.toHaveBeenCalled();
   confirmSpy.mockRestore();
+
+
+});
+
+test('抽屉展示单据全部内容（基本信息 + 关联记录条数 + 附件数）', async () => {
+  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
+  await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
+  fireEvent.click(screen.getByTestId('acceptance-table').querySelectorAll('tbody tr')[0]);
+
+  const panel = (await screen.findByText(/验收单详情/)).closest('.record-drawer-panel');
+  expect(within(panel).getByText('上传日期')).toBeInTheDocument();
+  expect(within(panel).getByText('关联金额')).toBeInTheDocument();
+  expect(within(panel).getByText('关联日期')).toBeInTheDocument();
+  expect(within(panel).getByText('备注')).toBeInTheDocument();
+  // 关联记录条数（record_ids 有 2 条）
+  expect(within(panel).getByText('关联记录')).toBeInTheDocument();
+  expect(within(panel).getByText('2 条')).toBeInTheDocument();
+  // 附件段带数量
+  expect(within(panel).getByText('附件 (2)')).toBeInTheDocument();
 });

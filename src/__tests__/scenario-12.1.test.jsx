@@ -377,7 +377,7 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     await screen.findByText('SH-001');
     await screen.findByText('SH-002');
 
-    // Task 7 后：卡片为摘要样式，PDF 上传按钮已移到 ShipmentDetailModal
+    // Task 7 后：卡片为摘要样式，PDF 上传按钮已移到新增/编辑弹窗
     // 卡片本身只显示「已确认 / 待确认」tag
     const card1 = screen.getByText('SH-001').closest('tr');
     expect(card1).toBeTruthy();

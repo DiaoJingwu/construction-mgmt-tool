@@ -6,6 +6,7 @@
  * 覆盖任务要求的四条：
  *  1. preload 拖拽路径**不再有同步 IPC**（getPathForFile 不再 sendSync）
  *  2. 四个拖拽区合并成一套共用实现，行为一致（拖入不支持类型有可见提示）
+ *     （上传入口已搬到新增/编辑弹窗：发货 / 安装 / 外协 + 验收上传）
  *  3. 渲染层存在 **document 级 dragover/drop 兜底**（preventDefault）
  *  4. 缩略图 / 大图的 base64 缓存有上限，超出淘汰
  */
@@ -16,9 +17,9 @@ import '@testing-library/jest-dom';
 
 import DragDropGuard from '../../renderer/components/DragDropGuard';
 import DropZone from '../../renderer/components/DropZone';
-import ShipmentDetailModal from '../../renderer/components/ShipmentDetailModal';
-import InstallationDetailModal from '../../renderer/components/InstallationDetailModal';
-import OutsourceDetailModal from '../../renderer/components/OutsourceDetailModal';
+import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import InstallationsTab from '../../renderer/components/InstallationsTab';
+import OutsourceTab from '../../renderer/components/OutsourceTab';
 import AcceptanceUploadModal from '../../renderer/components/AcceptanceUploadModal';
 import {
   cacheImage,
@@ -90,27 +91,28 @@ describe('1 · preload 拖拽路径没有同步 IPC', () => {
 });
 
 describe('2 · 四个拖拽区行为一致', () => {
-  const renderImageModals = () => {
-    render(
-      <>
-        <ShipmentDetailModal
-          shipment={{ id: 1, record_date: '2026-12-08', remark: 'SH-001' }}
-          items={[]}
-          attachments={[]}
-          onClose={noop}
-          onDelete={noop}
-          onEdit={noop}
-          onUploadImages={noop}
-          onDeleteImage={noop}
-          onOpenFile={noop}
-        />
-      </>
-    );
+  // 上传入口已统一搬到「新增/编辑弹窗」（抽屉只读），四个拖拽区都是同一个 DropZone。
+  const mockEmptyQueries = () => {
+    window.api.db.query.mockReset();
+    window.api.db.query.mockImplementation(() => []);
   };
 
-  test('发货详情弹窗：拖入不支持的类型 → 可见提示，且不导入', async () => {
-    renderImageModals();
-    fireEvent.drop(screen.getByTestId('drop-zone'), {
+  /** 打开某个记录页的新增弹窗，返回图片拖拽区的 testId。 */
+  const openRecordModal = async (Component, props, buttonName, zoneId) => {
+    mockEmptyQueries();
+    render(<Component {...props} />);
+    fireEvent.click(await screen.findByRole('button', { name: buttonName }));
+    await screen.findByTestId(zoneId);
+  };
+
+  test('发货录入弹窗：拖入不支持的类型 → 可见提示，且不导入', async () => {
+    await openRecordModal(
+      ShipmentsTab,
+      { contractId: 1, items: [], onDataChange: noop },
+      /^记录发货$/,
+      'shipment-image-drop-zone'
+    );
+    fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
     expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
@@ -118,50 +120,36 @@ describe('2 · 四个拖拽区行为一致', () => {
     expect(window.api.file.importFiles).not.toHaveBeenCalled();
   });
 
-  test('发货详情弹窗：拖入图片 → 走异步导入通道', async () => {
-    renderImageModals();
-    fireEvent.drop(screen.getByTestId('drop-zone'), {
+  test('发货录入弹窗：拖入图片 → 走异步导入通道', async () => {
+    await openRecordModal(
+      ShipmentsTab,
+      { contractId: 1, items: [], onDataChange: noop },
+      /^记录发货$/,
+      'shipment-image-drop-zone'
+    );
+    fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.png', type: 'image/png', path: 'C:/p/a.png' }] },
     });
     await waitFor(() => expect(window.api.file.importFiles).toHaveBeenCalled());
     expect(window.api.file.importFiles.mock.calls[0][0][0]).toMatchObject({ name: 'a.png' });
   });
 
-  test('安装 / 外协详情弹窗：与发货详情弹窗同一套实现（同一组件 + 同一提示文案）', () => {
+  test('安装 / 外协录入弹窗：与发货录入弹窗同一套实现（同一组件 + 同一提示文案）', async () => {
     const { unmount } = render(
-      <InstallationDetailModal
-        installation={{ id: 1, record_date: '2026-12-08' }}
-        items={[]}
-        attachments={[]}
-        onClose={noop}
-        onDelete={noop}
-        onEdit={noop}
-        onUploadImages={noop}
-        onDeleteImage={noop}
-        onOpenFile={noop}
-      />
+      <InstallationsTab contractId={1} items={[]} onDataChange={noop} />
     );
-    fireEvent.drop(screen.getByTestId('drop-zone'), {
+    fireEvent.click(await screen.findByRole('button', { name: /^记录安装$/ }));
+    await screen.findByTestId('installation-image-drop-zone');
+    fireEvent.drop(screen.getByTestId('installation-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
     expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
     unmount();
 
-    render(
-      <OutsourceDetailModal
-        order={{ id: 1, order_date: '2026-12-08', outsourcer: '某队' }}
-        items={[]}
-        attachments={[]}
-        onClose={noop}
-        onDelete={noop}
-        onEdit={noop}
-        onDeleteAttachment={noop}
-        onUploadImages={noop}
-        onDeleteImage={noop}
-        onOpenFile={noop}
-      />
-    );
-    fireEvent.drop(screen.getByTestId('drop-zone'), {
+    render(<OutsourceTab contractId={1} onDataChange={noop} />);
+    fireEvent.click(await screen.findByRole('button', { name: /^记录外协$/ }));
+    await screen.findByTestId('outsource-image-drop-zone');
+    fireEvent.drop(screen.getByTestId('outsource-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
     expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));

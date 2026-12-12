@@ -216,7 +216,7 @@ export function DataTable({
 
 /**
  * 单行截断文本 + 悬停浮层提示。
- * （与 RecordTable.jsx 同一实现：只读页面里也给「查看完整内容」提供入口。）
+ * （从旧 RecordTable.jsx 迁入：只读页面里也给「查看完整内容」提供入口。）
  */
 export function TruncatedText({ text, className = '', placeholder = '—' }) {
   const [tip, setTip] = useState(null);
