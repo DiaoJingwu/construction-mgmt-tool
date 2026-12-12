@@ -304,7 +304,7 @@ describe('场景 5.5 - 客户确认', () => {
     expect(screen.queryByText(/客户确认并上传PDF/)).toBeNull();
 
     // 点击卡片打开详情弹窗
-    const card = pendingTag.closest('.card');
+    const card = pendingTag.closest('tr');
     fireEvent.click(card);
     await screen.findByText(/安装详情/);
     const modal = document.querySelector('.modal-content');

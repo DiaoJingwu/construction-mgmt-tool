@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import AcceptanceUploadModal from './AcceptanceUploadModal';
 import AttachmentViewerModal from './AttachmentViewerModal';
+import { TruncatedText } from './RecordTable';
+import AttachmentCell, { AttachmentZipButton, useAttachmentSelection } from './RecordAttachments';
 import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
 
@@ -34,6 +36,9 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
   const [editing, setEditing] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [error, setError] = useState(null);
+
+  // 多选附件（打包 zip 下载）的选择状态
+  const attachmentSelection = useAttachmentSelection();
 
   const loadData = useCallback(async () => {
     try {
@@ -71,6 +76,21 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
     }
   };
 
+  // 行内补传附件成功后刷新列表
+  const handleAttachmentChanged = () => { loadData(); };
+
+  // 多选附件打包成 zip 一次下载
+  const handleDownloadZip = async () => {
+    const entries = attachmentSelection.entries;
+    if (entries.length === 0) return;
+    try {
+      const out = await window.api.file.downloadZip({ entries, defaultName: '验收单附件.zip' });
+      if (out) attachmentSelection.clear();
+    } catch (e) {
+      alert('打包下载失败: ' + (e.message || e));
+    }
+  };
+
   const openEdit = (upload) => {
     setEditing({
       ...upload,
@@ -92,6 +112,9 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
               📋 新建验收上传单
             </Button>
           )}
+        </div>
+        <div className="toolbar-right">
+          <AttachmentZipButton count={attachmentSelection.count} onClick={handleDownloadZip} />
         </div>
       </div>
 
@@ -124,16 +147,16 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
                   <td>{u.upload_date}</td>
                   <td className="col-right num">{formatCurrency(u.total_amount)}</td>
                   <td>{formatRange(u.date_from, u.date_to)}</td>
-                  <td className="cell-muted">{u.remark || '-'}</td>
+                  <td className="cell-muted"><TruncatedText text={u.remark} /></td>
                   <td>
-                    {(!u.attachments || u.attachments.length === 0) ? (
-                      <span className="cell-muted">-</span>
-                    ) : (
-                      <span className="cell-ellipsis" title={u.attachments.map(a => a.original_name).join('、')}>
-                        {u.attachments[0].original_name}
-                        {u.attachments.length > 1 ? ` +${u.attachments.length - 1} 个` : ''}
-                      </span>
-                    )}
+                    <AttachmentCell
+                      attachments={u.attachments || []}
+                      sourceType="acceptance_upload"
+                      sourceId={u.id}
+                      readOnly={readOnly}
+                      selection={attachmentSelection}
+                      onChanged={handleAttachmentChanged}
+                    />
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>

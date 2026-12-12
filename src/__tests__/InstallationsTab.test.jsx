@@ -53,9 +53,9 @@ describe('InstallationsTab - with records', () => {
 
   test('详情弹窗里不再有上传确认单按钮（已收敛到验收上传工作台）', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    // 卡片上无操作按钮，需先点击待确认卡片打开详情弹窗
-    const pendingCard = (await screen.findByText('2026-04-10')).closest('.card');
-    fireEvent.click(pendingCard);
+    // 记录行上无操作按钮，需先点击待确认记录打开详情弹窗
+    const pendingRow = (await screen.findByText('2026-04-10')).closest('tr');
+    fireEvent.click(pendingRow);
     await screen.findByText(/安装详情/);
     const modal = document.querySelector('.modal-content');
     expect(within(modal).queryByText(/上传 PDF 确认/)).toBeNull();
@@ -199,7 +199,9 @@ describe('InstallationsTab — 导出项目验收单', () => {
     fireEvent.click(screen.getByText('📋 导出项目验收单'));
     await screen.findByText(/选择安装记录/);
 
-    const rows = document.querySelectorAll('tbody tr');
+    // 只看选择弹窗里的行（列表页本身也是表格）
+    const modal = screen.getByText(/选择安装记录/).closest('.modal-content');
+    const rows = modal.querySelectorAll('tbody tr');
     const disabledRow = Array.from(rows).find(r => r.textContent.includes('无设备'));
     expect(disabledRow).toBeTruthy();
     const disabledCheckbox = disabledRow.querySelector('input[type="checkbox"]');

@@ -10,7 +10,7 @@
  *  - 卡片 / 详情标题展示 remark
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import ShipmentCard from '../../renderer/components/ShipmentCard';
 import ShipmentDetailModal from '../../renderer/components/ShipmentDetailModal';
@@ -40,8 +40,10 @@ describe('发货表单 · 备注字段', () => {
     fireEvent.click(screen.getByText(/^记录发货$/));
     await screen.findByText(/发货录入/);
 
-    expect(screen.getByText('备注')).toBeInTheDocument();
-    expect(screen.queryByText('发货单号')).not.toBeInTheDocument();
+    // 断言收敛到录入弹窗内（列表表格里也有「备注」列）
+    const modal = screen.getByText(/发货录入/).closest('.modal-content');
+    expect(within(modal).getByText('备注')).toBeInTheDocument();
+    expect(within(modal).queryByText('发货单号')).not.toBeInTheDocument();
   });
 
   test('保存时把内容写进 header.remark（payload 里不再有 docNo）', async () => {
@@ -85,7 +87,7 @@ describe('发货表单 · 备注字段', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-01-15');
 
-    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    fireEvent.click(screen.getByText('2026-01-15'));
     await screen.findByText(/发货明细/);
     fireEvent.click(screen.getByRole('button', { name: /^编辑$/ }));
 

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
 
@@ -308,8 +308,10 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.queryByText(/确认单\.pdf/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/确认单\.docx/)).not.toBeInTheDocument();
+    // 断言收敛到详情弹窗内（列表行的附件区负责下载，会显示文件名）
+    const modal = screen.getByText(/外协详情/).closest('.modal-content');
+    expect(within(modal).queryByText(/确认单\.pdf/)).not.toBeInTheDocument();
+    expect(within(modal).queryByText(/确认单\.docx/)).not.toBeInTheDocument();
   });
 
   it('图片附件仍显示在图片库里', async () => {
@@ -360,8 +362,10 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.queryByText(/确认单\.pdf/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/说明\.docx/)).not.toBeInTheDocument();
+    // 断言收敛到详情弹窗内（列表行的附件区负责下载，会显示文件名）
+    const modal = screen.getByText(/外协详情/).closest('.modal-content');
+    expect(within(modal).queryByText(/确认单\.pdf/)).not.toBeInTheDocument();
+    expect(within(modal).queryByText(/说明\.docx/)).not.toBeInTheDocument();
     // 只有图片进了图片库
     const thumbs = document.querySelectorAll('[data-testid^="thumbnail-"]');
     expect(thumbs.length).toBe(1);

@@ -84,6 +84,8 @@ const mainConfig = {
     // electron-updater 内部有动态 require 并要读自己的 package.json,
     // 打进 bundle 会坏掉,交给 node_modules 里的真身
     'electron-updater': 'commonjs electron-updater',
+    // adm-zip 打包多选附件用；它是 node 端库（fs/zlib），不进 bundle
+    'adm-zip': 'commonjs adm-zip',
   },
   output: {
     path: path.resolve(__dirname, 'dist/main'),

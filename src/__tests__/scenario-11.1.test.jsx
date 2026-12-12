@@ -587,7 +587,7 @@ describe('场景 11.4：列表内部切换联动', () => {
     fireEvent.click(screen.getByText('发货记录'));
     await waitFor(() => {
       // 卡片内容里含"枪机X"和"5"（以表格形式展示）
-      const card = document.querySelector('.card');
+      const card = document.querySelector('.record-table tbody tr');
       expect(card).toBeTruthy();
       // 卡片显示设备名称和数量
       expect(card.textContent).toMatch(/枪机X/);
@@ -595,7 +595,7 @@ describe('场景 11.4：列表内部切换联动', () => {
     });
 
     // 验证：点击卡片可打开模态框，内嵌 5 列表格显示发货明细
-    const card = document.querySelector('.card');
+    const card = document.querySelector('.record-table tbody tr');
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
     // 模态框内的明细表包含"枪机X"和"5"

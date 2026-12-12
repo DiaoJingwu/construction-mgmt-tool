@@ -158,7 +158,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
   // Task 7 改造后：删除按钮移到了 ShipmentDetailModal 内的「删除发货记录」
   // 打开模态框的方式：点击摘要卡片（role=button）
   async function openDetailModalForShipment() {
-    const card = screen.getByText('2026-06-15').closest('.card');
+    const card = screen.getByText('2026-06-15').closest('tr');
     expect(card).toBeTruthy();
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
@@ -354,7 +354,7 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     await screen.findByText('2026-06-15');
 
     // Task 7：点击卡片 → 打开模态框 → 点「删除发货记录」
-    const card = screen.getByText('2026-06-15').closest('.card');
+    const card = screen.getByText('2026-06-15').closest('tr');
     expect(card).toBeTruthy();
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
@@ -374,7 +374,7 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const card = screen.getByText('2026-06-15').closest('.card');
+    const card = screen.getByText('2026-06-15').closest('tr');
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
 
@@ -395,7 +395,7 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const card = screen.getByText('2026-06-15').closest('.card');
+    const card = screen.getByText('2026-06-15').closest('tr');
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
 
@@ -430,7 +430,7 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const card = screen.getByText('2026-06-15').closest('.card');
+    const card = screen.getByText('2026-06-15').closest('tr');
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
 

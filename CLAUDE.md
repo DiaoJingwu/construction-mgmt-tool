@@ -50,7 +50,7 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 进程模型与路由
 
-主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**57 个 channel**）·
+主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**59 个 channel**）·
 `services/`（9 业务域 + `db.js` 接缝 + `contractGuard.js`）。渲染进程 `renderer/`：`index.js` → `App.jsx`(HashRouter) →
 `AppShell`(顶栏 + 侧栏 + 工作区) → `pages/(Dashboard, ContractDetail, ContractsPage)` + `context/ContractContext.jsx` +
 `components/ui/`（astryx 封装）+ `styles/global.css`（唯一样式来源）。
@@ -135,7 +135,7 @@ window.api.<域>.create / update / remove / …   // 写：9 个业务域
 window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出、系统
 ```
 
-完整接口清单 + **57 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
+完整接口清单 + **59 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
 handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导出 **3 个 config**：`mainConfig` / `preloadConfig` /
 `rendererConfig`（web → `dist/renderer/`）。`sql.js` 与 `electron-updater` 是 `externals`，不打进 bundle。
 
@@ -149,7 +149,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - `db.run` 落点带 **R1 守卫**（调用栈出现 `renderer/` 且无 `src/main/services/` 就抛错——渲染层直连写库当场炸）；mock 可复位：`global.resetWriteMocks()`、`global.writeApiMock('contract.create')`。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：106 套件 / 1016 用例，全绿**（2026-12-12 UAT 复测）。改完须重跑，不要把旧数字当基线。
+- **当前基线：合并记录列表改版后须重跑全量单测回填数字**（合并前 main 为 106 套件 / 1016 用例全绿；本次合并新增「记录列表」与「附件下载」两组用例）
 
 ### 状态管理
 
@@ -175,6 +175,8 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - **弹窗层级**：astryx Dialog 渲染成原生 `<dialog>`（top layer，会把其余文档标记 `inert`）。**所有弹窗外壳必须走 `ui/Modal`**，
   不能自造普通流里的 `div.modal-overlay` 叠在原生 dialog 之上——会被压住或点不到。快递单号回填弹窗曾因此「被详情弹窗盖住 +
   关联货物勾选框落在 inert 区点不动」，改用 `ui/Modal` + `ui/Checkbox` 后两个缺陷都消除；新弹窗沿用同一做法。
+  同理，**图片预览 `ImageViewer` 必须是原生 `<dialog>`**（自己 `showModal()` 进 top layer）：
+  普通 `position: fixed` 浮层会被 top layer 的弹窗盖住，表现为「在弹窗里点图片，大图预览看不见」。
 - **按钮入口收敛**：同一功能全站**只保留一个主入口**；每页/每区域**最多一个 `btn-primary`**；次要操作保持描边按钮。
   - **导航入口唯一 = 左侧导航栏**：顶栏只有品牌名 + 项目切换器，侧栏放全部模块入口；页面内**没有页眉条**（`.page-header` 已删）、
     **没有页内 Tab 条**（`.tab-bar` 已删），合同详情页模块切换一律走左侧导航（`?tab=`，非法值回落「合同清单」）。
@@ -183,6 +185,13 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   - **确认单上传入口唯一 = 验收上传工作台**：发货/安装/外协详情弹窗里**没有**「上传确认单」「确认结算」按钮，也**没有**
     「客户已确认」勾选框；全部走侧栏「发货验收上传 / 安装验收上传 / 外协结算上传」（`?tab=shipment-accept` /
     `installation-accept` / `outsource-accept`）。⚠️ 三个弹窗的**图片库**保留不动。
+- **记录列表（发货 / 安装 / 外协）是表格，不是卡片**：2026-12-12 起三个记录页改用
+  `renderer/components/RecordTable.jsx`（`colgroup` 百分比 + `table-layout: fixed`），每行一条记录；
+  长文本走 `TruncatedText`（单行省略号截断 + 悬停浮层看全文，不撑高行高），
+  行内图片走 `RecordThumbnails`（点击进大图预览），附件走 `RecordAttachments`
+  （行内上传 / 单个下载 / 跨行多选打包 zip，下载通道 `file:downloadAttachment` / `file:downloadZip`）。
+  ⚠️ 旧的 `ShipmentCard` / `InstallationCard` / `OutsourceCard` 与 `.record-card` 样式**本轮保留未删**
+  （按用户要求，清理放到合并之后），改这三个页面时不要再引入卡片。
 - **图标**：`renderer/components/Icons.jsx` 提供统一内联 SVG（1.5px 描边、`currentColor`）。**不要用 emoji 当结构性图标**。
   ⚠️ 带 emoji 的**按钮文案被测试钉死**（`📋 请购单` / `📋 导出到货确认单` / `📋 导出项目验收单` / `📥 下载模板` /
   `📤 从Excel导入` / `📋 新建验收上传单` / `✕`），**不要动文案**。
@@ -275,7 +284,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   「Allow users to download release assets without a GitHub account」。
 
 **R9 · 新增或修改 IPC handler 必须配测试**
-- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 57 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
+- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 59 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
   用例；`ipc-files-handlers.test.js` 覆盖文件 / 链接 handler 的正常与拒绝路径。
 - 红线：新增 / 修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。任何入参校验类改动必须有一条「拒绝」用例。
 

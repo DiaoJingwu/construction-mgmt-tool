@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 
 const mockItems = [
@@ -60,8 +60,8 @@ describe('ShipmentsTab - with shipments', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 等待卡片出现
     await screen.findByText('2026-01-15');
-    // 点击第一个卡片打开 detail modal
-    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    // 点击第一条记录打开 detail modal（记录以表格行呈现）
+    fireEvent.click(screen.getByText('2026-01-15'));
     // 等待异步填充 shipmentItems 完成（modal 内表格出现）
     await waitFor(() => {
       expect(screen.getAllByText('累计已发').length).toBeGreaterThan(0);
@@ -72,7 +72,7 @@ describe('ShipmentsTab - with shipments', () => {
     expect(screen.getByText('枪机')).toBeInTheDocument();
     // Close modal and open second shipment's modal
     fireEvent.click(screen.getByRole('button', { name: /✕/ }));
-    fireEvent.click(screen.getByRole('button', { name: /2026-03-15/ }));
+    fireEvent.click(screen.getByText('2026-03-15'));
     await waitFor(() => {
       expect(screen.getByText('支架')).toBeInTheDocument();
     });
@@ -95,8 +95,8 @@ describe('ShipmentsTab - with shipments', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-01-15');
 
-    // 点击已确认的卡片打开 detail modal
-    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    // 点击已确认的记录打开 detail modal
+    fireEvent.click(screen.getByText('2026-01-15'));
 
     await waitFor(() => {
       expect(screen.getByText('累计已发')).toBeInTheDocument();
@@ -119,8 +119,8 @@ describe('ShipmentsTab - with shipments', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     // 等待卡片出现
     await screen.findByText('2026-03-15');
-    // 点击未确认卡片打开 modal（2026-03-15 是 customer_confirmed=0）
-    fireEvent.click(screen.getByRole('button', { name: /2026-03-15/ }));
+    // 点击未确认记录打开 modal（2026-03-15 是 customer_confirmed=0）
+    fireEvent.click(screen.getByText('2026-03-15'));
     // modal 内不再有「上传 PDF 确认」按钮
     await waitFor(() => {
       expect(screen.getByText(/发货明细/)).toBeInTheDocument();
@@ -236,7 +236,7 @@ describe('ShipmentsTab - 确认单上传已收敛到验收上传工作台', () =
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-01-15');
-    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    fireEvent.click(screen.getByText('2026-01-15'));
     await screen.findByText(/发货明细/);
 
     expect(screen.queryByText(/上传 PDF 确认/)).not.toBeInTheDocument();
@@ -268,13 +268,15 @@ describe('ShipmentsTab - attachment link', () => {
     });
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    // 等待卡片出现
+    // 等待记录出现
     await screen.findByText('2026-01-15');
-    // 点击卡片打开 detail modal
-    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    // 点击记录打开 detail modal
+    fireEvent.click(screen.getByText('2026-01-15'));
     await screen.findByText(/发货明细/);
-    expect(screen.queryByText(/confirm\.pdf/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '查看' })).not.toBeInTheDocument();
+    // 弹窗里不展示确认单 PDF（列表行的附件区负责下载，不受影响）
+    const modal = screen.getByText(/发货明细/).closest('.modal-content');
+    expect(within(modal).queryByText(/confirm\.pdf/)).not.toBeInTheDocument();
+    expect(within(modal).queryByRole('button', { name: '查看' })).not.toBeInTheDocument();
   });
 });
 
@@ -307,10 +309,10 @@ describe('ShipmentsTab - handleDelete attachment cleanup', () => {
     });
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    // 等待卡片出现
+    // 等待记录出现
     await screen.findByText('2026-01-15');
-    // 点击卡片打开 detail modal
-    fireEvent.click(screen.getByRole('button', { name: /2026-01-15/ }));
+    // 点击记录打开 detail modal
+    fireEvent.click(screen.getByText('2026-01-15'));
     const deleteBtn = await screen.findByRole('button', { name: /删除发货记录/ });
 
     fireEvent.click(deleteBtn);
@@ -496,7 +498,7 @@ describe('ShipmentCard integration', () => {
 
     render(<ShipmentsTab contractId={1} items={[{ id: 1, name: '设备A' }]} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText('设备A ×5'));
-    fireEvent.click(screen.getByRole('button', { name: /2026-06-20/ }));
+    fireEvent.click(screen.getByText('2026-06-20'));
     await waitFor(() => {
       expect(screen.getByText('发货详情 · 2026-06-20 · SH-001')).toBeInTheDocument();
     });

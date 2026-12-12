@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import InstallationCard from './InstallationCard';
 import InstallationDetailModal from './InstallationDetailModal';
+import { RecordTable, TruncatedText } from './RecordTable';
+import RecordThumbnails from './RecordThumbnails';
+import AttachmentCell, { AttachmentZipButton, useAttachmentSelection } from './RecordAttachments';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { IconAlert, IconInfo, IconSearch } from './Icons';
@@ -8,8 +10,32 @@ import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 
+/**
+ * 安装记录表格的列定义（宽度百分比，合计 100%）。
+ */
+const INSTALLATION_COLUMNS = [
+  { key: 'date', title: '日期', width: '10%' },
+  { key: 'remark', title: '备注', width: '17%' },
+  { key: 'items', title: '设备明细', width: '25%' },
+  { key: 'qty', title: '数量', width: '10%', align: 'right' },
+  { key: 'images', title: '图片', width: '12%' },
+  { key: 'files', title: '附件', width: '16%' },
+  { key: 'status', title: '状态', width: '10%' },
+];
+
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
+
+/** 明细摘要：最多列 3 项，超出用「...等 N 项」收尾。 */
+function formatDeviceLine(items, maxShow = 3) {
+  if (!items || items.length === 0) return '暂无明细';
+  const shown = items.slice(0, maxShow);
+  const text = shown.map(it => `${it.name} ×${it.quantity}`).join('、');
+  if (items.length > maxShow) {
+    return `${text} ...等${items.length}项`;
+  }
+  return text;
+}
 
 /**
  * 待定位的记录 id —— 放在模块级而不是组件 state。
@@ -90,6 +116,9 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   // Image viewer state
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
 
+  // 多选附件（打包 zip 下载）的选择状态
+  const attachmentSelection = useAttachmentSelection();
+
   // 保存后需要滚动定位并短暂高亮的安装记录 id
   // 初值取模块级备份 —— 父组件刷新导致本组件重挂后仍知道要定位哪一条
   const [flashRecordId, setFlashRecordId] = useState(pendingFlashId);
@@ -102,6 +131,23 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       images: (imageAttachments || []).map(a => ({ path: a.file_path, name: a.original_name })),
       startIndex: startIndex || 0,
     });
+  };
+
+  // 行内上传附件成功后，把新附件挂到对应记录上
+  const handleAttachmentAdded = (sourceId, attachment) => {
+    setAttachments(prev => ({ ...prev, [sourceId]: [...(prev[sourceId] || []), attachment] }));
+  };
+
+  // 多选附件打包成 zip 一次下载
+  const handleDownloadZip = async () => {
+    const entries = attachmentSelection.entries;
+    if (entries.length === 0) return;
+    try {
+      const out = await window.api.file.downloadZip({ entries, defaultName: '附件打包.zip' });
+      if (out) attachmentSelection.clear();
+    } catch (e) {
+      alert('打包下载失败: ' + (e.message || e));
+    }
   };
 
   const loadData = async () => {
@@ -708,35 +754,57 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
           {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
           <Button onClick={openAcceptanceExport}>📋 导出项目验收单</Button>
+          <AttachmentZipButton count={attachmentSelection.count} onClick={handleDownloadZip} />
         </div>
       </div>
 
-      {records.map(r => {
-        const rItems = recordItems[r.id] || [];
-        const atts = attachmentsMap[r.id] || [];
-        const imageAtts = atts.filter(a => a.file_type === 'image');
-        const summary = {
-          itemCount: rItems.length,
-          totalQty: rItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
-        };
-        return (
-          // 外层包裹一层：定位高亮打在包裹层上（卡片自身底色不动）
-          <div
-            key={r.id}
-            data-record-id={r.id}
-            className={r.id === flashRecordId ? 'record-flash' : undefined}
-          >
-            <InstallationCard
-              installation={r}
-              summary={summary}
-              items={rItems}
-              imageAttachments={imageAtts}
-              onClick={setDetailId}
-              onImageClick={handleImageClick}
-            />
-          </div>
-        );
-      })}
+      {/* 记录列表：表格（比例列宽）· 每行一条记录 · 长文本省略号截断 */}
+      <RecordTable columns={INSTALLATION_COLUMNS} testId="installation-table">
+        {records.map(r => {
+          const rItems = recordItems[r.id] || [];
+          const atts = attachmentsMap[r.id] || [];
+          const imageAtts = atts.filter(a => a.file_type === 'image');
+          const totalQty = rItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+          return (
+            <tr
+              key={r.id}
+              data-record-id={r.id}
+              className={r.id === flashRecordId ? 'row-flash' : undefined}
+              onClick={() => setDetailId(r.id)}
+              tabIndex={0}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setDetailId(r.id);
+                }
+              }}
+            >
+              <td><TruncatedText text={r.record_date} /></td>
+              <td><TruncatedText text={r.remark} /></td>
+              <td><TruncatedText text={formatDeviceLine(rItems)} /></td>
+              <td className="col-right num">{rItems.length} 项 / {totalQty} 件</td>
+              <td>
+                <RecordThumbnails images={imageAtts} onImageClick={handleImageClick} />
+              </td>
+              <td>
+                <AttachmentCell
+                  attachments={atts}
+                  sourceType="installation"
+                  sourceId={r.id}
+                  readOnly={readOnly}
+                  selection={attachmentSelection}
+                  onChanged={(att) => handleAttachmentAdded(r.id, att)}
+                />
+              </td>
+              <td>
+                {r.customer_confirmed
+                  ? <span className="tag tag-green">已确认</span>
+                  : <span className="tag tag-yellow">待确认</span>}
+              </td>
+            </tr>
+          );
+        })}
+      </RecordTable>
 
       {showModal && renderModal()}
       {showSelectItems && renderItemSelector()}

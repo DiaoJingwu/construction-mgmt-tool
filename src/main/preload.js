@@ -18,6 +18,9 @@ contextBridge.exposeInMainWorld('api', {
     saveFile: (src) => ipcRenderer.invoke('file:saveFile', src),
     readFile: (path) => ipcRenderer.invoke('file:readFile', path),
     deleteFile: (path) => ipcRenderer.invoke('file:deleteFile', path),
+    // 附件另存为 / 多选附件打包下载
+    downloadAttachment: (opts) => ipcRenderer.invoke('file:downloadAttachment', opts),
+    downloadZip: (opts) => ipcRenderer.invoke('file:downloadZip', opts),
   },
 
   dialog: {

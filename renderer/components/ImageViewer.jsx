@@ -9,6 +9,18 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
   const [errors, setErrors] = useState({});      // { [path]: true }
   const [loading, setLoading] = useState(false);
   const preloadRef = useRef(new Set());
+  const dialogRef = useRef(null);
+
+  // 用原生 <dialog> 承载预览：showModal 会进入 top layer，
+  // 层级永远高于 astryx 弹窗；普通文档流里的浮层会被 top layer 的弹窗盖住
+  // （弹窗表单里点图片，大图预览会"看不见"就是这个原因）。
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el || !visible) return;
+    if (!el.open && typeof el.showModal === 'function') {
+      el.showModal();
+    }
+  }, [visible]);
 
   // Reset index when viewer opens with new images
   useEffect(() => {
@@ -104,7 +116,13 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
   const goNext = () => setCurrentIndex(prev => Math.min(images.length - 1, prev + 1));
 
   return (
-    <div className="image-viewer-overlay" onClick={onClose}>
+    <dialog
+      ref={dialogRef}
+      className="image-viewer-overlay"
+      aria-label="图片预览"
+      onClick={onClose}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+    >
       <button
         className="image-viewer-close"
         onClick={onClose}
@@ -154,6 +172,6 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
           />
         ) : null}
       </div>
-    </div>
+    </dialog>
   );
 }

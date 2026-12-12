@@ -13,6 +13,11 @@ const { ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+/**
+ * adm-zip —— 打包多选附件成 zip（依赖里已有，不新增第三方库）。
+ * webpack 里按 externals 处理，避免把 node 端的 fs/zlib 打进 bundle。
+ */
+const AdmZip = require('adm-zip');
 const {
   getFilesDir,
   resolveAttachmentPathSafe,
@@ -21,6 +26,8 @@ const {
 const {
   requireEnum,
   requireString,
+  requireArray,
+  requireObject,
   requireAttachmentPath,
   requireExternalExcelPath,
   requireBase64,
@@ -138,6 +145,70 @@ function registerFileHandlers() {
     }
   });
 
+  // 单个附件另存为（下载）：把 data 里的附件复制一份到用户选定的位置，原件不动。
+  ipcMain.handle('file:downloadAttachment', async (_event, { filePath, defaultName }) => {
+    const p = requireAttachmentPath(filePath, 'filePath');
+    const abs = resolveAttachmentPathSafe(p);
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+      throw new Error('附件不存在');
+    }
+    const name = sanitizeFileName(defaultName || path.basename(abs), 'defaultName', '附件');
+    const result = await dialog.showSaveDialog({
+      defaultPath: name,
+      filters: [{ name: '所有文件', extensions: ['*'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    fs.copyFileSync(abs, result.filePath);
+    authorizePath(result.filePath);
+    return result.filePath;
+  });
+
+  // 多选附件打包成 zip 一次下载。
+  // 附件路径逐个走 resolveAttachmentPathSafe（R3），名字去重避免同名互相覆盖。
+  ipcMain.handle('file:downloadZip', async (_event, { entries, defaultName }) => {
+    const list = requireArray(entries, 'entries', { maxLen: 200, nonEmpty: true });
+    const items = [];
+    let totalSize = 0;
+    list.forEach((entry, i) => {
+      requireObject(entry, `entries[${i}]`);
+      const p = requireAttachmentPath(entry.filePath, `entries[${i}].filePath`);
+      const abs = resolveAttachmentPathSafe(p);
+      if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+        throw new Error(`附件不存在: ${entry.filePath}`);
+      }
+      totalSize += fs.statSync(abs).size;
+      items.push({
+        abs,
+        name: sanitizeFileName(entry.name || path.basename(abs), `entries[${i}].name`, `附件${i + 1}`),
+      });
+    });
+    if (totalSize > 512 * 1024 * 1024) {
+      throw new Error('附件总大小超过 512MB，请分批打包下载');
+    }
+
+    const zip = new AdmZip();
+    const used = new Set();
+    items.forEach((item) => {
+      let name = item.name;
+      let seq = 1;
+      while (used.has(name.toLowerCase())) {
+        const ext = path.extname(name);
+        const base = ext ? name.slice(0, name.length - ext.length) : name;
+        name = `${base}(${seq++})${ext}`;
+      }
+      used.add(name.toLowerCase());
+      zip.addFile(name, fs.readFileSync(item.abs));
+    });
+
+    const result = await dialog.showSaveDialog({
+      defaultPath: sanitizeFileName(defaultName || '附件打包.zip', 'defaultName', '附件打包.zip'),
+      filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    fs.writeFileSync(result.filePath, zip.toBuffer());
+    authorizePath(result.filePath);
+    return result.filePath;
+  });
   ipcMain.handle('dialog:selectExcel', async () => {
     const result = await dialog.showOpenDialog({
       properties: ['openFile'],

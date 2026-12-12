@@ -69,9 +69,9 @@ describe('场景 5.1 - 进入安装 Tab', () => {
     // 「暂无安装记录」不应出现
     expect(screen.queryByText(/暂无安装记录/)).not.toBeInTheDocument();
 
-    // 卡片存在（class="card"）
-    const cards = document.querySelectorAll('.card');
-    expect(cards.length).toBeGreaterThan(0);
+    // 记录行存在（表格行）
+    const rows = document.querySelectorAll('.record-table tbody tr');
+    expect(rows.length).toBeGreaterThan(0);
 
     // 卡片显示「待确认」tag，但操作按钮已移至详情弹窗
     expect(screen.getByText('待确认')).toBeInTheDocument();
@@ -79,7 +79,7 @@ describe('场景 5.1 - 进入安装 Tab', () => {
     expect(screen.queryByText('删除')).toBeNull();
 
     // 点击卡片打开详情弹窗，弹窗内不再有确认单上传入口（已收敛到验收上传工作台）
-    const card = screen.getByText('2026-06-15').closest('.card');
+    const card = screen.getByText('2026-06-15').closest('tr');
     fireEvent.click(card);
     await screen.findByText(/安装详情/);
     const modal = document.querySelector('.modal-content');
@@ -118,7 +118,7 @@ describe('场景 5.1 - 进入安装 Tab', () => {
 
     // 卡片只显示摘要（项数+件数），明细在详情弹窗中
     // 点击卡片打开详情弹窗
-    const card = screen.getByText('2026-06-15').closest('.card');
+    const card = screen.getByText('2026-06-15').closest('tr');
     fireEvent.click(card);
     await screen.findByText(/安装详情/);
 

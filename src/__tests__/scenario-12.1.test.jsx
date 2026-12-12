@@ -379,14 +379,14 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
 
     // Task 7 后：卡片为摘要样式，PDF 上传按钮已移到 ShipmentDetailModal
     // 卡片本身只显示「已确认 / 待确认」tag
-    const card1 = screen.getByText('SH-001').closest('.card');
+    const card1 = screen.getByText('SH-001').closest('tr');
     expect(card1).toBeTruthy();
     expect(within(card1).getByText('已确认')).toBeInTheDocument();
     expect(within(card1).queryByText('待确认')).toBeNull();
     // 卡片内不再有「上传 PDF 确认」按钮（移到模态框）
     expect(within(card1).queryByText(/上传 PDF 确认/)).toBeNull();
 
-    const card2 = screen.getByText('SH-002').closest('.card');
+    const card2 = screen.getByText('SH-002').closest('tr');
     expect(card2).toBeTruthy();
     expect(within(card2).getByText('待确认')).toBeInTheDocument();
     // 卡片内也不再有按钮（移到模态框）
@@ -433,7 +433,7 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     const allConfirmed = screen.getAllByText('已确认');
     let foundConfirmedCard = false;
     allConfirmed.forEach((tag) => {
-      const card = tag.closest('.card');
+      const card = tag.closest('tr');
       if (card) {
         if (!within(card).queryByText(/客户确认并上传PDF/)) {
           foundConfirmedCard = true;
@@ -445,7 +445,7 @@ describe('场景 12.2 - 客户确认状态：重启后「已确认」标签仍�
     const allPending = screen.getAllByText('待确认');
     let pendingCardEl = null;
     allPending.forEach((tag) => {
-      const card = tag.closest('.card');
+      const card = tag.closest('tr');
       if (card) {
         if (!within(card).queryByText(/客户确认并上传PDF/)) {
           pendingCardEl = card;

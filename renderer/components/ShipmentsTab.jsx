@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import ShipmentCard from './ShipmentCard';
 import ShipmentDetailModal from './ShipmentDetailModal';
+import { RecordTable, TruncatedText } from './RecordTable';
+import RecordThumbnails from './RecordThumbnails';
+import AttachmentCell, { AttachmentZipButton, useAttachmentSelection } from './RecordAttachments';
 import ShipmentExpressModal from './ShipmentExpressModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
@@ -9,8 +11,36 @@ import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 
+/**
+ * 发货记录表格的列定义。
+ * 宽度用百分比 → colgroup + table-layout: fixed，容器伸缩时按比例走，
+ * 不会出现横向溢出或列错位；合计 100%。
+ */
+const SHIPMENT_COLUMNS = [
+  { key: 'date', title: '日期', width: '9%' },
+  { key: 'remark', title: '备注', width: '15%' },
+  { key: 'items', title: '设备明细', width: '19%' },
+  { key: 'qty', title: '数量', width: '9%', align: 'right' },
+  { key: 'express', title: '运单', width: '12%' },
+  { key: 'images', title: '图片', width: '9%' },
+  { key: 'files', title: '附件', width: '13%' },
+  { key: 'status', title: '状态', width: '6%' },
+  { key: 'ops', title: '操作', width: '8%' },
+];
+
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
+
+/** 明细摘要：最多列 3 项，超出用「...等 N 项」收尾（单元格内还会再截断一次）。 */
+function formatDeviceLine(items, maxShow = 3) {
+  if (!items || items.length === 0) return '暂无明细';
+  const shown = items.slice(0, maxShow);
+  const text = shown.map(it => `${it.name} ×${it.quantity}`).join('、');
+  if (items.length > maxShow) {
+    return `${text} ...等${items.length}项`;
+  }
+  return text;
+}
 
 /**
  * 待定位的记录 id —— 放在模块级而不是组件 state。
@@ -97,12 +127,32 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   // Image viewer state
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
 
+  // 多选附件（打包 zip 下载）的选择状态 —— 跨行共享，所以挂在列表页这一层
+  const attachmentSelection = useAttachmentSelection();
+
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
       visible: true,
       images: (imageAttachments || []).map(a => ({ path: a.file_path, name: a.original_name })),
       startIndex: startIndex || 0,
     });
+  };
+
+  // 行内上传附件成功后，把新附件挂到对应记录上（不必整表重载）
+  const handleAttachmentAdded = (sourceId, attachment) => {
+    setAttachments(prev => ({ ...prev, [sourceId]: [...(prev[sourceId] || []), attachment] }));
+  };
+
+  // 多选附件打包成 zip 一次下载
+  const handleDownloadZip = async () => {
+    const entries = attachmentSelection.entries;
+    if (entries.length === 0) return;
+    try {
+      const out = await window.api.file.downloadZip({ entries, defaultName: '附件打包.zip' });
+      if (out) attachmentSelection.clear();
+    } catch (e) {
+      alert('打包下载失败: ' + (e.message || e));
+    }
   };
 
   const loadData = async () => {
@@ -761,37 +811,75 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
           {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
           <Button onClick={openConfirmExport}>📋 导出到货确认单</Button>
+          <AttachmentZipButton count={attachmentSelection.count} onClick={handleDownloadZip} />
         </div>
       </div>
 
-      {shipments.map(s => {
-        const sItems = shipmentItems[s.id] || [];
-        const atts = attachmentsMap[s.id] || [];
-        const imageAtts = atts.filter(a => a.file_type === 'image');
-        const summary = {
-          itemCount: sItems.length,
-          totalQty: sItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
-        };
-        return (
-          // 外层包裹一层：定位高亮打在包裹层上（卡片自身底色不动）
-          <div
-            key={s.id}
-            data-record-id={s.id}
-            className={s.id === flashShipmentId ? 'record-flash' : undefined}
-          >
-            <ShipmentCard
-              shipment={s}
-              summary={summary}
-              items={sItems}
-              imageAttachments={imageAtts}
-              expresses={expressMap[s.id] || []}
-              onClick={setDetailId}
-              onImageClick={handleImageClick}
-              onExportRequisition={handleExportRequisition}
-            />
-          </div>
-        );
-      })}
+      {/* 记录列表：表格（比例列宽）· 每行一条记录 · 长文本省略号截断 */}
+      <RecordTable columns={SHIPMENT_COLUMNS} testId="shipment-table">
+        {shipments.map(s => {
+          const sItems = shipmentItems[s.id] || [];
+          const atts = attachmentsMap[s.id] || [];
+          const imageAtts = atts.filter(a => a.file_type === 'image');
+          const expresses = expressMap[s.id] || [];
+          const expressText = expresses.length > 0
+            ? `${expresses.length} 个运单 · ${expresses.map(e => e.express_no).join(' / ')}`
+            : '未回填快递单号';
+          const totalQty = sItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
+          return (
+            <tr
+              key={s.id}
+              data-record-id={s.id}
+              className={s.id === flashShipmentId ? 'row-flash' : undefined}
+              onClick={() => setDetailId(s.id)}
+              tabIndex={0}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setDetailId(s.id);
+                }
+              }}
+            >
+              <td><TruncatedText text={s.record_date} /></td>
+              <td><TruncatedText text={s.remark} /></td>
+              <td><TruncatedText text={formatDeviceLine(sItems)} /></td>
+              <td className="col-right num">{sItems.length} 项 / {totalQty} 件</td>
+              <td>
+                <TruncatedText
+                  text={expressText}
+                  className={expresses.length ? '' : 'cell-muted'}
+                />
+              </td>
+              <td>
+                <RecordThumbnails images={imageAtts} onImageClick={handleImageClick} />
+              </td>
+              <td>
+                <AttachmentCell
+                  attachments={atts}
+                  sourceType="shipment"
+                  sourceId={s.id}
+                  readOnly={readOnly}
+                  selection={attachmentSelection}
+                  onChanged={(att) => handleAttachmentAdded(s.id, att)}
+                />
+              </td>
+              <td>
+                {s.customer_confirmed
+                  ? <span className="tag tag-green">已确认</span>
+                  : <span className="tag tag-yellow">待确认</span>}
+              </td>
+              <td>
+                <button
+                  className="btn btn-sm"
+                  onClick={(e) => { e.stopPropagation(); handleExportRequisition(s.id); }}
+                >
+                  📋 请购单
+                </button>
+              </td>
+            </tr>
+          );
+        })}
+      </RecordTable>
 
       {showModal && renderModal()}
       {showSelectItems && renderItemSelector()}
