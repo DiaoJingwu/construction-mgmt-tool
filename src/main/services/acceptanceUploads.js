@@ -167,6 +167,11 @@ async function candidates(contractId, sourceType, uploadId) {
 /** 新建上传单：建单 + 建关联 + 置状态 + 建附件行（同一事务）。 */
 async function create({ contractId, sourceType, uploadDate, remark, recordIds, files }) {
   await assertContractWritable(contractId);
+  // 一张上传单必须至少关联一条记录 —— 否则它既不驱动任何确认状态，
+  // 也不会出现在任何统计里，是一张无意义的空单。
+  if (!recordIds || recordIds.length === 0) {
+    throw new Error('请至少选择一条关联记录');
+  }
   const occupied = findOccupied(sourceType, recordIds, 0);
   if (occupied.length > 0) {
     throw new Error(`记录 ${occupied.join('、')} 已被其它上传单关联`);
@@ -206,6 +211,9 @@ async function update({ uploadId, uploadDate, remark, recordIds, keepAttachmentI
   const [upload] = query('SELECT * FROM acceptance_uploads WHERE id = ?', [uploadId]);
   if (!upload) throw new Error('上传单不存在');
   const sourceType = upload.source_type;
+  if (!recordIds || recordIds.length === 0) {
+    throw new Error('请至少保留一条关联记录');
+  }
 
   const occupied = findOccupied(sourceType, recordIds, uploadId);
   if (occupied.length > 0) {

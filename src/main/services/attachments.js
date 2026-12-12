@@ -28,6 +28,15 @@ const FILE_TYPES = ['image', 'pdf', 'word'];
  */
 async function create(sourceType, sourceId, fileType, filePath, originalName) {
   await assertAttachmentWritable(sourceType, sourceId);
+  // 同一来源下同一物理文件不允许重复登记：
+  // 重复行会让「附件数 / 缩略图 / 导出」出现重复项，且删除其中一条时另一条会指向已删文件。
+  const dup = await query(
+    'SELECT id FROM attachments WHERE source_type = ? AND source_id = ? AND file_path = ?',
+    [sourceType, sourceId, filePath]
+  );
+  if (dup.length > 0) {
+    throw new Error(`附件重复：${originalName || filePath} 已上传过`);
+  }
   return transaction(async () => {
     let result;
     if (sourceType === 'credential_platform') {

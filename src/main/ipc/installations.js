@@ -9,6 +9,7 @@ const {
   requireObject,
   requireArray,
   requireNumber,
+  requireNonNegativeNumber,
   optionalString,
   requireDateString,
 } = require('./validate');
@@ -28,7 +29,7 @@ function validateInstallationItems(items, name) {
     requireObject(line, `${name}[${i}]`);
     return {
       item_id: requireInt(line.item_id, `${name}[${i}].item_id`),
-      quantity: requireNumber(line.quantity, `${name}[${i}].quantity`),
+      quantity: requireNonNegativeNumber(line.quantity, `${name}[${i}].quantity`),
       position: optionalString(line.position, `${name}[${i}].position`, { max: 500 }),
     };
   });

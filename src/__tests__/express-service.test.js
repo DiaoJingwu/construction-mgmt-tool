@@ -154,10 +154,16 @@ describe('services/express', () => {
     expect(query('SELECT * FROM shipment_express WHERE id = ?', [r.id])).toHaveLength(0);
   });
 
-  test('清单项被发货记录引用时不可删除（既有外键约束，非本功能引入）', async () => {
+  test('清单项被发货记录引用时不可删除（service 层给中文提示，不再抛裸英文 FK 错误）', async () => {
+    // UAT v1.3.0：旧行为是直接撞 DB 外键 → 用户看到 "FOREIGN KEY constraint failed"；
+    // 真实 App 里 FK 被 export 重置为 OFF 时更糟 —— 删除"成功"却留下悬挂明细行。
+    // 现改为 service 层显式拦截并给中文提示（口径与渲染层一致）。
     await expect(
       contractItems.remove(itemA, contractId, { is_supplement: 0, sort_order: 1 })
-    ).rejects.toThrow(/FOREIGN KEY/);
+    ).rejects.toThrow(/已有发货记录，不能删除/);
+    // 拒绝后不得留下半删状态
+    expect(query('SELECT * FROM contract_items WHERE id = ?', [itemA])).toHaveLength(1);
+    expect(query('SELECT * FROM shipment_items WHERE item_id = ?', [itemA])).toHaveLength(1);
   });
 
   test('编辑发货单移除某货物 → 该货物的运单关联被清理', async () => {

@@ -42,6 +42,31 @@ function requireNumber(value, name) {
 }
 
 /**
+ * 必须是不小于 0 的有限数字（数量 / 单价）。
+ *
+ * 负数会算出负总价、负合同金额，污染所有统计与报表；
+ * 渲染层虽有部分防御（输入框 Math.max(0,...)），主进程必须独立兜底。
+ */
+function requireNonNegativeNumber(value, name) {
+  const n = requireNumber(value, name);
+  if (n < 0) {
+    fail(`${name} 不能为负数`);
+  }
+  return n;
+}
+
+/**
+ * 必须是大于 0 的有限数字（运单关联数量等必须为正的行）。
+ */
+function requirePositiveNumber(value, name) {
+  const n = requireNumber(value, name);
+  if (n <= 0) {
+    fail(`${name} 必须大于 0`);
+  }
+  return n;
+}
+
+/**
  * 必须是字符串。
  * @param {object} [opts]
  * @param {number} [opts.max]         最大长度（默认 10000）
@@ -215,6 +240,8 @@ module.exports = {
   requireInt,
   optionalInt,
   requireNumber,
+  requireNonNegativeNumber,
+  requirePositiveNumber,
   requireString,
   optionalString,
   requireEnum,

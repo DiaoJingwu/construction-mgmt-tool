@@ -10,6 +10,7 @@ const {
   requireObject,
   requireArray,
   requireNumber,
+  requireNonNegativeNumber,
   optionalString,
   optionalInt,
   requireDateString,
@@ -35,8 +36,8 @@ function validateOutsourceItems(items, name) {
       name: requireString(line.name, `${name}[${i}].name`, { max: 200 }),
       spec: optionalString(line.spec, `${name}[${i}].spec`, { max: 200 }),
       unit: optionalString(line.unit, `${name}[${i}].unit`, { max: 50 }),
-      quantity: requireNumber(line.quantity, `${name}[${i}].quantity`),
-      unit_price: requireNumber(line.unit_price, `${name}[${i}].unit_price`),
+      quantity: requireNonNegativeNumber(line.quantity, `${name}[${i}].quantity`),
+      unit_price: requireNonNegativeNumber(line.unit_price, `${name}[${i}].unit_price`),
       remark: optionalString(line.remark, `${name}[${i}].remark`, { max: 1000 }),
     };
   });

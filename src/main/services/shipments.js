@@ -11,6 +11,20 @@ const { query, runInTransaction, transaction } = require('./db');
 const { assertContractWritable, assertEntityWritable } = require('./contractGuard');
 
 /**
+ * 发货明细的数量兜底：负数会拉低累计发货量与产值。
+ *
+ * ⚠️ 「累计发货量 > 合同量」的阻断式校验在**渲染层**做（ShipmentsTab.handleSave），
+ *    因为它依赖跨表累计值；本层不重复实现，避免两处口径漂移。
+ */
+function assertNonNegativeQuantity(items) {
+  for (const line of items) {
+    if (!Number.isFinite(line.quantity) || line.quantity < 0) {
+      throw new Error('发货数量不能为负数');
+    }
+  }
+}
+
+/**
  * 新建发货单 + 明细。
  *
  * ⚠️ customer_confirmed 恒为 0：确认状态只由验收上传单驱动
@@ -22,6 +36,7 @@ const { assertContractWritable, assertEntityWritable } = require('./contractGuar
  */
 async function create(contractId, header, items) {
   await assertContractWritable(contractId);
+  assertNonNegativeQuantity(items);
   return transaction(async () => {
     const result = await runInTransaction(
       `INSERT INTO shipments (contract_id, record_date, remark, customer_confirmed, delivery_date, service_entry_date)
@@ -49,6 +64,7 @@ async function create(contractId, header, items) {
  */
 async function update(shipmentId, header, items) {
   await assertEntityWritable('shipment', shipmentId);
+  assertNonNegativeQuantity(items);
   return transaction(async () => {
     await runInTransaction(
       `UPDATE shipments SET record_date = ?, remark = ?,

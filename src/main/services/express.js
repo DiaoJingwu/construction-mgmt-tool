@@ -49,6 +49,14 @@ async function validateEntries(shipmentId, entries, excludeExpressId) {
 
   const errors = [];
 
+  // 数量必须为正：0 / 负数是脏数据（占了位却没数量，或直接拉低运单数量汇总）。
+  // IPC 层已有同样的校验，这里是 service 层的纵深防御（与其它业务域口径一致）。
+  for (const e of entries) {
+    if (!Number.isFinite(e.quantity) || e.quantity <= 0) {
+      throw new Error('运单关联数量必须大于 0');
+    }
+  }
+
   // 同一批内先按 item 汇总（同一货物被勾选多次时也要累加）
   const mine = new Map();
   for (const e of entries) {

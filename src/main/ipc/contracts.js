@@ -12,6 +12,7 @@ const {
   requireAllowedKeys,
   requireArray,
   requireNumber,
+  requireNonNegativeNumber,
   optionalString,
   requireEnum,
 } = require('./validate');
@@ -30,8 +31,8 @@ function validateItem(item, name) {
     name: requireString(item.name, `${name}.name`, { max: 200 }),
     spec: optionalString(item.spec, `${name}.spec`, { max: 200 }),
     unit: optionalString(item.unit, `${name}.unit`, { max: 50 }),
-    quantity: requireNumber(item.quantity, `${name}.quantity`),
-    unit_price: requireNumber(item.unit_price, `${name}.unit_price`),
+    quantity: requireNonNegativeNumber(item.quantity, `${name}.quantity`),
+    unit_price: requireNonNegativeNumber(item.unit_price, `${name}.unit_price`),
     remark: optionalString(item.remark, `${name}.remark`, { max: 1000 }),
     is_supplement: requireEnum(item.is_supplement, `${name}.is_supplement`, contractItemService.VALID_MARKERS),
   };

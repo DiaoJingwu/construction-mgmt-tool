@@ -23,12 +23,29 @@ const MARKER = { REGULAR: 0, OUTSIDE_CONTRACT: 1, SUPPLEMENT: 2 };
 const VALID_MARKERS = [MARKER.REGULAR, MARKER.OUTSIDE_CONTRACT, MARKER.SUPPLEMENT];
 
 /**
+ * 数量 / 单价的合法性兜底。
+ *
+ * 负数会算出负总价与负合同金额，污染全部统计与报表；
+ * 渲染层已有部分防御（输入框 Math.max(0,...)），但 service 是唯一持有写 SQL 的层，
+ * 必须自己再拦一道（纵深防御）。
+ */
+function assertNonNegative(item) {
+  if (!Number.isFinite(item.quantity) || item.quantity < 0) {
+    throw new Error('数量不能为负数');
+  }
+  if (!Number.isFinite(item.unit_price) || item.unit_price < 0) {
+    throw new Error('单价不能为负数');
+  }
+}
+
+/**
  * 新增清单项。
  * @param {number} contractId
  * @param {object} item { category, name, spec, unit, quantity, unit_price, remark, is_supplement, sort_order }
  */
 async function create(contractId, item) {
   await assertContractWritable(contractId);
+  assertNonNegative(item);
   return transaction(async () => {
     const marker = item.is_supplement;
     const sortOrder = item.sort_order;
@@ -51,6 +68,7 @@ async function create(contractId, item) {
  */
 async function update(id, contractId, fields) {
   await assertContractWritable(contractId);
+  assertNonNegative(fields);
   return transaction(async () => {
     const totalPrice = fields.quantity * fields.unit_price;
 
@@ -74,11 +92,44 @@ async function update(id, contractId, fields) {
 }
 
 /**
+ * 清单项被发货 / 安装明细引用时不允许删除。
+ *
+ * 为什么必须拦：shipment_items.item_id / installation_items.item_id 引用
+ * contract_items 且**没有** ON DELETE CASCADE，所以：
+ *   - FK 生效时（内存库 / 刚建库）→ DELETE 直接抛裸英文
+ *     "FOREIGN KEY constraint failed"，用户看不懂；
+ *   - FK 被 export 重置为 OFF 时（真实 App）→ 删除"成功"，却留下指向已删清单项的
+ *     悬挂明细行，报表 JOIN 不出来，累计安装量 / 产值静默失真。
+ * 口径与渲染层一致（有发货记录不能删除），这里补上「有安装记录」并把错误说清楚。
+ */
+function assertNotReferenced(ids) {
+  for (const id of ids) {
+    const shipped = countRows('SELECT COUNT(*) AS n FROM shipment_items WHERE item_id = ?', [id]);
+    if (shipped > 0) throw new Error('该清单项已有发货记录，不能删除');
+    const installed = countRows('SELECT COUNT(*) AS n FROM installation_items WHERE item_id = ?', [id]);
+    if (installed > 0) throw new Error('该清单项已有安装记录，不能删除');
+  }
+}
+
+/**
+ * 取 COUNT(*) 的数值。
+ *
+ * 查不到行时按 0 处理（不抛异常）：本层是删除前的**补充闸门**，
+ * 真正的引用完整性仍由 DB 外键兜底，闸门本身不应把删除流程搞崩。
+ */
+function countRows(sql, params) {
+  const rows = query(sql, params);
+  if (!Array.isArray(rows) || rows.length === 0) return 0;
+  return Number(rows[0].n) || 0;
+}
+
+/**
  * 删除单个清单项，并重排同组 sort_order（消除空洞）。
  * @param {object} opts { is_supplement, sort_order } —— 渲染层已有该行信息
  */
 async function remove(id, contractId, opts = {}) {
   await assertContractWritable(contractId);
+  assertNotReferenced([id]);
   // 运单关联显式清理：真实 App 里 FK 级联不生效（见 services/express.js 注释）
   const { removeItemLinks } = require('./express');
   await removeItemLinks([id]);
@@ -100,6 +151,7 @@ async function remove(id, contractId, opts = {}) {
 async function bulkDelete(ids, contractId) {
   await assertContractWritable(contractId);
   if (ids.length === 0) return { changes: 0 };
+  assertNotReferenced(ids);
 
   // 运单关联显式清理：真实 App 里 FK 级联不生效（见 services/express.js 注释）
   const { removeItemLinks } = require('./express');
@@ -171,6 +223,9 @@ async function reorder(ids, contractId) {
 async function bulkImport(contractId, items) {
   await assertContractWritable(contractId);
   if (items.length === 0) return { count: 0 };
+  // 整批先校验：负数量 / 负单价会算出负总价，污染合同金额与全部统计报表。
+  // 放在事务外，避免插了一半才失败（Excel 导入是整批语义）。
+  for (const item of items) assertNonNegative(item);
 
   return transaction(async () => {
     for (const item of items) {

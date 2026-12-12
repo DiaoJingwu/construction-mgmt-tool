@@ -47,7 +47,90 @@ async function create(name) {
 }
 
 /**
- * 删除合同（子表经 FK ON DELETE CASCADE 级联删除）。
+ * 生成 IN 列表；空数组用 NULL（永不匹配），避免 `IN ()` 的语法错误。
+ */
+function inList(ids) {
+  return ids.length > 0 ? ids.join(',') : 'NULL';
+}
+
+/**
+ * 显式清理一个项目的全部业务数据（按依赖顺序，自底向上删）。
+ *
+ * ⚠️ 为什么必须显式删、不能只靠 ON DELETE CASCADE：
+ *    sql.js 的 db.export() 会把 PRAGMA foreign_keys 重置为 OFF，
+ *    而 saveDb() 每次写库都会 export → 真实 App 里外键级联全程不生效
+ *    （内存库不 export，所以单测是假绿 —— 必须走真实落盘路径验证）。
+ *    「父删子应随之消失」的地方一律在 service 层显式清理。
+ *
+ * 删除顺序：附件 → 上传单关联 → 凭据 → 外协 → 安装 → 运单 → 发货 → 清单项。
+ *    被引用方必须先删：outsource_orders.installation_id → installations、
+ *    shipment_express.shipment_id → shipments、shipment_items.item_id → contract_items。
+ *
+ * @returns {Promise<Array<string>>} 被删附件的物理文件相对路径（供事务提交后删文件）
+ */
+async function purgeContractData(contractId) {
+  const idsOf = (sql) => query(sql, [contractId]).map((r) => r.id);
+  const shipmentIds = idsOf('SELECT id FROM shipments WHERE contract_id = ?');
+  const installationIds = idsOf('SELECT id FROM installations WHERE contract_id = ?');
+  const orderIds = idsOf('SELECT id FROM outsource_orders WHERE contract_id = ?');
+  const platformIds = idsOf('SELECT id FROM credential_platforms WHERE contract_id = ?');
+  const uploadIds = idsOf('SELECT id FROM acceptance_uploads WHERE contract_id = ?');
+  const expressIds = idsOf('SELECT id FROM shipment_express WHERE contract_id = ?');
+
+  // 附件（多态引用，表上没有 FK）：先取出物理文件路径，事务提交后再删文件
+  const attachmentWhere =
+    `(source_type = 'shipment' AND source_id IN (${inList(shipmentIds)}))
+        OR (source_type = 'installation' AND source_id IN (${inList(installationIds)}))
+        OR (source_type = 'outsource' AND source_id IN (${inList(orderIds)}))
+        OR (source_type = 'credential_platform' AND source_id IN (${inList(platformIds)}))
+        OR (source_type = 'acceptance_upload' AND source_id IN (${inList(uploadIds)}))`;
+  const attachmentRows = query(`SELECT file_path FROM attachments WHERE ${attachmentWhere}`, []);
+  await runInTransaction(`DELETE FROM attachments WHERE ${attachmentWhere}`, []);
+
+  // 验收上传单：关联行（多态）+ 单据本身
+  // ⚠️ acceptance_upload_items 表只有 (upload_id, source_id)，没有 source_type 列 ——
+  //    多态类型在父表 acceptance_uploads.source_type 上，必须经子查询限定。
+  await runInTransaction(
+    `DELETE FROM acceptance_upload_items
+     WHERE upload_id IN (${inList(uploadIds)})
+        OR (upload_id IN (SELECT id FROM acceptance_uploads WHERE source_type = 'shipment')
+            AND source_id IN (${inList(shipmentIds)}))
+        OR (upload_id IN (SELECT id FROM acceptance_uploads WHERE source_type = 'installation')
+            AND source_id IN (${inList(installationIds)}))
+        OR (upload_id IN (SELECT id FROM acceptance_uploads WHERE source_type = 'outsource')
+            AND source_id IN (${inList(orderIds)}))`,
+    []
+  );
+  await runInTransaction('DELETE FROM acceptance_uploads WHERE contract_id = ?', [contractId]);
+
+  // 凭据
+  await runInTransaction(`DELETE FROM credential_accounts WHERE platform_id IN (${inList(platformIds)})`, []);
+  await runInTransaction('DELETE FROM credential_platforms WHERE contract_id = ?', [contractId]);
+
+  // 外协（outsource_orders.installation_id → installations，必须先删外协）
+  await runInTransaction(`DELETE FROM outsource_items WHERE order_id IN (${inList(orderIds)})`, []);
+  await runInTransaction('DELETE FROM outsource_orders WHERE contract_id = ?', [contractId]);
+
+  // 安装
+  await runInTransaction(`DELETE FROM installation_items WHERE installation_id IN (${inList(installationIds)})`, []);
+  await runInTransaction('DELETE FROM installations WHERE contract_id = ?', [contractId]);
+
+  // 运单
+  await runInTransaction(`DELETE FROM shipment_express_items WHERE express_id IN (${inList(expressIds)})`, []);
+  await runInTransaction('DELETE FROM shipment_express WHERE contract_id = ?', [contractId]);
+
+  // 发货
+  await runInTransaction(`DELETE FROM shipment_items WHERE shipment_id IN (${inList(shipmentIds)})`, []);
+  await runInTransaction('DELETE FROM shipments WHERE contract_id = ?', [contractId]);
+
+  // 清单项
+  await runInTransaction('DELETE FROM contract_items WHERE contract_id = ?', [contractId]);
+
+  return attachmentRows.map((r) => r.file_path);
+}
+
+/**
+ * 删除合同（子表业务数据一并显式清理）。
  *
  * 归档项目不可删除：先把项目恢复为进行中，再删。
  */
@@ -56,10 +139,15 @@ async function remove(id) {
   // 运单显式清理：真实 App 里 FK 级联不生效（见 services/express.js 注释）
   const { removeByContract } = require('./express');
   await removeByContract(id);
-  return transaction(async () => {
+  const purged = await transaction(async () => {
+    const attachmentPaths = await purgeContractData(id);
     const result = await runInTransaction('DELETE FROM contracts WHERE id = ?', [id]);
-    return { changes: result.changes };
+    return { changes: result.changes, attachmentPaths };
   });
+  // 物理文件放在事务提交后删（顺序反了会在回滚时留下「文件没了、记录还在」）
+  const { removePhysicalFiles } = require('./acceptanceUploadFiles');
+  removePhysicalFiles(purged.attachmentPaths);
+  return { changes: purged.changes };
 }
 
 /**

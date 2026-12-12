@@ -11,11 +11,19 @@
  *  - 预期：合同从列表消失；若删的是当前项目则回到总览
  *  - 成功判据：DB 中 9 张表均无该 contract_id 的孤儿记录
  *
+ * ⚠️ UAT v1.3.0 修正：子表清理**不再依赖外键 CASCADE**，改由 service 层显式 DELETE。
+ *    原因（真实落盘路径实测，pragma foreign_keys = 0）：
+ *    sql.js 的 db.export() 会把 PRAGMA foreign_keys 重置为 OFF，而 saveDb() 每次
+ *    写库都会 export → 真实 App 里 ON DELETE CASCADE 全程不生效。修复前删合同后
+ *    contract_items / shipments / installations / outsource_orders /
+ *    credential_platforms 全部残留 1 行（孤儿数据）。
+ *    真实落盘断言见 src/__tests__/uat-1.3.0-disk.test.js（UAT-21）。
+ *
  * 场景 8.2：级联清理 - 清单项
  *  - 前置：合同有清单项
  *  - 操作：删除合同
  *  - 预期：contract_items 中无残留
- *  - 成功判据：外键 CASCADE 生效
+ *  - 成功判据：service 层发出显式 DELETE FROM contract_items
  *
  * 场景 8.3：删除二次确认
  *  - 操作：点「删除」，在自定义弹窗中点「取消」
@@ -143,7 +151,7 @@ describe('场景 8.1 - 删除合同（确认）', () => {
     });
   });
 
-  test('9 张表均无该 contract_id 的孤儿记录（DELETE 仅触发 contracts 表，依赖外键 CASCADE）', async () => {
+  test('删除项目 → 发出 DELETE FROM contracts，且子表由 service 层显式清理（FK 级联在真实 App 不生效）', async () => {
     renderContractsPage();
     await waitFor(() => {
       expect(table().getByText('测试删除合同')).toBeInTheDocument();
@@ -156,29 +164,31 @@ describe('场景 8.1 - 删除合同（确认）', () => {
       expect(getDeleteContractsCall()).toBeDefined();
     });
 
-    // 验证：renderer 层只调用了 1 次 DELETE FROM contracts WHERE id = 1
-    // 其余 8 张表（contract_items / shipments / shipment_items / installations /
-    //   installation_items / outsource_orders / outsource_items / attachments）
-    // 由 SQL 外键 ON DELETE CASCADE 自动清理，DB 层保证无孤儿
     const deleteCalls = window.api.db.run.mock.calls.filter(
       (c) => typeof c[0] === 'string' && c[0].includes('DELETE')
     );
 
-    // 只应该发出 contracts 的 DELETE（其他由 DB CASCADE 处理）
+    // 合同本体仍然只删一条
     const deleteContractsCalls = deleteCalls.filter(
       (c) => c[0] === 'DELETE FROM contracts WHERE id = ?'
     );
     expect(deleteContractsCalls.length).toBe(1);
 
-    // 不应该有手动的 contract_items / shipments / installations / outsource_orders 删除
-    const manualCascadeDeletes = deleteCalls.filter(
-      (c) =>
-        c[0].includes('DELETE FROM contract_items') ||
-        c[0].includes('DELETE FROM shipments') ||
-        c[0].includes('DELETE FROM installations') ||
-        c[0].includes('DELETE FROM outsource_orders')
-    );
-    expect(manualCascadeDeletes.length).toBe(0);
+    // ⚠️ 子表必须由 service 层**显式** DELETE，不能指望外键 CASCADE：
+    //    真实 App 里 saveDb() → db.export() 把 PRAGMA foreign_keys 重置为 0，
+    //    级联不生效；不显式清理就会留下孤儿行（UAT 落盘实测：修复前残留 1 行/表）。
+    const explicitCascadeTables = [
+      'attachments', 'acceptance_upload_items', 'acceptance_uploads',
+      'credential_accounts', 'credential_platforms',
+      'outsource_items', 'outsource_orders',
+      'installation_items', 'installations',
+      'shipment_express_items', 'shipment_express',
+      'shipment_items', 'shipments', 'contract_items',
+    ];
+    for (const table of explicitCascadeTables) {
+      const hits = deleteCalls.filter((c) => c[0].includes('DELETE FROM ' + table));
+      expect(hits.length).toBeGreaterThan(0);
+    }
   });
 });
 
@@ -187,7 +197,7 @@ describe('场景 8.2 - 级联清理 - 清单项', () => {
     setupDefaultMocks();
   });
 
-  test('合同有清单项 → 删除合同 → contract_items 应通过 DB 外键 CASCADE 清理', async () => {
+  test('合同有清单项 → 删除合同 → contract_items 由 service 层显式清理（不依赖外键 CASCADE）', async () => {
     renderContractsPage();
     await waitFor(() => {
       expect(table().getByText('测试删除合同')).toBeInTheDocument();
@@ -202,23 +212,17 @@ describe('场景 8.2 - 级联清理 - 清单项', () => {
       expect(getDeleteContractsCall()).toBeDefined();
     });
 
-    // 验证：DB 层使用外键 CASCADE（依据 init.sql）
-    //   contract_items.contract_id REFERENCES contracts(id) ON DELETE CASCADE
-    //   shipments.contract_id      REFERENCES contracts(id) ON DELETE CASCADE
-    //   installations.contract_id  REFERENCES contracts(id) ON DELETE CASCADE
-    //   outsource_orders.contract_id REFERENCES contracts(id) ON DELETE CASCADE
-    // renderer 只发一条 DELETE FROM contracts，DB 引擎自动级联清理子表
-
     const deleteContractsCall = getDeleteContractsCall();
     expect(deleteContractsCall[0]).toBe('DELETE FROM contracts WHERE id = ?');
     expect(deleteContractsCall[1]).toEqual([1]);
 
-    // 验证没有「手动逐条删除清单项」的冗余 SQL
+    // ⚠️ 清单项必须被**显式**删除：init.sql 里虽然写了 ON DELETE CASCADE，
+    //    但真实 App 里 export() 把 foreign_keys 重置为 0，级联不生效。
     const allRunCalls = window.api.db.run.mock.calls.map((c) => c[0]);
-    const manualItemDeletes = allRunCalls.filter(
+    const itemDeletes = allRunCalls.filter(
       (sql) => typeof sql === 'string' && sql.startsWith('DELETE FROM contract_items')
     );
-    expect(manualItemDeletes.length).toBe(0);
+    expect(itemDeletes.length).toBe(1);
 
     // 验证 init.sql 中 contract_items 表的 contract_id 列定义了 ON DELETE CASCADE
     // （通过静态读取 init.sql 验证 schema 设计）

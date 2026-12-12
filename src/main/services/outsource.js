@@ -9,6 +9,20 @@ const { query, runInTransaction, transaction } = require('./db');
 const { assertContractWritable, assertEntityWritable } = require('./contractGuard');
 
 /**
+ * 外协明细的数量 / 单价兜底：负数会算出负金额，污染外协成本统计。
+ */
+function assertNonNegativeAmounts(items) {
+  for (const line of items) {
+    if (!Number.isFinite(line.quantity) || line.quantity < 0) {
+      throw new Error('数量不能为负数');
+    }
+    if (!Number.isFinite(line.unit_price) || line.unit_price < 0) {
+      throw new Error('单价不能为负数');
+    }
+  }
+}
+
+/**
  * 新建外协单 + 明细。
  * @param {number} contractId
  * @param {object} header { outsourcer, orderDate, remark, totalAmount, installationId }
@@ -16,6 +30,7 @@ const { assertContractWritable, assertEntityWritable } = require('./contractGuar
  */
 async function create(contractId, header, items) {
   await assertContractWritable(contractId);
+  assertNonNegativeAmounts(items);
   return transaction(async () => {
     const result = await runInTransaction(
       'INSERT INTO outsource_orders (contract_id, outsourcer, order_date, remark, total_amount, installation_id) VALUES (?, ?, ?, ?, ?, ?)',
@@ -39,6 +54,7 @@ async function create(contractId, header, items) {
 /** 编辑外协单：更新主表（不碰 is_settled）+ 替换明细。 */
 async function update(orderId, header, items) {
   await assertEntityWritable('outsource_order', orderId);
+  assertNonNegativeAmounts(items);
   return transaction(async () => {
     await runInTransaction(
       `UPDATE outsource_orders SET outsourcer = ?, order_date = ?, remark = ?, total_amount = ?,

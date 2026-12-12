@@ -13,6 +13,8 @@ const {
   requireInt,
   optionalInt,
   requireNumber,
+  requireNonNegativeNumber,
+  requirePositiveNumber,
   requireString,
   optionalString,
   requireEnum,
@@ -62,6 +64,42 @@ describe('R2 · validate.js', () => {
     test('拒绝 NaN / Infinity / 字符串', () => {
       [NaN, Infinity, -Infinity, '5', null].forEach((v) => {
         expect(() => requireNumber(v, 'qty')).toThrow(ValidationError);
+      });
+    });
+  });
+
+  describe('requireNonNegativeNumber', () => {
+    test('接受 0 与正数', () => {
+      expect(requireNonNegativeNumber(0, 'qty')).toBe(0);
+      expect(requireNonNegativeNumber(1.25, 'qty')).toBe(1.25);
+    });
+
+    test('拒绝负数', () => {
+      expect(() => requireNonNegativeNumber(-1, 'qty')).toThrow(/不能为负数/);
+      expect(() => requireNonNegativeNumber(-0.01, 'qty')).toThrow(/不能为负数/);
+    });
+
+    test('非数字仍然拒绝', () => {
+      [NaN, Infinity, '5', null].forEach((v) => {
+        expect(() => requireNonNegativeNumber(v, 'qty')).toThrow(ValidationError);
+      });
+    });
+  });
+
+  describe('requirePositiveNumber', () => {
+    test('接受正数', () => {
+      expect(requirePositiveNumber(1, 'qty')).toBe(1);
+      expect(requirePositiveNumber(2.5, 'qty')).toBe(2.5);
+    });
+
+    test('拒绝 0 与负数', () => {
+      expect(() => requirePositiveNumber(0, 'qty')).toThrow(/必须大于 0/);
+      expect(() => requirePositiveNumber(-1, 'qty')).toThrow(/必须大于 0/);
+    });
+
+    test('非数字仍然拒绝', () => {
+      [NaN, Infinity, '5', null].forEach((v) => {
+        expect(() => requirePositiveNumber(v, 'qty')).toThrow(ValidationError);
       });
     });
   });

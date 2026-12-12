@@ -15,6 +15,7 @@ const {
   requireObject,
   requireArray,
   requireNumber,
+  requirePositiveNumber,
   optionalString,
 } = require('./validate');
 
@@ -29,8 +30,8 @@ function validateEntries(items, name) {
   const arr = requireArray(items, name, { maxLen: MAX_ITEMS });
   return arr.map((line, i) => {
     requireObject(line, `${name}[${i}]`);
-    const quantity = requireNumber(line.quantity, `${name}[${i}].quantity`);
-    if (quantity < 0) throw new Error(`${name}[${i}].quantity 不能为负数`);
+    // 关联行的数量必须为正：0 数量行是脏数据（占了位却没数量）
+    const quantity = requirePositiveNumber(line.quantity, `${name}[${i}].quantity`);
     return {
       item_id: requireInt(line.item_id, `${name}[${i}].item_id`),
       quantity,

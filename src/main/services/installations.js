@@ -12,6 +12,20 @@ const { query, runInTransaction, transaction } = require('./db');
 const { assertContractWritable, assertEntityWritable } = require('./contractGuard');
 
 /**
+ * 安装明细的数量兜底：负数会拉低累计安装量与产值。
+ *
+ * ⚠️ 「安装量 > 已发货量」按既定设计**不阻断**（见文件头注释），
+ *    这里只拦负数与 0 以外的非法值，不改业务口径。
+ */
+function assertNonNegativeQuantity(items) {
+  for (const line of items) {
+    if (!Number.isFinite(line.quantity) || line.quantity < 0) {
+      throw new Error('安装数量不能为负数');
+    }
+  }
+}
+
+/**
  * 新建安装单 + 明细。
  *
  * ⚠️ customer_confirmed 恒为 0：确认状态只由验收上传单驱动
@@ -23,6 +37,7 @@ const { assertContractWritable, assertEntityWritable } = require('./contractGuar
  */
 async function create(contractId, header, items) {
   await assertContractWritable(contractId);
+  assertNonNegativeQuantity(items);
   return transaction(async () => {
     const result = await runInTransaction(
       'INSERT INTO installations (contract_id, record_date, customer_confirmed, remark) VALUES (?, ?, 0, ?)',
@@ -47,6 +62,7 @@ async function create(contractId, header, items) {
  */
 async function update(recordId, header, items) {
   await assertEntityWritable('installation', recordId);
+  assertNonNegativeQuantity(items);
   return transaction(async () => {
     await runInTransaction(
       `UPDATE installations SET record_date = ?, remark = ?,
