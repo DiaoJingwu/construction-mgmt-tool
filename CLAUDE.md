@@ -50,10 +50,11 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 进程模型与路由
 
-主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**59 个 channel**）·
+主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**60 个 channel**）·
 `services/`（9 业务域 + `db.js` 接缝 + `contractGuard.js`）。渲染进程 `renderer/`：`index.js` → `App.jsx`(HashRouter) →
 `AppShell`(顶栏 + 侧栏 + 工作区) → `pages/(Dashboard, ContractDetail, ContractsPage)` + `context/ContractContext.jsx` +
-`components/ui/`（astryx 封装）+ `styles/global.css`（唯一样式来源）。
+`components/ui/`（astryx 封装）+ `components/DataTable.jsx`（通用表格）+ `components/RecordDrawer.jsx`（右侧只读抽屉）+
+`components/SearchInput.jsx`（共用搜索框）+ `hooks/useColumnWidths.js`（列宽持久化）+ `styles/global.css`（唯一样式来源）。
 
 | Path | Component | 说明 |
 |---|---|---|
@@ -122,9 +123,11 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
   安全模型不变：preload 只接受**真实 File 对象**并现场解析路径（渲染层无法凭空指定磁盘路径），
   主进程再叠扩展名白名单 + uuid 文件名 + data 目录落点；`source='dialog'` 未授权路径**整个请求拒绝**。
   导入成功的文件登记进主进程「本会话导入登记表」，验收上传单的 `files`/`addFiles` 只能引用登记表里的文件。
-- **四个拖拽区共用一套实现**：发货 / 安装 / 外协详情弹窗 + 验收上传弹窗都用
+- **四个拖拽区共用一套实现**：发货 / 安装 / 外协的**新增·编辑弹窗** + 验收上传弹窗都用
   `renderer/hooks/useDropImport.js` + `renderer/components/DropZone.jsx`（类型白名单 / 批量 / 不支持类型的
   可见提示规则统一）；新增拖拽区**照抄这套**，不要再各写一份。
+- **预览与打包下载不再把整文件同步读进内存**：`file:readFile` 走 `fs.promises`；`file:downloadZip` 用
+  `adm-zip` 的 `addLocalFileAsync` 直接从磁盘路径加文件（旧的 `fs.readFileSync` + `addFile` 会一次吃掉全部附件体积）。
 - **图片 base64 缓存有上限**：渲染层看图必须经 `window.api.file.readFile` 取 base64，
   统一走 `renderer/utils/imageCache.js`（LRU，条目数 + 总体积双上限，超出淘汰）——
   不要把 base64 永久留在组件 state 里（旧 `ImageViewer` 就是这么把内存吃穿的）。
@@ -150,7 +153,7 @@ window.api.<域>.create / update / remove / …   // 写：9 个业务域
 window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出、系统
 ```
 
-完整接口清单 + **59 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
+完整接口清单 + **60 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
 handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导出 **3 个 config**：`mainConfig` / `preloadConfig` /
 `rendererConfig`（web → `dist/renderer/`）。`sql.js` 与 `electron-updater` 是 `externals`，不打进 bundle。
 
@@ -164,7 +167,8 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - `db.run` 落点带 **R1 守卫**（调用栈出现 `renderer/` 且无 `src/main/services/` 就抛错——渲染层直连写库当场炸）；mock 可复位：`global.resetWriteMocks()`、`global.writeApiMock('contract.create')`。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：合并记录列表改版后须重跑全量单测回填数字**（合并前 main 为 106 套件 / 1016 用例全绿；本次合并新增「记录列表」与「附件下载」两组用例）
+- **当前基线：115 套件 / 1093 用例全绿**（2026-12-13，记录列表改版 + 拖拽上传卡死修复合入 main 后复测；
+  工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`，约 88 s）
 
 ### 状态管理
 
@@ -181,8 +185,9 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   R6 且离线不可用；正文/辅助文字对比度 ≥ 4.5:1（辅助色用 `--color-text-muted` `#475569`，不要 `#888/#999`）；可交互元素有
   `:focus-visible` 焦点环；`prefers-reduced-motion` 下自动关动画。
 - **弹窗关闭规则**：`.modal-overlay` **不得挂 `onClick`**——点蒙版/空白区域一律不关闭，避免误触丢失未保存的表单数据；唯一关闭
-  入口是弹窗头部 ✕（`.modal-close`），`.modal-content` 上的 `stopPropagation` 保留作兜底；记录详情弹窗（发货/安装/外协）
-  **页脚没有「关闭」按钮**——同一弹窗只允许一个关闭入口。⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭。
+  入口是弹窗头部 ✕（`.modal-close`），`.modal-content` 上的 `stopPropagation` 保留作兜底——同一弹窗只允许一个关闭入口。
+  ⚠️ 记录详情**不再是弹窗**，而是右侧只读抽屉 `RecordDrawer`（点蒙版 / Esc / 底部「关闭」三个入口都合法）。
+  ⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭。
 - **弹窗底部操作条**：底部按钮**不得贴弹窗边缘**（会被圆角裁切）。两种 DOM 形态各一条 CSS 规则，**不要写裸 `.form-actions`
   规则**（会把内边距打回 0）：**满幅通栏**（`.modal-content` 直接子元素 `.modal-footer` / `.form-actions`）左右 `--space-5`、
   底部 `--space-4`；**正文内嵌**（`.modal-body` 内部 `.form-actions`）由 `.modal-body` 内边距提供，不重复加宽。契约由
@@ -192,21 +197,40 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   关联货物勾选框落在 inert 区点不动」，改用 `ui/Modal` + `ui/Checkbox` 后两个缺陷都消除；新弹窗沿用同一做法。
   同理，**图片预览 `ImageViewer` 必须是原生 `<dialog>`**（自己 `showModal()` 进 top layer）：
   普通 `position: fixed` 浮层会被 top layer 的弹窗盖住，表现为「在弹窗里点图片，大图预览看不见」。
+  **记录详情抽屉 `RecordDrawer` 同样用原生 `<dialog>`**（抽屉里要开大图预览，普通浮层会被 top layer 盖住）。
 - **按钮入口收敛**：同一功能全站**只保留一个主入口**；每页/每区域**最多一个 `btn-primary`**；次要操作保持描边按钮。
   - **导航入口唯一 = 左侧导航栏**：顶栏只有品牌名 + 项目切换器，侧栏放全部模块入口；页面内**没有页眉条**（`.page-header` 已删）、
     **没有页内 Tab 条**（`.tab-bar` 已删），合同详情页模块切换一律走左侧导航（`?tab=`，非法值回落「合同清单」）。
   - 「新建项目」只在**项目管理页**工具条 `.toolbar-left` 里；项目管理页行内**没有「打开」按钮**——整行点击打开，`<tr>` 带
     `tabIndex={0}` + `onKeyDown`（Enter / Space）。
-  - **确认单上传入口唯一 = 验收上传工作台**：发货/安装/外协详情弹窗里**没有**「上传确认单」「确认结算」按钮，也**没有**
-    「客户已确认」勾选框；全部走侧栏「发货验收上传 / 安装验收上传 / 外协结算上传」（`?tab=shipment-accept` /
-    `installation-accept` / `outsource-accept`）。⚠️ 三个弹窗的**图片库**保留不动。
-- **记录列表（发货 / 安装 / 外协）是表格，不是卡片**：2026-12-12 起三个记录页改用
-  `renderer/components/RecordTable.jsx`（`colgroup` 百分比 + `table-layout: fixed`），每行一条记录；
-  长文本走 `TruncatedText`（单行省略号截断 + 悬停浮层看全文，不撑高行高），
-  行内图片走 `RecordThumbnails`（点击进大图预览），附件走 `RecordAttachments`
-  （行内上传 / 单个下载 / 跨行多选打包 zip，下载通道 `file:downloadAttachment` / `file:downloadZip`）。
-  ⚠️ 旧的 `ShipmentCard` / `InstallationCard` / `OutsourceCard` 与 `.record-card` 样式**本轮保留未删**
-  （按用户要求，清理放到合并之后），改这三个页面时不要再引入卡片。
+  - **确认单上传入口唯一 = 验收上传工作台**：发货/安装/外协的**抽屉与编辑弹窗**里**没有**「上传确认单」「确认结算」按钮，
+    也**没有**「客户已确认」勾选框；全部走侧栏「发货验收上传 / 安装验收上传 / 外协结算上传」（`?tab=shipment-accept` /
+    `installation-accept` / `outsource-accept`）。⚠️ 抽屉里的**图片库**保留不动。
+- **记录类页面一律用通用表格 `renderer/components/DataTable.jsx`，不是卡片**：发货 / 安装 / 外协三个记录页 +
+  三个验收上传工作台接同一套 `DataTable`（`colgroup` 百分比 + `table-layout: fixed` + 吸顶表头，
+  表头样式以合同清单为标准：浅灰底 + 细边框）。长文本走 `TruncatedText`（单行省略号截断 + 悬停浮层看全文，
+  不撑高行高），行内图片走 `RecordThumbnails`（点击进大图预览）。
+  ⚠️ `renderer/components/RecordTable.jsx` 与三个旧详情弹窗（`ShipmentDetailModal` / `InstallationDetailModal` /
+  `OutsourceDetailModal`）**已删除**，不要引用；`ShipmentCard` / `InstallationCard` / `OutsourceCard`
+  与 `.record-card` 样式文件还在仓库里但**已无页面引用**，改这三个页面时不要再引入卡片。
+- **详情载体 = 右侧只读抽屉 `renderer/components/RecordDrawer.jsx`**：宽 560px、半透明蒙版覆盖列表、
+  内容单栏纵向滚动、底部一个「关闭」；**点蒙版或按 Esc 退出**（原生 `<dialog>` + `showModal()`，走 top layer，
+  层级永远盖得住弹窗）。抽屉里**不放编辑 / 删除 / 上传**——写操作只在列表操作列与新增·编辑弹窗。
+- **查看入口 = 点单行**：点任意一行打开对应记录的抽屉，**操作列没有「查看」按钮**
+  （发货 = 编辑 / 删除 / 回填快递单 / 📋 请购单；安装、外协 = 编辑 / 删除；验收上传单 = 编辑 / 删除）。
+- **上传入口只在新增·编辑弹窗内**：发货 / 安装 / 外协弹窗（各 2 个 `DropZone`）+ 验收上传弹窗（1 个）；
+  文件走 `file:importFiles` 返回的 `filePath`。列表与抽屉**一律没有上传入口**。
+- **附件在抽屉里看与取走**：列表**不显示附件列**（验收上传页原有的「查看附件」按钮也一并下线）；
+  抽屉内可**单个下载**（`file:downloadAttachment`）与**勾选后打包 ZIP**（`file:downloadZip`）。
+- **导出由列表勾选直接驱动**：发货「📋 导出到货确认单」→ `word:generateConfirmation`；
+  安装「📋 导出项目验收单」→ `word:generateAcceptance`；外协「导出外协明细表」→ `excel:generateOutsourceDetail`。
+  导出用的「选择记录」多选弹窗已删除，**未勾选任何行时导出按钮禁用**（不是点了没反应）。
+  ⚠️ 验收上传工作台**没有批量导出接口**——那里的复选框列只做选择状态与表头全选（工具栏显示「已选 N 条」）。
+- **列表列形硬约定**：发货记录**没有数量列**、安装记录**保留数量列**；**备注列固定在操作列前一格**。
+- **列宽按百分比持久化**：`renderer/hooks/useColumnWidths.js` 把**百分比**存 `localStorage`
+  （key = `datatable.columns.<tableId>`，只存可拖拽列；复选框列与操作列固定不可拖）。
+  快照非法（缺列 / 多列 / 值 ≤0 或 >100 / 合计与默认不符）→ **静默回落默认列宽**；
+  拖拽时总宽恒为 100%；不做双击恢复默认。⚠️ 存百分比不存像素，换机器 / 清缓存即回默认。
 - **图标**：`renderer/components/Icons.jsx` 提供统一内联 SVG（1.5px 描边、`currentColor`）。**不要用 emoji 当结构性图标**。
   ⚠️ 带 emoji 的**按钮文案被测试钉死**（`📋 请购单` / `📋 导出到货确认单` / `📋 导出项目验收单` / `📥 下载模板` /
   `📤 从Excel导入` / `📋 新建验收上传单` / `✕`），**不要动文案**。
@@ -214,6 +238,11 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   （绿 `#2e7d32` / 橙 `#e65100`，`scenario-2.7` 按 `div[style]` 过滤）；清单行 `<tr>` 的行内 `background: #fffde7`（增补）与
   `<span>` 的行内 `color: #f57f17`（`补:` 前缀，`scenario-3.6`）；安装超量的「超出!」行内 `color: #c62828`（`scenario-5.3`）；
   `tag-green` / `tag-orange` / `tag-gray` 类名必须保留（颜色可改，`scenario-2.8`）。
+- **所有列表的标题行以合同清单为标准**：浅灰表头 + 细边框 + 吸顶。通用表格是 `.datatable thead th`，
+  报表矩阵表是 `.matrix-wrap .matrix-table thead th`（弹窗里的 `.matrix-table` 保持原配色）——不要各页各写一套表头样式。
+- **共用搜索框 `renderer/components/SearchInput.jsx`**：框内左侧放大镜 + 有内容时出现的清空按钮，宽 300px；
+  账号管理 / 发货报表 / 安装报表三处统一用它。⚠️ **汇总计数文字已全删**（账号管理的「共 N 个平台 · M 个账号」、
+  报表的「显示 N / M 项」）——要加计数先问用户。
 - **外壳结构**（`AppShell.jsx`）：**纵向滚动在 `.workspace` 里，不是 window**；表格横向滚动靠 `.table-wrap` / `.matrix-wrap`（限高
   `calc(100vh - var(--space-6) * 7)`，表头 sticky）；深底上的焦点环用 `--color-sidebar-active-bar`。布局与侧栏令牌清单见 [docs/architecture.md §6.1](docs/architecture.md)。
 - ⚠️ **合同详情页内不许出现原生 `<select>`**：`scenario-3.6` 断言页内 `combobox` 唯一、`scenario-6.4` 断言为 2。合同切换器只在
@@ -227,9 +256,6 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 
 ### 已知未修缺陷（会真实影响用户）
 
-- **`src/main/init.sql` 没被打进产物**：`database.js` 从 `path.join(__dirname, 'init.sql')` 读 DDL，而 `webpack.config.js` 三个 config
-  都没有 CopyWebpackPlugin 搬这个文件 → 干净构建出的 `dist/main/` 里没有 `init.sql`，新装环境首次建库读不到 DDL、缺表。
-  改这块后打包要实地确认 `dist/main/init.sql` 在不在。
 - **`npm run dev` 不可用**（缺 `cross-env`），见「Commands」。
 - **`release/win-unpacked` 的 `app.asar` 可能被系统进程占用**，删不掉也覆盖不了 → 打包改走
   `npx electron-builder --config.directories.output=release-temp`，再把产物搬回 `release/`。
@@ -244,6 +270,8 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   `customRemoveFiles` 替换 electron-builder 默认的 `RMDir /r $INSTDIR`，让 `data/` 在升级/卸载后保留。⚠️ 升级时执行删除动作的
   是**旧版本**的卸载器 → 宏只保护**从 v1.0.4 起**的升级；**从 v1.0.3 及更早版本升上来仍会删掉 `data/`**，必须先手工备份。
   副作用（有意）：普通卸载会在安装目录留下 `data/`。
+- ✅ **`src/main/init.sql` 会进产物**：`webpack.config.js` 的 `CopyInitSqlPlugin` 把它复制到 `dist/main/init.sql`
+  （`database.js` 用 `path.join(__dirname, 'init.sql')` 读它）——打包后仍要实地确认 `dist/main/init.sql` 在不在。
 - ⚠️ **证书不能写进 `package.json` 的 `build.win.certificateFile`**：electron-builder 的 `${env.X}` 宏在变量缺失时抛
   `InvalidConfigurationError`，会让「没证书也要能出包」的默认流程挂掉。签名配置放 `build/electron-builder.signed.cjs`。
 - 发版：`npm version patch --no-git-tag-version` → `npm test && npm run build` → `GH_TOKEN=<token> npm run dist -- --publish always`。
@@ -273,7 +301,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - 现状：`paths.resolveAttachmentPathSafe()` 做 `path.resolve()` + 边界断言（`abs === base || abs.startsWith(base + path.sep)`），越界抛错。
   适用范围：`file:readFile` / `file:deleteFile` / `shell:openPath`。
 - 例外：`file:saveFile` 与 `excel:parseWorkbook` 的外部文件靠「会话内授权路径集合」（`file:selectFiles` / `dialog:selectExcel` /
-  本进程导出 / 拖拽同步授权），不要误用 data 目录边界去卡它。
+  本进程导出），不要误用 data 目录边界去卡它；`file:importFiles` 的 `source='dialog'` 条目同样要求在授权集合内。
 
 **R4 · 不得放宽渲染进程的 Node 权限**
 - 红线：`webPreferences` 必须写死 `contextIsolation: true`、`nodeIntegration: false`；禁止 `enableRemoteModule`、`webSecurity: false`、
@@ -299,7 +327,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   「Allow users to download release assets without a GitHub account」。
 
 **R9 · 新增或修改 IPC handler 必须配测试**
-- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 59 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
+- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 60 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
   用例；`ipc-files-handlers.test.js` 覆盖文件 / 链接 handler 的正常与拒绝路径。
 - 红线：新增 / 修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。任何入参校验类改动必须有一条「拒绝」用例。
 

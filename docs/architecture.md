@@ -40,7 +40,11 @@
 │  index.js → App.jsx(HashRouter)                       │
 │    └ AppShell.jsx = 通栏顶栏 + 深色侧栏 + 工作区        │
 │      ├ context/ContractContext.jsx（合同列表 + 当前项目）│
-│      └ pages/(Dashboard, ContractDetail, ContractsPage) │
+│      ├ pages/(Dashboard, ContractDetail, ContractsPage) │
+│      ├ components/DataTable.jsx（通用表格）             │
+│      ├ components/RecordDrawer.jsx（右侧只读抽屉）      │
+│      ├ components/SearchInput.jsx（共用搜索框）         │
+│      ├ hooks/useColumnWidths.js（列宽持久化）            │
 │  styles/global.css → 全部 UI 样式（设计令牌 + 语义类）    │
 └──────────────────────────────────────────────────────┘
 ```
@@ -88,6 +92,8 @@ renderer 组件
   迁移会复制库与附件、把 `attachments.file_path` 改写成相对路径 `files/<uuid>.<ext>`、写迁移标记；
   失败则回滚 `data/` 并抛错。
 - **写探针**：`database.initDatabase()` 先 `isDataDirWritable()`，安装目录只读（如装在 `C:\Program Files\`）时弹错误框并退出。
+- **建库脚本进产物**：`webpack.config.js` 的 `CopyInitSqlPlugin` 把 `src/main/init.sql` 复制到 `dist/main/init.sql`
+  （`database.js` 用 `path.join(__dirname, 'init.sql')` 读它）——打包后必须实地确认这个文件在产物里。
 
 > ⚠️ **附件路径是相对路径**（`files/<uuid>.<ext>`）。主进程做任何 `fs.*` / `shell.openPath` 前必须先
 > `resolveAttachmentPath(file_path)`；渲染层**不能**用 `<img src={'file:///' + file_path}>`，
@@ -137,7 +143,7 @@ db_version (迁移版本追踪)
 - **发货「备注」取代「发货单号」**：表单与展示一律读写 `shipments.remark`；
   `shipments.doc_no` 仅作历史遗留列保留（不再由表单写入，也不 DROP），
   v11 迁移把存量 `doc_no` 复制进 `remark`（幂等：仅当 remark 为空且 doc_no 非空才写）。
-  展示处（发货卡片副标题、详情弹窗标题、到货确认单列、首页最近动态、验收上传候选标签）统一读 remark。
+  展示处（发货抽屉标题、列表备注列、到货确认单列、首页最近动态、验收上传候选标签）统一读 remark。
 - **归档项目只读**：`contracts.status = '归档'` 的项目，一切写入被
   `src/main/services/contractGuard.js` 拒绝（抛「项目已归档，不可修改」）；
   **唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
@@ -223,13 +229,75 @@ db_version (迁移版本追踪)
     5 个 Tab + 3 个验收工作台 → 所有写入口隐藏，**查看与导出全部保留**。
   - 真正的闸门在主进程 `services/contractGuard.js`（见 §5.3）。
 
+## 6.2 记录类页面：通用表格 + 右侧只读抽屉
+
+2026-12-12 起的界面改版把「发货 / 安装 / 外协」三个记录页与三个「验收上传」工作台统一到同一套表格
+与同一套详情载体。四个新组件各只干一件事：
+
+| 组件 | 文件 | 职责 |
+|---|---|---|
+| `DataTable` | `renderer/components/DataTable.jsx` | 只管表格：`colgroup` 百分比 + `table-layout: fixed` + 吸顶表头 + 列宽拖拽热区 + 最左复选框列（表头带全选）+ 长文本省略号与悬停浮层（`TruncatedText`）+ 行点击回调。操作列内容由各页通过列定义的 `render` 插槽传入，组件本身不认识业务 |
+| `RecordDrawer` | `renderer/components/RecordDrawer.jsx` | 右侧只读抽屉：宽 560px、半透明蒙版、单栏纵向滚动、底部一个「关闭」；点蒙版或 Esc 退出。原生 `<dialog>` + `showModal()`，走 top layer，层级盖得住任何弹窗 |
+| `SearchInput` | `renderer/components/SearchInput.jsx` | 共用搜索框：框内左侧放大镜 + 有内容时出现的清空按钮，宽 300px |
+| `useColumnWidths` | `renderer/hooks/useColumnWidths.js` | 列宽拖拽计算与持久化：只存**百分比**到 `localStorage`（key = `datatable.columns.<tableId>`）；固定列（复选框列 / 操作列）不参与拖拽也不进存储；快照非法时静默回落默认 |
+
+交互规则（代码里就是这样，不要另起一套）：
+
+- **点单行**打开对应记录的抽屉；**操作列没有「查看」按钮**
+  （发货 = 编辑 / 删除 / 回填快递单 / 📋 请购单；安装、外协 = 编辑 / 删除；验收上传单 = 编辑 / 删除）。
+- **抽屉只读**：不放编辑 / 删除 / 上传。所有写操作只在列表操作列与新增·编辑弹窗里。
+- **新增与编辑仍用居中弹窗**（`ui/Modal`）；**图片与附件的拖拽上传入口只在这个弹窗里**
+  （发货 / 安装 / 外协弹窗各 2 个 `DropZone`，验收上传弹窗 1 个），文件走 `file:importFiles` 返回的 `filePath`。
+- **附件在抽屉里看与取走**：列表**不显示附件列**（验收上传页原有的「查看附件」按钮也下线了）；
+  抽屉里可单个下载（`file:downloadAttachment`）与勾选后打包 ZIP（`file:downloadZip`）。
+- **导出由列表勾选直接驱动**：发货「📋 导出到货确认单」→ `word:generateConfirmation`；
+  安装「📋 导出项目验收单」→ `word:generateAcceptance`；外协「导出外协明细表」→ `excel:generateOutsourceDetail`。
+  导出用的「选择记录」多选弹窗已删除；**未勾选任何行时导出按钮禁用**。
+  ⚠️ 验收上传工作台**没有批量导出接口**——那里的复选框只做选择状态与表头全选（工具栏显示「已选 N 条」）。
+- **列形约定**：发货记录**没有数量列**，安装记录**保留数量列**；**备注列固定在操作列前一格**。
+- **标题行全站统一到合同清单标准**：浅灰表头 + 细边框 + 吸顶（通用表格 `.datatable thead th`，
+  报表矩阵表 `.matrix-wrap .matrix-table thead th`）。
+
+被这一轮删掉的旧组件：`renderer/components/RecordTable.jsx`、`ShipmentDetailModal.jsx`、
+`InstallationDetailModal.jsx`、`OutsourceDetailModal.jsx`、`AttachmentViewerModal.jsx`。
+`ShipmentCard.jsx` / `InstallationCard.jsx` / `OutsourceCard.jsx` 与 `.record-card` 样式文件还在仓库里，
+但**已无页面引用**。
+
+## 6.3 拖拽上传链路（无同步 IPC）
+
+2026-12-12 修掉的 P0：从外部拖文件进窗口会**整个界面卡死**。根因是 preload 在拖放回调里 `sendSync`
+授权路径 —— 同步 IPC 阻塞渲染进程，拖大文件时窗口失去响应。
+
+现在的链路（**全程没有同步 IPC**）：
+
+```
+用户拖入文件
+  → 渲染层 DropZone / useDropImport：webUtils.getPathForFile 解析真实磁盘路径（纯本地调用，无 IPC）
+  → 扩展名白名单过滤，不合格的给可见提示（不静默丢弃）
+  → window.api.file.importFiles([...File])   ← 一次异步 IPC
+  → 主进程：source='dialog' 校验会话授权集合 → fs.promises 复制进 data/files/<uuid>.<ext>
+  → 登记进「本会话导入登记表」→ 返回 { files:[{name,filePath,fileType}], failed:[{name,reason}] }
+  → 渲染层只 await，把 filePath 存进表单
+```
+
+- **四个拖拽区共用一套实现**：`renderer/components/DropZone.jsx` + `renderer/hooks/useDropImport.js`
+  （发货 / 安装 / 外协的新增·编辑弹窗 + 验收上传弹窗）；类型白名单 / 批量导入 / 不支持类型的提示规则统一。
+- **document 级兜底**：`renderer/components/DragDropGuard.jsx` 在 document 上 `preventDefault`
+  dragover / drop，挡掉「拖到空白处 → Chromium 导航到被拖文件」（会表现为卡死 / 白屏）；
+  主进程 `main.js` 的 `will-navigate` 是第二道防线。
+- **内存**：预览走 `renderer/utils/imageCache.js`（LRU，条目数 + 体积双上限）+
+  `renderer/hooks/useImageDataUrl.js`；`file:readFile` 用 `fs.promises`；
+  `file:downloadZip` 用 `adm-zip` 的 `addLocalFileAsync` **直接从磁盘路径加文件**，不再整读进内存。
+- **安全模型不变**：preload 只接受**真实 File 对象**并现场解析路径（渲染层无法凭空指定磁盘路径）；
+  主进程叠扩展名白名单 + uuid 文件名 + data 目录落点；`source='dialog'` 未授权路径**整个请求拒绝**；
+  导入成功的文件登记进主进程「本会话导入登记表」，验收上传单的 `files` / `addFiles` 只能引用登记表里的文件。
+
 ## 7. 已知技术债与未修缺陷
 
 ### 7.1 未修缺陷（会真实影响用户）
 
 | 项 | 影响 | 说明 |
 |---|---|---|
-| **`src/main/init.sql` 未打进产物** | 新装环境首次启动缺表 | `database.js` 从 `path.join(__dirname, 'init.sql')` 读 DDL，而 `webpack.config.js` 只打包 `dist/**/*`，`src/main/init.sql` **不会**被复制到 `dist/main/` → 新库走 `initDatabase()` 的「isNew」分支时读不到文件。修法：在 webpack 加 copy 步骤，或把 DDL 内联进 `database.js` |
 | **`npm run dev` 不可用** | 开发启动报 `'cross-env' is not recognized` | `package.json` 的 `dev` 脚本用 `cross-env`，但该依赖未安装。开发启动改用 `npx electron .`（用旧 bundle，改代码后须先 `npm run build`） |
 | **`release/win-unpacked` 的 `app.asar` 被占用** | 覆盖式打包失败 | 系统进程（疑似安全软件 / 索引器）持有句柄，删不掉也覆盖不了。绕行：`npx electron-builder --config.directories.output=release-temp`，再把产物搬回 `release/`（`release-*/` 已在 `.gitignore`） |
 
@@ -239,4 +307,5 @@ db_version (迁移版本追踪)
 |---|---|---|
 | `src/main/ipc/excel.js`、`word.js` | 单文件偏大 | 继续加导出逻辑前按「生成器」维度拆 |
 | 无 Electron 层 E2E（Playwright / Spectron） | 迁移、`saveDb`、updater、NSIS 安装无自动化覆盖 | 改动这几段时靠人工兜底 |
+| 旧的卡片组件与样式残留 | `ShipmentCard.jsx` / `InstallationCard.jsx` / `OutsourceCard.jsx` 与 `.record-card` 样式段还在仓库里，但已无页面引用 | 清理后删文件与样式段；在此之前不要让任何页面再 import 它们 |
 | astryx 改造停在批次 6 | 批次 5「视觉接管」已撤销；全局样式未降层，astryx 组件封装与令牌桥接仍在用 | 详见 [ui/astryx-token-mapping.md](ui/astryx-token-mapping.md) 的「接入状态」 |
