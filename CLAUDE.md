@@ -116,6 +116,21 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
   `installations.update` 的 SQL **不写** `customer_confirmed`（早前写表单值，勾选框下线后会把已确认记录清零）。
 - **一条记录同时只能被一张验收上传单关联**（service 层校验）。`acceptance_upload_items.source_id` 是多态引用（三张主表 id
   空间重叠），按 `source_id` 查关联的 SQL **必须** join `acceptance_uploads` 并限定 `au.source_type`。
+- **拖拽 / 外部文件导入（⚠️ 不许有同步 IPC）**：`preload` 的 `webUtils.getPathForFile` **只解析路径、不发任何 IPC**
+  （旧实现在这里 `sendSync` 授权路径 → 同步 IPC 阻塞渲染进程 → 拖大文件时整个窗口卡死）。
+  「授权 + 复制进 data/files」合并成 `file:importFiles` **一次异步**完成（`fs.promises`），渲染层只 await。
+  安全模型不变：preload 只接受**真实 File 对象**并现场解析路径（渲染层无法凭空指定磁盘路径），
+  主进程再叠扩展名白名单 + uuid 文件名 + data 目录落点；`source='dialog'` 未授权路径**整个请求拒绝**。
+  导入成功的文件登记进主进程「本会话导入登记表」，验收上传单的 `files`/`addFiles` 只能引用登记表里的文件。
+- **四个拖拽区共用一套实现**：发货 / 安装 / 外协详情弹窗 + 验收上传弹窗都用
+  `renderer/hooks/useDropImport.js` + `renderer/components/DropZone.jsx`（类型白名单 / 批量 / 不支持类型的
+  可见提示规则统一）；新增拖拽区**照抄这套**，不要再各写一份。
+- **图片 base64 缓存有上限**：渲染层看图必须经 `window.api.file.readFile` 取 base64，
+  统一走 `renderer/utils/imageCache.js`（LRU，条目数 + 总体积双上限，超出淘汰）——
+  不要把 base64 永久留在组件 state 里（旧 `ImageViewer` 就是这么把内存吃穿的）。
+- **document 级拖放兜底**：`renderer/components/DragDropGuard.jsx` 在 document 上 `preventDefault`
+  dragover/drop，挡掉「拖到空白处 → Chromium 导航到被拖文件」的默认行为（会表现为界面卡死 / 白屏）；
+  主进程 `main.js` 的 `will-navigate` 是第二道防线，两道都留着。
 
 ### 数据库迁移
 

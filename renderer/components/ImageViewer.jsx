@@ -1,14 +1,22 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useReducer } from 'react';
 import { IconChevronLeft, IconChevronRight } from './Icons';
+import { getCachedImage, cacheImage } from '../utils/imageCache';
 
 const PRELOAD_ADJACENT = 1; // preload this many images ahead/behind
 
+/**
+ * ImageViewer —— 大图预览
+ *
+ * ⚠️ 看过的图不再永久留在组件 state 里：统一走共享 LRU 缓存
+ *    （utils/imageCache.js，条目数 + 总体积双上限，超出淘汰最旧的）。
+ *    旧实现把每张看过的图永久缓存进 React state，翻几十张大图就能把内存吃穿。
+ */
 export default function ImageViewer({ images, startIndex = 0, visible, onClose }) {
   const [currentIndex, setCurrentIndex] = useState(startIndex);
-  const [cache, setCache] = useState({});       // { [path]: dataUrl }
   const [errors, setErrors] = useState({});      // { [path]: true }
   const [loading, setLoading] = useState(false);
-  const preloadRef = useRef(new Set());
+  const [, bump] = useReducer((x) => x + 1, 0);  // 缓存写入后触发重绘
+  const inFlight = useRef(new Set());
   const dialogRef = useRef(null);
 
   // 用原生 <dialog> 承载预览：showModal 会进入 top layer，
@@ -33,19 +41,28 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
   }, [visible, images, startIndex]);
 
   const loadImage = useCallback(async (path) => {
-    if (cache[path] || errors[path]) return;
+    if (!path) return;
+    if (getCachedImage(path)) {
+      bump();
+      return;
+    }
+    if (inFlight.current.has(path)) return;
+    inFlight.current.add(path);
     try {
       const result = await window.api.file.readFile(path);
       if (result && result.data) {
         const ext = (result.ext || '.jpg').replace('.', '');
-        setCache(prev => ({ ...prev, [path]: `data:image/${ext};base64,${result.data}` }));
+        cacheImage(path, `data:image/${ext};base64,${result.data}`);
+        bump();
       } else {
         setErrors(prev => ({ ...prev, [path]: true }));
       }
     } catch {
       setErrors(prev => ({ ...prev, [path]: true }));
+    } finally {
+      inFlight.current.delete(path);
     }
-  }, [cache, errors]);
+  }, []);
 
   // Load current image
   useEffect(() => {
@@ -53,7 +70,7 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
     const path = images[currentIndex]?.path;
     if (!path) return;
 
-    if (cache[path]) {
+    if (getCachedImage(path)) {
       setLoading(false);
       return;
     }
@@ -69,25 +86,22 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
     });
 
     return () => { cancelled = true; };
-  }, [visible, currentIndex, images, cache, errors, loadImage]);
+  }, [visible, currentIndex, images, errors, loadImage]);
 
   // Preload adjacent images
   useEffect(() => {
     if (!visible || images.length <= 1) return;
-    const toLoad = [];
     for (let i = -PRELOAD_ADJACENT; i <= PRELOAD_ADJACENT; i++) {
       if (i === 0) continue;
       const idx = currentIndex + i;
       if (idx >= 0 && idx < images.length) {
         const path = images[idx]?.path;
-        if (path && !cache[path] && !errors[path] && !preloadRef.current.has(path)) {
-          preloadRef.current.add(path);
-          toLoad.push(path);
+        if (path && !getCachedImage(path) && !errors[path]) {
+          loadImage(path);
         }
       }
     }
-    toLoad.forEach(path => loadImage(path));
-  }, [visible, currentIndex, images, cache, errors, loadImage]);
+  }, [visible, currentIndex, images, errors, loadImage]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -108,7 +122,7 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
   if (!visible || !images.length) return null;
 
   const currentPath = images[currentIndex]?.path;
-  const imageUrl = currentPath ? cache[currentPath] : null;
+  const imageUrl = currentPath ? getCachedImage(currentPath) : null;
   const hasError = currentPath ? errors[currentPath] : false;
   const hasMultiple = images.length > 1;
 

@@ -44,7 +44,11 @@ describe('Scenario: 图片上传与删除', () => {
       { 1: [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }] }
     );
     window.api.file.selectFiles.mockResolvedValueOnce(['C:\\fake\\img1.png']);
-    window.api.file.saveFile.mockResolvedValueOnce('C:\\fake\\img1.png');
+    // 导入在主进程一次异步完成（授权 + 复制进 data/files），渲染层拿到相对路径
+    window.api.file.importFiles.mockResolvedValueOnce({
+      files: [{ name: 'img1.png', filePath: 'files/aaa.png', fileType: 'image' }],
+      failed: [],
+    });
 
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText('设备A ×5'));
@@ -56,7 +60,7 @@ describe('Scenario: 图片上传与删除', () => {
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO attachments'),
-        expect.arrayContaining(['shipment', 1, 'C:\\fake\\img1.png', 'img1.png'])
+        expect.arrayContaining(['shipment', 1, 'files/aaa.png', 'img1.png'])
       );
     });
   });
@@ -91,10 +95,14 @@ describe('Scenario: 图片上传与删除', () => {
       [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }],
       { 1: [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }] }
     );
-    window.api.file.saveFile
-      .mockResolvedValueOnce('C:\\fake\\img1.png')
-      .mockRejectedValueOnce(new Error('磁盘满'))
-      .mockResolvedValueOnce('C:\\fake\\img3.png');
+    // 主进程按文件逐个回报成败：两个成功、一个失败（失败原因要能被用户看到）
+    window.api.file.importFiles.mockResolvedValueOnce({
+      files: [
+        { name: 'img1.png', filePath: 'files/img1.png', fileType: 'image' },
+        { name: 'img3.png', filePath: 'files/img3.png', fileType: 'image' },
+      ],
+      failed: [{ name: 'img2.png', reason: '磁盘满' }],
+    });
     window.alert = jest.fn();
 
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);

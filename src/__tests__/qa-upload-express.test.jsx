@@ -35,6 +35,26 @@ function setupShipments(shipmentRows = [{ id: 1, record_date: '2026-12-08', rema
   window.api.db.run.mockResolvedValue({ lastInsertRowid: 1, changes: 1 });
   window.api.file.selectFiles.mockResolvedValue([]);
   window.api.file.saveFile.mockResolvedValue('C:/data/files/uuid.png');
+  // 拖拽 / 点击上传都走「主进程一次异步导入」（授权 + 复制进 data/files）
+  window.api.file.importFiles.mockImplementation(async (entries) => {
+    const list = Array.isArray(entries) ? entries : [];
+    return {
+      files: list.map((entry) => {
+        const rawName = (entry && entry.name)
+          || (typeof entry === 'string' ? entry.split(/[\\/]/).pop() : 'file.png');
+        const dot = rawName.lastIndexOf('.');
+        const ext = dot < 0 ? '.png' : rawName.slice(dot).toLowerCase();
+        global.__qaImportSeq = (global.__qaImportSeq || 0) + 1;
+        return {
+          name: rawName,
+          filePath: `files/qa-${global.__qaImportSeq}${ext}`,
+          fileType: ext === '.pdf' ? 'pdf' : 'image',
+          ext,
+        };
+      }),
+      failed: [],
+    };
+  });
   window.api.file.deleteFile.mockResolvedValue(true);
   window.api.shell.openPath.mockResolvedValue('');
   window.api.webUtils.getPathForFile.mockImplementation(f => f?.path || '');
@@ -76,10 +96,14 @@ describe('D · 图片拖拽上传', () => {
 
   test('D03 拖入多个文件 → 逐个上传，任一失败不影响其它', async () => {
     await openDetail();
-    window.api.file.saveFile
-      .mockResolvedValueOnce('C:/data/files/1.png')
-      .mockRejectedValueOnce(new Error('磁盘空间不足'))
-      .mockResolvedValueOnce('C:/data/files/3.png');
+    // 导入层逐个回报成败：2 号文件失败，其余成功
+    window.api.file.importFiles.mockResolvedValueOnce({
+      files: [
+        { name: '1.png', filePath: 'files/1.png', fileType: 'image' },
+        { name: '3.png', filePath: 'files/3.png', fileType: 'image' },
+      ],
+      failed: [{ name: '2.png', reason: '磁盘空间不足' }],
+    });
     fireEvent.drop(screen.getByTestId('drop-zone'), {
       dataTransfer: {
         files: [
@@ -331,14 +355,15 @@ describe('G · 验收记录上传', () => {
     fireEvent.click(screen.getByRole('button', { name: /已选 1 条/ }));
     // 加文件
     fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
-      dataTransfer: { files: [{ name: '确认单.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
+      dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
     });
     await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '确定' }));
     await waitFor(() => expect(window.api.acceptanceUpload.create).toHaveBeenCalled());
     const call = window.api.acceptanceUpload.create.mock.calls[0][0];
     expect(call.recordIds).toEqual([5]);
-    expect(call.sources).toEqual([{ path: 'C:/p/a.pdf', name: 'a.pdf' }]);
+    // 文件已在主进程导入 data/files，弹窗提交的是 data/files 下的相对路径
+    expect(call.files).toEqual([{ filePath: expect.stringMatching(/^files\//) }]);
     expect(call.sourceType).toBe('shipment');
   });
 
@@ -351,7 +376,7 @@ describe('G · 验收记录上传', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
     fireEvent.click(screen.getByRole('button', { name: /已选 1 条/ }));
     fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
-      dataTransfer: { files: [{ name: '确认单.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
+      dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
     });
     await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: '确定' }));
@@ -368,7 +393,7 @@ describe('G · 验收记录上传', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
     fireEvent.click(screen.getByRole('button', { name: /已选 1 条/ }));
     fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
-      dataTransfer: { files: [{ name: '确认单.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
+      dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
     });
     await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: '确定' })).not.toBeDisabled();

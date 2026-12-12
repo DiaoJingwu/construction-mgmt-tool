@@ -8,8 +8,8 @@
 const { ipcMain } = require('electron');
 const acceptanceUploadService = require('../services/acceptanceUploads');
 const { copyIntoDataDir, removePhysicalFiles } = require('../services/acceptanceUploadFiles');
-const { isAuthorizedPath } = require('./files');
-const { isInsideDataDir } = require('../paths');
+const { isAuthorizedPath, getImportedFile } = require('./files');
+const { isInsideDataDir, resolveAttachmentPathSafe } = require('../paths');
 const {
   requireInt,
   requireString,
@@ -17,6 +17,7 @@ const {
   requireIntArray,
   optionalString,
   requireDateString,
+  requireAttachmentPath,
 } = require('./validate');
 
 const SOURCE_TYPES = acceptanceUploadService.SOURCE_TYPES;
@@ -53,17 +54,49 @@ function validateSources(sources, name) {
 }
 
 /** 把外部文件复制进 data/files/；中途失败时把已复制的删掉。 */
-function copyAll(sources) {
+async function copyAll(sources) {
   const copied = [];
   try {
     for (const s of sources) {
-      copied.push(copyIntoDataDir(s.path));
+      copied.push(await copyIntoDataDir(s.path));
     }
     return copied;
   } catch (e) {
     removePhysicalFiles(copied.map(c => c.filePath));
     throw e;
   }
+}
+
+/**
+ * 校验「已导入文件」列表 → [{ filePath, fileType, originalName }]。
+ *
+ * 这些文件是拖拽 / 对话框选中时**已经复制进 data/files** 的（见 file:importFiles），
+ * 这里只做引用，不再二次复制。
+ *
+ * ⚠️ R3：路径必须落在 data 目录内（resolveAttachmentPathSafe 越界抛错）。
+ * ⚠️ 只能引用本会话导入登记表里的文件 —— 防止把别的记录已有的附件再挂一份
+ *    （同一物理文件被两条记录引用，删掉一条会把另一条的文件一起删掉）。
+ */
+function validateImportedFiles(files, name) {
+  if (files === undefined || files === null) return [];
+  if (!Array.isArray(files)) {
+    throw new Error(`${name} 必须是数组`);
+  }
+  return files.map((f, i) => {
+    if (typeof f !== 'object' || f === null || Array.isArray(f)) {
+      throw new Error(`${name}[${i}] 必须是对象`);
+    }
+    const p = requireAttachmentPath(f.filePath, `${name}[${i}].filePath`);
+    resolveAttachmentPathSafe(p);
+    const meta = getImportedFile(p);
+    if (!meta) {
+      throw new Error(`${name}[${i}] 不是本次导入的文件`);
+    }
+    if (!meta.fileType) {
+      throw new Error(`${name}[${i}] 只支持 PDF / Word / 图片文件`);
+    }
+    return { filePath: p, fileType: meta.fileType, originalName: meta.originalName };
+  });
 }
 
 /** service 抛错时清掉刚复制的文件。 */
@@ -87,26 +120,32 @@ function registerAcceptanceUploadHandlers() {
     return acceptanceUploadService.candidates(contractId, sourceType, uploadId || 0);
   });
 
-  ipcMain.handle('acceptanceUpload:create', (_event, { contractId, sourceType, uploadDate, remark, recordIds, sources }) => {
+  // ⚠️ handler 刻意**不写 async**：入参校验必须同步抛错（R9 既有断言依赖这一点，
+  //    async handler 里抛错会变成 Promise rejection，调用方拿不到同步异常）。
+  //    只有「复制文件」这一步是异步的（fs.promises），用 .then 串起来。
+  ipcMain.handle('acceptanceUpload:create', (_event, { contractId, sourceType, uploadDate, remark, recordIds, sources, files }) => {
     requireInt(contractId, 'contractId');
     requireEnum(sourceType, 'sourceType', SOURCE_TYPES);
     requireDateString(uploadDate, 'uploadDate');
     optionalString(remark, 'remark', { max: 500 });
     const ids = requireIntArray(recordIds, 'recordIds', { maxLen: 500, nonEmpty: true });
     const srcs = validateSources(sources, 'sources');
+    const imported = validateImportedFiles(files, 'files');
 
-    const copied = copyAll(srcs);
-    return withCleanup(copied, acceptanceUploadService.create({
+    return copyAll(srcs).then((copied) => withCleanup(copied, acceptanceUploadService.create({
       contractId,
       sourceType,
       uploadDate,
       remark: remark || '',
       recordIds: ids,
-      files: copied.map(c => ({ filePath: c.filePath, fileType: c.fileType, originalName: c.originalName })),
-    }));
+      files: [
+        ...copied.map(c => ({ filePath: c.filePath, fileType: c.fileType, originalName: c.originalName })),
+        ...imported,
+      ],
+    })));
   });
 
-  ipcMain.handle('acceptanceUpload:update', (_event, { uploadId, uploadDate, remark, recordIds, keepAttachmentIds, addSources }) => {
+  ipcMain.handle('acceptanceUpload:update', (_event, { uploadId, uploadDate, remark, recordIds, keepAttachmentIds, addSources, addFiles }) => {
     requireInt(uploadId, 'uploadId');
     requireDateString(uploadDate, 'uploadDate');
     optionalString(remark, 'remark', { max: 500 });
@@ -115,16 +154,19 @@ function registerAcceptanceUploadHandlers() {
       ? []
       : requireIntArray(keepAttachmentIds, 'keepAttachmentIds', { maxLen: 200 });
     const srcs = validateSources(addSources, 'addSources');
+    const imported = validateImportedFiles(addFiles, 'addFiles');
 
-    const copied = copyAll(srcs);
-    return withCleanup(copied, acceptanceUploadService.update({
+    return copyAll(srcs).then((copied) => withCleanup(copied, acceptanceUploadService.update({
       uploadId,
       uploadDate,
       remark: remark || '',
       recordIds: ids,
       keepAttachmentIds: keep,
-      addFiles: copied.map(c => ({ filePath: c.filePath, fileType: c.fileType, originalName: c.originalName })),
-    }));
+      addFiles: [
+        ...copied.map(c => ({ filePath: c.filePath, fileType: c.fileType, originalName: c.originalName })),
+        ...imported,
+      ],
+    })));
   });
 
   ipcMain.handle('acceptanceUpload:remove', (_event, { uploadId }) => {
