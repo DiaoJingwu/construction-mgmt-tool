@@ -587,7 +587,7 @@ describe('场景 11.4：列表内部切换联动', () => {
     fireEvent.click(screen.getByText('发货记录'));
     await waitFor(() => {
       // 卡片内容里含"枪机X"和"5"（以表格形式展示）
-      const card = document.querySelector('.record-table tbody tr');
+      const card = document.querySelector('.datatable tbody tr');
       expect(card).toBeTruthy();
       // 卡片显示设备名称和数量
       expect(card.textContent).toMatch(/枪机X/);
@@ -595,20 +595,20 @@ describe('场景 11.4：列表内部切换联动', () => {
     });
 
     // 验证：点击卡片可打开模态框，内嵌 5 列表格显示发货明细
-    const card = document.querySelector('.record-table tbody tr');
+    const card = document.querySelector('.datatable tbody tr');
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
-    // 模态框内的明细表包含"枪机X"和"5"
+    // 抽屉内的明细表包含"枪机X"和"5"
     await waitFor(() => {
-      const modalContent = document.querySelector('.modal-content');
-      expect(modalContent).toBeTruthy();
-      expect(modalContent.textContent).toContain('枪机X');
-      expect(modalContent.textContent).toContain('累计已发');
-      expect(modalContent.textContent).toContain('5');
+      const drawerPanel = document.querySelector('.record-drawer-panel');
+      expect(drawerPanel).toBeTruthy();
+      expect(drawerPanel.textContent).toContain('枪机X');
+      expect(drawerPanel.textContent).toContain('累计已发');
+      expect(drawerPanel.textContent).toContain('5');
     });
-    // 关闭模态框以避免影响后续断言（遮罩点击不再生效，改用 ✕ 关闭按钮）
-    const modalCloseBtn = document.querySelector('.modal-close');
-    if (modalCloseBtn) fireEvent.click(modalCloseBtn);
+    // 关闭抽屉以避免影响后续断言
+    const drawerCloseBtn = screen.getByRole('button', { name: '关闭' });
+    if (drawerCloseBtn) fireEvent.click(drawerCloseBtn);
 
     // 4) 再切回清单 Tab → 仍显示 5
     fireEvent.click(screen.getByText('合同清单'));

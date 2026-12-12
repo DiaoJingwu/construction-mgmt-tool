@@ -212,7 +212,7 @@ describe('选择器弹窗 · 计数、提示区与空态', () => {
     window.api.excel.parseWorkbook.mockReset();
   });
 
-  test('发货·选择发货记录：「已选 N 条」并入底部操作条，不再孤悬在列表下方', async () => {
+  test('发货·导出到货确认单改为列表勾选驱动：未勾选时禁用，也没有「选择发货记录」弹窗', async () => {
     window.api.db.query.mockImplementation((sql) => {
       if (sql.includes('FROM shipment_items si')) return [{ item_id: 1, total: 5 }];
       if (sql.includes('FROM shipments')) return mockShipments;
@@ -221,22 +221,15 @@ describe('选择器弹窗 · 计数、提示区与空态', () => {
     });
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(await screen.findByText('📋 导出到货确认单'));
+    const exportBtn = await screen.findByRole('button', { name: /导出到货确认单/ });
 
-    const modal = await waitFor(() => {
-      const m = modalByHeader('选择发货记录');
-      expect(m).toBeTruthy();
-      return m;
-    });
+    // 未勾选任何行 → 导出按钮禁用
+    expect(exportBtn).toBeDisabled();
+    fireEvent.click(exportBtn);
 
-    const actions = modal.querySelector(':scope > .form-actions');
-    const info = actions.querySelector('.form-actions-info');
-    expect(info).toBeTruthy();
-    expect(info.textContent).toMatch(/已选 \d+ 条，共 \d+ 件设备/);
-
-    // 计数不在滚动列表里（列表只装记录）
-    const list = modal.querySelector(':scope > .modal-picker-list');
-    expect(list.textContent).not.toMatch(/已选/);
+    // 不再有「选择发货记录」多选弹窗
+    expect(modalByHeader('选择发货记录')).toBeFalsy();
+    expect(screen.queryByText(/选择发货记录/)).toBeNull();
   });
 
   test('外协·选择外协记录：「已选 N 条」同样并入底部操作条', async () => {

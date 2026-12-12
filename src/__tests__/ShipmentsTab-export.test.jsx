@@ -1,155 +1,144 @@
 /**
  * @jest-environment jsdom
+ *
+ * 发货记录页（Task 6）：通用表格 + 只读抽屉 + 列表勾选驱动导出
  */
 import React from 'react';
-import ModuleNav from '../../jest-module-nav';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import ContractDetail from '../../renderer/pages/ContractDetail';
-
-const mockContract = {
-  id: 1, name: '测试项目', contract_amount: 10000, status: '进行中',
-  contract_no: null, client_name: null, signing_org: null,
-  delivery_address: null, contact_person: null, our_rep: null, project_overview: null,
-};
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 
 const mockItems = [
   { id: 1, contract_id: 1, sort_order: 1, category: '监控', name: '枪机', spec: 'DS-2CD', unit: '台', quantity: 10, unit_price: 325, total_price: 3250, is_supplement: 0, remark: '' },
 ];
 
 const mockShipments = [
-  { id: 101, contract_id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 },
-  { id: 102, contract_id: 1, record_date: '2026-06-21', remark: 'SH-002', customer_confirmed: 1 },
+  { id: 1, contract_id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 },
+  { id: 2, contract_id: 1, record_date: '2026-06-21', remark: 'SH-002', customer_confirmed: 1 },
 ];
 
 const mockShipmentItems = {
-  101: [{ id: 1, shipment_id: 101, item_id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', contract_qty: 10, quantity: 3, cumulative: 3 }],
-  102: [{ id: 2, shipment_id: 102, item_id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', contract_qty: 10, quantity: 5, cumulative: 8 }],
+  1: [{ id: 1, shipment_id: 1, item_id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', contract_qty: 10, quantity: 3, cumulative: 3 }],
+  2: [{ id: 2, shipment_id: 2, item_id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', contract_qty: 10, quantity: 5, cumulative: 8 }],
 };
 
-function renderContractDetail(contractId = '1') {
-  return render(
-    <MemoryRouter initialEntries={[`/contract/${contractId}`]}>
-      <ModuleNav />
-      <Routes>
-        <Route path="/contract/:id" element={<ContractDetail />} />
-      </Routes>
-    </MemoryRouter>
-  );
-}
-
-function setupMocksWithShipments() {
+function mockShipmentQueries() {
   window.api.db.query.mockReset();
-  window.api.db.run.mockReset();
   window.api.db.query.mockImplementation((sql, params) => {
-    if (sql.includes('SELECT * FROM contracts WHERE id')) return [mockContract];
-    if (sql.includes('SELECT * FROM contract_items WHERE contract_id')) return mockItems;
-    if (sql.includes('shipments WHERE contract_id') && sql.includes('ORDER BY')) {
-      if (params && params[0] === 1) return mockShipments;
-      return [];
-    }
-    // Shipment items queries
-    if (sql.includes('WHERE si.shipment_id = ?')) {
-      if (params && params[0] === 101) return mockShipmentItems[101];
-      if (params && params[0] === 102) return mockShipmentItems[102];
-      return [];
-    }
+    if (sql.includes('SELECT * FROM shipments WHERE')) return mockShipments;
+    if (sql.includes('FROM shipment_items si')) return mockShipmentItems[params?.[0]] || [];
     if (sql.includes('FROM attachments')) return [];
-    if (sql.includes('installation_items')) return [];
-    if (sql.includes('installations ORDER BY')) return [];
-    if (sql.includes('outsource_orders')) return [];
+    if (sql.includes('shipment_express')) return [];
+    if (sql.includes('contact_phone')) return [{ contact_phone: '13800001234' }];
     return [];
   });
 }
 
-describe('ShipmentsTab — 导出到货确认单', () => {
-  beforeEach(setupMocksWithShipments);
+function renderTab() {
+  return render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+}
 
-  test('shows 导出到货确认单 button in toolbar when shipments exist', async () => {
-    renderContractDetail();
-    await screen.findByText('新增清单项');
-    fireEvent.click(screen.getByText('发货记录'));
-
-    expect(await screen.findByText('📋 导出到货确认单')).toBeInTheDocument();
-  });
-
-  test('clicking 导出到货确认单 opens multi-select modal', async () => {
-    renderContractDetail();
-    await screen.findByText('新增清单项');
-    fireEvent.click(screen.getByText('发货记录'));
-    await screen.findByText('📋 导出到货确认单');
-
-    fireEvent.click(screen.getByText('📋 导出到货确认单'));
-    expect(await screen.findByText(/选择发货记录/)).toBeInTheDocument();
-  });
-
-  test('modal shows shipments with checkboxes', async () => {
-    renderContractDetail();
-    await screen.findByText('新增清单项');
-    fireEvent.click(screen.getByText('发货记录'));
-    await screen.findByText('📋 导出到货确认单');
-
-    fireEvent.click(screen.getByText('📋 导出到货确认单'));
-
-    await screen.findByText(/选择发货记录/);
-    // SH-001 and SH-002 appear both in cards and modal table
-    expect(screen.getAllByText('SH-001').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('SH-002').length).toBeGreaterThanOrEqual(1);
-  });
-
-  test('生成确认单 button disabled when nothing selected', async () => {
-    renderContractDetail();
-    await screen.findByText('新增清单项');
-    fireEvent.click(screen.getByText('发货记录'));
-    await screen.findByText('📋 导出到货确认单');
-
-    fireEvent.click(screen.getByText('📋 导出到货确认单'));
-    await screen.findByText(/选择发货记录/);
-
-    const generateBtn = screen.getByText('生成确认单');
-    expect(generateBtn.closest('button')).toBeDisabled();
-  });
-
-  test('selecting shipments and clicking generate calls word.generateConfirmation', async () => {
+describe('ShipmentsTab — 勾选导出到货确认单', () => {
+  beforeEach(() => {
+    mockShipmentQueries();
     window.api.word.generateConfirmation.mockClear();
-    renderContractDetail();
-    await screen.findByText('新增清单项');
-    fireEvent.click(screen.getByText('发货记录'));
-    await screen.findByText('📋 导出到货确认单');
+  });
 
-    fireEvent.click(screen.getByText('📋 导出到货确认单'));
-    await screen.findByText(/选择发货记录/);
+  test('列表勾选后直接导出到货确认单，不再弹多选窗口', async () => {
+    renderTab();
 
-    // Click the 全选 checkbox
-    const checkboxes = screen.getAllByRole('checkbox');
-    fireEvent.click(checkboxes[0]); // 全选 checkbox
+    const table = await screen.findByTestId('shipment-table');
+    // 没勾选时导出按钮禁用
+    const exportBtn = screen.getByRole('button', { name: /导出到货确认单/ });
+    expect(exportBtn).toBeDisabled();
 
-    fireEvent.click(screen.getByText('生成确认单'));
+    // 勾选第一行
+    fireEvent.click(table.querySelectorAll('tbody input[type="checkbox"]')[0]);
+    await waitFor(() => expect(screen.getByRole('button', { name: /导出到货确认单/ })).not.toBeDisabled());
 
+    fireEvent.click(screen.getByRole('button', { name: /导出到货确认单/ }));
     await waitFor(() => {
       expect(window.api.word.generateConfirmation).toHaveBeenCalledWith({
         contractId: 1,
-        shipmentIds: expect.arrayContaining([101, 102]),
+        shipmentIds: [1],
+      });
+    });
+    // 不再出现多选弹窗
+    expect(screen.queryByText(/选择发货记录/)).toBeNull();
+  });
+
+  test('表头带全选框，全选后导出带上两条 id', async () => {
+    renderTab();
+    const table = await screen.findByTestId('shipment-table');
+
+    fireEvent.click(table.querySelector('thead input[type="checkbox"]'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /导出到货确认单/ })).not.toBeDisabled());
+
+    fireEvent.click(screen.getByRole('button', { name: /导出到货确认单/ }));
+    await waitFor(() => {
+      expect(window.api.word.generateConfirmation).toHaveBeenCalledWith({
+        contractId: 1,
+        shipmentIds: [1, 2],
       });
     });
   });
 
-  test('ShipmentCard renders 请购单 button when in shipments tab', async () => {
-    renderContractDetail();
-    await screen.findByText('新增清单项');
-    fireEvent.click(screen.getByText('发货记录'));
+  test('操作列是 编辑 / 删除 / 回填快递单 / 请购单，点行打开只读抽屉', async () => {
+    renderTab();
 
-    const btns = await screen.findAllByText('📋 请购单');
-    expect(btns.length).toBe(2); // one per shipment card
+    const table = await screen.findByTestId('shipment-table');
+    const row = table.querySelectorAll('tbody tr')[0];
+    expect(within(row).getByText('编辑')).toBeInTheDocument();
+    expect(within(row).getByText('删除')).toBeInTheDocument();
+    expect(within(row).getByText('回填快递单')).toBeInTheDocument();
+    expect(within(row).getByText(/请购单/)).toBeInTheDocument();
+    // 数量列、附件列下线
+    expect(within(table).queryByText('数量')).toBeNull();
+    expect(within(table).queryByText('附件')).toBeNull();
+
+    fireEvent.click(row);
+    const drawer = await screen.findByText(/发货详情/);
+    const panel = drawer.closest('.record-drawer-panel');
+    expect(panel).toBeTruthy();
+    // 抽屉里没有删除 / 编辑
+    expect(within(panel).queryByText('删除发货记录')).toBeNull();
+    expect(within(panel).queryByText('编辑')).toBeNull();
   });
 
-  test('clicking 请购单 on a card calls excel.generateRequisition', async () => {
-    window.api.excel.generateRequisition.mockClear();
-    renderContractDetail();
-    await screen.findByText('新增清单项');
-    fireEvent.click(screen.getByText('发货记录'));
+  test('备注列固定在操作列前一格', async () => {
+    renderTab();
+    const table = await screen.findByTestId('shipment-table');
+    const headers = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent);
+    expect(headers.indexOf('备注')).toBe(headers.indexOf('操作') - 1);
+  });
 
-    const btns = await screen.findAllByText('📋 请购单');
+  test('操作列里没有「查看」按钮', async () => {
+    renderTab();
+    const table = await screen.findByTestId('shipment-table');
+    expect(within(table).queryByText('查看')).toBeNull();
+  });
+
+  test('图片与附件的上传入口在新增/编辑弹窗里，列表与抽屉内都没有上传区', async () => {
+    renderTab();
+    const table = await screen.findByTestId('shipment-table');
+
+    // 列表里没有上传区
+    expect(within(table).queryByTestId('shipment-image-drop-zone')).toBeNull();
+    expect(within(table).queryByTestId('shipment-file-drop-zone')).toBeNull();
+
+    // 打开新增弹窗 → 上传区在弹窗内
+    fireEvent.click(screen.getByText(/记录发货/));
+    await screen.findByText(/发货录入/);
+    expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument();
+    expect(screen.getByTestId('shipment-file-drop-zone')).toBeInTheDocument();
+  });
+
+  test('请购单按钮仍在操作列，点击调用 excel.generateRequisition', async () => {
+    window.api.excel.generateRequisition.mockClear();
+    renderTab();
+    const table = await screen.findByTestId('shipment-table');
+
+    const btns = within(table).getAllByText('📋 请购单');
+    expect(btns.length).toBe(2);
     fireEvent.click(btns[0]);
 
     await waitFor(() => {

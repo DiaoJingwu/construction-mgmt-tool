@@ -23,10 +23,22 @@
  */
 import React from 'react';
 import ModuleNav from '../../jest-module-nav';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+
+/**
+ * 记录列表改版后：删除入口在列表操作列（详情抽屉只读，没有删除按钮）。
+ */
+function getDeleteButtonForShipment() {
+  const table = screen.getByTestId('shipment-table');
+  const row = Array.from(table.querySelectorAll('tbody tr')).find((tr) =>
+    tr.textContent.includes('2026-06-15')
+  );
+  expect(row).toBeTruthy();
+  return within(row).getByRole('button', { name: '删除' });
+}
 
 // ============= 共享 mock 数据 =============
 
@@ -155,15 +167,6 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     delete window.confirm;
   });
 
-  // Task 7 改造后：删除按钮移到了 ShipmentDetailModal 内的「删除发货记录」
-  // 打开模态框的方式：点击摘要卡片（role=button）
-  async function openDetailModalForShipment() {
-    const card = screen.getByText('2026-06-15').closest('tr');
-    expect(card).toBeTruthy();
-    fireEvent.click(card);
-    await screen.findByText(/发货详情/);
-  }
-
   test('A.1 切换到发货 Tab：渲染发货卡片（含子项数量）', async () => {
     renderContractDetail();
     // 切换到发货 Tab
@@ -201,11 +204,9 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     await screen.findByText('2026-06-15');
 
     // Task 7：点击卡片 → 打开模态框 → 点「删除发货记录」
-    await openDetailModalForShipment();
-
     const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
 
-    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    const deleteBtn = getDeleteButtonForShipment();
     fireEvent.click(deleteBtn);
 
     expect(confirmSpy).toHaveBeenCalled();
@@ -222,9 +223,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    await openDetailModalForShipment();
-
-    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    const deleteBtn = getDeleteButtonForShipment();
     fireEvent.click(deleteBtn);
 
     await waitFor(() => {
@@ -243,9 +242,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    await openDetailModalForShipment();
-
-    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    const deleteBtn = getDeleteButtonForShipment();
     fireEvent.click(deleteBtn);
 
     // 等待卡片消失
@@ -263,9 +260,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    await openDetailModalForShipment();
-
-    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    const deleteBtn = getDeleteButtonForShipment();
     fireEvent.click(deleteBtn);
 
     // 等待发货记录清空
@@ -297,9 +292,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    await openDetailModalForShipment();
-
-    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    const deleteBtn = getDeleteButtonForShipment();
     fireEvent.click(deleteBtn);
 
     // onDataChange -> ContractDetail.loadData -> 再次查询 SUM(si.quantity) ...
@@ -354,14 +347,9 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     await screen.findByText('2026-06-15');
 
     // Task 7：点击卡片 → 打开模态框 → 点「删除发货记录」
-    const card = screen.getByText('2026-06-15').closest('tr');
-    expect(card).toBeTruthy();
-    fireEvent.click(card);
-    await screen.findByText(/发货详情/);
-
     const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
 
-    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    const deleteBtn = getDeleteButtonForShipment();
     fireEvent.click(deleteBtn);
 
     expect(confirmSpy).toHaveBeenCalled();
@@ -378,7 +366,7 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
 
-    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    const deleteBtn = getDeleteButtonForShipment();
     fireEvent.click(deleteBtn);
 
     await new Promise((r) => setTimeout(r, 50));
@@ -399,18 +387,14 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
 
-    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    const deleteBtn = getDeleteButtonForShipment();
     fireEvent.click(deleteBtn);
 
     await new Promise((r) => setTimeout(r, 50));
 
-    // 关闭模态框（遮罩点击不再生效，仅 ✕ 按钮可关闭）
-    const modalCloseBtn = document.querySelector('.modal-close');
-    if (modalCloseBtn) fireEvent.click(modalCloseBtn);
-
     // 卡片仍然存在
     await waitFor(() => {
-      expect(screen.getByText('2026-06-15')).toBeInTheDocument();
+      expect(screen.getAllByText('2026-06-15').length).toBeGreaterThan(0);
     });
     // 不显示「暂无发货记录」
     expect(screen.queryByText(/暂无发货记录/)).not.toBeInTheDocument();
@@ -434,14 +418,10 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
 
-    const deleteBtn = screen.getByRole('button', { name: '删除发货记录' });
+    const deleteBtn = getDeleteButtonForShipment();
     fireEvent.click(deleteBtn);
 
     await new Promise((r) => setTimeout(r, 50));
-
-    // 关闭模态框（遮罩点击不再生效，改用 ✕ 关闭按钮）
-    const modalCloseBtn = document.querySelector('.modal-close');
-    if (modalCloseBtn) fireEvent.click(modalCloseBtn);
 
     const itemsTab = await screen.findByText(/^合同清单$/);
     fireEvent.click(itemsTab);

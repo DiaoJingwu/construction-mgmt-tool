@@ -23,6 +23,9 @@ function setupShipments(shipmentRows = [{ id: 1, record_date: '2026-12-08', rema
   jest.clearAllMocks();
   window.api.db.query.mockImplementation(async (sql) => {
     if (sql.startsWith('SELECT * FROM shipments')) return shipmentRows;
+    if (sql.includes('FROM contract_items WHERE id')) {
+      return [{ id: 1, name: '塔式起重机', spec: 'QTZ80', unit: '台', quantity: 10, unit_price: 100, total_price: 1000 }];
+    }
     if (sql.includes('FROM shipment_express')) return [];
     if (sql.includes('SUM(si.quantity) FROM shipment_items')) return [{ item_id: 1, total: 5 }];
     if (sql.includes('SUM(si2.quantity) FROM shipment_items si2')) {
@@ -63,21 +66,35 @@ function setupShipments(shipmentRows = [{ id: 1, record_date: '2026-12-08', rema
   window.alert = jest.fn();
 }
 
-async function openDetail() {
+/**
+ * 打开发货记录的「编辑发货」弹窗。
+ * 记录列表改版后，图片 / 附件的上传入口在新增/编辑弹窗里（详情抽屉只读），
+ * 文件先进入待上传队列，保存记录时再统一建附件记录。
+ */
+async function openEditModal() {
   render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
   await waitFor(() => screen.getByText(/塔式起重机 ×2/));
-  fireEvent.click(screen.getByText(/塔式起重机 ×2/));
-  await waitFor(() => screen.getByText('发货明细 (1 项)'));
+  // 编辑入口在列表操作列
+  fireEvent.click(screen.getAllByRole('button', { name: '编辑' })[0]);
+  await waitFor(() => screen.getByText(/编辑发货/));
+  await waitFor(() => expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument());
+}
+
+/** 保存记录（编辑态按钮文案是「更新」；待上传队列随之落库） */
+async function saveRecord() {
+  fireEvent.click(screen.getByRole('button', { name: /^(保存|更新)$/ }));
 }
 
 describe('D · 图片拖拽上传', () => {
   beforeEach(() => setupShipments());
 
-  test('D01 拖入正常图片 → 生成附件记录', async () => {
-    await openDetail();
-    fireEvent.drop(screen.getByTestId('drop-zone'), {
+  test('D01 拖入正常图片 → 进入待上传队列，保存后生成附件记录', async () => {
+    await openEditModal();
+    fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.png', type: 'image/png', path: 'C:/p/a.png' }] },
     });
+    await waitFor(() => expect(screen.getByText('a.png')).toBeInTheDocument());
+    await saveRecord();
     await waitFor(() => {
       expect(window.api.attachment.create).toHaveBeenCalledWith(
         expect.objectContaining({ sourceType: 'shipment', fileType: 'image' })
@@ -86,8 +103,8 @@ describe('D · 图片拖拽上传', () => {
   });
 
   test('D02 拖入非图片文件 → 拒绝并弹出可定位警告，不写库', async () => {
-    await openDetail();
-    fireEvent.drop(screen.getByTestId('drop-zone'), {
+    await openEditModal();
+    fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
     expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
@@ -95,7 +112,7 @@ describe('D · 图片拖拽上传', () => {
   });
 
   test('D03 拖入多个文件 → 逐个上传，任一失败不影响其它', async () => {
-    await openDetail();
+    await openEditModal();
     // 导入层逐个回报成败：2 号文件失败，其余成功
     window.api.file.importFiles.mockResolvedValueOnce({
       files: [
@@ -104,7 +121,7 @@ describe('D · 图片拖拽上传', () => {
       ],
       failed: [{ name: '2.png', reason: '磁盘空间不足' }],
     });
-    fireEvent.drop(screen.getByTestId('drop-zone'), {
+    fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
       dataTransfer: {
         files: [
           { name: '1.png', type: 'image/png', path: 'C:/p/1.png' },
@@ -116,20 +133,23 @@ describe('D · 图片拖拽上传', () => {
     await waitFor(() => {
       expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/上传 2\.png 失败/));
     });
-    expect(window.api.attachment.create).toHaveBeenCalledTimes(2);
+    // 成功导入的 2 个文件进待上传队列，保存后各建一条附件记录
+    await waitFor(() => expect(screen.getByText('1.png')).toBeInTheDocument());
+    await saveRecord();
+    await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalledTimes(2));
   });
 
   test('D04 拖到非上传区域（弹窗其它位置）→ 不触发上传', async () => {
-    await openDetail();
-    fireEvent.drop(screen.getByText('发货明细 (1 项)'), {
+    await openEditModal();
+    fireEvent.drop(screen.getByText('编辑发货'), {
       dataTransfer: { files: [{ name: 'a.png', type: 'image/png', path: 'C:/p/a.png' }] },
     });
     expect(window.api.attachment.create).not.toHaveBeenCalled();
   });
 
   test('D05 拖拽中途离开（dragLeave）→ 取消高亮，不上传', async () => {
-    await openDetail();
-    const zone = screen.getByTestId('drop-zone');
+    await openEditModal();
+    const zone = screen.getByTestId('shipment-image-drop-zone');
     fireEvent.dragOver(zone, { dataTransfer: { files: [] } });
     fireEvent.dragLeave(zone, { dataTransfer: { files: [] } });
     fireEvent.drop(zone, { dataTransfer: { files: [] } });
@@ -140,28 +160,32 @@ describe('D · 图片拖拽上传', () => {
 describe('E · 图片点击上传', () => {
   beforeEach(() => setupShipments());
 
-  test('E01 点击拖拽区 → 弹出选择 → 选中图片 → 生成附件', async () => {
-    await openDetail();
+  test('E01 点击拖拽区 → 弹出选择 → 选中图片 → 保存后生成附件', async () => {
+    await openEditModal();
     window.api.file.selectFiles.mockResolvedValue(['C:/p/a.png']);
-    fireEvent.click(screen.getByTestId('drop-zone'));
+    fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
+    await waitFor(() => expect(screen.getByText('a.png')).toBeInTheDocument());
+    await saveRecord();
     await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalled());
   });
 
   test('E02 取消选择 → 不上传、不报错', async () => {
-    await openDetail();
+    await openEditModal();
     window.api.file.selectFiles.mockResolvedValue([]);
-    fireEvent.click(screen.getByTestId('drop-zone'));
+    fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
     await waitFor(() => expect(window.api.file.selectFiles).toHaveBeenCalled());
     expect(window.api.attachment.create).not.toHaveBeenCalled();
     expect(window.alert).not.toHaveBeenCalled();
   });
 
   test('E03 重复上传同一张图 → 产生两条独立附件（当前语义）', async () => {
-    await openDetail();
+    await openEditModal();
     window.api.file.selectFiles.mockResolvedValue(['C:/p/a.png']);
-    fireEvent.click(screen.getByTestId('drop-zone'));
-    await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByTestId('drop-zone'));
+    fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
+    await waitFor(() => expect(screen.getAllByText('a.png').length).toBe(1));
+    fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
+    await waitFor(() => expect(screen.getAllByText('a.png').length).toBe(2));
+    await saveRecord();
     await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalledTimes(2));
   });
 
@@ -172,6 +196,9 @@ describe('E · 图片点击上传', () => {
       if (sql.startsWith('SELECT * FROM shipments')) {
         return [{ id: 1, record_date: '2026-12-08', remark: 'SH-001', customer_confirmed: 0 }];
       }
+    if (sql.includes('FROM contract_items WHERE id')) {
+      return [{ id: 1, name: '塔式起重机', spec: 'QTZ80', unit: '台', quantity: 10, unit_price: 100, total_price: 1000 }];
+    }
       if (sql.includes('FROM shipment_express')) return [];
       if (sql.includes('SUM(si.quantity) FROM shipment_items')) return [{ item_id: 1, total: 5 }];
       if (sql.includes('SUM(si2.quantity) FROM shipment_items si2')) {
@@ -182,9 +209,10 @@ describe('E · 图片点击上传', () => {
       return [];
     });
     window.confirm = jest.fn(() => true);
-    await openDetail();
-    await waitFor(() => expect(screen.getByTestId('thumbnail-50')).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId('thumb-delete-50'));
+    await openEditModal();
+    // 已有图片与附件在编辑弹窗里，可以移除
+    await waitFor(() => expect(screen.getByText('img.png')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '移除' }));
     await waitFor(() => {
       expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/img.png');
       expect(window.api.attachment.remove).toHaveBeenCalledWith({ id: 50 });
@@ -198,9 +226,8 @@ describe('F · 快递单回写', () => {
   const openExpressModal = async () => {
     render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText(/塔式起重机 ×2/));
-    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
-    await waitFor(() => screen.getByText('+ 添加运单'));
-    fireEvent.click(screen.getByText('+ 添加运单'));
+    // 回填入口在列表操作列
+    fireEvent.click(screen.getByRole('button', { name: '回填快递单' }));
     await waitFor(() => screen.getByText('关联货物（可多选）'));
   };
 
@@ -239,9 +266,7 @@ describe('F · 快递单回写', () => {
     window.api.express.create.mockResolvedValue({ id: 11, merged: true });
     render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText(/塔式起重机 ×2/));
-    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
-    await waitFor(() => screen.getByText('+ 添加运单'));
-    fireEvent.click(screen.getByText('+ 添加运单'));
+    fireEvent.click(screen.getByRole('button', { name: '回填快递单' }));
     await waitFor(() => screen.getByText('关联货物（可多选）'));
     fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
@@ -256,9 +281,7 @@ describe('F · 快递单回写', () => {
     window.api.express.create.mockRejectedValue(new Error('运单数量校验未通过：塔式起重机：本单号数量 99 超过本次发货量 2'));
     render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText(/塔式起重机 ×2/));
-    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
-    await waitFor(() => screen.getByText('+ 添加运单'));
-    fireEvent.click(screen.getByText('+ 添加运单'));
+    fireEvent.click(screen.getByRole('button', { name: '回填快递单' }));
     await waitFor(() => screen.getByText('关联货物（可多选）'));
     fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF123' } });
     fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));

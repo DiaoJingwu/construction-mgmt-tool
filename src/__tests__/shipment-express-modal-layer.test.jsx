@@ -50,9 +50,8 @@ describe('回归 · 回填快递单号弹窗层级（top layer）', () => {
   const openExpressModal = async () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText(/塔式起重机 ×2/));
-    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
-    await waitFor(() => screen.getByText('+ 添加运单'));
-    fireEvent.click(screen.getByText('+ 添加运单'));
+    // 回填入口在列表操作列
+    fireEvent.click(screen.getByRole('button', { name: '回填快递单' }));
     await waitFor(() => screen.getByText('关联货物（可多选）'));
   };
 
@@ -67,17 +66,23 @@ describe('回归 · 回填快递单号弹窗层级（top layer）', () => {
     expect(expressRoot.hasAttribute('open')).toBe(true);
   });
 
-  it('回填弹窗与发货详情弹窗都是顶层元素，且回填弹窗排在后面（位于其上）', async () => {
+  it('回填弹窗与只读抽屉都是顶层元素，且回填弹窗排在后面（位于其上）', async () => {
     setup();
-    await openExpressModal();
-
-    const dialogs = [...document.querySelectorAll('dialog.modal-overlay')];
-    expect(dialogs).toHaveLength(2);
+    render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
+    await waitFor(() => screen.getByText(/塔式起重机 ×2/));
+    // 先打开只读抽屉（原生 dialog，top layer）
+    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
+    await waitFor(() => screen.getByText(/发货详情/));
+    // 再从操作列打开回填弹窗
+    fireEvent.click(screen.getByRole('button', { name: '回填快递单' }));
+    await waitFor(() => screen.getByText('关联货物（可多选）'));
 
     const expressDialog = screen.getByText('关联货物（可多选）').closest('dialog.modal-overlay');
-    const detailDialog = dialogs.find(d => d !== expressDialog);
-    expect(detailDialog).toBeTruthy();
-    // 后挂载 → 后 showModal() → top layer 栈顶 → 盖在详情弹窗之上
+    const drawerDialog = document.querySelector('dialog.record-drawer-overlay');
+    expect(expressDialog).toBeTruthy();
+    expect(drawerDialog).toBeTruthy();
+    // 两个都是顶层 <dialog>；后挂载的回填弹窗位于栈顶
+    const dialogs = [...document.querySelectorAll('dialog')];
     expect(dialogs[dialogs.length - 1]).toBe(expressDialog);
   });
 });

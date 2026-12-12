@@ -3103,3 +3103,47 @@ tbody tr:last-child td {
   background: var(--color-surface-muted);
   color: var(--color-text);
 }
+
+/* ---------------------------------------------------------------------------
+   记录列表改版：只读抽屉的内容分节 + 新增/编辑弹窗里的待上传清单
+   （抽屉只读：这里只有排版，没有任何写操作入口）
+   --------------------------------------------------------------------------- */
+.record-drawer-section {
+  margin-bottom: var(--space-5);
+}
+.record-drawer-section:last-child {
+  margin-bottom: 0;
+}
+.record-drawer-section-title {
+  margin: 0 0 var(--space-2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.pending-upload-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.pending-upload-list li,
+.pending-upload-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+.pending-upload-item > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -9,6 +9,9 @@ import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 const setupMocks = (shipments = [], shipmentItems = {}) => {
   window.api.db.query.mockImplementation(async (sql, params) => {
     if (sql.startsWith('SELECT * FROM shipments')) return shipments;
+    if (sql.includes('FROM contract_items WHERE id')) {
+      return [{ id: 1, name: '设备A', spec: '', unit: '台', quantity: 5, unit_price: 100, total_price: 500 }];
+    }
     if (sql.includes('SELECT si.*, ci.name')) {
       const sid = params?.[0];
       return shipmentItems[sid] || [];
@@ -30,6 +33,18 @@ const setupMocks = (shipments = [], shipmentItems = {}) => {
   window.api.webUtils.getPathForFile.mockImplementation(f => f?.path || '');
 };
 
+/**
+ * 打开发货记录的「编辑发货」弹窗 —— 记录列表改版后，
+ * 图片 / 附件的上传入口在新增/编辑弹窗里（详情抽屉只读）。
+ */
+async function openEditModal() {
+  render(<ShipmentsTab contractId={1} items={[{ id: 1, name: '设备A', quantity: 5 }]} onDataChange={jest.fn()} />);
+  await waitFor(() => screen.getByText('设备A ×5'));
+  fireEvent.click(screen.getAllByRole('button', { name: '编辑' })[0]);
+  await waitFor(() => screen.getByText(/编辑发货/));
+  await waitFor(() => expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument());
+}
+
 describe('Scenario: 图片上传与删除', () => {
   const contractId = 1;
   const contractItems = [{ id: 1, name: '设备A', quantity: 5 }];
@@ -50,13 +65,13 @@ describe('Scenario: 图片上传与删除', () => {
       failed: [],
     });
 
-    render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText('设备A ×5'));
-    fireEvent.click(screen.getByText('设备A ×5'));
-    await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
+    await openEditModal();
 
     // 上传入口已合并到拖拽区（单独的「+ 上传图片」按钮已移除），点击拖拽区等价
-    fireEvent.click(screen.getByTestId('drop-zone'));
+    fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
+    await waitFor(() => expect(screen.getByText('img1.png')).toBeInTheDocument());
+    // 保存记录时把待上传文件挂成附件记录
+    fireEvent.click(screen.getByRole('button', { name: /^(保存|更新)$/ }));
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO attachments'),
@@ -72,12 +87,9 @@ describe('Scenario: 图片上传与删除', () => {
     );
     window.alert = jest.fn();
 
-    render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText('设备A ×5'));
-    fireEvent.click(screen.getByText('设备A ×5'));
-    await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
+    await openEditModal();
 
-    const dropZone = screen.getByTestId('drop-zone');
+    const dropZone = screen.getByTestId('shipment-image-drop-zone');
     const txtFile = { name: 'doc.txt', type: 'text/plain', path: '/p.txt' };
     fireEvent.drop(dropZone, { dataTransfer: { files: [txtFile] } });
 
@@ -105,12 +117,9 @@ describe('Scenario: 图片上传与删除', () => {
     });
     window.alert = jest.fn();
 
-    render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText('设备A ×5'));
-    fireEvent.click(screen.getByText('设备A ×5'));
-    await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
+    await openEditModal();
 
-    const dropZone = screen.getByTestId('drop-zone');
+    const dropZone = screen.getByTestId('shipment-image-drop-zone');
     const files = [
       { name: 'img1.png', type: 'image/png', path: '/p1.png' },
       { name: 'img2.png', type: 'image/png', path: '/p2.png' },
@@ -123,11 +132,15 @@ describe('Scenario: 图片上传与删除', () => {
         expect.stringMatching(/上传 img2.png 失败/)
       );
     });
-    // 应该有两次成功的 INSERT（img1, img3）
-    const insertCalls = window.api.db.run.mock.calls.filter(
-      call => call[0].includes('INSERT INTO attachments')
-    );
-    expect(insertCalls.length).toBe(2);
+    // 成功导入的两个文件进待上传队列，保存后各有一次 INSERT（img1, img3）
+    await waitFor(() => expect(screen.getByText('img1.png')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /^(保存|更新)$/ }));
+    await waitFor(() => {
+      const insertCalls = window.api.db.run.mock.calls.filter(
+        call => call[0].includes('INSERT INTO attachments')
+      );
+      expect(insertCalls.length).toBe(2);
+    });
   });
 
   it('点击缩略图删除按钮从 state 和 DB 删除', async () => {
@@ -138,6 +151,9 @@ describe('Scenario: 图片上传与删除', () => {
     );
     window.api.db.query.mockImplementation(async (sql, params) => {
       if (sql.startsWith('SELECT * FROM shipments')) return [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }];
+      if (sql.includes('FROM contract_items WHERE id')) {
+        return [{ id: 1, name: '设备A', spec: '', unit: '台', quantity: 5, unit_price: 100, total_price: 500 }];
+      }
       if (sql.includes('SELECT si.*, ci.name')) {
         const sid = params?.[0];
         if (sid === 1) return [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }];
@@ -153,13 +169,11 @@ describe('Scenario: 图片上传与删除', () => {
     });
     window.confirm = jest.fn(() => true);
 
-    render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText('设备A ×5'));
-    fireEvent.click(screen.getByText('设备A ×5'));
-    await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
-    await waitFor(() => screen.getByTestId('thumbnail-50'));
+    await openEditModal();
+    // 已有图片与附件在编辑弹窗里，可以移除
+    await waitFor(() => expect(screen.getByText('img.png')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByTestId('thumb-delete-50'));
+    fireEvent.click(screen.getByRole('button', { name: '移除' }));
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
         'DELETE FROM attachments WHERE id = ?',

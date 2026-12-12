@@ -46,9 +46,8 @@ describe('回归 · 回填快递单号弹窗的货物选择', () => {
   const openExpressModal = async () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText(/塔式起重机 ×2/));
-    fireEvent.click(screen.getByText(/塔式起重机 ×2/));
-    await waitFor(() => screen.getByText('+ 添加运单'));
-    fireEvent.click(screen.getByText('+ 添加运单'));
+    // 回填入口在列表操作列
+    fireEvent.click(screen.getByRole('button', { name: '回填快递单' }));
     await waitFor(() => screen.getByText('关联货物（可多选）'));
   };
 

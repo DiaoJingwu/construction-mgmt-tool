@@ -87,9 +87,8 @@ describe('发货表单 · 备注字段', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-01-15');
 
-    fireEvent.click(screen.getByText('2026-01-15'));
-    await screen.findByText(/发货明细/);
-    fireEvent.click(screen.getByRole('button', { name: /^编辑$/ }));
+    // 编辑入口在列表操作列（抽屉只读）
+    fireEvent.click(screen.getAllByRole('button', { name: /^编辑$/ })[0]);
 
     await screen.findByText(/编辑发货/);
     expect(screen.getByPlaceholderText('可选').value).toBe('首批到货说明');

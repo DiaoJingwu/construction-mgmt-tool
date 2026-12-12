@@ -216,7 +216,9 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     fireEvent.change(docNoInput, { target: { value: 'FH-001' } });
 
     // 3.5) 录入表单里没有「客户已确认到货」勾选框了 —— 确认状态只由验收上传单驱动
-    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    //     （断言限定在录入弹窗内：列表表格现在有复选框列）
+    const formModal = screen.getByText(/发货录入/).closest('.modal-content');
+    expect(formModal.querySelector('input[type="checkbox"]')).toBeNull();
 
     // 4) 点「从合同清单选择」打开内层弹窗
     fireEvent.click(screen.getByText(/从合同清单选择/));
@@ -369,7 +371,9 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     fireEvent.change(docNoInput, { target: { value: 'FH-001' } });
 
     // 录入表单里已无「客户已确认到货」勾选框（状态由验收上传单驱动）
-    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    // （断言限定在录入弹窗内：列表表格现在有复选框列）
+    const formModal2 = screen.getByText(/发货录入/).closest('.modal-content');
+    expect(formModal2.querySelector('input[type="checkbox"]')).toBeNull();
 
     // 从合同清单选择
     fireEvent.click(screen.getByText(/从合同清单选择/));
