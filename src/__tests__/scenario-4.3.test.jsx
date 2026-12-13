@@ -30,7 +30,7 @@
  */
 import React from 'react';
 import ModuleNav from '../../jest-module-nav';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
 import Dashboard from '../../renderer/pages/Dashboard';
@@ -581,7 +581,9 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
     await screen.findByText('选择要关联的记录');
     const checkboxes = document.querySelectorAll('.modal-content input[type="checkbox"]');
     fireEvent.click(checkboxes[checkboxes.length - 1]);
-    fireEvent.click(screen.getByRole('button', { name: /确定（已选/ }));
+    // 关联记录弹窗的「确定」按钮不再带「（已选 N 条）」后缀
+    const picker = screen.getByText('选择要关联的记录').closest('.modal-content');
+    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
 
     // 选文件后确定
     await screen.findByTestId('acc-drop-zone');

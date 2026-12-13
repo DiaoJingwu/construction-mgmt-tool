@@ -2,12 +2,20 @@ import React, { useState } from 'react';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
+import DeviceDetailCell from './DeviceDetailCell';
+import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
 
 /**
  * RecordPickerModal — 引用弹窗：勾选要关联的记录
  *
  * 只列出**未被其它上传单占用**的记录（candidates 接口已过滤；
  * 编辑态还会带上本单自己已关联的记录）。
+ *
+ * 列（实机反馈第 5 轮）：复选框 → 日期 → 设备明细 → 金额 → 备注 → 状态
+ *   · 「明细项数」列已下线；
+ *   · 「设备明细」紧跟日期，显示方式与发货 / 安装记录列表一致；
+ *   · 「金额」用 recordAmounts.js 的同一个取值函数（本次货物金额合计）；
+ *   · 原「单号 / 名称」列改为「备注」，放在状态列前一格。
  *
  * 关闭入口只有头部 ✕（.modal-overlay 不挂 onClick）。
  */
@@ -41,7 +49,7 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
             onClick={() => onConfirm([...checked])}
             disabled={checked.size === 0}
           >
-            确定（已选 {checked.size} 条）
+            确定
           </Button>
         </div>
       }
@@ -62,8 +70,9 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
                       />
                     </th>
                     <th>日期</th>
-                    <th>单号 / 名称</th>
-                    <th className="col-right">明细项数</th>
+                    <th>设备明细</th>
+                    <th className="col-right">金额</th>
+                    <th>备注</th>
                     <th>状态</th>
                   </tr>
                 </thead>
@@ -79,12 +88,15 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
                             else next.delete(r.id);
                             setChecked(next);
                           }}
-                          label={`选择 ${r.label || r.id}`}
+                          label={`选择 ${r.remark || r.label || r.id}`}
                         />
                       </td>
                       <td>{r.record_date}</td>
-                      <td>{r.label || '-'}</td>
-                      <td className="col-right num">{r.item_count}</td>
+                      <td>
+                        <DeviceDetailCell rows={r.items || []} opposite="installed" />
+                      </td>
+                      <td className="col-right num">{formatCurrency(sumRecordValue(r.items || []))}</td>
+                      <td>{r.remark || r.label || '-'}</td>
                       <td>{r.status_label}</td>
                     </tr>
                   ))}

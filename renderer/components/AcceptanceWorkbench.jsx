@@ -260,6 +260,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           sourceType={sourceType}
           onClose={() => { setShowModal(false); setEditing(null); }}
           onSaved={handleSaved}
+          onAttachmentsChanged={handleAttachmentChanged}
           readOnly={readOnly}
         />
       )}
