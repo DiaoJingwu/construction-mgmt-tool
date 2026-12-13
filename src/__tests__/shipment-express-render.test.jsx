@@ -53,11 +53,12 @@ describe('渲染层 · 发货运单（快递单号）', () => {
     window.api.express.openTracking.mockResolvedValue({ url: 'https://www.kuaidi100.com/chaxun?nu=SF1234567890', phoneTail: '5678' });
   };
 
-  it('卡片显示运单摘要行：一个单号覆盖两行货物仍算 1 个运单（一对多）', async () => {
+  it('运单列显示运单号本身（不再拼「X 个运单 ·」前缀）', async () => {
     setup();
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/1 个运单/));
-    expect(screen.getByText(/SF1234567890/)).toBeInTheDocument();
+    await waitFor(() => screen.getByText(/SF1234567890/));
+    // 第 5 轮：运单列去掉「X 个运单 ·」前缀
+    expect(screen.queryByText(/个运单/)).not.toBeInTheDocument();
   });
 
   it('只读抽屉渲染「快递与物流」区块，并列出关联的多个货物', async () => {

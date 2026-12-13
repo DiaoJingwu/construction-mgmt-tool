@@ -171,11 +171,13 @@ describe('Scenario: 外协记录tab页', () => {
     });
   });
 
-  it('卡片显示项数和金额', async () => {
+  it('列表显示金额（「明细」列已下线，不再显示项数）', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => {
-      expect(screen.getByText(/1 项/)).toBeInTheDocument();
+      expect(screen.getByText(/¥500/)).toBeInTheDocument();
     });
+    // 第 5 轮：外协记录列表去掉「明细」列
+    expect(screen.queryByText(/1 项/)).not.toBeInTheDocument();
   });
 
   // === Detail Modal Tests ===
@@ -200,7 +202,7 @@ describe('Scenario: 外协记录tab页', () => {
     });
   });
 
-  it('详情抽屉渲染基本信息 / 设备明细 / 图片 / 附件分区，结算按钮与确认单入口已移除', async () => {
+  it('详情抽屉渲染基本信息 / 设备明细 / 图片分区（附件区已下线），结算按钮与确认单入口已移除', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
@@ -208,7 +210,8 @@ describe('Scenario: 外协记录tab页', () => {
     const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
     expect(within(drawer).getByText(/设备明细/)).toBeInTheDocument();
     expect(within(drawer).getByText(/图片/)).toBeInTheDocument();
-    expect(within(drawer).getByText(/附件/)).toBeInTheDocument();
+    // 第 5 轮：外协模块的附件区整体下线（库里历史附件数据仍保留）
+    expect(within(drawer).queryByText(/附件/)).not.toBeInTheDocument();
     expect(within(drawer).queryByText(/上传确认附件/)).not.toBeInTheDocument();
     expect(within(drawer).queryByText('💰 确认结算')).not.toBeInTheDocument();
     expect(within(drawer).queryByText('取消结算')).not.toBeInTheDocument();
@@ -315,10 +318,10 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    // 抽屉只读：PDF / Word 进附件区，点文件名可查看（不自动进图片区）
+    // 第 5 轮：外协模块的附件区整体下线 —— PDF / Word 既不在附件区，也不在图片区
     const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
-    expect(within(drawer).getByLabelText(/查看 确认单\.pdf/)).toBeInTheDocument();
-    expect(within(drawer).getByLabelText(/查看 确认单\.docx/)).toBeInTheDocument();
+    expect(within(drawer).queryByLabelText(/查看 确认单\.pdf/)).not.toBeInTheDocument();
+    expect(within(drawer).queryByLabelText(/查看 确认单\.docx/)).not.toBeInTheDocument();
     expect(drawer.querySelectorAll('.record-thumb').length).toBe(0);
   });
 

@@ -385,8 +385,8 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     expect(screen.getByText(/¥1,300/)).toBeInTheDocument();
     // 外协单位在卡片中显示
     expect(screen.getByText('XX 安装公司')).toBeInTheDocument();
-    // 卡片显示 2 项
-    expect(screen.getByText(/2 项/)).toBeInTheDocument();
+    // 第 5 轮：外协记录列表去掉「明细」列，不再显示项数
+    expect(screen.queryByText(/2 项/)).not.toBeInTheDocument();
     // 点击卡片打开详情，验证明细
     fireEvent.click(screen.getByText('XX 安装公司'));
     await screen.findByText(/外协详情/);

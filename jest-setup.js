@@ -166,7 +166,9 @@ window.api = {
         failed: [],
       };
     }),
-    readFile: jest.fn(),
+    // 默认返回一张占位图：图片缩略图组件（PendingImageGrid / RecordThumbnails）
+    // 需要能渲染出 <img alt="文件名">，否则测试里查不到缩略图。
+    readFile: jest.fn().mockResolvedValue({ data: 'AAAA', ext: '.png' }),
     deleteFile: jest.fn(),
     // 附件另存为 / 多选附件打包 zip
     downloadAttachment: jest.fn().mockResolvedValue('C:\\test\\附件.pdf'),

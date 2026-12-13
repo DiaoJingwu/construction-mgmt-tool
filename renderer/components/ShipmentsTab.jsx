@@ -2,15 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import DataTable, { TruncatedText } from './DataTable';
 import RecordDrawer from './RecordDrawer';
 import DropZone from './DropZone';
-import { IMAGE_EXTS, DOCUMENT_EXTS } from '../hooks/useDropImport';
+import { IMAGE_EXTS } from '../hooks/useDropImport';
 import RecordThumbnails from './RecordThumbnails';
-import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
+import PendingImageGrid from './PendingImageGrid';
 import ShipmentExpressModal from './ShipmentExpressModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
 import DeviceDetailCell from './DeviceDetailCell';
-import { IconAlert, IconClose, IconInfo, IconSearch } from './Icons';
+import { IconAlert, IconInfo, IconSearch } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -85,9 +85,9 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   // 回填快递单的目标发货单（操作列按钮直接用，不再依赖抽屉）
   const [expressTargetId, setExpressTargetId] = useState(null);
-  // 新增/编辑弹窗里待上传的图片与附件（保存后挂到这条记录上）
+  // 新增/编辑弹窗里待上传的图片（保存后挂到这条记录上）
+  // ⚠️ 附件（PDF / Word）上传入口已下线：发货 / 安装 / 外协三个模块只保留图片。
   const [pendingImages, setPendingImages] = useState([]);
-  const [pendingFiles, setPendingFiles] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [showSelectItems, setShowSelectItems] = useState(false);
   const [availableItems, setAvailableItems] = useState([]);
@@ -120,9 +120,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   // Image viewer state
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
-
-  // 多选附件（打包 zip 下载）的选择状态 —— 跨行共享，所以挂在列表页这一层
-  const attachmentSelection = useAttachmentSelection();
 
   // DataTable 用的勾选状态：列表勾选直接驱动批量导出
   const selection = {
@@ -165,30 +162,13 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     });
   };
 
-  // 抽屉附件点击查看：图片复用大图预览，其余（PDF / Word）交给系统默认程序打开
-  // （shell.openPath 走既有通道，主进程仍按 data 目录边界校验路径）
-  const handlePreviewAttachment = (attachment) => {
-    if (!attachment) return;
-    if (attachment.file_type === 'image') {
-      const index = Math.max(0, drawerImages.findIndex((a) => a.id === attachment.id));
-      handleImageClick(drawerImages, index);
-      return;
-    }
-    Promise.resolve(window.api.shell.openPath(attachment.file_path)).catch((e) => {
-      alert('打开附件失败: ' + (e.message || e));
+  // 弹窗里待上传图片的大图预览（点缩略图本体）
+  const handlePendingImageClick = (images, startIndex) => {
+    setImageViewer({
+      visible: true,
+      images: (images || []).map(f => ({ path: f.filePath, name: f.name })),
+      startIndex: startIndex || 0,
     });
-  };
-
-  // 多选附件打包成 zip 一次下载
-  const handleDownloadZip = async () => {
-    const entries = attachmentSelection.entries;
-    if (entries.length === 0) return;
-    try {
-      const out = await window.api.file.downloadZip({ entries, defaultName: '附件打包.zip' });
-      if (out) attachmentSelection.clear();
-    } catch (e) {
-      alert('批量下载失败: ' + (e.message || e));
-    }
   };
 
   const loadData = async () => {
@@ -372,7 +352,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     }
     // 保存成功后，把弹窗里待上传的图片 / 附件挂到这条记录上
     if (targetShipmentId) {
-      await uploadPendingFiles(targetShipmentId, pendingImages, pendingFiles);
+      await uploadPendingFiles(targetShipmentId, pendingImages);
     }
 
     // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
@@ -398,7 +378,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     setFormDeliveryDate('');
     setFormServiceEntryDate('');
     setPendingImages([]);
-    setPendingFiles([]);
   };
 
   const handleEdit = async (shipmentId) => {
@@ -483,24 +462,14 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   };
 
 
-  /** 附件类型（与 attachments.file_type 枚举一致：image / pdf / word） */
-  function guessFileType(name) {
-    const ext = (name || '').split('.').pop().toLowerCase();
-    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) return 'image';
-    if (ext === 'pdf') return 'pdf';
-    return 'word';
-  }
-
   /**
-   * 把弹窗里待上传的文件挂到刚保存的记录上。
+   * 把弹窗里待上传的图片挂到刚保存的记录上。
    * filePath 已经是 data/files 下的相对路径（file.importFiles 一次异步完成
    * 「授权 + 复制」），这里直接建附件记录，不再走 file.saveFile 二次复制。
+   * ⚠️ 只挂图片：附件（PDF / Word）上传入口已下线。
    */
-  const uploadPendingFiles = async (shipmentId, images, files) => {
-    const pending = [
-      ...images.map((f) => ({ ...f, fileType: 'image' })),
-      ...files.map((f) => ({ ...f, fileType: guessFileType(f.name) })),
-    ];
+  const uploadPendingFiles = async (shipmentId, images) => {
+    const pending = (images || []).map((f) => ({ ...f, fileType: 'image' }));
     for (const file of pending) {
       try {
         await window.api.attachment.create({
@@ -514,16 +483,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         alert('上传 ' + file.name + ' 失败: ' + (e.message || e));
       }
     }
-  };
-
-  // 抽屉里的附件变化（当前只读，保留回调以便后续扩展）
-  const handleAttachmentChanged = async (attachment) => {
-    if (!attachment) return;
-    const atts = await window.api.db.query(
-      "SELECT * FROM attachments WHERE source_type = 'shipment' AND source_id = ?",
-      [attachment.source_id]
-    );
-    setAttachments(prev => ({ ...prev, [attachment.source_id]: atts }));
   };
 
 
@@ -879,8 +838,9 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       width: 13,
       render: (s) => {
         const list = expressMap[s.id] || [];
+        // 只显示运单号本身（不再拼「X 个运单 ·」前缀）
         const text = list.length > 0
-          ? list.length + ' 个运单 · ' + list.map((e) => e.express_no).join(' / ')
+          ? list.map((e) => e.express_no).join(' / ')
           : '未回填快递单号';
         return <TruncatedText text={text} className={list.length ? '' : 'cell-muted'} />;
       },
@@ -953,7 +913,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         rowKey="id"
         selectable
         selection={selection}
-        onRowClick={(s) => { attachmentSelection.clear(); setDrawerId(s.id); }}
+        onRowClick={(s) => setDrawerId(s.id)}
         rowClassName={(s) => (s.id === flashShipmentId ? 'row-flash' : undefined)}
         testId="shipment-table"
       />
@@ -977,7 +937,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                 <tr><td>到货日期</td><td>{drawerShipment.delivery_date || '-'}</td></tr>
                 <tr><td>进场日期</td><td>{drawerShipment.service_entry_date || '-'}</td></tr>
                 <tr><td>备注</td><td>{drawerShipment.remark || '-'}</td></tr>
-                <tr><td>合计金额</td><td className="col-right num">{formatCurrency(drawerAmount)}</td></tr>
+                <tr><td>合计金额</td><td>{formatCurrency(drawerAmount)}</td></tr>
                 <tr>
                   <td>确认状态</td>
                   <td>{drawerShipment.customer_confirmed ? '已确认' : '待确认'}</td>
@@ -1045,27 +1005,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
             <RecordThumbnails images={drawerImages} onImageClick={handleImageClick} max={6} />
           </section>
 
-          <section className="record-drawer-section">
-            <div className="record-drawer-section-head">
-              <h4 className="record-drawer-section-title">附件</h4>
-              <Button
-                size="sm"
-                disabled={attachmentSelection.count === 0}
-                onClick={handleDownloadZip}
-              >
-                批量下载 ({attachmentSelection.count})
-              </Button>
-            </div>
-            <AttachmentCell
-              attachments={drawerAttachments}
-              sourceType="shipment"
-              onPreview={handlePreviewAttachment}
-              sourceId={drawerShipment.id}
-              readOnly
-              selection={attachmentSelection}
-              onChanged={handleAttachmentChanged}
-            />
-          </section>
         </RecordDrawer>
       )}
 
@@ -1185,85 +1124,46 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           )}
 
 
-          {/* 上传入口：新增/编辑弹窗是唯一的图片与附件上传入口（抽屉只读） */}
-          <div className="form-row">
-            <div className="form-group">
-              <label>现场图片</label>
-              <DropZone
-                testId="shipment-image-drop-zone"
-                label="拖拽图片到此处或点击上传"
-                accept={IMAGE_EXTS}
-                acceptLabel="图片文件"
-                invalidLabel="图片文件"
-                pickType="image"
-                onFiles={(files) => setPendingImages((prev) => [...prev, ...files])}
-                onError={(msg) => alert(msg)}
-              />
-              {pendingImages.length > 0 && (
-                <ul className="pending-upload-list">
-                  {pendingImages.map((f, i) => (
-                    <li key={f.filePath + i}>
-                      <span className="pending-upload-name">{f.name}</span>
-                      <button
-                        type="button"
-                        className="pending-upload-remove"
-                        aria-label={`移除图片 ${f.name}`}
-                        title={`移除 ${f.name}`}
-                        onClick={() => setPendingImages((prev) => prev.filter((_, idx) => idx !== i))}
-                      >
-                        <IconClose size={12} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div className="form-group">
-              <label>附件</label>
-              <DropZone
-                testId="shipment-file-drop-zone"
-                label="拖拽文件到此处或点击上传"
-                accept={DOCUMENT_EXTS}
-                acceptLabel="文档文件"
-                invalidLabel="文档文件"
-                pickType="document"
-                onFiles={(files) => setPendingFiles((prev) => [...prev, ...files])}
-                onError={(msg) => alert(msg)}
-              />
-              {pendingFiles.length > 0 && (
-                <ul className="pending-upload-list">
-                  {pendingFiles.map((f, i) => (
-                    <li key={f.filePath + i}>
-                      <span className="pending-upload-name">{f.name}</span>
-                      <button
-                        type="button"
-                        className="pending-upload-remove"
-                        aria-label={`移除附件 ${f.name}`}
-                        title={`移除 ${f.name}`}
-                        onClick={() => setPendingFiles((prev) => prev.filter((_, idx) => idx !== i))}
-                      >
-                        <IconClose size={12} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+          {/* 上传入口：新增/编辑弹窗是唯一的图片上传入口（抽屉只读）
+              ⚠️ 附件（PDF / Word）上传入口已下线 —— 发货 / 安装 / 外协只保留图片。 */}
+          <div className="form-group">
+            <label>现场图片</label>
+            <DropZone
+              testId="shipment-image-drop-zone"
+              label="拖拽图片到此处或点击上传"
+              accept={IMAGE_EXTS}
+              acceptLabel="图片文件"
+              invalidLabel="图片文件"
+              pickType="image"
+              onFiles={(files) => setPendingImages((prev) => [...prev, ...files])}
+              onError={(msg) => alert(msg)}
+            />
+            {/* 拖进来的图片直接以缩略图方块显示：右上角小叉一点即移除（无二次确认），
+                点缩略图本体放大预览 */}
+            <PendingImageGrid
+              images={pendingImages}
+              onRemove={(idx) => setPendingImages((prev) => prev.filter((_, i) => i !== idx))}
+              onPreview={handlePendingImageClick}
+            />
           </div>
 
-          {editingId && (attachmentsMap[editingId] || []).length > 0 && (
+              {/* 已有图片：只列图片。附件区已下线，但库里的历史附件数据仍保留不动。 */}
+          {editingId && (attachmentsMap[editingId] || []).some((att) => att.file_type === 'image') && (
             <div className="form-group">
-              <label>已有图片与附件</label>
-              <div className="pending-upload-list">
-                {(attachmentsMap[editingId] || []).map((att) => (
-                  <div key={att.id} className="pending-upload-item">
-                    <span>{att.original_name}</span>
-                    <Button size="sm" variant="danger" onClick={() => handleDeleteAttachment(att)}>
-                      移除
-                    </Button>
-                  </div>
-                ))}
-              </div>
+              <label>已有图片</label>
+              <PendingImageGrid
+                images={(attachmentsMap[editingId] || [])
+                  .filter((att) => att.file_type === 'image')
+                  .map((att) => ({ filePath: att.file_path, name: att.original_name }))}
+                onRemove={(idx) => {
+                  const images = (attachmentsMap[editingId] || []).filter((att) => att.file_type === 'image');
+                  handleDeleteAttachment(images[idx]);
+                }}
+                onPreview={(imgs, idx) => handleImageClick(
+                  imgs.map((f) => ({ file_path: f.filePath, original_name: f.name })),
+                  idx
+                )}
+              />
             </div>
           )}
 

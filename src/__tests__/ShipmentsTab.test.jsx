@@ -256,7 +256,7 @@ describe('ShipmentsTab - attachment link', () => {
     window.api.db.query.mockReset();
   });
 
-  test('附件改在只读抽屉里查看（可下载、无上传入口）', async () => {
+  test('抽屉里附件区已下线（发货模块只保留图片）', async () => {
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM shipments WHERE')) {
         return [{ id: 1, contract_id: 1, record_date: '2026-01-15', remark: '', customer_confirmed: 1 }];
@@ -275,10 +275,13 @@ describe('ShipmentsTab - attachment link', () => {
     fireEvent.click(screen.getByText('2026-01-15'));
     const drawer = await screen.findByText(/发货详情/);
     const panel = drawer.closest('.record-drawer-panel');
-    // 抽屉的附件区可看到并下载附件，但没有任何写操作入口
-    expect(within(panel).getByText('confirm.pdf')).toBeInTheDocument();
+    // ⚠️ 第 5 轮：发货模块的附件区整体下线 —— 抽屉里只有图片，没有附件列表
+    expect(within(panel).queryByText('confirm.pdf')).toBeNull();
+    expect(within(panel).queryByText('附件')).toBeNull();
     expect(within(panel).queryByLabelText('上传附件')).toBeNull();
     expect(within(panel).queryByRole('button', { name: '查看' })).toBeNull();
+    // 图片区仍在
+    expect(within(panel).getByText('图片')).toBeInTheDocument();
   });
 });
 

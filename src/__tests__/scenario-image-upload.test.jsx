@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 
@@ -69,7 +69,7 @@ describe('Scenario: 图片上传与删除', () => {
 
     // 上传入口已合并到拖拽区（单独的「+ 上传图片」按钮已移除），点击拖拽区等价
     fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
-    await waitFor(() => expect(screen.getByText('img1.png')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText('img1.png')).toBeInTheDocument());
     // 保存记录时把待上传文件挂成附件记录
     fireEvent.click(screen.getByRole('button', { name: /^(保存|更新)$/ }));
     await waitFor(() => {
@@ -93,7 +93,7 @@ describe('Scenario: 图片上传与删除', () => {
 
     await openEditModal();
     fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
-    await waitFor(() => expect(screen.getByText('img1.png')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText('img1.png')).toBeInTheDocument());
 
     // 待上传项自带一个叉叉按钮
     const removeBtn = screen.getByRole('button', { name: '移除图片 img1.png' });
@@ -101,7 +101,7 @@ describe('Scenario: 图片上传与删除', () => {
     fireEvent.click(removeBtn);
 
     // 从表单里移除即可，不去删主进程已复制进 data 目录的文件
-    await waitFor(() => expect(screen.queryByText('img1.png')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByAltText('img1.png')).not.toBeInTheDocument());
     expect(window.api.file.deleteFile).not.toHaveBeenCalled();
   });
 
@@ -158,7 +158,7 @@ describe('Scenario: 图片上传与删除', () => {
       );
     });
     // 成功导入的两个文件进待上传队列，保存后各有一次 INSERT（img1, img3）
-    await waitFor(() => expect(screen.getByText('img1.png')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText('img1.png')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /^(保存|更新)$/ }));
     await waitFor(() => {
       const insertCalls = window.api.db.run.mock.calls.filter(
@@ -195,10 +195,11 @@ describe('Scenario: 图片上传与删除', () => {
     window.confirm = jest.fn(() => true);
 
     await openEditModal();
-    // 已有图片与附件在编辑弹窗里，可以移除
-    await waitFor(() => expect(screen.getByText('img.png')).toBeInTheDocument());
+    // 已有图片在编辑弹窗里以缩略图方块显示，可以移除
+    const modal = screen.getByText(/编辑发货/).closest('.modal-content');
+    await waitFor(() => expect(within(modal).getByAltText('img.png')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: '移除' }));
+    fireEvent.click(within(modal).getByRole('button', { name: '移除图片 img.png' }));
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
         'DELETE FROM attachments WHERE id = ?',
