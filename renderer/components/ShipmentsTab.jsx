@@ -161,6 +161,20 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     });
   };
 
+  // 抽屉附件点击查看：图片复用大图预览，其余（PDF / Word）交给系统默认程序打开
+  // （shell.openPath 走既有通道，主进程仍按 data 目录边界校验路径）
+  const handlePreviewAttachment = (attachment) => {
+    if (!attachment) return;
+    if (attachment.file_type === 'image') {
+      const index = Math.max(0, drawerImages.findIndex((a) => a.id === attachment.id));
+      handleImageClick(drawerImages, index);
+      return;
+    }
+    Promise.resolve(window.api.shell.openPath(attachment.file_path)).catch((e) => {
+      alert('打开附件失败: ' + (e.message || e));
+    });
+  };
+
   // 多选附件打包成 zip 一次下载
   const handleDownloadZip = async () => {
     const entries = attachmentSelection.entries;
@@ -1021,6 +1035,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
             <AttachmentCell
               attachments={drawerAttachments}
               sourceType="shipment"
+              onPreview={handlePreviewAttachment}
               sourceId={drawerShipment.id}
               readOnly
               selection={attachmentSelection}

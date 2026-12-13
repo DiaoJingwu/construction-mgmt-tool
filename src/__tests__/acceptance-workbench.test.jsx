@@ -94,6 +94,22 @@ test('表头有全选复选框，工具栏不再显示「已选 N 条」提示',
   expect(screen.queryByText(/已选 \d+ 条/)).toBeNull();
 });
 
+test('抽屉里的附件可点击查看：图片进大图预览，非图片用系统默认程序打开', async () => {
+  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
+  await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
+  fireEvent.click(screen.getByTestId('acceptance-table').querySelectorAll('tbody tr')[0]);
+
+  const panel = (await screen.findByText(/验收单详情/)).closest('.record-drawer-panel');
+
+  // PDF（非图片）→ 交给系统默认程序打开（路径仍受 data 目录边界约束）
+  fireEvent.click(within(panel).getByRole('button', { name: '查看 到货确认单.pdf' }));
+  await waitFor(() => expect(window.api.shell.openPath).toHaveBeenCalledWith('files/a.pdf'));
+
+  // 图片 → 应用内大图预览（原生 dialog）
+  fireEvent.click(within(panel).getByRole('button', { name: '查看 扫描件.jpg' }));
+  await waitFor(() => expect(screen.getByLabelText('图片预览')).toBeInTheDocument());
+});
+
 test('新建弹窗默认上传日期为当天', async () => {
   render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
   await waitFor(() => expect(screen.getByRole('button', { name: /新建验收上传单/ })).toBeInTheDocument());

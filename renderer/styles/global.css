@@ -2336,6 +2336,35 @@ tbody tr:last-child td {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 可点击查看的附件名：手型光标 + 悬停变色 + 小眼睛图标 */
+.record-attachment-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 120px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.record-attachment-view:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.record-attachment-view:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 1px;
+}
+.record-attachment-view .icon {
+  color: var(--color-text-muted);
+}
+.record-attachment-view:hover .icon {
+  color: var(--color-primary);
+}
 .record-attachment-btn {
   display: inline-flex;
   align-items: center;
