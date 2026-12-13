@@ -144,7 +144,11 @@ window.api.acceptanceUpload.list({ contractId, sourceType })
 
 // 候选记录（未被其它上传单占用的）；编辑时传 uploadId，本单自己关联的记录也返回
 window.api.acceptanceUpload.candidates({ contractId, sourceType, uploadId })
-// → [{ id, record_date, label, item_count, status_label }]
+// → [{ id, record_date, label, remark, item_count, status_label,
+//      items: [{ name, quantity, unit_price }] }]
+//   · remark：该条记录的备注（「关联记录」列表的备注列）
+//   · items：该条记录的设备明细行 —— 渲染层用 renderer/utils/recordAmounts.js
+//     的 sumRecordValue(items) 算金额，口径与发货 / 安装记录列表的金额列一致
 
 // 建单：复制文件 → 建单 / 建关联 / 置状态 / 建附件（同一事务）
 window.api.acceptanceUpload.create({

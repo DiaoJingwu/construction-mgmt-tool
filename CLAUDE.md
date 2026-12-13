@@ -103,6 +103,12 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
   `'已完成'`、空串、NULL）一律视为进行中 → 存量数据零改动，**归档判定本身不需要迁移**。闸门在 **service 层**，不是只靠
   渲染层隐藏按钮；`update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。顶栏切换栏只列进行中项目，
   查看归档项目时用灰色「XXX（已归档）」`disabled` option 承接；项目管理页归档行置灰，只剩「恢复」。
+- **发货 / 安装 / 外协只保留图片**：这三个模块的「附件」区（新增/编辑弹窗的附件上传区 + 详情抽屉的附件区）
+  已整体下线，界面只保留图片（弹窗内图片以缩略图方块显示，右上角小叉一点即移除，点缩略图放大预览）。
+  ⚠️ **只改界面，不动数据库**：`attachments` 表里的历史附件数据保留不动（不删表、不写迁移）。
+  确认单文件统一在验收上传工作台管理（`?tab=shipment-accept` / `installation-accept` / `outsource-accept`），
+  编辑时是「复选框 + 标题行红色『批量删除』」，批量删除走既有通道（`file:deleteFile` 删物理文件 +
+  `attachment:remove` 删附件行），不做「只是前端消失」。
 - **级联删除（⚠️ 不靠外键）**：删合同 → **service 层显式 DELETE** 清单 / 发货 / 安装 / 外协 / 凭据 /
   验收上传单 / 附件（`services/contracts.js` 的 `purgeContractData`，按依赖顺序删）。
   **不要指望 `ON DELETE CASCADE`**：sql.js 的 `db.export()` 会把 `PRAGMA foreign_keys` 重置为 0，
