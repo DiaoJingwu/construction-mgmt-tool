@@ -76,18 +76,22 @@ test('抽屉里附件可单个下载、可勾选打包下载', async () => {
   expect(within(panel).getByText(/打包下载/)).toBeInTheDocument();
 });
 
-test('表头有全选复选框，工具栏显示已选条数', async () => {
+test('表头有全选复选框，工具栏不再显示「已选 N 条」提示', async () => {
   render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
   await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
   const table = screen.getByTestId('acceptance-table');
   const head = table.querySelector('thead input[type="checkbox"]');
   expect(head).toBeTruthy();
-  expect(screen.getByText('已选 0 条')).toBeInTheDocument();
+  // 复选框列与表头全选保留，右上角的条数提示下线
+  expect(screen.queryByText(/已选 \d+ 条/)).toBeNull();
 
-  // 勾选一行 → 已选条数跟着变
+  // 勾选一行 → 选择状态照常跟随（只是不再显示条数）
   const rowBox = table.querySelector('tbody input[type="checkbox"]');
   fireEvent.click(rowBox);
-  await waitFor(() => expect(screen.getByText('已选 1 条')).toBeInTheDocument());
+  await waitFor(() =>
+    expect(table.querySelector('tbody input[type="checkbox"]').checked).toBe(true)
+  );
+  expect(screen.queryByText(/已选 \d+ 条/)).toBeNull();
 });
 
 test('新建弹窗默认上传日期为当天', async () => {

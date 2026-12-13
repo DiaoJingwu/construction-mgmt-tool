@@ -203,11 +203,6 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
             </Button>
           )}
         </div>
-        <div className="toolbar-right">
-          <span className="cell-muted matrix-export-scope">
-            已选 {selectedIds.size} 条
-          </span>
-        </div>
       </div>
 
       {error && (
