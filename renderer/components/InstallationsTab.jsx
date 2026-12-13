@@ -935,12 +935,17 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           </section>
 
           <section className="record-drawer-section">
-            <h4 className="record-drawer-section-title">图片 ({drawerImages.length})</h4>
+            <h4 className="record-drawer-section-title">图片</h4>
             <RecordThumbnails images={drawerImages} onImageClick={handleImageClick} max={6} />
           </section>
 
           <section className="record-drawer-section">
-            <h4 className="record-drawer-section-title">附件 ({drawerAttachments.length})</h4>
+            <div className="record-drawer-section-head">
+              <h4 className="record-drawer-section-title">附件</h4>
+              <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
+                批量下载 ({attachmentSelection.count})
+              </Button>
+            </div>
             <AttachmentCell
               attachments={drawerAttachments}
               sourceType="installation"
@@ -950,9 +955,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
               selection={attachmentSelection}
               onChanged={handleAttachmentChanged}
             />
-            <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
-              批量下载 ({attachmentSelection.count})
-            </Button>
           </section>
         </RecordDrawer>
       )}

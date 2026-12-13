@@ -68,10 +68,13 @@ test('抽屉里附件：没有单个下载按钮；未勾选时「批量下载�
   fireEvent.click(screen.getByTestId('acceptance-table').querySelectorAll('tbody tr')[0]);
 
   const panel = (await screen.findByText(/验收单详情/)).closest('.record-drawer-panel');
+
   // 单个下载按钮下线：改成点文件名预览
   expect(within(panel).queryByLabelText('下载 到货确认单.pdf')).toBeNull();
   expect(within(panel).getByRole('button', { name: '查看 到货确认单.pdf' })).toBeTruthy();
   expect(within(panel).getByRole('button', { name: '查看 扫描件.jpg' })).toBeTruthy();
+
+  // 每条附件前面有复选框
   const boxes = panel.querySelectorAll('.record-attachment-chip input[type="checkbox"]');
   expect(boxes.length).toBe(2);
 
@@ -82,6 +85,46 @@ test('抽屉里附件：没有单个下载按钮；未勾选时「批量下载�
   fireEvent.click(boxes[0]);
   await waitFor(() => expect(within(panel).getByRole('button', { name: /批量下载/ })).not.toBeDisabled());
   expect(within(panel).getByText(/批量下载 \(1\)/)).toBeInTheDocument();
+
+  // 勾选复选框不触发预览
+  expect(window.api.shell.openPath).not.toHaveBeenCalled();
+});
+
+test('抽屉附件区（紧凑列表行）：标题不带计数、点行预览、勾选不触发预览、批量下载按勾选走', async () => {
+  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
+  await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
+  fireEvent.click(screen.getByTestId('acceptance-table').querySelectorAll('tbody tr')[0]);
+
+  const panel = (await screen.findByText(/验收单详情/)).closest('.record-drawer-panel');
+
+  // 标题只留文字，不带括号计数
+  expect(within(panel).getByText('附件')).toBeInTheDocument();
+  expect(within(panel).queryByText(/附件 \(/)).toBeNull();
+
+  // 未勾选时「批量下载」是禁用态
+  expect(within(panel).getByRole('button', { name: /批量下载/ })).toBeDisabled();
+
+  // 每条附件前面有复选框
+  const boxes = panel.querySelectorAll('.record-attachment-chip input[type="checkbox"]');
+  expect(boxes.length).toBe(2);
+
+  // 点复选框只切换勾选，不触发预览
+  fireEvent.click(boxes[0]);
+  expect(window.api.shell.openPath).not.toHaveBeenCalled();
+  await waitFor(() => expect(within(panel).getByRole('button', { name: /批量下载/ })).not.toBeDisabled());
+
+  // 点文件名（整行）打开预览
+  fireEvent.click(within(panel).getByRole('button', { name: '查看 到货确认单.pdf' }));
+  await waitFor(() => expect(window.api.shell.openPath).toHaveBeenCalledWith('files/a.pdf'));
+
+  // 勾选后「批量下载」把勾选的附件打成 zip 一次下载
+  fireEvent.click(within(panel).getByRole('button', { name: /批量下载/ }));
+  await waitFor(() => {
+    expect(window.api.file.downloadZip).toHaveBeenCalledWith({
+      entries: expect.arrayContaining([expect.objectContaining({ filePath: 'files/a.pdf' })]),
+      defaultName: '验收单附件.zip',
+    });
+  });
 });
 
 test('表头有全选复选框，工具栏不再显示「已选 N 条」提示', async () => {
@@ -170,5 +213,5 @@ test('抽屉展示单据全部内容（基本信息 + 关联记录条数 + 附�
   expect(within(panel).getByText('关联记录')).toBeInTheDocument();
   expect(within(panel).getByText('2 条')).toBeInTheDocument();
   // 附件段带数量
-  expect(within(panel).getByText('附件 (2)')).toBeInTheDocument();
+  expect(within(panel).getByText('附件')).toBeInTheDocument();
 });

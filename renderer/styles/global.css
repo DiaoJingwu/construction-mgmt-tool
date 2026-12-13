@@ -2316,61 +2316,65 @@ tbody tr:last-child td {
   font-size: var(--text-xs);
 }
 
-/* 行内附件条：上传 / 单个下载 / 勾选（多选打包 zip）*/
+/* 抽屉附件区：紧凑列表行（方案 A）
+   · 一行一条：复选框 + 文件名（省略号截断，悬停看全名）+ 类型小字
+   · 整行可点（打开预览）：hover 浅底高亮 + 手型光标
+   · 点复选框只切换勾选，不触发预览 */
 .record-attachments {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-1);
-  max-height: 46px;
-  overflow: hidden;
+  margin-bottom: var(--space-2);
 }
 .record-attachment-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+.record-attachment-chip:hover {
+  background: var(--color-surface-muted);
+}
+.record-attachment-check {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  max-width: 100%;
-  padding: 1px var(--space-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
-  font-size: var(--text-xs);
-  color: var(--color-text-secondary);
+  flex: 0 0 auto;
 }
+/* 文件名：左对齐 + 省略号截断（悬停浮层看全名） */
 .record-attachment-name {
-  max-width: 96px;
+  flex: 0 1 auto;
+  max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-/* 可点击查看的附件名：手型光标 + 悬停变色 + 小眼睛图标 */
-.record-attachment-view {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  max-width: 120px;
   padding: 0;
   border: none;
-  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font-size: inherit;
   text-align: left;
   cursor: pointer;
 }
-.record-attachment-view:hover {
+.record-attachment-name:hover {
   color: var(--color-primary);
   text-decoration: underline;
 }
-.record-attachment-view:focus-visible {
+.record-attachment-name:focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: 1px;
 }
-.record-attachment-view .icon {
+/* 类型小字：紧跟在文件名后面 */
+.record-attachment-meta {
+  flex: 0 0 auto;
+  font-size: var(--text-xs);
   color: var(--color-text-muted);
-}
-.record-attachment-view:hover .icon {
-  color: var(--color-primary);
 }
 .record-attachment-btn {
   display: inline-flex;
@@ -3065,6 +3069,16 @@ tbody tr:last-child td {
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text-secondary);
+}
+
+/* 抽屉分区标题行：标题 + 同一行的操作按钮（如「批量下载」） */
+.record-drawer-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.record-drawer-section-head .record-drawer-section-title {
+  margin: 0;
 }
 .pending-upload-list {
   list-style: none;

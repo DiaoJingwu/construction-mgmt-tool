@@ -1,21 +1,21 @@
 /**
- * RecordAttachments —— 表格行内的附件区（上传 / 单个下载 / 多选打包下载）
+ * RecordAttachments —— 表格行内的附件区（预览 / 勾选批量下载 / 上传）
  *
- * 一个附件一条 chip：勾选框（多选打包用）+ 文件名（省略号截断）+ 下载按钮。
- * 传入 onPreview 时，文件名变成可点击的「查看」入口：图片走大图预览，
- * 非图片（PDF / Word）走系统默认程序打开（shell.openPath，路径仍受 data 目录边界约束）。
- * 打包下载的入口在只读抽屉里（列表页的附件列已下线），选择状态由
- * useAttachmentSelection() 持有 —— 跨行多选时状态必须活在列表页这一层。
- *
- * 下载链路（主进程）：
- *   file:downloadAttachment —— 单个附件另存为
- *   file:downloadZip       —— 多选附件打包成 zip
+ * 一个附件一行（紧凑列表行，方案 A）：勾选框 + 可点击的文件名 + 类型小字。
+ * 传入 onPreview 时，点文件名：图片走大图预览，非图片（PDF / Word）走系统默认程序
+ * 打开（shell.openPath，路径仍受 data 目录边界约束）。**勾选框不触发预览**。
+ * ⚠️ 单个附件的下载按钮已下线 —— 下载统一走抽屉里的「批量下载」：
+ *   file:downloadZip —— 勾选的附件打包成 zip 一次下载
+ * 选择状态由 useAttachmentSelection() 持有 —— 跨行多选时状态必须活在列表页这一层。
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { IconEye, IconPaperclip, IconUpload } from './Icons';
+import { IconUpload } from './Icons';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
+
+/** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
+const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word' };
 
 /** 按扩展名猜附件类型（与 attachments.file_type 枚举一致）。 */
 function guessFileType(name) {
@@ -126,30 +126,40 @@ export default function AttachmentCell({
       {attachments.map((attachment) => {
         const key = `${sourceType}:${attachment.id}`;
         return (
-          <span key={attachment.id} className="record-attachment-chip">
-            <Checkbox
-              checked={isChecked(attachment)}
-              onChange={() => selection?.toggle?.(key, attachment)}
-              label={`选择附件 ${attachment.original_name || ''}`}
-            />
-            <span className="icon icon-sm"><IconPaperclip /></span>
+          <div
+            key={attachment.id}
+            className="record-attachment-chip"
+            onClick={(e) => {
+              // 点复选框只切换勾选，不触发预览；点整行 / 文件名才打开预览
+              if (!onPreview) return;
+              if (e.target.closest('.record-attachment-check')) return;
+              onPreview(attachment);
+            }}
+          >
+            <span className="record-attachment-check" onClick={(e) => e.stopPropagation()}>
+              <Checkbox
+                checked={isChecked(attachment)}
+                onChange={() => selection?.toggle?.(key, attachment)}
+                label={`选择附件 ${attachment.original_name || ''}`}
+              />
+            </span>
             {onPreview ? (
               <button
                 type="button"
-                className="record-attachment-view"
+                className="record-attachment-name"
                 aria-label={`查看 ${attachment.original_name || '附件'}`}
-                title="点击查看"
+                title={attachment.original_name}
                 onClick={(e) => { e.stopPropagation(); onPreview(attachment); }}
               >
-                <span className="icon icon-sm"><IconEye /></span>
-                <span className="record-attachment-name">{attachment.original_name}</span>
+                {attachment.original_name}
               </button>
             ) : (
               <span className="record-attachment-name" title={attachment.original_name}>
                 {attachment.original_name}
               </span>
             )}
-          </span>
+            <span className="record-attachment-meta">{TYPE_LABEL[attachment.file_type] || '文件'}</span>
+          </div>
         );
       })}
       {!readOnly && (
