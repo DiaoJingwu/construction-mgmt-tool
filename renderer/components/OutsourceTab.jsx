@@ -467,36 +467,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     }
   };
 
-  // Excel export from detail modal
-  const handleExportItems = async (orderId) => {
-    try {
-      const items = orderItems[orderId] || [];
-      const order = orders.find(o => o.id === orderId);
-      if (!order) return;
-
-      const rows = [
-        ['类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '备注'],
-        ...items.map((it) => [
-          it.category,
-          it.name,
-          it.quantity, it.unit_price, it.total_price,
-          it.spec || '', it.unit || '',
-          it.remark || '',
-        ]),
-      ];
-      const savedPath = await window.api.excel.generateWorkbook({
-        sheets: [{ name: '外协明细', rows, widths: [
-          { wch: 12 }, { wch: 18 }, { wch: 10 }, { wch: 10 },
-          { wch: 12 }, { wch: 14 }, { wch: 6 }, { wch: 20 }
-        ] }],
-        defaultName: `${order.outsourcer}_${order.order_date}_外协明细.xlsx`,
-      });
-      if (savedPath) alert('已导出: ' + savedPath);
-    } catch (e) {
-      alert('导出失败: ' + (e.message || e));
-    }
-  };
-
   // Batch export handler
   const handleBatchExport = async () => {
     const orderIds = Array.from(selectedIds);
@@ -778,7 +748,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                 ))}
               </tbody>
             </table>
-            <Button size="sm" onClick={() => handleExportItems(drawerOrder.id)}>导出Excel</Button>
           </section>
 
           {linkedInstallDetail && (

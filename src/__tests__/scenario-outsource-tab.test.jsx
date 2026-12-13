@@ -232,12 +232,15 @@ describe('Scenario: 外协记录tab页', () => {
     expect(within(drawer).getByText('备注1')).toBeInTheDocument();
   });
 
-  it('详情模态框有导出Excel按钮', async () => {
+  it('详情抽屉里没有导出Excel按钮（导出只在列表里勾选后进行）', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    expect(screen.getByText('导出Excel')).toBeInTheDocument();
+    const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
+    expect(within(drawer).queryByText('导出Excel')).toBeNull();
+    // 列表工具栏的「导出外协明细表」仍在
+    expect(screen.getByText('导出外协明细表')).toBeInTheDocument();
   });
 
   it('详情抽屉底部「关闭」按钮关闭抽屉', async () => {
@@ -473,18 +476,19 @@ describe('Scenario: 外协记录tab页', () => {
 
   // === Excel Export Tests ===
 
-  it('导出Excel调用generateWorkbook', async () => {
+  it('导出走列表勾选（generateOutsourceDetail），抽屉里不再有导出入口', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
-    fireEvent.click(screen.getByText('施工单位A'));
-    await waitFor(() => screen.getByText(/外协详情/));
 
-    fireEvent.click(screen.getByText('导出Excel'));
+    // 勾选一行 → 列表工具栏的「导出外协明细表」可点
+    const table = screen.getByTestId('outsource-table');
+    const box = table.querySelector('tbody input[type="checkbox"]');
+    fireEvent.click(box);
+    const exportBtn = screen.getByRole('button', { name: '导出外协明细表' });
+    await waitFor(() => expect(exportBtn).not.toBeDisabled());
+    fireEvent.click(exportBtn);
     await waitFor(() => {
-      expect(window.api.excel.generateWorkbook).toHaveBeenCalled();
-      const callArg = window.api.excel.generateWorkbook.mock.calls[0][0];
-      expect(callArg.sheets[0].rows[0]).toEqual(['类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '备注']);
-      expect(callArg.defaultName).toContain('施工单位A');
+      expect(window.api.excel.generateOutsourceDetail).toHaveBeenCalled();
     });
   });
 });
