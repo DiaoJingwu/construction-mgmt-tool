@@ -5,13 +5,13 @@
  * 读数据用 database.query（主进程内部，读通道不受渲染层白名单限制）。
  */
 
-const { ipcMain, dialog, shell, app } = require('electron');
+const { ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
-const path = require('path');
 const { query } = require('../database');
 const { buildImageAppendix } = require('../word-export-utils');
 const { authorizePath } = require('./files');
 const { requireInt, requireIntArray, sanitizeFileName } = require('./validate');
+const { requireTemplatePath } = require('../templatePath');
 
 function getItemDisplayName(item) {
   if (item.is_supplement === 1) return '外:' + item.name;
@@ -28,11 +28,11 @@ function escapeXml(str) {
     .replace(/'/g, '&apos;');
 }
 
+// 模板定位统一走 templatePath.js（按候选路径试存在性，不靠数目录层级）。
+// 详见该文件头注释：R1 重构把本文件从 src/main/ 移到 src/main/ipc/ 后，
+// 旧的三级 '..' 在「跑已构建 bundle」时会错位一级 → 导出报「模板文件缺失」。
 function getTemplatePath(filename) {
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'templates', filename);
-  }
-  return path.join(__dirname, '..', '..', '..', 'src', 'templates', filename);
+  return requireTemplatePath(filename);
 }
 
 const markerOrder = (v) => (v === 1 ? 2 : v === 2 ? 1 : 0);
