@@ -814,8 +814,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</Button>}
-          </div>
-          <div className="toolbar-right">
             <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
             {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
           </div>
@@ -907,13 +905,11 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</Button>}
-        </div>
-        <div className="toolbar-right">
-          <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
-          {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
           <Button onClick={handleExportConfirmation} disabled={selectedIds.size === 0}>
             📋 导出到货确认单
           </Button>
+          <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
+          {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
         </div>
       </div>
 

@@ -680,12 +680,10 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</Button>}
-        </div>
-        <div className="toolbar-right">
-          <Button onClick={handleBatchExport} disabled={selectedIds.size === 0} style={{ marginRight: 8 }}>
+          <Button onClick={handleBatchExport} disabled={selectedIds.size === 0}>
             导出外协明细表
           </Button>
-          <span style={{ fontSize: 13, color: 'var(--color-text-muted)', marginRight: 8 }}>
+          <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
             外协总成本: <strong style={{ color: '#e65100' }}>{formatCurrency(orders.reduce((s, o) => s + o.total_amount, 0))}</strong>
           </span>
 </div>

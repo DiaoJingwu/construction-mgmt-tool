@@ -754,8 +754,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</Button>}
-          </div>
-          <div className="toolbar-right">
             <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
             {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
           </div>
@@ -828,13 +826,11 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</Button>}
-        </div>
-        <div className="toolbar-right">
-          <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
-          {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
           <Button onClick={handleExportAcceptance} disabled={selectedIds.size === 0}>
             📋 导出项目验收单
           </Button>
+          <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
+          {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
         </div>
       </div>
 
