@@ -167,7 +167,7 @@ describe('OutsourceTab — 上传入口', () => {
     });
   });
 
-  test('图片与附件的上传入口在新增/编辑弹窗里，列表与抽屉内都没有上传区', async () => {
+  test('上传入口只在新增/编辑弹窗里，且只保留图片（附件入口已下线）', async () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
     const table = await screen.findByTestId('outsource-table');
 
@@ -176,7 +176,9 @@ describe('OutsourceTab — 上传入口', () => {
 
     fireEvent.click(screen.getByText(/记录外协/));
     await screen.findByText(/外协录入/);
+    // 图片上传保留
     expect(screen.getByTestId('outsource-image-drop-zone')).toBeInTheDocument();
-    expect(screen.getByTestId('outsource-file-drop-zone')).toBeInTheDocument();
+    // 附件（PDF / Word）上传区下线
+    expect(screen.queryByTestId('outsource-file-drop-zone')).toBeNull();
   });
 });

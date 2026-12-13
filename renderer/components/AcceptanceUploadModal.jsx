@@ -7,19 +7,25 @@ import Checkbox from './ui/Checkbox';
 import DropZone, { DOCUMENT_EXTS } from './DropZone';
 import { IconClose } from './Icons';
 
+/** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
+const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word' };
+
 /**
  * AcceptanceUploadModal — 新建 / 编辑验收上传单
  *
  * 新建与编辑共用一个弹窗：
  *   上传日期（新建默认当天）+ 备注 + 关联记录（引用弹窗选）+ 文件（拖拽移入）
  *
- * 编辑态：已有附件用「保留」勾选框控制，新文件走拖拽区追加。
- *
  * ⚠️ 拖拽 / 点击选中的文件在**主进程一次异步完成**「授权 + 复制进 data/files」，
  *    弹窗里拿到的已经是 data/files 下的相对路径（filePath），保存时直接引用，
  *    不再二次复制 —— 旧的同步授权通道（sendSync）会卡死渲染进程。
+ *
+ * 「上传确认单文件」区（实机反馈第 5 轮）：
+ *   · 每个文件一行、左边一个复选框；
+ *   · 标题行右侧一个红色「批量删除」按钮：没勾选时置灰禁用，勾选后可点；
+ *   · 批量删除**真删**（附件行 + data/files 里的物理文件），不是「前端消失」；
+ *   · 删除后标题行的计数同步更新；「已有附件」四个字已下线。
  */
-
 export default function AcceptanceUploadModal({
   mode,
   initial,
@@ -27,6 +33,7 @@ export default function AcceptanceUploadModal({
   sourceType,
   onClose,
   onSaved,
+  onAttachmentsChanged,
   readOnly = false,
 }) {
   const isEdit = mode === 'edit';
@@ -37,10 +44,14 @@ export default function AcceptanceUploadModal({
   });
   const [remark, setRemark] = useState(() => (isEdit && initial ? (initial.remark || '') : ''));
   const [recordIds, setRecordIds] = useState(() => (isEdit && initial ? (initial.record_ids || []) : []));
-  const [newFiles, setNewFiles] = useState([]);
-  const [keepIds, setKeepIds] = useState(
-    () => new Set((isEdit && initial && initial.attachments ? initial.attachments.map(a => a.id) : []))
+  // 已入库的确认单文件（编辑态才有）
+  const [existingFiles, setExistingFiles] = useState(
+    () => (isEdit && initial && initial.attachments ? initial.attachments : [])
   );
+  // 本次新拖入、尚未保存的文件
+  const [newFiles, setNewFiles] = useState([]);
+  // 勾选待删除的文件：已入库的用 'a<附件id>'，新拖入的用 'n<序号>'
+  const [selectedKeys, setSelectedKeys] = useState(() => new Set());
   const [candidates, setCandidates] = useState([]);
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -69,10 +80,62 @@ export default function AcceptanceUploadModal({
     ]);
   };
 
-  const existingAttachments = (isEdit && initial && initial.attachments) ? initial.attachments : [];
-  const keptCount = existingAttachments.filter(a => keepIds.has(a.id)).length;
-  const totalFiles = keptCount + newFiles.length;
+  const totalFiles = existingFiles.length + newFiles.length;
   const canSave = recordIds.length > 0 && totalFiles > 0;
+
+  /** 勾选 / 取消勾选一个待删除文件。 */
+  const toggleSelected = (key) => {
+    setSelectedKeys(prev => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  /**
+   * 批量删除勾选的文件：
+   *   · 已入库的确认单文件 → 附件行 + 物理文件一起删（走既有附件删除通道）；
+   *   · 新拖入还没保存的 → 物理文件已被复制进 data/files，一并删掉不留孤儿。
+   * 没勾选任何文件时**不执行任何删除**。
+   */
+  const handleBatchDelete = async () => {
+    if (selectedKeys.size === 0) return;
+    const keys = [...selectedKeys];
+    setSelectedKeys(new Set());
+
+    const dropExisting = existingFiles.filter(a => keys.includes('a' + a.id));
+    const dropNewIndexes = keys
+      .filter(k => k.startsWith('n'))
+      .map(k => Number(k.slice(1)))
+      .filter(i => Number.isInteger(i) && i >= 0 && i < newFiles.length);
+    const dropNew = dropNewIndexes.map(i => newFiles[i]).filter(Boolean);
+
+    for (const att of dropExisting) {
+      try {
+        await window.api.file.deleteFile(att.file_path);
+      } catch {
+        // 物理文件可能已不在（不影响删除附件行）
+      }
+      try {
+        await window.api.attachment.remove({ id: att.id });
+      } catch (e) {
+        setError('删除失败: ' + (e.message || e));
+      }
+    }
+
+    for (const f of dropNew) {
+      try {
+        await window.api.file.deleteFile(f.filePath);
+      } catch {
+        // 忽略：文件已不在
+      }
+    }
+
+    setExistingFiles(prev => prev.filter(a => !dropExisting.some(d => d.id === a.id)));
+    setNewFiles(prev => prev.filter((_, idx) => !dropNewIndexes.includes(idx)));
+    onAttachmentsChanged?.();
+  };
 
   const handleSave = async () => {
     if (!canSave || saving) return;
@@ -85,7 +148,7 @@ export default function AcceptanceUploadModal({
           uploadDate,
           remark,
           recordIds,
-          keepAttachmentIds: existingAttachments.filter(a => keepIds.has(a.id)).map(a => a.id),
+          keepAttachmentIds: existingFiles.map(a => a.id),
           addFiles: newFiles.map(f => ({ filePath: f.filePath })),
         });
       } else {
@@ -170,48 +233,42 @@ export default function AcceptanceUploadModal({
           <hr className="modal-divider" />
 
           <section className="modal-section">
-            <h4 className="modal-section-title">上传确认单文件</h4>
+            {/* 标题行：左边标题 + 文件数，右边红色「批量删除」按钮 */}
+            <div className="modal-section-title">
+              <h4>上传确认单文件</h4>
+              <div className="picker-subhead-actions">
+                <span className="cell-muted">{totalFiles} 个文件</span>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={selectedKeys.size === 0}
+                  onClick={handleBatchDelete}
+                >
+                  批量删除
+                </Button>
+              </div>
+            </div>
 
-            {existingAttachments.length > 0 && (
-              <div style={{ marginBottom: 'var(--space-2)' }}>
-                <div className="record-card-meta" style={{ marginBottom: 'var(--space-1)' }}>已有附件</div>
-                {existingAttachments.map(a => (
-                  <div key={a.id} className="file-chip" style={{ marginBottom: 4 }}>
+            {totalFiles > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
+                {existingFiles.map(a => (
+                  <div key={a.id} className="file-chip">
                     <Checkbox
-                      checked={keepIds.has(a.id)}
-                      onChange={e => {
-                        const next = new Set(keepIds);
-                        if (e.target.checked) next.add(a.id);
-                        else next.delete(a.id);
-                        setKeepIds(next);
-                      }}
-                      label={`保留 ${a.original_name}`}
-                      className="file-chip-check"
+                      checked={selectedKeys.has('a' + a.id)}
+                      onChange={() => toggleSelected('a' + a.id)}
+                      label={`选择删除 ${a.original_name}`}
                     />
-                    <span>{a.original_name}</span>
-                    <span className="cell-muted">（取消勾选即删除）</span>
+                    <span className="pending-upload-name">{a.original_name}</span>
+                    <span className="cell-muted">{TYPE_LABEL[a.file_type] || '文件'}</span>
                   </div>
                 ))}
-              </div>
-            )}
-
-            {!readOnly && (
-              <DropZone
-                testId="acc-drop-zone"
-                label="拖拽文件到此处，或点击选择"
-                accept={DOCUMENT_EXTS}
-                acceptLabel="PDF / Word / 图片"
-                invalidLabel="文件"
-                pickType="document"
-                onFiles={addImported}
-                onError={setError}
-              />
-            )}
-
-            {newFiles.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', marginTop: 'var(--space-2)' }}>
                 {newFiles.map((f, i) => (
                   <div key={`${f.filePath}-${i}`} className="file-chip">
+                    <Checkbox
+                      checked={selectedKeys.has('n' + i)}
+                      onChange={() => toggleSelected('n' + i)}
+                      label={`选择删除 ${f.name}`}
+                    />
                     <span className="pending-upload-name">{f.name}</span>
                     <button
                       type="button"
@@ -224,6 +281,21 @@ export default function AcceptanceUploadModal({
                     </button>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {!readOnly && (
+              <div style={{ marginTop: totalFiles > 0 ? 'var(--space-2)' : 0 }}>
+                <DropZone
+                  testId="acc-drop-zone"
+                  label="拖拽文件到此处，或点击选择"
+                  accept={DOCUMENT_EXTS}
+                  acceptLabel="PDF / Word / 图片"
+                  invalidLabel="文件"
+                  pickType="document"
+                  onFiles={addImported}
+                  onError={setError}
+                />
               </div>
             )}
           </section>

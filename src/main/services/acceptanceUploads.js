@@ -57,15 +57,35 @@ const SUMMARY_SQL = {
 
 /** 候选记录 SQL：只列该合同该类型的记录（占用情况由 service 过滤）。 */
 const CANDIDATE_SQL = {
-  shipment: `SELECT s.id, s.record_date, s.remark AS doc_no, s.customer_confirmed,
+  shipment: `SELECT s.id, s.record_date, s.remark AS doc_no, s.remark AS remark, s.customer_confirmed,
        (SELECT COUNT(*) FROM shipment_items si WHERE si.shipment_id = s.id) AS item_count
      FROM shipments s WHERE s.contract_id = ? ORDER BY s.record_date DESC, s.id DESC`,
-  installation: `SELECT i.id, i.record_date, i.remark AS doc_no, i.customer_confirmed,
+  installation: `SELECT i.id, i.record_date, i.remark AS doc_no, i.remark AS remark, i.customer_confirmed,
        (SELECT COUNT(*) FROM installation_items ii WHERE ii.installation_id = i.id) AS item_count
      FROM installations i WHERE i.contract_id = ? ORDER BY i.record_date DESC, i.id DESC`,
-  outsource: `SELECT o.id, o.order_date AS record_date, o.outsourcer AS doc_no, o.is_settled AS customer_confirmed,
+  outsource: `SELECT o.id, o.order_date AS record_date, o.outsourcer AS doc_no, o.remark AS remark,
+       o.is_settled AS customer_confirmed,
        (SELECT COUNT(*) FROM outsource_items oi WHERE oi.order_id = o.id) AS item_count
      FROM outsource_orders o WHERE o.contract_id = ? ORDER BY o.order_date DESC, o.id DESC`,
+};
+
+/**
+ * 候选记录的设备明细 SQL。
+ *
+ * 渲染层「关联记录」列表要显示设备明细与金额：
+ *   · 设备明细列直接渲染这里的行（名称 + 本次数量）；
+ *   · 金额列用 renderer/utils/recordAmounts.js 的 sumRecordValue(items)
+ *     —— 与发货 / 安装记录列表的金额列同一个取值口径（数量 × 合同项单价）。
+ */
+const CANDIDATE_DETAIL_SQL = {
+  shipment: `SELECT ci.name AS name, si.quantity AS quantity, ci.unit_price AS unit_price
+     FROM shipment_items si JOIN contract_items ci ON ci.id = si.item_id
+     WHERE si.shipment_id = ? ORDER BY si.id`,
+  installation: `SELECT ci.name AS name, ii.quantity AS quantity, ci.unit_price AS unit_price
+     FROM installation_items ii JOIN contract_items ci ON ci.id = ii.item_id
+     WHERE ii.installation_id = ? ORDER BY ii.id`,
+  outsource: `SELECT oi.name AS name, oi.quantity AS quantity, oi.unit_price AS unit_price
+     FROM outsource_items oi WHERE oi.order_id = ? ORDER BY oi.id`,
 };
 
 function placeholders(n) {
@@ -159,7 +179,10 @@ async function candidates(contractId, sourceType, uploadId) {
       id: r.id,
       record_date: r.record_date,
       label: r.doc_no || '',
+      remark: r.remark || '',
       item_count: r.item_count,
+      // 设备明细行：渲染层用它显示设备明细列，并按数量 × 单价算金额
+      items: query(CANDIDATE_DETAIL_SQL[sourceType], [r.id]),
       status_label: r.customer_confirmed ? '已确认' : '待确认',
     }));
 }

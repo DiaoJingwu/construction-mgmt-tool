@@ -94,9 +94,9 @@ test('发货记录列表：设备明细后紧跟「发货金额」列，取值 =
   // 有货物：5 × 325 = 1,625
   const row1 = cellsOfRow(table, 0);
   expect(row1[headers.indexOf('发货金额')].textContent).toBe('1,625');
-  // 设备明细：主文本是本次数量，对侧累计（已装）是小字
+  // 设备明细：主文本是本次数量；⚠️ 对侧累计小字（「已装 2」）已下线
   expect(row1[headers.indexOf('设备明细')].textContent).toContain('枪机 ×5');
-  expect(row1[headers.indexOf('设备明细')].textContent).toContain('已装 2');
+  expect(row1[headers.indexOf('设备明细')].textContent).not.toContain('已装');
 
   // 无货物 / 数量为 0：金额都是 0
   expect(cellsOfRow(table, 1)[headers.indexOf('发货金额')].textContent).toBe('0');
@@ -115,9 +115,9 @@ test('安装记录列表：设备明细后紧跟「安装金额」列，取值 =
   // 有货物：2 × 325 = 650
   const row1 = cellsOfRow(table, 0);
   expect(row1[headers.indexOf('安装金额')].textContent).toBe('650');
-  // 设备明细：主文本是本次数量，对侧累计（已发）是小字
+  // 设备明细：主文本是本次数量；⚠️ 对侧累计小字（「已发 5」）已下线
   expect(row1[headers.indexOf('设备明细')].textContent).toContain('枪机 ×2');
-  expect(row1[headers.indexOf('设备明细')].textContent).toContain('已发 5');
+  expect(row1[headers.indexOf('设备明细')].textContent).not.toContain('已发');
 
   expect(cellsOfRow(table, 1)[headers.indexOf('安装金额')].textContent).toBe('0');
   expect(cellsOfRow(table, 2)[headers.indexOf('安装金额')].textContent).toBe('0');

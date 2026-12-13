@@ -3139,3 +3139,91 @@ tbody tr:last-child td {
   outline: 2px solid var(--color-ring);
   outline-offset: 1px;
 }
+
+/* ---------------------------------------------------------------------------
+   通用表格 · 操作列（窄窗口下按钮换行，不被裁掉）
+
+   实机反馈：窗口缩窄时发货记录的操作列显示不全，「回填快递单」「请购单」
+   点不到。统一方案（全站一套，不各页面各写）——操作列**不裁剪**，
+   里面的按钮允许换行；列本身在 DataTable.jsx 里统一加 .col-ops 类。
+   --------------------------------------------------------------------------- */
+.datatable th.col-ops,
+.datatable td.col-ops {
+  overflow: visible;
+}
+.datatable td.col-ops .row-actions {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+/* ---------------------------------------------------------------------------
+   弹窗内的图片缩略图网格
+
+   发货 / 安装 / 外协的新增与编辑弹窗：拖进来的图片直接以方块缩略图显示，
+   右上角小叉一点即移除，点缩略图本体放大预览。
+   网格用 auto-fill 自适应列数，窄容器里换行而不是出横向滚动条。
+   --------------------------------------------------------------------------- */
+.pending-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.pending-image-cell {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+.pending-image-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+}
+.pending-image-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pending-image-failed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--text-xs);
+  color: var(--color-text-disabled);
+}
+.pending-image-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-overlay-badge);
+  color: var(--color-on-primary);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+.pending-image-remove:hover {
+  background: var(--color-danger);
+}
+.pending-image-remove:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 1px;
+}
+

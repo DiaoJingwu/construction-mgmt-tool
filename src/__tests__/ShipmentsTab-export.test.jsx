@@ -117,7 +117,7 @@ describe('ShipmentsTab — 勾选导出到货确认单', () => {
     expect(within(table).queryByText('查看')).toBeNull();
   });
 
-  test('图片与附件的上传入口在新增/编辑弹窗里，列表与抽屉内都没有上传区', async () => {
+  test('图片上传入口在新增/编辑弹窗里（附件入口已下线），列表与抽屉内都没有上传区', async () => {
     renderTab();
     const table = await screen.findByTestId('shipment-table');
 
@@ -125,11 +125,11 @@ describe('ShipmentsTab — 勾选导出到货确认单', () => {
     expect(within(table).queryByTestId('shipment-image-drop-zone')).toBeNull();
     expect(within(table).queryByTestId('shipment-file-drop-zone')).toBeNull();
 
-    // 打开新增弹窗 → 上传区在弹窗内
+    // 打开新增弹窗 → 图片上传区在弹窗内；附件上传区第 5 轮下线
     fireEvent.click(screen.getByText(/记录发货/));
     await screen.findByText(/发货录入/);
     expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument();
-    expect(screen.getByTestId('shipment-file-drop-zone')).toBeInTheDocument();
+    expect(screen.queryByTestId('shipment-file-drop-zone')).toBeNull();
   });
 
   test('请购单按钮仍在操作列，点击调用 excel.generateRequisition', async () => {

@@ -11,7 +11,7 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import AcceptanceUploadModal from '../../renderer/components/AcceptanceUploadModal';
@@ -93,7 +93,7 @@ describe('D · 图片拖拽上传', () => {
     fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.png', type: 'image/png', path: 'C:/p/a.png' }] },
     });
-    await waitFor(() => expect(screen.getByText('a.png')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText('a.png')).toBeInTheDocument());
     await saveRecord();
     await waitFor(() => {
       expect(window.api.attachment.create).toHaveBeenCalledWith(
@@ -134,7 +134,7 @@ describe('D · 图片拖拽上传', () => {
       expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/上传 2\.png 失败/));
     });
     // 成功导入的 2 个文件进待上传队列，保存后各建一条附件记录
-    await waitFor(() => expect(screen.getByText('1.png')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText('1.png')).toBeInTheDocument());
     await saveRecord();
     await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalledTimes(2));
   });
@@ -164,7 +164,7 @@ describe('E · 图片点击上传', () => {
     await openEditModal();
     window.api.file.selectFiles.mockResolvedValue(['C:/p/a.png']);
     fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
-    await waitFor(() => expect(screen.getByText('a.png')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByAltText('a.png')).toBeInTheDocument());
     await saveRecord();
     await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalled());
   });
@@ -182,9 +182,9 @@ describe('E · 图片点击上传', () => {
     await openEditModal();
     window.api.file.selectFiles.mockResolvedValue(['C:/p/a.png']);
     fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
-    await waitFor(() => expect(screen.getAllByText('a.png').length).toBe(1));
+    await waitFor(() => expect(screen.getAllByAltText('a.png').length).toBe(1));
     fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
-    await waitFor(() => expect(screen.getAllByText('a.png').length).toBe(2));
+    await waitFor(() => expect(screen.getAllByAltText('a.png').length).toBe(2));
     await saveRecord();
     await waitFor(() => expect(window.api.attachment.create).toHaveBeenCalledTimes(2));
   });
@@ -208,15 +208,19 @@ describe('E · 图片点击上传', () => {
       if (sql.includes('SELECT contact_phone')) return [{ contact_phone: '13812345678' }];
       return [];
     });
-    window.confirm = jest.fn(() => true);
+    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
     await openEditModal();
-    // 已有图片与附件在编辑弹窗里，可以移除
-    await waitFor(() => expect(screen.getByText('img.png')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '移除' }));
+    // 已有图片在编辑弹窗里以缩略图方块显示，可以移除
+    const modal = screen.getByText(/编辑发货/).closest('.modal-content');
+    await waitFor(() => expect(within(modal).getByAltText('img.png')).toBeInTheDocument());
+    fireEvent.click(within(modal).getByRole('button', { name: '移除图片 img.png' }));
     await waitFor(() => {
       expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/img.png');
       expect(window.api.attachment.remove).toHaveBeenCalledWith({ id: 50 });
     });
+    // ⚠️ 图片右上角叉叉：一点即移除，**不弹二次确认**（物理文件与附件行仍真删）
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
   });
 });
 
@@ -375,7 +379,9 @@ describe('G · 验收记录上传', () => {
     fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
     await waitFor(() => expect(screen.getByText('选择要关联的记录')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
-    fireEvent.click(screen.getByRole('button', { name: /已选 1 条/ }));
+    // 关联记录弹窗的「确定」按钮不再带「（已选 N 条）」后缀
+    const picker = screen.getByText('选择要关联的记录').closest('.modal-content');
+    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
     // 加文件
     fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
@@ -397,7 +403,9 @@ describe('G · 验收记录上传', () => {
     fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
     await waitFor(() => expect(screen.getByText('选择要关联的记录')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
-    fireEvent.click(screen.getByRole('button', { name: /已选 1 条/ }));
+    // 关联记录弹窗的「确定」按钮不再带「（已选 N 条）」后缀
+    const picker = screen.getByText('选择要关联的记录').closest('.modal-content');
+    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
     fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
     });
@@ -414,7 +422,9 @@ describe('G · 验收记录上传', () => {
     fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
     await waitFor(() => expect(screen.getByText('选择要关联的记录')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
-    fireEvent.click(screen.getByRole('button', { name: /已选 1 条/ }));
+    // 关联记录弹窗的「确定」按钮不再带「（已选 N 条）」后缀
+    const picker = screen.getByText('选择要关联的记录').closest('.modal-content');
+    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
     fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
     });

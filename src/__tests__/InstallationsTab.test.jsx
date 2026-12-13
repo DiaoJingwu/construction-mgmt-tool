@@ -99,7 +99,7 @@ describe('InstallationsTab — 上传入口', () => {
     });
   });
 
-  test('图片与附件的上传入口在新增/编辑弹窗里，列表与抽屉内都没有上传区', async () => {
+  test('上传入口只在新增/编辑弹窗里，且只保留图片（附件入口已下线）', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     const table = await screen.findByTestId('installation-table');
 
@@ -108,8 +108,10 @@ describe('InstallationsTab — 上传入口', () => {
 
     fireEvent.click(screen.getByText(/记录安装/));
     await screen.findByText(/安装录入/);
+    // 图片上传保留
     expect(screen.getByTestId('installation-image-drop-zone')).toBeInTheDocument();
-    expect(screen.getByTestId('installation-file-drop-zone')).toBeInTheDocument();
+    // 附件（PDF / Word）上传区下线
+    expect(screen.queryByTestId('installation-file-drop-zone')).toBeNull();
   });
 
   test('弹窗里选好图片后先进入待上传队列，保存时才落库', async () => {
@@ -126,7 +128,8 @@ describe('InstallationsTab — 上传入口', () => {
     await screen.findByText(/安装录入/);
 
     fireEvent.click(screen.getByTestId('installation-image-drop-zone'));
-    await waitFor(() => expect(screen.getByText('img1.png')).toBeInTheDocument());
+    // 图片以缩略图方块显示（alt 文本即文件名）
+    await waitFor(() => expect(screen.getByAltText('img1.png')).toBeInTheDocument());
 
     // 还没保存 → 不建附件记录
     expect(window.api.db.run).not.toHaveBeenCalledWith(
