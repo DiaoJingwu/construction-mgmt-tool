@@ -482,8 +482,16 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     }
   };
 
-  const handleDeleteAttachment = async (attachment) => {
-    if (!window.confirm(`确定删除 ${attachment.original_name}？`)) return;
+  /**
+   * 删掉一条**已保存的图片**附件（编辑弹窗「已有图片」区右上角那个叉叉）。
+   *
+   * ⚠️ **不做二次确认** —— 用户口径是「点图片右上角直接取消，不需要再去确认」。
+   *    物理文件与附件行照旧真删（file:deleteFile + attachment:remove）。
+   *    confirm 选项留给将来恢复附件列表时用（那时删的是别的已保存文件，需要问一句）。
+   *    ⚠️ 整条记录删除、运单删除的确认框与此无关，不要一起拿掉。
+   */
+  const handleDeleteAttachment = async (attachment, { confirm = false } = {}) => {
+    if (confirm && !window.confirm(`确定删除 ${attachment.original_name}？`)) return;
 
     try {
       await window.api.file.deleteFile(attachment.file_path);

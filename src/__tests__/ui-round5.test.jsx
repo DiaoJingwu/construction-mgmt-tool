@@ -204,6 +204,95 @@ test('需求2 · 拖入图片后以缩略图方块显示（不是文件名条）
   confirmSpy.mockRestore();
 });
 
+test('需求2 · 已保存图片点右上角叉叉：一点即移除（不弹确认），物理文件与附件行仍真删', async () => {
+  const imageAtt = {
+    id: 50, source_type: 'shipment', source_id: 1, file_type: 'image',
+    file_path: 'files/saved.jpg', original_name: '现场照片.jpg',
+  };
+  window.api.db.query.mockReset();
+  window.api.db.query.mockImplementation((sql, params) => {
+    if (sql.includes('SELECT * FROM shipments WHERE')) return mockShipments;
+    if (sql.includes('FROM shipment_items si')) return mockShipmentItems[params?.[0]] || [];
+    if (sql.includes('FROM attachments')) return [imageAtt];
+    if (sql.includes('shipment_express')) return [];
+    if (sql.includes('contact_phone')) return [{ contact_phone: '13800001234' }];
+    return [];
+  });
+  const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+
+  render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+  await screen.findByTestId('shipment-table');
+  fireEvent.click(within(screen.getByTestId('shipment-table')).getByText('编辑'));
+  const modal = (await screen.findByText(/编辑发货/)).closest('.modal-content');
+  await within(modal).findByAltText('现场照片.jpg');
+
+  // 点右上角叉叉
+  fireEvent.click(within(modal).getByRole('button', { name: '移除图片 现场照片.jpg' }));
+
+  // ⚠️ 不弹二次确认
+  expect(confirmSpy).not.toHaveBeenCalled();
+  // 物理文件与附件行照旧真删
+  await waitFor(() => {
+    expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/saved.jpg');
+    expect(window.api.attachment.remove).toHaveBeenCalledWith({ id: 50 });
+  });
+  confirmSpy.mockRestore();
+});
+
+test('需求2 · 安装与外协的已保存图片叉叉同样不弹确认', async () => {
+  const installAtt = {
+    id: 60, source_type: 'installation', source_id: 1, file_type: 'image',
+    file_path: 'files/inst.jpg', original_name: '安装照片.jpg',
+  };
+  const outsourceAtt = {
+    id: 70, source_type: 'outsource', source_id: 1, file_type: 'image',
+    file_path: 'files/out.jpg', original_name: '外协照片.jpg',
+  };
+  window.api.db.query.mockReset();
+  window.api.db.query.mockImplementation((sql, params) => {
+    if (sql.includes('SELECT * FROM installations WHERE')) {
+      return [{ id: 1, contract_id: 1, record_date: '2026-01-20', customer_confirmed: 0, remark: '' }];
+    }
+    if (sql.includes('FROM installation_items ii')) {
+      return [{ id: 1, installation_id: 1, item_id: 1, quantity: 2, name: '枪机', spec: 'DS-2CD', unit: '台', contract_qty: 10, cumulative: 5, cumulative_installed: 2, unit_price: 325 }];
+    }
+    if (sql.includes('FROM outsource_orders')) {
+      return [{ id: 1, contract_id: 1, outsourcer: '华润安装', order_date: '2026-03-01', remark: '', total_amount: 8500, is_settled: 0 }];
+    }
+    if (sql.includes('outsource_items WHERE')) return [];
+    if (sql.includes('FROM attachments')) {
+      if (sql.includes("source_type = 'installation'")) return [installAtt];
+      if (sql.includes("source_type = 'outsource'")) return [outsourceAtt];
+      return [];
+    }
+    return [];
+  });
+  const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+
+  // 安装
+  render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+  await screen.findByTestId('installation-table');
+  fireEvent.click(within(screen.getByTestId('installation-table')).getByText('编辑'));
+  const instModal = (await screen.findByText(/编辑安装/)).closest('.modal-content');
+  await within(instModal).findByAltText('安装照片.jpg');
+  fireEvent.click(within(instModal).getByRole('button', { name: '移除图片 安装照片.jpg' }));
+  await waitFor(() => expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/inst.jpg'));
+  expect(confirmSpy).not.toHaveBeenCalled();
+  screen.getByText(/编辑安装/).closest('.modal-content').querySelector('.modal-close').click();
+
+  // 外协
+  render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
+  await screen.findByTestId('outsource-table');
+  fireEvent.click(within(screen.getByTestId('outsource-table')).getByText('编辑'));
+  const outModal = (await screen.findByText(/编辑外协/)).closest('.modal-content');
+  await within(outModal).findByAltText('外协照片.jpg');
+  fireEvent.click(within(outModal).getByRole('button', { name: '移除图片 外协照片.jpg' }));
+  await waitFor(() => expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/out.jpg'));
+  expect(confirmSpy).not.toHaveBeenCalled();
+
+  confirmSpy.mockRestore();
+});
+
 test('需求2 · 点击缩略图本体打开大图预览', async () => {
   mockShipmentQueries();
   window.api.file.importFiles.mockResolvedValueOnce({

@@ -208,7 +208,7 @@ describe('E · 图片点击上传', () => {
       if (sql.includes('SELECT contact_phone')) return [{ contact_phone: '13812345678' }];
       return [];
     });
-    window.confirm = jest.fn(() => true);
+    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
     await openEditModal();
     // 已有图片在编辑弹窗里以缩略图方块显示，可以移除
     const modal = screen.getByText(/编辑发货/).closest('.modal-content');
@@ -218,6 +218,9 @@ describe('E · 图片点击上传', () => {
       expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/img.png');
       expect(window.api.attachment.remove).toHaveBeenCalledWith({ id: 50 });
     });
+    // ⚠️ 图片右上角叉叉：一点即移除，**不弹二次确认**（物理文件与附件行仍真删）
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
   });
 });
 
