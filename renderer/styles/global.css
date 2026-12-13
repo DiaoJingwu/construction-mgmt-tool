@@ -2887,7 +2887,10 @@ tbody tr:last-child td {
   text-align: center;
   color: var(--color-text-muted);
 }
-/* 列宽拖拽热区：表头右侧 6px */
+/* 列宽拖拽热区：表头右侧 6px
+   · 热区本身透明（不干扰表头观感），靠一条**常驻细竖线**告诉用户「这儿能拖」；
+   · 悬停 / 拖拽中竖线加粗并变主色；
+   · 固定列（复选框列 / 操作列）不渲染手柄，见 DataTable.jsx 的 resizable 判断。 */
 .datatable-resize-handle {
   position: absolute;
   top: 0;
@@ -2896,6 +2899,27 @@ tbody tr:last-child td {
   height: 100%;
   cursor: col-resize;
   user-select: none;
+}
+/* 常驻细竖线（可见提示） */
+.datatable-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 22%;
+  right: 1px;
+  width: 2px;
+  height: 56%;
+  border-radius: 1px;
+  background: var(--color-border-strong);
+  transition: background-color var(--duration-fast) var(--ease);
+}
+/* 悬停表头列 → 竖线加粗并变主色 */
+.datatable thead th:hover .datatable-resize-handle::after {
+  width: 3px;
+  background: var(--color-primary);
+}
+.datatable-resize-handle.is-resizing::after {
+  width: 3px;
+  background: var(--color-primary);
 }
 .datatable-resize-handle.is-resizing {
   background-color: var(--color-primary);
