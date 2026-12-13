@@ -5,6 +5,7 @@ import Button from './ui/Button';
 import TextField from './ui/TextField';
 import Checkbox from './ui/Checkbox';
 import DropZone, { DOCUMENT_EXTS } from './DropZone';
+import { IconClose } from './Icons';
 
 /**
  * AcceptanceUploadModal — 新建 / 编辑验收上传单
@@ -211,13 +212,16 @@ export default function AcceptanceUploadModal({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', marginTop: 'var(--space-2)' }}>
                 {newFiles.map((f, i) => (
                   <div key={`${f.filePath}-${i}`} className="file-chip">
-                    <span>{f.name}</span>
-                    <Button
-                      size="sm"
+                    <span className="pending-upload-name">{f.name}</span>
+                    <button
+                      type="button"
+                      className="pending-upload-remove"
+                      aria-label={`移除文件 ${f.name}`}
+                      title={`移除 ${f.name}`}
                       onClick={() => setNewFiles(prev => prev.filter((_, idx) => idx !== i))}
                     >
-                      移除
-                    </Button>
+                      <IconClose size={12} />
+                    </button>
                   </div>
                 ))}
               </div>

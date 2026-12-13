@@ -3071,3 +3071,35 @@ tbody tr:last-child td {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 待上传项的文件名（超出省略） */
+.pending-upload-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 待上传项的删除按钮（小叉叉）：只从表单状态移除，不动已复制进 data 的文件 */
+.pending-upload-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
+}
+.pending-upload-remove:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.pending-upload-remove:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 1px;
+}

@@ -8,7 +8,7 @@ import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
 import ShipmentExpressModal from './ShipmentExpressModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
-import { IconAlert, IconInfo, IconSearch } from './Icons';
+import { IconAlert, IconClose, IconInfo, IconSearch } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -1170,7 +1170,20 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
               />
               {pendingImages.length > 0 && (
                 <ul className="pending-upload-list">
-                  {pendingImages.map((f, i) => <li key={f.filePath + i}>{f.name}</li>)}
+                  {pendingImages.map((f, i) => (
+                    <li key={f.filePath + i}>
+                      <span className="pending-upload-name">{f.name}</span>
+                      <button
+                        type="button"
+                        className="pending-upload-remove"
+                        aria-label={`移除图片 ${f.name}`}
+                        title={`移除 ${f.name}`}
+                        onClick={() => setPendingImages((prev) => prev.filter((_, idx) => idx !== i))}
+                      >
+                        <IconClose size={12} />
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               )}
             </div>
@@ -1188,7 +1201,20 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
               />
               {pendingFiles.length > 0 && (
                 <ul className="pending-upload-list">
-                  {pendingFiles.map((f, i) => <li key={f.filePath + i}>{f.name}</li>)}
+                  {pendingFiles.map((f, i) => (
+                    <li key={f.filePath + i}>
+                      <span className="pending-upload-name">{f.name}</span>
+                      <button
+                        type="button"
+                        className="pending-upload-remove"
+                        aria-label={`移除附件 ${f.name}`}
+                        title={`移除 ${f.name}`}
+                        onClick={() => setPendingFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                      >
+                        <IconClose size={12} />
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               )}
             </div>

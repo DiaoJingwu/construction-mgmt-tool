@@ -420,7 +420,7 @@ describe('G · 验收记录上传', () => {
     });
     await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: '确定' })).not.toBeDisabled();
-    fireEvent.click(screen.getAllByRole('button', { name: '移除' }).slice(-1)[0]);
+    fireEvent.click(screen.getByRole('button', { name: /移除文件 a\.pdf/ }));
     await waitFor(() => expect(screen.queryByText('a.pdf')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: '确定' })).toBeDisabled();
   });

@@ -44,6 +44,14 @@ export function IconPlus({ size }) {
   );
 }
 
+export function IconClose({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </Svg>
+  );
+}
+
 export function IconPencil({ size }) {
   return (
     <Svg size={size}>
