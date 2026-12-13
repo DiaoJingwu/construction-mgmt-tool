@@ -167,7 +167,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       const out = await window.api.file.downloadZip({ entries, defaultName: '附件打包.zip' });
       if (out) attachmentSelection.clear();
     } catch (e) {
-      alert('打包下载失败: ' + (e.message || e));
+      alert('批量下载失败: ' + (e.message || e));
     }
   };
 
@@ -808,7 +808,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               onChanged={handleAttachmentChanged}
             />
             <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
-              打包下载 ({attachmentSelection.count})
+              批量下载 ({attachmentSelection.count})
             </Button>
           </section>
         </RecordDrawer>

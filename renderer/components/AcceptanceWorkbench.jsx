@@ -183,7 +183,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       const out = await window.api.file.downloadZip({ entries, defaultName: '验收单附件.zip' });
       if (out) attachmentSelection.clear();
     } catch (e) {
-      alert('打包下载失败: ' + (e.message || e));
+      alert('批量下载失败: ' + (e.message || e));
     }
   };
 
@@ -298,7 +298,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
               onChanged={handleAttachmentChanged}
             />
             <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
-              打包下载 ({attachmentSelection.count})
+              批量下载 ({attachmentSelection.count})
             </Button>
           </section>
         </RecordDrawer>

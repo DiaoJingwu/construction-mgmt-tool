@@ -62,18 +62,26 @@ test('列表没有附件列、没有「查看附件」按钮，点行打开抽�
   expect(within(panel).queryByLabelText('上传附件')).toBeNull();
 });
 
-test('抽屉里附件可单个下载、可勾选打包下载', async () => {
+test('抽屉里附件：没有单个下载按钮；未勾选时「批量下载」禁用，勾选后可点', async () => {
   render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
   await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
   fireEvent.click(screen.getByTestId('acceptance-table').querySelectorAll('tbody tr')[0]);
 
   const panel = (await screen.findByText(/验收单详情/)).closest('.record-drawer-panel');
-  expect(within(panel).getByLabelText('下载 到货确认单.pdf')).toBeTruthy();
-  expect(within(panel).getByLabelText('下载 扫描件.jpg')).toBeTruthy();
+  // 单个下载按钮下线：改成点文件名预览
+  expect(within(panel).queryByLabelText('下载 到货确认单.pdf')).toBeNull();
+  expect(within(panel).getByRole('button', { name: '查看 到货确认单.pdf' })).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: '查看 扫描件.jpg' })).toBeTruthy();
   const boxes = panel.querySelectorAll('.record-attachment-chip input[type="checkbox"]');
   expect(boxes.length).toBe(2);
+
+  // 未勾选时「批量下载」是禁用态
+  expect(within(panel).getByRole('button', { name: /批量下载/ })).toBeDisabled();
+
+  // 勾选一条后可点，并带上已选条数
   fireEvent.click(boxes[0]);
-  expect(within(panel).getByText(/打包下载/)).toBeInTheDocument();
+  await waitFor(() => expect(within(panel).getByRole('button', { name: /批量下载/ })).not.toBeDisabled());
+  expect(within(panel).getByText(/批量下载 \(1\)/)).toBeInTheDocument();
 });
 
 test('表头有全选复选框，工具栏不再显示「已选 N 条」提示', async () => {

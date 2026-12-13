@@ -13,7 +13,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { IconDownload, IconEye, IconPaperclip, IconUpload } from './Icons';
+import { IconEye, IconPaperclip, IconUpload } from './Icons';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 
@@ -118,18 +118,6 @@ export default function AttachmentCell({
     }
   };
 
-  const handleDownload = async (attachment, e) => {
-    if (e) e.stopPropagation();
-    try {
-      await window.api.file.downloadAttachment({
-        filePath: attachment.file_path,
-        defaultName: attachment.original_name,
-      });
-    } catch (err) {
-      alert('下载失败: ' + (err.message || err));
-    }
-  };
-
   const isChecked = (attachment) => !!selection?.selected?.[`${sourceType}:${attachment.id}`];
 
   return (
@@ -161,15 +149,6 @@ export default function AttachmentCell({
                 {attachment.original_name}
               </span>
             )}
-            <button
-              type="button"
-              className="record-attachment-btn"
-              aria-label={`下载 ${attachment.original_name || '附件'}`}
-              title="下载"
-              onClick={(e) => handleDownload(attachment, e)}
-            >
-              <span className="icon icon-sm"><IconDownload /></span>
-            </button>
           </span>
         );
       })}

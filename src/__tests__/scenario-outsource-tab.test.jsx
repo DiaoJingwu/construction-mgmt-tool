@@ -312,10 +312,10 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
-    // 抽屉只读：PDF / Word 进附件区可单个下载，但不进图片区
+    // 抽屉只读：PDF / Word 进附件区，点文件名可查看（不自动进图片区）
     const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
-    expect(within(drawer).getByLabelText(/下载 确认单\.pdf/)).toBeInTheDocument();
-    expect(within(drawer).getByLabelText(/下载 确认单\.docx/)).toBeInTheDocument();
+    expect(within(drawer).getByLabelText(/查看 确认单\.pdf/)).toBeInTheDocument();
+    expect(within(drawer).getByLabelText(/查看 确认单\.docx/)).toBeInTheDocument();
     expect(drawer.querySelectorAll('.record-thumb').length).toBe(0);
   });
 
