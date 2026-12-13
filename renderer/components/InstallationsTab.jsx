@@ -885,10 +885,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       {drawerRecord && (
         <RecordDrawer
           open
-          title={
-            '安装详情 · ' + drawerRecord.record_date +
-            (drawerRecord.remark ? ' · ' + drawerRecord.remark : '')
-          }
+          title="安装详情"
           onClose={() => setDrawerId(null)}
         >
           <section className="record-drawer-section">

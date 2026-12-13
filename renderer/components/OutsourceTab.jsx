@@ -703,7 +703,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       {drawerOrder && (
         <RecordDrawer
           open
-          title={'外协详情 · ' + drawerOrder.order_date + ' · ' + drawerOrder.outsourcer}
+          title="外协详情"
           onClose={() => setDrawerId(null)}
         >
           <section className="record-drawer-section">

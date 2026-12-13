@@ -966,10 +966,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       {drawerShipment && (
         <RecordDrawer
           open
-          title={
-            '发货详情 · ' + drawerShipment.record_date +
-            (drawerShipment.remark ? ' · ' + drawerShipment.remark : '')
-          }
+          title="发货详情"
           onClose={() => setDrawerId(null)}
         >
           <section className="record-drawer-section">

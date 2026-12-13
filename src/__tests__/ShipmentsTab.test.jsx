@@ -501,7 +501,7 @@ describe('ShipmentCard integration', () => {
     await waitFor(() => screen.getByText('设备A ×5'));
     fireEvent.click(screen.getByText('2026-06-20'));
     await waitFor(() => {
-      expect(screen.getByText('发货详情 · 2026-06-20 · SH-001')).toBeInTheDocument();
+      expect(screen.getByText('发货详情')).toBeInTheDocument();
     });
   });
 });

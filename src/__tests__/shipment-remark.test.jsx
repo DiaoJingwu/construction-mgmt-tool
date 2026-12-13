@@ -106,7 +106,7 @@ describe('发货展示 · 统一读 remark', () => {
     expect(screen.getByText('首批到货说明')).toBeInTheDocument();
   });
 
-  test('抽屉标题带 remark（详情改走只读抽屉）', async () => {
+  test('抽屉标题固定为「发货详情」，remark 仍在摘要信息里', async () => {
     mockShipmentQueries([
       { id: 1, contract_id: 1, record_date: '2026-06-20', remark: '首批到货说明', customer_confirmed: 0, created_at: '' },
     ]);
@@ -116,6 +116,9 @@ describe('发货展示 · 统一读 remark', () => {
 
     // 点单行打开只读抽屉
     fireEvent.click(screen.getByTestId('shipment-table').querySelectorAll('tbody tr')[0]);
-    expect(await screen.findByText('发货详情 · 2026-06-20 · 首批到货说明')).toBeInTheDocument();
+    expect(await screen.findByText('发货详情')).toBeInTheDocument();
+    // remark 不再拼进标题，但仍在抽屉的摘要信息里
+    const panel = screen.getByText('发货详情').closest('.record-drawer-panel');
+    expect(within(panel).getByText('首批到货说明')).toBeInTheDocument();
   });
 });

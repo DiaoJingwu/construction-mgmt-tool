@@ -267,7 +267,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       {drawerUpload && (
         <RecordDrawer
           open
-          title={'验收单详情 · ' + drawerUpload.upload_date}
+          title="验收单详情"
           onClose={() => setDrawerUploadId(null)}
         >
           <section className="record-drawer-section">
