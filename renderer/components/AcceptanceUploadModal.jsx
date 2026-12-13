@@ -115,7 +115,7 @@ export default function AcceptanceUploadModal({
     <>
       <Modal
         title={isEdit ? '编辑验收上传单' : '新建验收上传单'}
-        size="lg"
+        size="md"
         onClose={onClose}
         footer={
           <div className="form-actions">
