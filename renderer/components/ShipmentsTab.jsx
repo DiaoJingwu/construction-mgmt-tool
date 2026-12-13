@@ -8,6 +8,8 @@ import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
 import ShipmentExpressModal from './ShipmentExpressModal';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
+import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
+import DeviceDetailCell from './DeviceDetailCell';
 import { IconAlert, IconClose, IconInfo, IconSearch } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
@@ -151,6 +153,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   const drawerItems = drawerShipment ? (shipmentItems[drawerShipment.id] || []) : [];
   const drawerAttachments = drawerShipment ? (attachmentsMap[drawerShipment.id] || []) : [];
   const drawerImages = drawerAttachments.filter((a) => a.file_type === 'image');
+  // 这条记录的合计金额（与弹窗合计、列表金额列同一个取值函数）
+  const drawerAmount = sumRecordValue(drawerShipment ? (shipmentItems[drawerShipment.id] || []) : []);
   const drawerExpresses = drawerShipment ? (expressMap[drawerShipment.id] || []) : [];
 
   const handleImageClick = (imageAttachments, startIndex) => {
@@ -197,10 +201,13 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     const itemsMap = {};
     for (const s of data) {
       const rows = await window.api.db.query(
-        `SELECT si.*, ci.name, ci.spec, ci.unit, ci.quantity as contract_qty,
+        `SELECT si.*, ci.name, ci.spec, ci.unit, ci.quantity as contract_qty, ci.unit_price,
                 (SELECT SUM(si2.quantity) FROM shipment_items si2
                  JOIN shipments s2 ON si2.shipment_id = s2.id
-                 WHERE s2.contract_id = s.contract_id AND si2.item_id = si.item_id) as cumulative
+                 WHERE s2.contract_id = s.contract_id AND si2.item_id = si.item_id) as cumulative,
+                (SELECT SUM(ii2.quantity) FROM installation_items ii2
+                 JOIN installations i2 ON ii2.installation_id = i2.id
+                 WHERE i2.contract_id = s.contract_id AND ii2.item_id = si.item_id) as cumulative_installed
          FROM shipment_items si
          JOIN shipments s ON si.shipment_id = s.id
          JOIN contract_items ci ON si.item_id = ci.id
@@ -426,6 +433,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           unit: contractItem.unit || '',
           contract_qty: contractItem.quantity || 0,
           shipped: cumResult?.total || 0,
+          unit_price: contractItem.unit_price || 0,
           quantity: si.quantity,
         });
       }
@@ -534,6 +542,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       unit: item.unit,
       contract_qty: item.quantity,
       shipped: shippedMap[item.id] || 0,
+      unit_price: item.unit_price,
       is_supplement: item.is_supplement,
     }));
 
@@ -842,24 +851,32 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
    * 宽度是百分比：可拖拽列合计 81%，剩下 19% 留给 DataTable 自动加的
    * 复选框列（4%，固定不可拖）与操作列（15%，固定不可拖）。
    * 备注列固定放在操作列前一格；附件列、数量列已下线。
+   * 设备明细之后是「发货金额」列（口径见 utils/recordAmounts.js，与安装记录页同一套）。
    */
   const shipmentColumns = [
     {
       key: 'date',
       title: '日期',
-      width: 10,
+      width: 9,
       render: (s) => <TruncatedText text={s.record_date} />,
     },
     {
       key: 'items',
       title: '设备明细',
       width: 22,
-      render: (s) => <TruncatedText text={formatDeviceLine(shipmentItems[s.id] || [])} />,
+      render: (s) => <DeviceDetailCell rows={shipmentItems[s.id] || []} opposite="installed" />,
+    },
+    {
+      key: 'shipment_value',
+      title: '发货金额',
+      width: 10,
+      align: 'right',
+      render: (s) => formatCurrency(sumRecordValue(shipmentItems[s.id] || [])),
     },
     {
       key: 'express',
       title: '运单',
-      width: 14,
+      width: 13,
       render: (s) => {
         const list = expressMap[s.id] || [];
         const text = list.length > 0
@@ -882,7 +899,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     {
       key: 'status',
       title: '状态',
-      width: 7,
+      width: 6,
       render: (s) => (s.customer_confirmed
         ? <span className="tag tag-green">已确认</span>
         : <span className="tag tag-yellow">待确认</span>),
@@ -890,7 +907,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     {
       key: 'remark',
       title: '备注',
-      width: 20,
+      width: 13,
       render: (s) => <TruncatedText text={s.remark} />,
     },
     {
@@ -963,6 +980,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                 <tr><td>到货日期</td><td>{drawerShipment.delivery_date || '-'}</td></tr>
                 <tr><td>进场日期</td><td>{drawerShipment.service_entry_date || '-'}</td></tr>
                 <tr><td>备注</td><td>{drawerShipment.remark || '-'}</td></tr>
+                <tr><td>合计金额</td><td className="col-right num">{formatCurrency(drawerAmount)}</td></tr>
                 <tr>
                   <td>确认状态</td>
                   <td>{drawerShipment.customer_confirmed ? '已确认' : '待确认'}</td>
@@ -1161,6 +1179,9 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                   );})}
                 </tbody>
               </table>
+              <div className="record-amount-total">
+                合计金额：<strong>{formatCurrency(sumRecordValue(formLines.filter((l) => l.item_id)))}</strong>
+              </div>
             </div>
           )}
 
@@ -1284,6 +1305,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           unit: a.unit,
           contract_qty: a.contract_qty,
           shipped: a.shipped,
+          unit_price: a.unit_price,
           quantity: 0,
           is_supplement: a.is_supplement,
         }));

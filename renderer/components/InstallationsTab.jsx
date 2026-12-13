@@ -7,6 +7,8 @@ import RecordThumbnails from './RecordThumbnails';
 import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
+import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
+import DeviceDetailCell from './DeviceDetailCell';
 import { IconAlert, IconClose, IconInfo, IconSearch } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
@@ -139,6 +141,8 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   const drawerItems = drawerRecord ? (recordItems[drawerRecord.id] || []) : [];
   const drawerAttachments = drawerRecord ? (attachmentsMap[drawerRecord.id] || []) : [];
   const drawerImages = drawerAttachments.filter((a) => a.file_type === 'image');
+  // 这条记录的合计金额（与弹窗合计、列表金额列同一个取值函数）
+  const drawerAmount = sumRecordValue(drawerRecord ? (recordItems[drawerRecord.id] || []) : []);
 
 
   // 保存后需要滚动定位并短暂高亮的安装记录 id
@@ -191,7 +195,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     const itemsMap = {};
     for (const r of data) {
       const rows = await window.api.db.query(
-        `SELECT ii.*, ci.name, ci.spec, ci.unit,
+        `SELECT ii.*, ci.name, ci.spec, ci.unit, ci.unit_price,
                 (SELECT SUM(si2.quantity) FROM shipment_items si2
                  JOIN shipments s2 ON si2.shipment_id = s2.id
                  WHERE s2.contract_id = i.contract_id AND si2.item_id = ii.item_id) as shipped_qty,
@@ -387,6 +391,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         unit: contractItem.unit || '',
         shipped: shipResult?.total || 0,
         installed: instResult?.total || 0,
+        unit_price: contractItem.unit_price || 0,
         quantity: ri.quantity,
         position: ri.remark || '',
         is_supplement: contractItem.is_supplement,
@@ -693,6 +698,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         unit: item.unit,
         shipped: shippedMap[item.id] || 0,
         installed: installedMap[item.id] || 0,
+        unit_price: item.unit_price,
         is_supplement: item.is_supplement,
       }));
 
@@ -780,25 +786,33 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   /**
    * 安装记录列定义。
    * 数量列与附件列均已下线；备注列固定放在操作列前一格。
+   * 设备明细之后是「安装金额」列（口径见 utils/recordAmounts.js，与发货记录页同一套）。
    * 可拖拽列合计 80%，剩下 20% 留给复选框列（4%）与操作列（16%）。
    */
   const installationColumns = [
     {
       key: 'date',
       title: '日期',
-      width: 10,
+      width: 9,
       render: (r) => <TruncatedText text={r.record_date} />,
     },
     {
       key: 'items',
       title: '设备明细',
-      width: 28,
-      render: (r) => <TruncatedText text={formatDeviceLine(recordItems[r.id] || [])} />,
+      width: 26,
+      render: (r) => <DeviceDetailCell rows={recordItems[r.id] || []} opposite="shipped" />,
+    },
+    {
+      key: 'install_value',
+      title: '安装金额',
+      width: 10,
+      align: 'right',
+      render: (r) => formatCurrency(sumRecordValue(recordItems[r.id] || [])),
     },
     {
       key: 'images',
       title: '图片',
-      width: 9,
+      width: 8,
       render: (r) => (
         <RecordThumbnails
           images={(attachmentsMap[r.id] || []).filter((a) => a.file_type === 'image')}
@@ -809,7 +823,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     {
       key: 'status',
       title: '状态',
-      width: 8,
+      width: 6,
       render: (r) => (r.customer_confirmed
         ? <span className="tag tag-green">已确认</span>
         : <span className="tag tag-yellow">待确认</span>),
@@ -817,7 +831,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     {
       key: 'remark',
       title: '备注',
-      width: 25,
+      width: 21,
       render: (r) => <TruncatedText text={r.remark} />,
     },
     {
@@ -883,6 +897,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
               <tbody>
                 <tr><td>安装日期</td><td>{drawerRecord.record_date}</td></tr>
                 <tr><td>备注</td><td>{drawerRecord.remark || '-'}</td></tr>
+                <tr><td>合计金额</td><td className="col-right num">{formatCurrency(drawerAmount)}</td></tr>
                 <tr>
                   <td>确认状态</td>
                   <td>{drawerRecord.customer_confirmed ? '已确认' : '待确认'}</td>
@@ -1041,6 +1056,9 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                   })}
                 </tbody>
               </table>
+              <div className="record-amount-total">
+                合计金额：<strong>{formatCurrency(sumRecordValue(formLines.filter((l) => l.item_id)))}</strong>
+              </div>
             </div>
           )}
 
@@ -1208,6 +1226,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           unit: a.unit,
           shipped: a.shipped,
           installed: a.installed,
+          unit_price: a.unit_price,
           quantity: 0,
           position: '',
           is_supplement: a.is_supplement,

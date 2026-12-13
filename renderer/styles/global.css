@@ -2309,6 +2309,13 @@ tbody tr:last-child td {
   font-weight: 600;
 }
 
+/* 设备明细单元格：对侧累计数量的小字 */
+.device-detail-opposite {
+  margin-left: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
 /* 行内附件条：上传 / 单个下载 / 勾选（多选打包 zip）*/
 .record-attachments {
   display: flex;
@@ -2925,6 +2932,19 @@ tbody tr:last-child td {
 }
 .datatable-resize-handle.is-resizing {
   background-color: var(--color-primary);
+}
+
+/* 弹窗内的实时合计金额（选好货物后自动算出来，不让用户手填） */
+.record-amount-total {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  text-align: right;
+}
+.record-amount-total strong {
+  color: var(--color-text);
+  font-size: var(--text-base);
 }
 
 /* ---- 右侧只读抽屉 ---- */
