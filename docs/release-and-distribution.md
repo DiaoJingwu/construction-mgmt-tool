@@ -150,6 +150,7 @@ electron-builder 会把 `Setup <version>.exe`、它的 `.blockmap` 和 `latest.y
 | 装在 `C:\Program Files\` 下启动即报错 | 安装目录只读，`data/` 写不进去 | 改装到用户目录 |
 | 自动更新一直不提示 | 仓库转私有 / 网络不通 / 版本号没变 | 查 `latest.yml` 是否可匿名访问 |
 | 中文路径图片不显示 | 渲染层直接拼了 `file:///` 绝对路径 | 用 `AttachmentImage.jsx`（走 base64） |
+| 导出到货确认单 / 项目验收单 / 请购单报「模板文件缺失」 | **模板定位路径错位**（按 `__dirname` 数目录层级，打包与跑 bundle 时深度不同） | 已修：定位改走 `src/main/templatePath.js`（列候选试存在性）+ `CopyTemplatesPlugin` 把模板复制进 `dist/main/templates`；打包后确认 `dist/main/templates/` 三个模板都在 |
 
 ## 7. 安全提示
 

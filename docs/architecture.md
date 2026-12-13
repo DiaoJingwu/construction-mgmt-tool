@@ -94,6 +94,10 @@ renderer 组件
 - **写探针**：`database.initDatabase()` 先 `isDataDirWritable()`，安装目录只读（如装在 `C:\Program Files\`）时弹错误框并退出。
 - **建库脚本进产物**：`webpack.config.js` 的 `CopyInitSqlPlugin` 把 `src/main/init.sql` 复制到 `dist/main/init.sql`
   （`database.js` 用 `path.join(__dirname, 'init.sql')` 读它）——打包后必须实地确认这个文件在产物里。
+- **导出模板进产物**：`webpack.config.js` 的 `CopyTemplatesPlugin` 把 `src/templates/` 下的三个模板
+  （到货确认单.docx / 项目验收单.docx / 请购单模板.xlsx）复制到 `dist/main/templates/`。
+  模板定位统一走 `src/main/templatePath.js`（**列候选路径、逐个试存在性**，不要数目录层级 ——
+  `__dirname` 深度随「打包 / 跑 bundle / 直跑源码」变化，数层级必然错位，曾导致导出报「模板文件缺失」）。
 
 > ⚠️ **附件路径是相对路径**（`files/<uuid>.<ext>`）。主进程做任何 `fs.*` / `shell.openPath` 前必须先
 > `resolveAttachmentPath(file_path)`；渲染层**不能**用 `<img src={'file:///' + file_path}>`，

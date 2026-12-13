@@ -79,6 +79,9 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 - 首次启动 `src/main/migrate.js`（在 `initDatabase` 之前）把旧 `%APPDATA%/construction-mgmt-tool/` 迁入：弹模态询问、复制库与附件、把 `attachments.file_path` 改写为相对路径、写标记；失败回滚 `data/` 并抛错。
 - 写探针：`initDatabase()` 先 `isDataDirWritable()`，安装目录只读时弹错误框并退出。
+- **导出模板定位**：模板文件在 `src/templates/`；定位统一走 `src/main/templatePath.js` 的 `requireTemplatePath(filename)`
+  （列候选路径 + 逐个试存在性）。**不要用 `path.join(__dirname, '..', '..', '..', 'src/templates', f)`** 这类数目录层级的写法——
+  `__dirname` 深度随运行形态变化，数层级会错位（曾导致导出报「模板文件缺失」）。
 - ⚠️ **附件路径是相对路径**（`files/<uuid>.<ext>`）。主进程做任何 `fs.*` / `shell.openPath` 前必须先 `resolveAttachmentPath(file_path)`；
   渲染层**不能**用 `<img src={'file:///' + file_path}>`，要用 `renderer/components/AttachmentImage.jsx`（走 `window.api.file.readFile` 取 base64）。
 
@@ -272,6 +275,11 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   副作用（有意）：普通卸载会在安装目录留下 `data/`。
 - ✅ **`src/main/init.sql` 会进产物**：`webpack.config.js` 的 `CopyInitSqlPlugin` 把它复制到 `dist/main/init.sql`
   （`database.js` 用 `path.join(__dirname, 'init.sql')` 读它）——打包后仍要实地确认 `dist/main/init.sql` 在不在。
+- ✅ **导出模板会进产物**：`webpack.config.js` 的 `CopyTemplatesPlugin` 把 `src/templates/` 的三个模板
+  （到货确认单.docx / 项目验收单.docx / 请购单模板.xlsx）复制到 `dist/main/templates/`。
+  ⚠️ **模板定位必须走 `src/main/templatePath.js`（`requireTemplatePath`），不要自己按 `__dirname` 数目录层级**：
+  `__dirname` 深度随「打包 / 跑 bundle(dist/main) / 直跑源码(src/main) / handler 在 ipc/ 下更深」变化，
+  数层级必然有一处错位 → 报「模板文件缺失，请联系管理员」。这是已发生过的真实故障（导出到货确认单/验收单/请购单全废）。
 - ⚠️ **证书不能写进 `package.json` 的 `build.win.certificateFile`**：electron-builder 的 `${env.X}` 宏在变量缺失时抛
   `InvalidConfigurationError`，会让「没证书也要能出包」的默认流程挂掉。签名配置放 `build/electron-builder.signed.cjs`。
 - 发版：`npm version patch --no-git-tag-version` → `npm test && npm run build` → `GH_TOKEN=<token> npm run dist -- --publish always`。

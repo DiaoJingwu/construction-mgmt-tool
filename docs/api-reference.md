@@ -232,6 +232,31 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（*
 
 > `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim，只转发到 `./ipc`，不要往里加逻辑。
 
+### 5.2 导出模板定位（`src/main/templatePath.js`）
+
+模板驱动的导出（`word:generateConfirmation` 到货确认单、`word:generateAcceptance` 项目验收单、
+`excel:generateRequisition` 请购单）要读仓库里的模板文件，定位统一走 `src/main/templatePath.js`：
+
+```js
+const { requireTemplatePath } = require('../templatePath');
+const templatePath = requireTemplatePath('到货确认单模板.docx'); // 找不到直接抛错
+```
+
+⚠️ **不要用「数目录层级」定位模板**（`path.join(__dirname, '..', '..', '..', 'src/templates', f)` 之类）。
+`__dirname` 的深度随运行形态变化：打包后是 `dist/main`，直跑源码是 `src/main`（handler 放 `ipc/` 下更深），
+数层级必然有一处错位 → 报「模板文件缺失，请联系管理员」。`templatePath.js` 改为**列候选路径、逐个试存在性**：
+
+| 候选 | 覆盖场景 |
+|---|---|
+| `process.resourcesPath/templates/<f>` | 打包后（`build.extraResources` 复制） |
+| `__dirname/templates/<f>` | 开发态跑 bundle（webpack `CopyTemplatesPlugin` 复制到 `dist/main/templates`） |
+| `__dirname/../templates/<f>` | 直跑源码（`src/main/templates` 不存在时回退到 `src/templates`） |
+| `app.getAppPath()/src/templates/<f>` | 开发态，app 根目录 = 仓库根 |
+
+模板源文件在 `src/templates/`（3 个：到货确认单.docx / 项目验收单.docx / 请购单模板.xlsx），
+由 `webpack.config.js` 的 `CopyTemplatesPlugin` 复制进产物 `dist/main/templates/`。
+**`excel:generateOutsourceDetail`（外协明细）不依赖模板**，代码里不读任何模板文件。
+
 ### 5.1 发货运单域（`ipc/express.js`）
 
 | channel | 入参 | 说明 |

@@ -6,9 +6,8 @@
  * 不适用 R3 的 data 目录边界（否则导入功能直接不可用）。
  */
 
-const { ipcMain, dialog, shell, app } = require('electron');
+const { ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
-const path = require('path');
 const { query } = require('../database');
 const { authorizePath } = require('./files');
 const {
@@ -20,6 +19,7 @@ const {
   requireExternalExcelPath,
   sanitizeFileName,
 } = require('./validate');
+const { requireTemplatePath } = require('../templatePath');
 
 function getItemDisplayName(item) {
   if (item.is_supplement === 1) return '外:' + item.name;
@@ -27,11 +27,9 @@ function getItemDisplayName(item) {
   return item.name;
 }
 
+// 模板定位统一走 templatePath.js（与 ipc/word.js 同一个根因、同一套修法）。
 function getTemplatePath(filename) {
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'templates', filename);
-  }
-  return path.join(__dirname, '..', '..', '..', 'src', 'templates', filename);
+  return requireTemplatePath(filename);
 }
 
 function formatDate(dateStr) {
