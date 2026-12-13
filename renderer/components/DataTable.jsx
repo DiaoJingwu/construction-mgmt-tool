@@ -127,6 +127,8 @@ export function DataTable({
                 className={[
                   col.key === '__select' ? 'col-check' : '',
                   col.align === 'right' ? 'col-right' : '',
+                  // 操作列：统一由 .col-ops 处理窄窗口下的按钮换行（见 global.css）
+                  col.key === 'ops' ? 'col-ops' : '',
                 ].filter(Boolean).join(' ')}
               >
                 {col.key === '__select' ? (
@@ -182,13 +184,11 @@ export function DataTable({
                   {allColumns.map((col) => (
                     <td
                       key={col.key}
-                      className={
-                        col.key === '__select'
-                          ? 'col-check'
-                          : col.align === 'right'
-                            ? 'col-right num'
-                            : undefined
-                      }
+                      className={[
+                        col.key === '__select' ? 'col-check' : '',
+                        col.align === 'right' ? 'col-right num' : '',
+                        col.key === 'ops' ? 'col-ops' : '',
+                      ].filter(Boolean).join(' ') || undefined}
                       onClick={col.key === '__select' ? (event) => event.stopPropagation() : undefined}
                     >
                       {col.key === '__select' ? (
