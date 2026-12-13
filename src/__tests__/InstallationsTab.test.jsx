@@ -249,11 +249,11 @@ describe('InstallationsTab — 导出项目验收单', () => {
     alertSpy.mockRestore();
   });
 
-  test('数量列保留、附件列下线，操作列是 编辑 / 删除', async () => {
+  test('数量列与附件列均下线，操作列是 编辑 / 删除', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     const table = await screen.findByTestId('installation-table');
 
-    expect(within(table).getByText('数量')).toBeInTheDocument();
+    expect(within(table).queryByText('数量')).toBeNull();
     expect(within(table).queryByText('附件')).toBeNull();
 
     const row = table.querySelectorAll('tbody tr')[0];

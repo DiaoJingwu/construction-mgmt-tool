@@ -767,7 +767,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
   /**
    * 安装记录列定义。
-   * 数量列保留；附件列下线；备注列固定放在操作列前一格。
+   * 数量列与附件列均已下线；备注列固定放在操作列前一格。
    * 可拖拽列合计 80%，剩下 20% 留给复选框列（4%）与操作列（16%）。
    */
   const installationColumns = [
@@ -780,24 +780,13 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     {
       key: 'items',
       title: '设备明细',
-      width: 24,
+      width: 28,
       render: (r) => <TruncatedText text={formatDeviceLine(recordItems[r.id] || [])} />,
-    },
-    {
-      key: 'qty',
-      title: '数量',
-      width: 9,
-      align: 'right',
-      render: (r) => {
-        const list = recordItems[r.id] || [];
-        const total = list.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-        return list.length + ' 项 / ' + total + ' 件';
-      },
     },
     {
       key: 'images',
       title: '图片',
-      width: 8,
+      width: 9,
       render: (r) => (
         <RecordThumbnails
           images={(attachmentsMap[r.id] || []).filter((a) => a.file_type === 'image')}
@@ -808,7 +797,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     {
       key: 'status',
       title: '状态',
-      width: 7,
+      width: 8,
       render: (r) => (r.customer_confirmed
         ? <span className="tag tag-green">已确认</span>
         : <span className="tag tag-yellow">待确认</span>),
@@ -816,7 +805,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     {
       key: 'remark',
       title: '备注',
-      width: 22,
+      width: 25,
       render: (r) => <TruncatedText text={r.remark} />,
     },
     {
