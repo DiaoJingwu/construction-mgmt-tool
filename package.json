@@ -11,6 +11,7 @@
     "dev": "cross-env NODE_ENV=development npm run start",
     "test": "jest",
     "seed:demo": "node scripts/seed-demo-data.js",
+    "icons:build": "node scripts/generate-icons.js",
     "test:watch": "jest --watch",
     "pack": "electron-builder --dir",
     "dist": "electron-builder",
@@ -22,7 +23,8 @@
     "files": [
       "dist/**/*",
       "node_modules/**/*",
-      "package.json"
+      "package.json",
+      "build/icons/**/*"
     ],
     "directories": {
       "output": "release"
@@ -36,12 +38,16 @@
           ]
         }
       ],
-      "icon": null
+      "icon": "build/icon.ico"
     },
     "extraResources": [
       {
         "from": "src/templates",
         "to": "templates"
+      },
+      {
+        "from": "build/icons",
+        "to": "icons"
       }
     ],
     "nsis": {

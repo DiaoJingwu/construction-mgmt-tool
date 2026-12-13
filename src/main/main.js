@@ -4,6 +4,8 @@ const { initDatabase } = require('./database');
 const { registerIpcHandlers } = require('./ipc');
 const { ensureMigrated } = require('./migrate');
 const { initAutoUpdater } = require('./updater');
+const { resolveAppIconPath } = require('./appIcon');
+const { removeApplicationMenu, registerWindowShortcuts } = require('./appMenu');
 
 let mainWindow = null;
 
@@ -19,7 +21,13 @@ async function createWindow() {
       nodeIntegration: false,
     },
     title: '智慧工地项目管理工具',
+    // 应用图标：开发态与打包态都能定位到（找不到就不设，避免 Electron 报错）
+    icon: resolveAppIconPath() || undefined,
   });
+
+  // 撤掉顶部 View / Edit / Window 应用菜单，并补偿被菜单带走的编辑快捷键
+  // （Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+A 与 F5 / Ctrl+R）
+  registerWindowShortcuts(mainWindow.webContents);
 
   // R5 · 管控窗口导航与新开窗口
   // 新窗口一律拒绝；外部地址交给系统浏览器（仅 http/https）。
@@ -63,6 +71,10 @@ app.whenReady().then(async () => {
   }
 
   registerIpcHandlers();
+
+  // 顶部应用菜单整排去掉（用户要求；Edit 菜单带走的快捷键由 appMenu.js 补偿）
+  removeApplicationMenu();
+
   await createWindow();
 
   // 在线更新检查(仅打包后生效,失败不影响使用)
