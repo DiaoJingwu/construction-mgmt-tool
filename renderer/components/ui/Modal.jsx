@@ -28,7 +28,12 @@ export default function Modal({
   bodyClassName = '',
   variant = 'default',
 }) {
-  const sizeClass = size === 'sm' ? 'modal-sm' : size === 'lg' ? 'modal-lg' : 'modal-md';
+  // narrow = 520px：给内容窄、表单单列的弹窗用（如回填快递单号）
+  const sizeClass =
+    size === 'sm' ? 'modal-sm'
+      : size === 'lg' ? 'modal-lg'
+        : size === 'narrow' ? 'modal-narrow'
+          : 'modal-md';
 
   // variant='picker'：选择器 / 列表类弹窗。
   //   这类弹窗的项目契约与普通弹窗不同（modal-picker-scroll.test.jsx 锁定）：

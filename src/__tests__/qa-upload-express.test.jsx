@@ -250,7 +250,7 @@ describe('F · 快递单回写', () => {
   test('F03 正常回写 → 调用 express.create，载荷含单号/公司/关联货物', async () => {
     await openExpressModal();
     fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF1234567890' } });
-    fireEvent.click(screen.getByRole('button', { name: '顺丰' }));
+    fireEvent.change(screen.getByPlaceholderText(/快递公司/), { target: { value: '顺丰' } });
     fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(window.api.express.create).toHaveBeenCalled());

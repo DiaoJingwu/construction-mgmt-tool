@@ -889,6 +889,10 @@ tbody tr:last-child td {
 .modal-lg {
   max-width: 960px;
 }
+/* narrow：内容窄、表单单列的弹窗（回填快递单号） */
+.modal-narrow {
+  max-width: 520px;
+}
 
 /* 关闭按钮：图标按钮，给足点击区 */
 .modal-close {
@@ -2632,37 +2636,6 @@ tbody tr:last-child td {
   margin-top: var(--space-1);
   font-size: var(--text-xs);
   color: var(--color-text-muted);
-}
-
-/* 快递公司 chip 按钮组（不用原生 select：合同详情页内禁用） */
-.carrier-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.carrier-chip {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  font-size: var(--text-xs);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease),
-    border-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease);
-}
-
-.carrier-chip:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-}
-
-.carrier-chip.on {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-on-primary);
 }
 
 /* 「本单号数量」输入框 */
