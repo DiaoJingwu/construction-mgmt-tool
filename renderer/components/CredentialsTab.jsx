@@ -509,19 +509,20 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
             placeholder="搜索平台/网址/账号/备注..."
             label="搜索平台/网址/账号/备注"
           />
-          <div className="toolbar-spacer" />
-          <Button label="下载模板" onClick={handleDownloadTemplate}>
-            <span className="icon icon-sm"><IconFileText /></span>下载模板
-          </Button>
-          {!readOnly && <Button label="导入Excel" onClick={handleImport}>
-            <span className="icon icon-sm"><IconUpload /></span>导入Excel
-          </Button>}
-          <Button label="导出Excel" onClick={handleExport}>
-            <span className="icon icon-sm"><IconDownload /></span>导出Excel
-          </Button>
-          {!readOnly && <Button variant="primary" label="新增平台" onClick={openAddModal}>
-            <span className="icon icon-sm"><IconPlus /></span>新增平台
-          </Button>}
+          <div className="toolbar-left">
+            {!readOnly && <Button variant="primary" label="新增平台" onClick={openAddModal}>
+              <span className="icon icon-sm"><IconPlus /></span>新增平台
+            </Button>}
+            {!readOnly && <Button label="导入Excel" onClick={handleImport}>
+              <span className="icon icon-sm"><IconUpload /></span>导入Excel
+            </Button>}
+            <Button label="下载模板" onClick={handleDownloadTemplate}>
+              <span className="icon icon-sm"><IconFileText /></span>下载模板
+            </Button>
+            <Button label="导出Excel" onClick={handleExport}>
+              <span className="icon icon-sm"><IconDownload /></span>导出Excel
+            </Button>
+          </div>
         </div>
         <EmptyState
           icon={<span className="empty-icon icon icon-lg"><IconNote /></span>}
@@ -548,19 +549,20 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
           placeholder="搜索平台/网址/账号/备注..."
           label="搜索平台/网址/账号/备注"
         />
-        <div className="toolbar-spacer" />
-        <Button label="下载模板" onClick={handleDownloadTemplate}>
-            <span className="icon icon-sm"><IconFileText /></span>下载模板
-          </Button>
-        {!readOnly && <Button label="导入Excel" onClick={handleImport}>
+        <div className="toolbar-left">
+          {!readOnly && <Button variant="primary" label="新增平台" onClick={openAddModal}>
+            <span className="icon icon-sm"><IconPlus /></span>新增平台
+          </Button>}
+          {!readOnly && <Button label="导入Excel" onClick={handleImport}>
             <span className="icon icon-sm"><IconUpload /></span>导入Excel
           </Button>}
-        <Button label="导出Excel" onClick={handleExport}>
+          <Button label="下载模板" onClick={handleDownloadTemplate}>
+            <span className="icon icon-sm"><IconFileText /></span>下载模板
+          </Button>
+          <Button label="导出Excel" onClick={handleExport}>
             <span className="icon icon-sm"><IconDownload /></span>导出Excel
           </Button>
-        {!readOnly && <Button variant="primary" label="新增平台" onClick={openAddModal}>
-          <span className="icon icon-sm"><IconPlus /></span>新增平台
-        </Button>}
+        </div>
       </div>
 
       {/* Table */}

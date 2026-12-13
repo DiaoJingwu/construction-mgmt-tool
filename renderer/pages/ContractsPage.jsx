@@ -134,8 +134,6 @@ export default function ContractsPage() {
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             <Button variant="primary" onClick={() => setShowCreateModal(true)}>新建项目</Button>
-          </div>
-          <div className="toolbar-right">
             <div className="segmented" role="group" aria-label="状态筛选">
               {STATUS_FILTERS.map(f => (
                 <button

@@ -536,9 +536,13 @@ export default function ContractDetail() {
               </>
             )}
             <Button onClick={handleExportItems}>导出Excel</Button>
-            {!readOnly && selectedCount > 0 && (
-              <Button variant="danger" onClick={() => setShowBatchDeleteModal(true)}>
-                批量删除 ({selectedCount})
+            {!readOnly && (
+              <Button
+                variant="danger"
+                disabled={selectedCount === 0}
+                onClick={() => setShowBatchDeleteModal(true)}
+              >
+                {'批量删除' + (selectedCount > 0 ? ` (${selectedCount})` : '')}
               </Button>
             )}
           </div>

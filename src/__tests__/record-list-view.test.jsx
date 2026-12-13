@@ -9,7 +9,7 @@
  *   3. 长文本（尤其备注）省略号截断，悬停浮层显示完整内容；
  *   4. 行内图片可点击进入大图预览；预览是原生 dialog（top layer），不会被弹窗盖住；
  *   5. 附件不在列表里显示（附件列下线），改在只读抽屉里看：
- *      单个下载 + 勾选打包 zip 下载；上传入口在新增/编辑弹窗里。
+ *      点文件名查看 + 勾选后「批量下载」（打包 zip）；上传入口在新增/编辑弹窗里。
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -217,7 +217,7 @@ describe('记录列表 · 表格化', () => {
     expect(screen.getByTestId('shipment-file-drop-zone')).toBeInTheDocument();
   });
 
-  test('抽屉里可单个下载附件（列表不再有附件列）', async () => {
+  test('抽屉里附件可点击查看（单个下载按钮已下线，列表不再有附件列）', async () => {
     mockShipmentQueries();
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     const table = await screen.findByTestId('shipment-table');
@@ -226,18 +226,18 @@ describe('记录列表 · 表格化', () => {
     const drawer = await screen.findByText(/发货详情/);
     const panel = drawer.closest('.record-drawer-panel');
 
-    fireEvent.click(within(panel).getByLabelText('下载 到货确认单.pdf'));
+    // 点文件名 → 交给系统默认程序打开（PDF 等非图片）
+    fireEvent.click(within(panel).getByRole('button', { name: '查看 到货确认单.pdf' }));
     await waitFor(() => {
-      expect(window.api.file.downloadAttachment).toHaveBeenCalledWith({
-        filePath: 'files/confirm.pdf',
-        defaultName: '到货确认单.pdf',
-      });
+      expect(window.api.shell.openPath).toHaveBeenCalledWith('files/confirm.pdf');
     });
+    // 单个下载按钮下线
+    expect(within(panel).queryByLabelText('下载 到货确认单.pdf')).toBeNull();
     // 抽屉是只读的：没有上传入口
     expect(within(panel).queryByLabelText('上传附件')).toBeNull();
   });
 
-  test('抽屉里附件可多选并打包成 zip 一次下载', async () => {
+  test('抽屉里附件可多选，用「批量下载」一次下载（打包成 zip）', async () => {
     mockShipmentQueries();
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     const table = await screen.findByTestId('shipment-table');
@@ -245,13 +245,16 @@ describe('记录列表 · 表格化', () => {
     fireEvent.click(table.querySelectorAll('tbody tr')[0]);
     const drawer = await screen.findByText(/发货详情/);
     const panel = drawer.closest('.record-drawer-panel');
+
+    // 未勾选时是禁用态
+    expect(within(panel).getByRole('button', { name: /批量下载/ })).toBeDisabled();
 
     const boxes = within(panel).getAllByRole('checkbox').filter((b) => b.getAttribute('aria-label') !== '全选该表记录');
     expect(boxes.length).toBe(2);
     fireEvent.click(boxes[0]);
     fireEvent.click(boxes[1]);
 
-    fireEvent.click(within(panel).getByText(/打包下载/));
+    fireEvent.click(within(panel).getByText(/批量下载/));
     await waitFor(() => {
       expect(window.api.file.downloadZip).toHaveBeenCalledWith({
         entries: expect.arrayContaining([
@@ -290,8 +293,9 @@ describe('记录详情 · 只读抽屉（取代旧详情弹窗）', () => {
     // 图片：缩略图走 readFile 读成 base64
     const img = await within(panel).findByAltText('现场照片.jpg');
     expect(img.getAttribute('src')).toBe('data:image/jpg;base64,AAAA');
-    // 附件：单个可下载
-    expect(within(panel).getByLabelText('下载 到货确认单.pdf')).toBeTruthy();
+    // 附件：点文件名可查看（单个下载按钮已下线）
+    expect(within(panel).getByRole('button', { name: '查看 到货确认单.pdf' })).toBeTruthy();
+    expect(within(panel).queryByLabelText('下载 到货确认单.pdf')).toBeNull();
     // 确认单区已收敛到验收上传工作台，抽屉里不再有
     expect(within(panel).queryByText(/客户确认单/)).toBeNull();
     expect(within(panel).queryByText(/上传 PDF 确认/)).toBeNull();

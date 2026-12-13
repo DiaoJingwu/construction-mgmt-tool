@@ -187,17 +187,15 @@ export default function ShipmentReport({ contractId, items }) {
     <div>
       <div className="toolbar matrix-toolbar">
         <div className="toolbar-left">
+          <Button onClick={handleExportExcel} disabled={exporting}>
+            {exporting ? '导出中...' : '导出Excel'}
+          </Button>
           <SearchInput
             value={filter}
             onChange={setFilter}
             placeholder="按设备名称筛选"
             label="按设备名称筛选"
           />
-        </div>
-        <div className="toolbar-right">
-          <Button onClick={handleExportExcel} disabled={exporting}>
-            {exporting ? '导出中...' : '导出Excel'}
-          </Button>
         </div>
       </div>
       <div className="matrix-wrap" ref={wrapRef}>

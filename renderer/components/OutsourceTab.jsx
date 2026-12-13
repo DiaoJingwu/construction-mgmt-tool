@@ -3,6 +3,7 @@ import ImageViewer from './ImageViewer';
 import DataTable, { TruncatedText } from './DataTable';
 import RecordDrawer from './RecordDrawer';
 import DropZone from './DropZone';
+import { IconClose } from './Icons';
 import { IMAGE_EXTS, DOCUMENT_EXTS } from '../hooks/useDropImport';
 import RecordThumbnails from './RecordThumbnails';
 import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
@@ -144,6 +145,20 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     });
   };
 
+  // 抽屉附件点击查看：图片复用大图预览，其余（PDF / Word）交给系统默认程序打开
+  // （shell.openPath 走既有通道，主进程仍按 data 目录边界校验路径）
+  const handlePreviewAttachment = (attachment) => {
+    if (!attachment) return;
+    if (attachment.file_type === 'image') {
+      const index = Math.max(0, drawerImages.findIndex((a) => a.id === attachment.id));
+      handleImageClick(drawerImages, index);
+      return;
+    }
+    Promise.resolve(window.api.shell.openPath(attachment.file_path)).catch((e) => {
+      alert('打开附件失败: ' + (e.message || e));
+    });
+  };
+
   // 多选附件打包成 zip 一次下载
   const handleDownloadZip = async () => {
     const entries = attachmentSelection.entries;
@@ -152,7 +167,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       const out = await window.api.file.downloadZip({ entries, defaultName: '附件打包.zip' });
       if (out) attachmentSelection.clear();
     } catch (e) {
-      alert('打包下载失败: ' + (e.message || e));
+      alert('批量下载失败: ' + (e.message || e));
     }
   };
 
@@ -452,36 +467,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     }
   };
 
-  // Excel export from detail modal
-  const handleExportItems = async (orderId) => {
-    try {
-      const items = orderItems[orderId] || [];
-      const order = orders.find(o => o.id === orderId);
-      if (!order) return;
-
-      const rows = [
-        ['类别', '项目名称', '数量', '单价', '金额', '规格型号', '单位', '备注'],
-        ...items.map((it) => [
-          it.category,
-          it.name,
-          it.quantity, it.unit_price, it.total_price,
-          it.spec || '', it.unit || '',
-          it.remark || '',
-        ]),
-      ];
-      const savedPath = await window.api.excel.generateWorkbook({
-        sheets: [{ name: '外协明细', rows, widths: [
-          { wch: 12 }, { wch: 18 }, { wch: 10 }, { wch: 10 },
-          { wch: 12 }, { wch: 14 }, { wch: 6 }, { wch: 20 }
-        ] }],
-        defaultName: `${order.outsourcer}_${order.order_date}_外协明细.xlsx`,
-      });
-      if (savedPath) alert('已导出: ' + savedPath);
-    } catch (e) {
-      alert('导出失败: ' + (e.message || e));
-    }
-  };
-
   // Batch export handler
   const handleBatchExport = async () => {
     const orderIds = Array.from(selectedIds);
@@ -679,12 +664,10 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</Button>}
-        </div>
-        <div className="toolbar-right">
-          <Button onClick={handleBatchExport} disabled={selectedIds.size === 0} style={{ marginRight: 8 }}>
+          <Button onClick={handleBatchExport} disabled={selectedIds.size === 0}>
             导出外协明细表
           </Button>
-          <span style={{ fontSize: 13, color: 'var(--color-text-muted)', marginRight: 8 }}>
+          <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
             外协总成本: <strong style={{ color: '#e65100' }}>{formatCurrency(orders.reduce((s, o) => s + o.total_amount, 0))}</strong>
           </span>
 </div>
@@ -720,7 +703,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       {drawerOrder && (
         <RecordDrawer
           open
-          title={'外协详情 · ' + drawerOrder.order_date + ' · ' + drawerOrder.outsourcer}
+          title="外协详情"
           onClose={() => setDrawerId(null)}
         >
           <section className="record-drawer-section">
@@ -765,7 +748,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                 ))}
               </tbody>
             </table>
-            <Button size="sm" onClick={() => handleExportItems(drawerOrder.id)}>导出Excel</Button>
           </section>
 
           {linkedInstallDetail && (
@@ -779,23 +761,26 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           )}
 
           <section className="record-drawer-section">
-            <h4 className="record-drawer-section-title">图片 ({drawerImages.length})</h4>
+            <h4 className="record-drawer-section-title">图片</h4>
             <RecordThumbnails images={drawerImages} onImageClick={handleImageClick} max={6} />
           </section>
 
           <section className="record-drawer-section">
-            <h4 className="record-drawer-section-title">附件 ({drawerAttachments.length})</h4>
+            <div className="record-drawer-section-head">
+              <h4 className="record-drawer-section-title">附件</h4>
+              <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
+                批量下载 ({attachmentSelection.count})
+              </Button>
+            </div>
             <AttachmentCell
               attachments={drawerAttachments}
               sourceType="outsource"
+              onPreview={handlePreviewAttachment}
               sourceId={drawerOrder.id}
               readOnly
               selection={attachmentSelection}
               onChanged={handleAttachmentChanged}
             />
-            <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
-              打包下载 ({attachmentSelection.count})
-            </Button>
           </section>
         </RecordDrawer>
       )}
@@ -945,7 +930,20 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               />
               {pendingImages.length > 0 && (
                 <ul className="pending-upload-list">
-                  {pendingImages.map((f, i) => <li key={f.filePath + i}>{f.name}</li>)}
+                  {pendingImages.map((f, i) => (
+                    <li key={f.filePath + i}>
+                      <span className="pending-upload-name">{f.name}</span>
+                      <button
+                        type="button"
+                        className="pending-upload-remove"
+                        aria-label={`移除图片 ${f.name}`}
+                        title={`移除 ${f.name}`}
+                        onClick={() => setPendingImages((prev) => prev.filter((_, idx) => idx !== i))}
+                      >
+                        <IconClose size={12} />
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               )}
             </div>
@@ -963,7 +961,20 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               />
               {pendingFiles.length > 0 && (
                 <ul className="pending-upload-list">
-                  {pendingFiles.map((f, i) => <li key={f.filePath + i}>{f.name}</li>)}
+                  {pendingFiles.map((f, i) => (
+                    <li key={f.filePath + i}>
+                      <span className="pending-upload-name">{f.name}</span>
+                      <button
+                        type="button"
+                        className="pending-upload-remove"
+                        aria-label={`移除附件 ${f.name}`}
+                        title={`移除 ${f.name}`}
+                        onClick={() => setPendingFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                      >
+                        <IconClose size={12} />
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               )}
             </div>

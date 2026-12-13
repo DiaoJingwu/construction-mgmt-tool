@@ -7,7 +7,9 @@ import RecordThumbnails from './RecordThumbnails';
 import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
-import { IconAlert, IconInfo, IconSearch } from './Icons';
+import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
+import DeviceDetailCell from './DeviceDetailCell';
+import { IconAlert, IconClose, IconInfo, IconSearch } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -139,6 +141,8 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   const drawerItems = drawerRecord ? (recordItems[drawerRecord.id] || []) : [];
   const drawerAttachments = drawerRecord ? (attachmentsMap[drawerRecord.id] || []) : [];
   const drawerImages = drawerAttachments.filter((a) => a.file_type === 'image');
+  // 这条记录的合计金额（与弹窗合计、列表金额列同一个取值函数）
+  const drawerAmount = sumRecordValue(drawerRecord ? (recordItems[drawerRecord.id] || []) : []);
 
 
   // 保存后需要滚动定位并短暂高亮的安装记录 id
@@ -155,6 +159,20 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     });
   };
 
+  // 抽屉附件点击查看：图片复用大图预览，其余（PDF / Word）交给系统默认程序打开
+  // （shell.openPath 走既有通道，主进程仍按 data 目录边界校验路径）
+  const handlePreviewAttachment = (attachment) => {
+    if (!attachment) return;
+    if (attachment.file_type === 'image') {
+      const index = Math.max(0, drawerImages.findIndex((a) => a.id === attachment.id));
+      handleImageClick(drawerImages, index);
+      return;
+    }
+    Promise.resolve(window.api.shell.openPath(attachment.file_path)).catch((e) => {
+      alert('打开附件失败: ' + (e.message || e));
+    });
+  };
+
   // 多选附件打包成 zip 一次下载
   const handleDownloadZip = async () => {
     const entries = attachmentSelection.entries;
@@ -163,7 +181,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       const out = await window.api.file.downloadZip({ entries, defaultName: '附件打包.zip' });
       if (out) attachmentSelection.clear();
     } catch (e) {
-      alert('打包下载失败: ' + (e.message || e));
+      alert('批量下载失败: ' + (e.message || e));
     }
   };
 
@@ -177,7 +195,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     const itemsMap = {};
     for (const r of data) {
       const rows = await window.api.db.query(
-        `SELECT ii.*, ci.name, ci.spec, ci.unit,
+        `SELECT ii.*, ci.name, ci.spec, ci.unit, ci.unit_price,
                 (SELECT SUM(si2.quantity) FROM shipment_items si2
                  JOIN shipments s2 ON si2.shipment_id = s2.id
                  WHERE s2.contract_id = i.contract_id AND si2.item_id = ii.item_id) as shipped_qty,
@@ -373,6 +391,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         unit: contractItem.unit || '',
         shipped: shipResult?.total || 0,
         installed: instResult?.total || 0,
+        unit_price: contractItem.unit_price || 0,
         quantity: ri.quantity,
         position: ri.remark || '',
         is_supplement: contractItem.is_supplement,
@@ -679,6 +698,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         unit: item.unit,
         shipped: shippedMap[item.id] || 0,
         installed: installedMap[item.id] || 0,
+        unit_price: item.unit_price,
         is_supplement: item.is_supplement,
       }));
 
@@ -754,8 +774,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</Button>}
-          </div>
-          <div className="toolbar-right">
             <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
             {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
           </div>
@@ -767,32 +785,29 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
   /**
    * 安装记录列定义。
-   * 数量列保留；附件列下线；备注列固定放在操作列前一格。
+   * 数量列与附件列均已下线；备注列固定放在操作列前一格。
+   * 设备明细之后是「安装金额」列（口径见 utils/recordAmounts.js，与发货记录页同一套）。
    * 可拖拽列合计 80%，剩下 20% 留给复选框列（4%）与操作列（16%）。
    */
   const installationColumns = [
     {
       key: 'date',
       title: '日期',
-      width: 10,
+      width: 9,
       render: (r) => <TruncatedText text={r.record_date} />,
     },
     {
       key: 'items',
       title: '设备明细',
-      width: 24,
-      render: (r) => <TruncatedText text={formatDeviceLine(recordItems[r.id] || [])} />,
+      width: 26,
+      render: (r) => <DeviceDetailCell rows={recordItems[r.id] || []} opposite="shipped" />,
     },
     {
-      key: 'qty',
-      title: '数量',
-      width: 9,
+      key: 'install_value',
+      title: '安装金额',
+      width: 10,
       align: 'right',
-      render: (r) => {
-        const list = recordItems[r.id] || [];
-        const total = list.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0);
-        return list.length + ' 项 / ' + total + ' 件';
-      },
+      render: (r) => formatCurrency(sumRecordValue(recordItems[r.id] || [])),
     },
     {
       key: 'images',
@@ -808,7 +823,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     {
       key: 'status',
       title: '状态',
-      width: 7,
+      width: 6,
       render: (r) => (r.customer_confirmed
         ? <span className="tag tag-green">已确认</span>
         : <span className="tag tag-yellow">待确认</span>),
@@ -816,7 +831,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     {
       key: 'remark',
       title: '备注',
-      width: 22,
+      width: 21,
       render: (r) => <TruncatedText text={r.remark} />,
     },
     {
@@ -839,13 +854,11 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</Button>}
-        </div>
-        <div className="toolbar-right">
-          <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
-          {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
           <Button onClick={handleExportAcceptance} disabled={selectedIds.size === 0}>
             📋 导出项目验收单
           </Button>
+          <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
+          {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
         </div>
       </div>
 
@@ -872,10 +885,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       {drawerRecord && (
         <RecordDrawer
           open
-          title={
-            '安装详情 · ' + drawerRecord.record_date +
-            (drawerRecord.remark ? ' · ' + drawerRecord.remark : '')
-          }
+          title="安装详情"
           onClose={() => setDrawerId(null)}
         >
           <section className="record-drawer-section">
@@ -884,6 +894,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
               <tbody>
                 <tr><td>安装日期</td><td>{drawerRecord.record_date}</td></tr>
                 <tr><td>备注</td><td>{drawerRecord.remark || '-'}</td></tr>
+                <tr><td>合计金额</td><td className="col-right num">{formatCurrency(drawerAmount)}</td></tr>
                 <tr>
                   <td>确认状态</td>
                   <td>{drawerRecord.customer_confirmed ? '已确认' : '待确认'}</td>
@@ -921,23 +932,26 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           </section>
 
           <section className="record-drawer-section">
-            <h4 className="record-drawer-section-title">图片 ({drawerImages.length})</h4>
+            <h4 className="record-drawer-section-title">图片</h4>
             <RecordThumbnails images={drawerImages} onImageClick={handleImageClick} max={6} />
           </section>
 
           <section className="record-drawer-section">
-            <h4 className="record-drawer-section-title">附件 ({drawerAttachments.length})</h4>
+            <div className="record-drawer-section-head">
+              <h4 className="record-drawer-section-title">附件</h4>
+              <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
+                批量下载 ({attachmentSelection.count})
+              </Button>
+            </div>
             <AttachmentCell
               attachments={drawerAttachments}
               sourceType="installation"
+              onPreview={handlePreviewAttachment}
               sourceId={drawerRecord.id}
               readOnly
               selection={attachmentSelection}
               onChanged={handleAttachmentChanged}
             />
-            <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
-              打包下载 ({attachmentSelection.count})
-            </Button>
           </section>
         </RecordDrawer>
       )}
@@ -1041,6 +1055,9 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                   })}
                 </tbody>
               </table>
+              <div className="record-amount-total">
+                合计金额：<strong>{formatCurrency(sumRecordValue(formLines.filter((l) => l.item_id)))}</strong>
+              </div>
             </div>
           )}
 
@@ -1061,7 +1078,20 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
               />
               {pendingImages.length > 0 && (
                 <ul className="pending-upload-list">
-                  {pendingImages.map((f, i) => <li key={f.filePath + i}>{f.name}</li>)}
+                  {pendingImages.map((f, i) => (
+                    <li key={f.filePath + i}>
+                      <span className="pending-upload-name">{f.name}</span>
+                      <button
+                        type="button"
+                        className="pending-upload-remove"
+                        aria-label={`移除图片 ${f.name}`}
+                        title={`移除 ${f.name}`}
+                        onClick={() => setPendingImages((prev) => prev.filter((_, idx) => idx !== i))}
+                      >
+                        <IconClose size={12} />
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               )}
             </div>
@@ -1079,7 +1109,20 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
               />
               {pendingFiles.length > 0 && (
                 <ul className="pending-upload-list">
-                  {pendingFiles.map((f, i) => <li key={f.filePath + i}>{f.name}</li>)}
+                  {pendingFiles.map((f, i) => (
+                    <li key={f.filePath + i}>
+                      <span className="pending-upload-name">{f.name}</span>
+                      <button
+                        type="button"
+                        className="pending-upload-remove"
+                        aria-label={`移除附件 ${f.name}`}
+                        title={`移除 ${f.name}`}
+                        onClick={() => setPendingFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                      >
+                        <IconClose size={12} />
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               )}
             </div>
@@ -1182,6 +1225,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           unit: a.unit,
           shipped: a.shipped,
           installed: a.installed,
+          unit_price: a.unit_price,
           quantity: 0,
           position: '',
           is_supplement: a.is_supplement,

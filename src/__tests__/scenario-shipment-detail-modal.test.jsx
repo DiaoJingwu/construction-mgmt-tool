@@ -36,7 +36,7 @@ describe('Scenario: 发货详情模态框', () => {
     await waitFor(() => screen.getByText('设备A ×5'));
     fireEvent.click(screen.getByText('设备A ×5'));
     await waitFor(() => {
-      expect(screen.getByText('发货详情 · 2026-06-20 · SH-001')).toBeInTheDocument();
+      expect(screen.getByText('发货详情')).toBeInTheDocument();
     });
   });
 
@@ -44,8 +44,8 @@ describe('Scenario: 发货详情模态框', () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText('设备A ×5'));
     fireEvent.click(screen.getByText('设备A ×5'));
-    await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
-    const panel = screen.getByText('发货详情 · 2026-06-20 · SH-001').closest('.record-drawer-panel');
+    await waitFor(() => screen.getByText('发货详情'));
+    const panel = screen.getByText('发货详情').closest('.record-drawer-panel');
     expect(within(panel).getByText(/设备明细/)).toBeInTheDocument();
     expect(within(panel).getByText(/^图片/)).toBeInTheDocument();
     expect(screen.queryByText(/客户确认单/)).not.toBeInTheDocument();
@@ -59,10 +59,10 @@ describe('Scenario: 发货详情模态框', () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText('设备A ×5'));
     fireEvent.click(screen.getByText('设备A ×5'));
-    await waitFor(() => screen.getByText('发货详情 · 2026-06-20 · SH-001'));
+    await waitFor(() => screen.getByText('发货详情'));
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await waitFor(() => {
-      expect(screen.queryByText('发货详情 · 2026-06-20 · SH-001')).not.toBeInTheDocument();
+      expect(screen.queryByText('发货详情')).not.toBeInTheDocument();
     });
   });
 

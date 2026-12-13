@@ -3,6 +3,7 @@ import AcceptanceUploadModal from './AcceptanceUploadModal';
 import DataTable, { TruncatedText } from './DataTable';
 import RecordDrawer from './RecordDrawer';
 import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
+import ImageViewer from './ImageViewer';
 import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
 
@@ -22,7 +23,7 @@ import EmptyState from './ui/EmptyState';
  * 列表里不显示附件列，也不再有「查看附件」按钮 —— 抽屉取代了它。
  *
  * ⚠️ 本页**没有批量导出接口**（导出入口在发货 / 安装 / 外协记录页），
- * 复选框列只做选择状态与全选，工具栏显示「已选 N 条」，不新增任何 IPC。
+ * 复选框列只做选择状态与全选（工具栏不再显示条数提示），不新增任何 IPC。
  */
 function formatCurrency(n) {
   return '¥' + Number(n || 0).toLocaleString('zh-CN', {
@@ -81,6 +82,8 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
   // 列表勾选（只做选择状态与全选；本页没有批量导出接口）
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [error, setError] = useState(null);
+  // 大图预览（抽屉里点附件名看图片）
+  const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
 
   // 多选附件（打包 zip 下载）的选择状态
   const attachmentSelection = useAttachmentSelection();
@@ -112,6 +115,26 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
   // 抽屉取数（只读展示用）
   const drawerUpload = uploads.find((u) => u.id === drawerUploadId) || null;
   const drawerAttachments = drawerUpload ? (drawerUpload.attachments || []) : [];
+  const drawerImages = drawerAttachments.filter((a) => a.file_type === 'image');
+  // 抽屉附件点击查看：图片复用大图预览，其余（PDF / Word）交给系统默认程序打开
+  // （shell.openPath 走既有通道，主进程仍按 data 目录边界校验路径）
+  const handlePreviewAttachment = (attachment) => {
+    if (!attachment) return;
+    if (attachment.file_type === 'image') {
+      const index = Math.max(0, drawerImages.findIndex((a) => a.id === attachment.id));
+      setImageViewer({
+        visible: true,
+        images: drawerImages.map((a) => ({ path: a.file_path, name: a.original_name })),
+        startIndex: index,
+      });
+      return;
+    }
+    Promise.resolve(window.api.shell.openPath(attachment.file_path)).catch((e) => {
+      alert('打开附件失败: ' + (e.message || e));
+    });
+  };
+
+
 
   const loadData = useCallback(async () => {
     try {
@@ -160,7 +183,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       const out = await window.api.file.downloadZip({ entries, defaultName: '验收单附件.zip' });
       if (out) attachmentSelection.clear();
     } catch (e) {
-      alert('打包下载失败: ' + (e.message || e));
+      alert('批量下载失败: ' + (e.message || e));
     }
   };
 
@@ -203,11 +226,6 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
             </Button>
           )}
         </div>
-        <div className="toolbar-right">
-          <span className="cell-muted matrix-export-scope">
-            已选 {selectedIds.size} 条
-          </span>
-        </div>
       </div>
 
       {error && (
@@ -249,7 +267,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       {drawerUpload && (
         <RecordDrawer
           open
-          title={'验收单详情 · ' + drawerUpload.upload_date}
+          title="验收单详情"
           onClose={() => setDrawerUploadId(null)}
         >
           <section className="record-drawer-section">
@@ -269,20 +287,32 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           </section>
 
           <section className="record-drawer-section">
-            <h4 className="record-drawer-section-title">附件 ({drawerAttachments.length})</h4>
+            <div className="record-drawer-section-head">
+              <h4 className="record-drawer-section-title">附件</h4>
+              <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
+                批量下载 ({attachmentSelection.count})
+              </Button>
+            </div>
             <AttachmentCell
               attachments={drawerAttachments}
               sourceType="acceptance_upload"
+              onPreview={handlePreviewAttachment}
               sourceId={drawerUpload.id}
               readOnly
               selection={attachmentSelection}
               onChanged={handleAttachmentChanged}
             />
-            <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
-              打包下载 ({attachmentSelection.count})
-            </Button>
           </section>
         </RecordDrawer>
+      )}
+
+      {imageViewer.visible && (
+        <ImageViewer
+          images={imageViewer.images}
+          startIndex={imageViewer.startIndex}
+          visible={imageViewer.visible}
+          onClose={() => setImageViewer((prev) => ({ ...prev, visible: false }))}
+        />
       )}
     </div>
   );

@@ -80,6 +80,31 @@ describe('Scenario: 图片上传与删除', () => {
     });
   });
 
+  it('待上传的图片可以单独移除（只清表单状态，不删已复制进 data 的文件）', async () => {
+    setupMocks(
+      [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }],
+      { 1: [{ id: 1, item_id: 1, name: '设备A', spec: '', unit: '台', contract_qty: 5, cumulative: 5, quantity: 5 }] }
+    );
+    window.api.file.selectFiles.mockResolvedValueOnce(['C:\\fake\\img1.png']);
+    window.api.file.importFiles.mockResolvedValueOnce({
+      files: [{ name: 'img1.png', filePath: 'files/aaa.png', fileType: 'image' }],
+      failed: [],
+    });
+
+    await openEditModal();
+    fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
+    await waitFor(() => expect(screen.getByText('img1.png')).toBeInTheDocument());
+
+    // 待上传项自带一个叉叉按钮
+    const removeBtn = screen.getByRole('button', { name: '移除图片 img1.png' });
+    expect(removeBtn).toBeTruthy();
+    fireEvent.click(removeBtn);
+
+    // 从表单里移除即可，不去删主进程已复制进 data 目录的文件
+    await waitFor(() => expect(screen.queryByText('img1.png')).not.toBeInTheDocument());
+    expect(window.api.file.deleteFile).not.toHaveBeenCalled();
+  });
+
   it('拖拽图片到 drop zone 调用 onUploadImages 并过滤非图片', async () => {
     setupMocks(
       [{ id: 1, record_date: '2026-06-20', remark: 'SH-001', customer_confirmed: 0 }],

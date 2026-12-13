@@ -10,7 +10,7 @@ import Checkbox from './ui/Checkbox';
  *  - 同一货物明细可被**多个**运单覆盖（数量拆分）→ 一行货拆多个快递。
  *
  * UI 约定：
- *  - 快递公司用 chip 按钮组，**不用原生 select**（合同详情页内禁用原生 select）；
+ *  - 快递公司改为**手填输入框**（原「自动识别」chip 选择控件已下线）；
  *  - 弹窗只能通过页头 ✕ 关闭（蒙版点击不关闭）；
  *  - 勾选行才可编辑「本单号数量」，默认填「本次发货量 - 其他运单已占用」；
  *  - 关联货物的勾选框用项目统一的 ui/Checkbox（与「从合同清单选择」「导出到货确认单」
@@ -24,8 +24,6 @@ import Checkbox from './ui/Checkbox';
  *       本弹窗正落在那个 inert 区域里 → 复选框根本不参与命中测试，鼠标点不到。
  *   改成 <dialog> 后本弹窗进入 top layer 栈顶，既压得住详情弹窗，也不再是 inert 区域。
  */
-export const CARRIERS = ['顺丰', '中通', '圆通', '韵达', '申通', '极兔', '德邦', '京东', 'EMS', '邮政'];
-
 export default function ShipmentExpressModal({
   express,
   items,
@@ -103,7 +101,7 @@ export default function ShipmentExpressModal({
   return (
     <Modal
       title={isEdit ? '编辑运单' : '添加运单'}
-      size="lg"
+      size="narrow"
       onClose={onClose}
       footer={
         <div className="form-actions">
@@ -112,38 +110,24 @@ export default function ShipmentExpressModal({
         </div>
       }
     >
-      <div className="form-row">
-        <div className="form-group">
-          <label>快递单号 *</label>
-          <input
-            value={expressNo}
-            onChange={e => setExpressNo(e.target.value)}
-            placeholder="快递单号"
-          />
-          <div className="form-hint">一个单号可关联多条货物；同一单号重复录入会自动合并。</div>
-        </div>
-        <div className="form-group">
-          <label>快递公司</label>
-          <div className="carrier-picker">
-            <button
-              type="button"
-              className={`carrier-chip${carrier === '' ? ' on' : ''}`}
-              onClick={() => setCarrier('')}
-            >
-              自动识别
-            </button>
-            {CARRIERS.map(c => (
-              <button
-                type="button"
-                key={c}
-                className={`carrier-chip${carrier === c ? ' on' : ''}`}
-                onClick={() => setCarrier(c)}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-        </div>
+      {/* 单列布局：单号与快递公司各占一行；快递公司改为手填（不再有自动识别选项） */}
+      <div className="form-group">
+        <label>快递单号 *</label>
+        <input
+          value={expressNo}
+          onChange={e => setExpressNo(e.target.value)}
+          placeholder="快递单号"
+        />
+        <div className="form-hint">一个单号可关联多条货物；同一单号重复录入会自动合并。</div>
+      </div>
+
+      <div className="form-group">
+        <label>快递公司</label>
+        <input
+          value={carrier}
+          onChange={e => setCarrier(e.target.value)}
+          placeholder="快递公司（可留空，如顺丰 / 中通）"
+        />
       </div>
 
       <div className="form-group">

@@ -889,6 +889,10 @@ tbody tr:last-child td {
 .modal-lg {
   max-width: 960px;
 }
+/* narrow：内容窄、表单单列的弹窗（回填快递单号） */
+.modal-narrow {
+  max-width: 520px;
+}
 
 /* 关闭按钮：图标按钮，给足点击区 */
 .modal-close {
@@ -2305,32 +2309,72 @@ tbody tr:last-child td {
   font-weight: 600;
 }
 
-/* 行内附件条：上传 / 单个下载 / 勾选（多选打包 zip）*/
+/* 设备明细单元格：对侧累计数量的小字 */
+.device-detail-opposite {
+  margin-left: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+/* 抽屉附件区：紧凑列表行（方案 A）
+   · 一行一条：复选框 + 文件名（省略号截断，悬停看全名）+ 类型小字
+   · 整行可点（打开预览）：hover 浅底高亮 + 手型光标
+   · 点复选框只切换勾选，不触发预览 */
 .record-attachments {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
   gap: var(--space-1);
-  max-height: 46px;
-  overflow: hidden;
+  margin-bottom: var(--space-2);
 }
 .record-attachment-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+.record-attachment-chip:hover {
+  background: var(--color-surface-muted);
+}
+.record-attachment-check {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  max-width: 100%;
-  padding: 1px var(--space-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
-  font-size: var(--text-xs);
-  color: var(--color-text-secondary);
+  flex: 0 0 auto;
 }
+/* 文件名：左对齐 + 省略号截断（悬停浮层看全名） */
 .record-attachment-name {
-  max-width: 96px;
+  flex: 0 1 auto;
+  max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.record-attachment-name:hover {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.record-attachment-name:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 1px;
+}
+/* 类型小字：紧跟在文件名后面 */
+.record-attachment-meta {
+  flex: 0 0 auto;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
 }
 .record-attachment-btn {
   display: inline-flex;
@@ -2634,37 +2678,6 @@ tbody tr:last-child td {
   color: var(--color-text-muted);
 }
 
-/* 快递公司 chip 按钮组（不用原生 select：合同详情页内禁用） */
-.carrier-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.carrier-chip {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  font-size: var(--text-xs);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease),
-    border-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease);
-}
-
-.carrier-chip:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-}
-
-.carrier-chip.on {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
 /* 「本单号数量」输入框 */
 .express-qty-input {
   width: 74px;
@@ -2887,7 +2900,10 @@ tbody tr:last-child td {
   text-align: center;
   color: var(--color-text-muted);
 }
-/* 列宽拖拽热区：表头右侧 6px */
+/* 列宽拖拽热区：表头右侧 6px
+   · 热区本身透明（不干扰表头观感），靠一条**常驻细竖线**告诉用户「这儿能拖」；
+   · 悬停 / 拖拽中竖线加粗并变主色；
+   · 固定列（复选框列 / 操作列）不渲染手柄，见 DataTable.jsx 的 resizable 判断。 */
 .datatable-resize-handle {
   position: absolute;
   top: 0;
@@ -2897,8 +2913,42 @@ tbody tr:last-child td {
   cursor: col-resize;
   user-select: none;
 }
+/* 常驻细竖线（可见提示） */
+.datatable-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 22%;
+  right: 1px;
+  width: 2px;
+  height: 56%;
+  border-radius: 1px;
+  background: var(--color-border-strong);
+  transition: background-color var(--duration-fast) var(--ease);
+}
+/* 悬停表头列 → 竖线加粗并变主色 */
+.datatable thead th:hover .datatable-resize-handle::after {
+  width: 3px;
+  background: var(--color-primary);
+}
+.datatable-resize-handle.is-resizing::after {
+  width: 3px;
+  background: var(--color-primary);
+}
 .datatable-resize-handle.is-resizing {
   background-color: var(--color-primary);
+}
+
+/* 弹窗内的实时合计金额（选好货物后自动算出来，不让用户手填） */
+.record-amount-total {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  text-align: right;
+}
+.record-amount-total strong {
+  color: var(--color-text);
+  font-size: var(--text-base);
 }
 
 /* ---- 右侧只读抽屉 ---- */
@@ -3020,6 +3070,16 @@ tbody tr:last-child td {
   font-weight: 600;
   color: var(--color-text-secondary);
 }
+
+/* 抽屉分区标题行：标题 + 同一行的操作按钮（如「批量下载」） */
+.record-drawer-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.record-drawer-section-head .record-drawer-section-title {
+  margin: 0;
+}
 .pending-upload-list {
   list-style: none;
   margin: var(--space-2) 0 0;
@@ -3046,4 +3106,36 @@ tbody tr:last-child td {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 待上传项的文件名（超出省略） */
+.pending-upload-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 待上传项的删除按钮（小叉叉）：只从表单状态移除，不动已复制进 data 的文件 */
+.pending-upload-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
+}
+.pending-upload-remove:hover {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.pending-upload-remove:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 1px;
 }

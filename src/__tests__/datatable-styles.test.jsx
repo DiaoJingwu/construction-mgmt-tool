@@ -90,3 +90,16 @@ test('所有列表的表头底色是同一个令牌（合同清单 / 通用表�
   expect(rule('.matrix-wrap .matrix-table thead th')['background']).toBe(contract);
   expect(rule('.credential-table thead th')['background']).toBe(contract);
 });
+
+test('可拖拽列在列边界有可见的拖拽手柄（常驻细竖线，悬停加粗变主色）', () => {
+  const handle = rule('.datatable-resize-handle');
+  expect(handle['cursor']).toBe('col-resize');
+  const line = rule('.datatable-resize-handle::after');
+  expect(line['width']).toBe('2px');
+  expect(line['background']).toBe('var(--color-border-strong)');
+  // 悬停 / 拖拽中：竖线加粗并变主色
+  expect(rule('.datatable thead th:hover .datatable-resize-handle::after')['background'])
+    .toBe('var(--color-primary)');
+  expect(rule('.datatable-resize-handle.is-resizing::after')['background'])
+    .toBe('var(--color-primary)');
+});
