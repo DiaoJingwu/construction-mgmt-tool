@@ -1,264 +1,325 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { IconPlus, IconPencil, IconTrash, IconCopy, IconPaperclip, IconDownload, IconUpload, IconChevronRight, IconNote, IconFileText } from './Icons';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { IconPlus, IconUpload, IconFileText, IconDownload, IconNote } from './Icons';
 import Button from './ui/Button';
-import IconButton from './ui/IconButton';
 import EmptyState from './ui/EmptyState';
 import Modal from './ui/Modal';
 import SearchInput from './SearchInput';
+import DataTable, { TruncatedText } from './DataTable';
+
+/**
+ * 项目账号管理 —— 扁平列表（平台 / 网址 / 账号 / 密码 / 备注）
+ *
+ * 结构：一行 = 一个账号。平台名与网址来自 credential_platforms，账号 / 密码 / 备注
+ * 来自 credential_accounts，两表在渲染层用只读查询通道联出（不新增主进程 IPC）。
+ *
+ * 业务规则：
+ *   · 新增：同名且同网址的平台已存在 → 复用该平台，否则新建平台；账号信息写在账号行上。
+ *   · 编辑：账号 / 密码 / 备注只改这一行；改平台名或网址时，
+ *           平台下只有这一条 → 直接改平台记录；平台下还有别的账号 → 把这一条迁到
+ *           独立的新平台再改，不影响别的行。
+ *   · 复制：以该行为模板打开「新增」弹窗，预填平台 / 网址 / 账号，密码留空由用户自己填。
+ */
+
+/** 表头：列表列、导出、下载模板、导入识别共用同一套字段。 */
+const HEADERS = ['平台', '网址', '账号', '密码', '备注'];
+
+/** 弹窗字段（5 个，全部手填）。 */
+const EMPTY_FORM = { platformName: '', url: '', account: '', password: '', remark: '' };
 
 export default function CredentialsTab({ contractId, onDataChange, readOnly = false }) {
   const [platforms, setPlatforms] = useState([]);
-  const [accountsMap, setAccountsMap] = useState({});
-  const [attachmentsMap, setAttachmentsMap] = useState({});
-  const [expandedSet, setExpandedSet] = useState(new Set());
+  const [accounts, setAccounts] = useState([]);
   const [searchText, setSearchText] = useState('');
   const [showModal, setShowModal] = useState(false);
-  const [editingPlatform, setEditingPlatform] = useState(null);
-  const [deleteConfirm, setDeleteConfirm] = useState(null);
-
-  const [formName, setFormName] = useState('');
-  const [formUrl, setFormUrl] = useState('');
-  const [formRemark, setFormRemark] = useState('');
-  const [formAccounts, setFormAccounts] = useState([]);
-  const [formAttachments, setFormAttachments] = useState([]);
-  const [formNewAttachments, setFormNewAttachments] = useState([]);
-  const [formDeletedAttachmentIds, setFormDeletedAttachmentIds] = useState([]);
+  /** 正在编辑的账号行（null = 新增 / 复制） */
+  const [editingAccount, setEditingAccount] = useState(null);
+  const [form, setForm] = useState(EMPTY_FORM);
 
   const loadData = useCallback(async () => {
-    const data = await window.api.db.query(
-      'SELECT * FROM credential_platforms WHERE contract_id = ? ORDER BY id',
+    const platformRows = await window.api.db.query(
+      'SELECT id, name, url, remark FROM credential_platforms WHERE contract_id = ? ORDER BY id',
       [contractId]
     );
-    setPlatforms(data);
-
-    const accMap = {};
-    const attMap = {};
-    for (const p of data) {
-      const accounts = await window.api.db.query(
-        'SELECT * FROM credential_accounts WHERE platform_id = ? ORDER BY id',
-        [p.id]
-      );
-      accMap[p.id] = accounts;
-      const atts = await window.api.db.query(
-        "SELECT * FROM attachments WHERE source_type = 'credential_platform' AND source_id = ?",
-        [p.id]
-      );
-      attMap[p.id] = atts;
-    }
-    setAccountsMap(accMap);
-    setAttachmentsMap(attMap);
-    // Initialize expanded set with all platform IDs
-    setExpandedSet(new Set(data.map(p => p.id)));
+    const accountRows = await window.api.db.query(
+      'SELECT a.id AS account_id, a.platform_id, a.account, a.password, a.remark AS account_remark, ' +
+      'p.name AS platform_name, p.url AS platform_url, p.remark AS platform_remark ' +
+      'FROM credential_accounts a JOIN credential_platforms p ON p.id = a.platform_id ' +
+      'WHERE p.contract_id = ? ORDER BY p.id, a.id',
+      [contractId]
+    );
+    setPlatforms(platformRows || []);
+    setAccounts(accountRows || []);
   }, [contractId]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
-  // --- Search / Filter ---
-  const searchLower = searchText.toLowerCase();
-  const filteredPlatforms = platforms.filter(p => {
-    if (!searchLower) return true;
-    const accs = accountsMap[p.id] || [];
-    return (
-      (p.name || '').toLowerCase().includes(searchLower) ||
-      (p.url || '').toLowerCase().includes(searchLower) ||
-      (p.remark || '').toLowerCase().includes(searchLower) ||
-      accs.some(a =>
-        (a.account || '').toLowerCase().includes(searchLower) ||
-        (a.remark || '').toLowerCase().includes(searchLower)
-      )
+  /** 一行 = 一个账号 */
+  const rows = useMemo(() => accounts.map((a) => ({
+    id: a.account_id,
+    platformId: a.platform_id,
+    platformName: a.platform_name || '',
+    platformUrl: a.platform_url || '',
+    account: a.account || '',
+    password: a.password || '',
+    remark: a.account_remark || '',
+  })), [accounts]);
+
+  const platformById = useMemo(() => {
+    const map = {};
+    for (const p of platforms) map[p.id] = p;
+    return map;
+  }, [platforms]);
+
+  /** 每个平台下的账号数（编辑时判断「是否只有这一条」） */
+  const accountCountByPlatform = useMemo(() => {
+    const map = {};
+    for (const a of accounts) map[a.platform_id] = (map[a.platform_id] || 0) + 1;
+    return map;
+  }, [accounts]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) =>
+      r.platformName.toLowerCase().includes(q) ||
+      r.platformUrl.toLowerCase().includes(q) ||
+      r.account.toLowerCase().includes(q) ||
+      r.password.toLowerCase().includes(q) ||
+      r.remark.toLowerCase().includes(q)
     );
-  });
+  }, [rows, searchText]);
 
-  // --- Expand / Collapse ---
-  const toggleExpand = (platformId) => {
-    setExpandedSet(prev => {
-      const next = new Set(prev);
-      if (next.has(platformId)) next.delete(platformId);
-      else next.add(platformId);
-      return next;
-    });
+  /** 某平台下的账号（转成写接口要的形状） */
+  const accountsOf = useCallback((platformId) => accounts
+    .filter((a) => a.platform_id === platformId)
+    .map((a) => ({ account: a.account, password: a.password, remark: a.account_remark || '' })),
+    [accounts]
+  );
+
+  const openUrl = (url) => {
+    let target = String(url || '');
+    if (!/^https?:\/\//i.test(target)) target = 'https://' + target;
+    window.api.shell.openExternal(target);
   };
 
-  // --- Password copy ---
-  const handleCopyPwd = async (e, password) => {
-    e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(password);
-    } catch {
-      // Fallback for environments where clipboard API is unavailable
-      const textarea = document.createElement('textarea');
-      textarea.value = password;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
-  };
+  // --- 弹窗 ---
 
-  // --- Modal helpers ---
   const resetForm = () => {
-    setFormName('');
-    setFormUrl('');
-    setFormRemark('');
-    setFormAccounts([]);
-    setFormAttachments([]);
-    setFormNewAttachments([]);
-    setFormDeletedAttachmentIds([]);
+    setForm(EMPTY_FORM);
+    setEditingAccount(null);
   };
 
   const openAddModal = () => {
     resetForm();
-    setEditingPlatform(null);
     setShowModal(true);
   };
 
-  const openEditModal = (platform) => {
-    setEditingPlatform(platform);
-    setFormName(platform.name);
-    setFormUrl(platform.url || '');
-    setFormRemark(platform.remark || '');
-    setFormAccounts((accountsMap[platform.id] || []).map(a => ({ account: a.account, password: a.password, remark: a.remark || '' })));
-    setFormAttachments(attachmentsMap[platform.id] || []);
-    setFormNewAttachments([]);
-    setFormDeletedAttachmentIds([]);
+  /** 编辑：以该行为准，五个字段全部回填 */
+  const openEditModal = (row) => {
+    setEditingAccount({ account_id: row.id, platform_id: row.platformId, account: row.account });
+    setForm({
+      platformName: row.platformName,
+      url: row.platformUrl,
+      account: row.account,
+      password: row.password,
+      remark: row.remark,
+    });
     setShowModal(true);
   };
 
-  const addAccountRow = () => {
-    setFormAccounts(prev => [...prev, { account: '', password: '', remark: '' }]);
+  /** 复制：以该行为模板打开「新增」弹窗，预填平台 / 网址 / 账号，密码留空 */
+  const openCopyModal = (row) => {
+    resetForm();
+    setForm({
+      platformName: row.platformName,
+      url: row.platformUrl,
+      account: row.account,
+      password: '',
+      remark: '',
+    });
+    setShowModal(true);
   };
 
-  const removeAccountRow = (index) => {
-    setFormAccounts(prev => prev.filter((_, i) => i !== index));
-  };
+  // --- 保存 ---
 
-  const updateAccountRow = (index, field, value) => {
-    setFormAccounts(prev => prev.map((a, i) => i === index ? { ...a, [field]: value } : a));
-  };
-
-  // --- Attachment handlers ---
-  const handleUploadAttachment = async () => {
-    const files = await window.api.file.selectFiles('all');
-    if (!files || files.length === 0) return;
-    for (const src of files) {
-      const dest = await window.api.file.saveFile(src);
-      const ext = (src.split('.').pop() || '').toLowerCase();
-      const fileType = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'].includes(ext) ? 'image' : 'pdf';
-      const originalName = src.split(/[\\/]/).pop();
-      setFormNewAttachments(prev => [...prev, { file_path: dest, file_type: fileType, original_name: originalName }]);
-    }
-  };
-
-  const handleDeleteExistingAttachment = (attId) => {
-    setFormDeletedAttachmentIds(prev => [...prev, attId]);
-    setFormAttachments(prev => prev.filter(a => a.id !== attId));
-  };
-
-  const handleRemoveNewAttachment = (index) => {
-    setFormNewAttachments(prev => prev.filter((_, i) => i !== index));
-  };
-
-  // --- Save ---
-  const handleSave = async () => {
-    const trimmedName = formName.trim();
-    if (!trimmedName) return;
-
-    const validAccounts = formAccounts.filter(a => a.account.trim());
-
-    // Check duplicate accounts within the same platform
-    const accountNames = validAccounts.map(a => a.account.trim());
-    if (new Set(accountNames).size !== accountNames.length) {
-      alert('同一平台下存在重复的账号，请检查。');
-      return;
-    }
-
-    if (editingPlatform) {
-      // 编辑：主表 + 账号替换 + 附件增删，主进程一个事务
-      const deletedAttachmentIds = [];
-      for (const attId of formDeletedAttachmentIds) {
-        const att = attachmentsMap[editingPlatform.id]?.find(a => a.id === attId);
-        if (att) {
-          await window.api.file.deleteFile(att.file_path);
-          deletedAttachmentIds.push(attId);
-        }
+  /** 新增：同名同网址的平台复用，否则新建平台；账号信息写在账号行上 */
+  const saveAdd = async ({ platformName, url, account, password, remark }) => {
+    const target = platforms.find((p) =>
+      String(p.name || '').trim() === platformName && String(p.url || '').trim() === url
+    );
+    if (target) {
+      const existing = accountsOf(target.id);
+      if (existing.some((a) => a.account === account)) {
+        alert('该平台下已存在同名账号，请换一个账号名。');
+        return false;
       }
       await window.api.credential.updatePlatform({
-        platformId: editingPlatform.id,
-        platform: { name: trimmedName, url: formUrl.trim(), remark: formRemark.trim() },
-        accounts: validAccounts.map(a => ({
-          account: a.account.trim(),
-          password: a.password,
-          remark: a.remark.trim(),
-        })),
-        attachments: formNewAttachments,
-        deletedAttachmentIds,
+        platformId: target.id,
+        platform: { name: target.name, url: target.url || '', remark: target.remark || '' },
+        accounts: [...existing, { account, password, remark }],
+        attachments: [],
+        deletedAttachmentIds: [],
+      });
+      return true;
+    }
+    await window.api.credential.createPlatform({
+      contractId,
+      platform: { name: platformName, url, remark: '' },
+      accounts: [{ account, password, remark }],
+      attachments: [],
+    });
+    return true;
+  };
+
+  /** 编辑：账号行优先；改平台名 / 网址时按账号数决定改平台还是迁平台 */
+  const saveEdit = async ({ platformName, url, account, password, remark }) => {
+    const platform = platformById[editingAccount.platform_id];
+    if (!platform) return false;
+
+    const siblings = accounts
+      .filter((a) => a.platform_id === platform.id && a.account_id !== editingAccount.account_id)
+      .map((a) => ({ account: a.account, password: a.password, remark: a.account_remark || '' }));
+    const payload = { account, password, remark };
+
+    const platformChanged =
+      String(platform.name || '').trim() !== platformName ||
+      String(platform.url || '').trim() !== url;
+
+    if (!platformChanged) {
+      // 只改这一行（账号 / 密码 / 备注），平台不动
+      if (siblings.some((a) => a.account === account)) {
+        alert('该平台下已存在同名账号，请换一个账号名。');
+        return false;
+      }
+      await window.api.credential.updatePlatform({
+        platformId: platform.id,
+        platform: { name: platform.name, url: platform.url || '', remark: platform.remark || '' },
+        accounts: [...siblings, payload],
+        attachments: [],
+        deletedAttachmentIds: [],
+      });
+      return true;
+    }
+
+    if (siblings.length === 0) {
+      // 平台下只有当前这一个账号 → 直接改平台记录
+      await window.api.credential.updatePlatform({
+        platformId: platform.id,
+        platform: { name: platformName, url, remark: platform.remark || '' },
+        accounts: [payload],
+        attachments: [],
+        deletedAttachmentIds: [],
+      });
+      return true;
+    }
+
+    // 平台下还有别的账号 → 把这一条迁到独立的新平台再改，不影响别的行
+    const dest = platforms.find((p) =>
+      p.id !== platform.id &&
+      String(p.name || '').trim() === platformName &&
+      String(p.url || '').trim() === url
+    );
+    if (dest) {
+      const destAccounts = accountsOf(dest.id);
+      if (destAccounts.some((a) => a.account === account)) {
+        alert('目标平台下已存在同名账号，请换一个账号名。');
+        return false;
+      }
+      await window.api.credential.updatePlatform({
+        platformId: dest.id,
+        platform: { name: dest.name, url: dest.url || '', remark: dest.remark || '' },
+        accounts: [...destAccounts, payload],
+        attachments: [],
+        deletedAttachmentIds: [],
       });
     } else {
-      // 新增：平台 + 账号 + 附件，主进程一个事务
       await window.api.credential.createPlatform({
         contractId,
-        platform: { name: trimmedName, url: formUrl.trim(), remark: formRemark.trim() },
-        accounts: validAccounts.map(a => ({
-          account: a.account.trim(),
-          password: a.password,
-          remark: a.remark.trim(),
-        })),
-        attachments: formNewAttachments,
+        platform: { name: platformName, url, remark: '' },
+        accounts: [payload],
+        attachments: [],
       });
     }
-
-    setShowModal(false);
-    resetForm();
-    await loadData();
-    onDataChange?.();
+    await window.api.credential.removeAccount({ accountId: editingAccount.account_id });
+    return true;
   };
 
-  // --- Delete ---
-  const handleDelete = async (platformId) => {
-    const atts = attachmentsMap[platformId] || [];
-    for (const att of atts) {
-      await window.api.file.deleteFile(att.file_path);
+  const handleSave = async () => {
+    const platformName = form.platformName.trim();
+    const url = form.url.trim();
+    const account = form.account.trim();
+    const password = form.password;
+    const remark = form.remark.trim();
+
+    if (!platformName) { alert('请填写平台名称。'); return; }
+    if (!account) { alert('请填写账号。'); return; }
+
+    try {
+      const payload = { platformName, url, account, password, remark };
+      const ok = editingAccount ? await saveEdit(payload) : await saveAdd(payload);
+      if (!ok) return; // 校验没过，弹窗保持打开
+      setShowModal(false);
+      resetForm();
+      await loadData();
+      onDataChange?.();
+    } catch (e) {
+      alert('保存失败：' + (e && e.message ? e.message : e));
     }
-    await window.api.credential.removePlatform({ platformId });
-    setDeleteConfirm(null);
-    await loadData();
-    onDataChange?.();
   };
 
-  // --- Excel Export ---
+  // --- 删除（只删这一行账号；确认逻辑与原账号删除一致）---
+
+  const handleDelete = async (row) => {
+    if (!window.confirm('确定删除账号 "' + row.account + '" 吗？')) return;
+    try {
+      await window.api.credential.removeAccount({ accountId: row.id });
+      await loadData();
+      onDataChange?.();
+    } catch (e) {
+      alert('删除失败：' + (e && e.message ? e.message : e));
+    }
+  };
+
+  // --- Excel 导出（平铺：一行一个账号）---
+
   const handleExport = async () => {
-    const rows = [['平台名称', '网址', '平台备注', '账号', '密码', '账号备注']];
-    for (const p of platforms) {
-      const accs = accountsMap[p.id] || [];
-      if (accs.length === 0) {
-        rows.push([p.name, p.url || '', p.remark || '', '', '', '']);
-      } else {
-        accs.forEach((a, i) => {
-          rows.push([
-            i === 0 ? p.name : '',
-            i === 0 ? (p.url || '') : '',
-            i === 0 ? (p.remark || '') : '',
-            a.account,
-            a.password,
-            a.remark || '',
-          ]);
-        });
-      }
+    const exportRows = [HEADERS.slice()];
+    for (const r of rows) {
+      exportRows.push([r.platformName, r.platformUrl, r.account, r.password, r.remark]);
     }
-    const [contract] = await window.api.db.query('SELECT name FROM contracts WHERE id = ?', [contractId]);
-    const projectName = contract ? contract.name : '未知项目';
-    await window.api.excel.generateWorkbook({ sheets: [{ name: '账号密码', rows }], defaultName: `账号密码-${projectName}.xlsx` });
+    const contractRows = await window.api.db.query('SELECT name FROM contracts WHERE id = ?', [contractId]);
+    const contract = contractRows && contractRows[0];
+    const projectName = contract && contract.name ? contract.name : '未知项目';
+    await window.api.excel.generateWorkbook({
+      sheets: [{ name: '账号密码', rows: exportRows }],
+      defaultName: '账号密码-' + projectName + '.xlsx',
+    });
   };
 
-  // --- Download Template ---
+  // --- 下载模板（表头与导入能认的表头一致）---
+
   const handleDownloadTemplate = async () => {
-    const rows = [['平台名称', '网址', '平台备注', '账号', '密码', '账号备注']];
-    await window.api.excel.generateWorkbook({ sheets: [{ name: '账号密码模板', rows }], defaultName: '账号密码导入模板' });
+    await window.api.excel.generateWorkbook({
+      sheets: [{ name: '账号密码模板', rows: [HEADERS.slice()] }],
+      defaultName: '账号密码导入模板',
+    });
   };
 
-  // --- Excel Import ---
+  // --- Excel 导入（一行一个账号；同名同网址的平台合到一组）---
+
+  /** 表头定位：先精确匹配，再包含匹配（兼容旧模板的「平台名称 / 账号备注」） */
+  const findColumn = (header, exactList, containsList) => {
+    for (const name of exactList) {
+      const idx = header.indexOf(name);
+      if (idx !== -1) return idx;
+    }
+    for (const name of containsList) {
+      const idx = header.findIndex((h) => h.includes(name));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
   const handleImport = async () => {
     const filePath = await window.api.dialog.selectExcel();
     if (!filePath) return;
@@ -268,61 +329,43 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
       return;
     }
 
-    // Parse: header is row 0, data starts from row 1
-    const header = data[0];
-    const nameIdx = header.findIndex(h => h && String(h).includes('平台名称'));
-    const urlIdx = header.findIndex(h => h && String(h).includes('网址'));
-    const pRemarkIdx = header.findIndex(h => h && String(h).includes('平台备注'));
-    const accIdx = header.findIndex(h => h && String(h).includes('账号'));
-    const pwdIdx = header.findIndex(h => h && String(h).includes('密码'));
-    const aRemarkIdx = header.findIndex(h => h && String(h).includes('账号备注'));
+    const header = (data[0] || []).map((h) => String(h == null ? '' : h).trim());
+    const platformIdx = findColumn(header, ['平台', '平台名称'], ['平台']);
+    const urlIdx = findColumn(header, ['网址'], ['网址']);
+    const accountIdx = findColumn(header, ['账号'], ['账号']);
+    const passwordIdx = findColumn(header, ['密码'], ['密码']);
+    const remarkIdx = findColumn(header, ['备注', '账号备注'], ['账号备注', '备注']);
 
-    if (nameIdx === -1 || accIdx === -1) {
-      alert('文件格式不正确：缺少"平台名称"或"账号"列。');
+    if (platformIdx === -1 || accountIdx === -1) {
+      alert('文件格式不正确：缺少"平台"或"账号"列。');
       return;
     }
 
-    // Parse rows into platform groups
+    const cell = (row, idx) => (idx === -1 ? '' : String((row && row[idx]) == null ? '' : row[idx]).trim());
+
     const groups = [];
-    let currentGroup = null;
+    const groupByKey = new Map();
     let skippedCount = 0;
 
     for (let i = 1; i < data.length; i++) {
       const row = data[i];
-      const platformName = (row[nameIdx] || '').trim();
-      const account = (row[accIdx] || '').trim();
+      const platformName = cell(row, platformIdx);
+      const account = cell(row, accountIdx);
+      if (!platformName || !account) { skippedCount++; continue; }
 
-      if (platformName) {
-        // New platform
-        currentGroup = {
-          name: platformName,
-          url: (row[urlIdx] || '').trim(),
-          remark: (row[pRemarkIdx] || '').trim(),
-          accounts: [],
-        };
-        groups.push(currentGroup);
-        if (account) {
-          currentGroup.accounts.push({
-            account,
-            password: (row[pwdIdx] || '').trim(),
-            remark: (row[aRemarkIdx] || '').trim(),
-          });
-        }
-      } else if (currentGroup) {
-        // Append account to previous platform
-        if (account) {
-          currentGroup.accounts.push({
-            account,
-            password: (row[pwdIdx] || '').trim(),
-            remark: (row[aRemarkIdx] || '').trim(),
-          });
-        } else {
-          skippedCount++;
-        }
-      } else {
-        // Platform name empty and no previous platform
-        skippedCount++;
+      const url = cell(row, urlIdx);
+      const key = platformName + '\u0000' + url;
+      let group = groupByKey.get(key);
+      if (!group) {
+        group = { name: platformName, url, remark: '', accounts: [] };
+        groupByKey.set(key, group);
+        groups.push(group);
       }
+      group.accounts.push({
+        account,
+        password: cell(row, passwordIdx),
+        remark: cell(row, remarkIdx),
+      });
     }
 
     if (groups.length === 0) {
@@ -330,218 +373,165 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
       return;
     }
 
-    // 清空本合同现有平台后重新导入（账号去重在主进程完成）
+    // 账号去重沿用主进程 bulkImport 的既有规则
     await window.api.credential.bulkImport({ contractId, groups });
 
     await loadData();
     onDataChange?.();
 
-    let msg = `成功导入 ${groups.length} 个平台`;
-    if (skippedCount > 0) msg += `，跳过 ${skippedCount} 行无效数据`;
+    const accountCount = groups.reduce((sum, g) => sum + g.accounts.length, 0);
+    let msg = '成功导入 ' + accountCount + ' 个账号（' + groups.length + ' 个平台）';
+    if (skippedCount > 0) msg += '，跳过 ' + skippedCount + ' 行无效数据';
     alert(msg);
   };
 
-  // --- Open file ---
-  const handleOpenFile = async (filePath) => {
-    await window.api.shell.openPath(filePath);
-  };
+  // --- 列表列定义（与其他模块一致：备注列在操作列前一格，操作列固定不可拖）---
 
-  // --- Render modal ---
+  const columns = [
+    {
+      key: 'platform',
+      title: '平台',
+      width: 15,
+      render: (r) => <TruncatedText text={r.platformName} className="cell-strong" />,
+    },
+    {
+      key: 'url',
+      title: '网址',
+      width: 22,
+      render: (r) => (r.platformUrl ? (
+        <a
+          className="credential-url"
+          title={r.platformUrl}
+          onClick={(e) => { e.stopPropagation(); openUrl(r.platformUrl); }}
+        >{r.platformUrl}</a>
+      ) : <span className="cell-muted">—</span>),
+    },
+    {
+      key: 'account',
+      title: '账号',
+      width: 14,
+      render: (r) => <TruncatedText text={r.account} />,
+    },
+    {
+      key: 'password',
+      title: '密码',
+      width: 14,
+      render: (r) => <TruncatedText text={r.password} />,
+    },
+    {
+      key: 'remark',
+      title: '备注',
+      width: 15,
+      render: (r) => <TruncatedText text={r.remark} />,
+    },
+    {
+      key: 'ops',
+      title: '操作',
+      width: 20,
+      resizable: false,
+      render: (r) => (
+        <div className="row-actions" onClick={(e) => e.stopPropagation()}>
+          {!readOnly && <Button size="sm" onClick={() => openEditModal(r)}>编辑</Button>}
+          {!readOnly && <Button size="sm" variant="danger" onClick={() => handleDelete(r)}>删除</Button>}
+          {!readOnly && <Button size="sm" onClick={() => openCopyModal(r)}>复制</Button>}
+        </div>
+      ),
+    },
+  ];
+
+  // --- 新增 / 编辑弹窗（5 个字段，全部手填）---
+
+  const hasSiblings = !!(editingAccount && (accountCountByPlatform[editingAccount.platform_id] || 0) > 1);
+
   const renderModal = () => {
     if (!showModal) return null;
-    const allDisplayAttachments = [...formAttachments, ...formNewAttachments];
-
-    return (
-      <div className="modal-overlay">
-        <div className="modal-content credential-modal" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <h3>{editingPlatform ? '编辑平台' : '新增平台'}</h3>
-            <button className="modal-close" onClick={() => { setShowModal(false); resetForm(); }}>✕</button>
-          </div>
-          <div className="modal-body">
-            <div className="form-group">
-              <label>平台名称 <span className="required-mark">*</span></label>
-              <input
-                type="text"
-                className="form-input"
-                value={formName}
-                onChange={e => setFormName(e.target.value)}
-                placeholder="如：阿里云、GitHub"
-              />
-            </div>
-            <div className="form-group">
-              <label>网址</label>
-              <input
-                type="text"
-                className="form-input"
-                value={formUrl}
-                onChange={e => setFormUrl(e.target.value)}
-                placeholder="如：https://aliyun.com"
-              />
-            </div>
-            <div className="form-group">
-              <label>平台备注</label>
-              <input
-                type="text"
-                className="form-input"
-                value={formRemark}
-                onChange={e => setFormRemark(e.target.value)}
-                placeholder="平台相关的备注信息"
-              />
-            </div>
-
-            {/* Attachments */}
-            <div className="form-group">
-              <label>附件</label>
-              <div className="attachment-list">
-                <button type="button" className="btn btn-sm" onClick={handleUploadAttachment}>
-                  <span className="icon icon-sm"><IconPaperclip /></span>上传文件
-                </button>
-                {allDisplayAttachments.map((att, idx) => {
-                  const isNew = idx >= formAttachments.length;
-                  const fileId = isNew ? `new-${idx - formAttachments.length}` : att.id;
-                  return (
-                    <span key={fileId} className="attachment-tag">
-                      <span
-                        className="attachment-name"
-                        onClick={() => handleOpenFile(att.file_path)}
-                        title={att.original_name || att.file_path}
-                      >
-                        {att.original_name || att.file_path.split(/[\\/]/).pop()}
-                      </span>
-                      <button
-                        className="attachment-remove"
-                        onClick={() => isNew ? handleRemoveNewAttachment(idx - formAttachments.length) : handleDeleteExistingAttachment(att.id)}
-                      >✕</button>
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Account list */}
-            <div className="form-group">
-              <div className="form-label-row">
-                <label className="form-label-plain">账号列表</label>
-                <button type="button" className="btn btn-sm btn-primary" onClick={addAccountRow}>
-                  <span className="icon icon-sm"><IconPlus /></span>添加账号
-                </button>
-              </div>
-              {formAccounts.length === 0 ? (
-                <p className="empty-inline">暂无账号，点击"添加账号"</p>
-              ) : (
-                <div className="credential-account-list">
-                  {formAccounts.map((a, idx) => (
-                    <div key={idx} className="credential-account-row">
-                      <div className="credential-account-fields">
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="账号"
-                          value={a.account}
-                          onChange={e => updateAccountRow(idx, 'account', e.target.value)}
-                        />
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="密码"
-                          value={a.password}
-                          onChange={e => updateAccountRow(idx, 'password', e.target.value)}
-                        />
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="账号备注"
-                          value={a.remark}
-                          onChange={e => updateAccountRow(idx, 'remark', e.target.value)}
-                        />
-                      </div>
-                      <button
-                        className="btn btn-sm credential-account-remove"
-                        onClick={() => removeAccountRow(idx)}
-                        title="删除此账号"
-                      >✕</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-          <div className="modal-footer">
-            <button className="btn" onClick={() => { setShowModal(false); resetForm(); }}>取消</button>
-            <button className="btn btn-primary" onClick={handleSave}>保存</button>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // --- Delete confirmation ---
-  const renderDeleteConfirm = () => {
-    if (!deleteConfirm) return null;
-    const accs = accountsMap[deleteConfirm.id] || [];
     return (
       <Modal
-        title="确认删除"
-        size="sm"
-        onClose={() => setDeleteConfirm(null)}
+        title={editingAccount ? '编辑' : '新增'}
+        size="md"
+        onClose={() => { setShowModal(false); resetForm(); }}
         footer={
-          <div className="modal-footer">
-            <Button onClick={() => setDeleteConfirm(null)}>取消</Button>
-            <Button variant="danger" onClick={() => handleDelete(deleteConfirm.id)}>确认删除</Button>
+          <div className="form-actions">
+            <Button onClick={() => { setShowModal(false); resetForm(); }}>取消</Button>
+            <Button
+              variant="primary"
+              onClick={handleSave}
+              disabled={!form.platformName.trim() || !form.account.trim()}
+            >保存</Button>
           </div>
         }
       >
-        <p>确定删除平台 <strong>"{deleteConfirm.name}"</strong> 及其下的 <strong>{accs.length}</strong> 个账号和相关附件吗？</p>
-        <p className="danger-text">此操作不可恢复。</p>
+        {hasSiblings && (
+          <p style={{ margin: '0 0 var(--space-3)', fontSize: 13, color: 'var(--color-text-muted)' }}>
+            该平台下还有其他账号：保存后这一条会单独归到新平台
+            {form.platformName.trim() ? '「' + form.platformName.trim() + '」' : ''}
+            ，其他账号不受影响。
+          </p>
+        )}
+        <div className="form-group">
+          <label>平台名称 <span className="required-mark">*</span></label>
+          <input
+            type="text"
+            aria-label="平台名称"
+            className="form-input"
+            value={form.platformName}
+            onChange={(e) => setForm({ ...form, platformName: e.target.value })}
+            placeholder="如：阿里云、GitHub"
+          />
+        </div>
+        <div className="form-group">
+          <label>网址</label>
+          <input
+            type="text"
+            aria-label="网址"
+            className="form-input"
+            value={form.url}
+            onChange={(e) => setForm({ ...form, url: e.target.value })}
+            placeholder="如：https://aliyun.com"
+          />
+        </div>
+        <div className="form-group">
+          <label>账号 <span className="required-mark">*</span></label>
+          <input
+            type="text"
+            aria-label="账号"
+            className="form-input"
+            value={form.account}
+            onChange={(e) => setForm({ ...form, account: e.target.value })}
+            placeholder="如：admin"
+          />
+        </div>
+        <div className="form-group">
+          <label>密码</label>
+          <input
+            type="text"
+            aria-label="密码"
+            className="form-input"
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            placeholder="登录密码"
+          />
+        </div>
+        <div className="form-group">
+          <label>备注</label>
+          <input
+            type="text"
+            aria-label="备注"
+            className="form-input"
+            value={form.remark}
+            onChange={(e) => setForm({ ...form, remark: e.target.value })}
+            placeholder="如：主账号"
+          />
+        </div>
       </Modal>
     );
   };
 
-  // --- Render ---
-  if (platforms.length === 0 && !showModal) {
-    return (
-      <div>
-        <div className="credential-toolbar">
-          <SearchInput
-            value={searchText}
-            onChange={setSearchText}
-            placeholder="搜索平台/网址/账号/备注..."
-            label="搜索平台/网址/账号/备注"
-          />
-          <div className="toolbar-left">
-            {!readOnly && <Button variant="primary" label="新增平台" onClick={openAddModal}>
-              <span className="icon icon-sm"><IconPlus /></span>新增平台
-            </Button>}
-            {!readOnly && <Button label="导入Excel" onClick={handleImport}>
-              <span className="icon icon-sm"><IconUpload /></span>导入Excel
-            </Button>}
-            <Button label="下载模板" onClick={handleDownloadTemplate}>
-              <span className="icon icon-sm"><IconFileText /></span>下载模板
-            </Button>
-            <Button label="导出Excel" onClick={handleExport}>
-              <span className="icon icon-sm"><IconDownload /></span>导出Excel
-            </Button>
-          </div>
-        </div>
-        <EmptyState
-          icon={<span className="empty-icon icon icon-lg"><IconNote /></span>}
-          title="暂无账号密码记录"
-          actions={!readOnly ? (
-            <Button variant="primary" label="新增平台" onClick={openAddModal}>
-              <span className="icon icon-sm"><IconPlus /></span>新增平台
-            </Button>
-          ) : undefined}
-        />
-        {renderModal()}
-        {renderDeleteConfirm()}
-      </div>
-    );
-  }
+  // --- 渲染 ---
 
   return (
     <div>
-      {/* Toolbar */}
+      {/* 工具栏 */}
       <div className="credential-toolbar">
         <SearchInput
           value={searchText}
@@ -550,8 +540,8 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
           label="搜索平台/网址/账号/备注"
         />
         <div className="toolbar-left">
-          {!readOnly && <Button variant="primary" label="新增平台" onClick={openAddModal}>
-            <span className="icon icon-sm"><IconPlus /></span>新增平台
+          {!readOnly && <Button variant="primary" label="新增单个" onClick={openAddModal}>
+            <span className="icon icon-sm"><IconPlus /></span>新增单个
           </Button>}
           {!readOnly && <Button label="导入Excel" onClick={handleImport}>
             <span className="icon icon-sm"><IconUpload /></span>导入Excel
@@ -565,166 +555,28 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
         </div>
       </div>
 
-      {/* Table */}
-      {filteredPlatforms.length === 0 ? (
-        <EmptyState title={searchText ? '没有匹配的平台或账号' : '暂无账号密码记录'} />
+      {/* 账号列表：一张扁平表，一行一个账号 */}
+      {filteredRows.length === 0 ? (
+        <EmptyState
+          icon={<span className="empty-icon icon icon-lg"><IconNote /></span>}
+          title={searchText ? '没有匹配的账号' : '暂无账号密码记录'}
+          actions={!readOnly && !searchText ? (
+            <Button variant="primary" label="新增单个" onClick={openAddModal}>
+              <span className="icon icon-sm"><IconPlus /></span>新增单个
+            </Button>
+          ) : undefined}
+        />
       ) : (
-        <div className="credential-table-wrap">
-          <table className="credential-table">
-            <thead>
-              <tr>
-                <th style={{ width: '18%' }}>平台 / 账号</th>
-                <th style={{ width: '18%' }}>网址</th>
-                <th style={{ width: '14%' }}>账号</th>
-                <th style={{ width: '12%' }}>密码</th>
-                <th style={{ width: '18%' }}>备注</th>
-                <th style={{ width: '6%' }}>附件</th>
-                <th style={{ width: '14%' }}>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredPlatforms.map(p => {
-                const accs = accountsMap[p.id] || [];
-                const atts = attachmentsMap[p.id] || [];
-                const isExpanded = expandedSet.has(p.id);
-                return (
-                  <React.Fragment key={p.id}>
-                    {/* Platform row */}
-                    <tr className="platform-row" onClick={() => toggleExpand(p.id)}>
-                      <td>
-                        <span className={`expand-icon${isExpanded ? ' expanded' : ''}`}>
-                          <IconChevronRight size={12} />
-                        </span>
-                        <span className="platform-name">{p.name}</span>
-                        <span className="tag tag-accounts">{accs.length} 个账号</span>
-                      </td>
-                      <td>
-                        {p.url ? (
-                          <a
-                            className="credential-url"
-                            title={p.url}
-                            onClick={e => {
-                              e.stopPropagation();
-                              let url = p.url;
-                              if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-                              window.api.shell.openExternal(url);
-                            }}
-                          >{p.url}</a>
-                        ) : <span className="cell-placeholder">—</span>}
-                      </td>
-                      <td className="cell-placeholder">—</td>
-                      <td className="cell-placeholder">—</td>
-                      <td>
-                        <span className="remark-cell" title={p.remark || ''}>
-                          {p.remark || <span className="cell-placeholder">—</span>}
-                        </span>
-                      </td>
-                      <td>
-                        {atts.length > 0 ? (
-                          <span className="att-badge" onClick={e => e.stopPropagation()}>
-                            <span className="icon icon-sm"><IconPaperclip /></span><span className="att-count">{atts.length}</span>
-                          </span>
-                        ) : <span className="cell-placeholder">—</span>}
-                      </td>
-                      <td onClick={e => e.stopPropagation()}>
-                        {!readOnly && (
-                          <div className="table-actions">
-                            <IconButton
-                              icon={<span className="icon icon-sm"><IconPencil /></span>}
-                              label="编辑平台"
-                              title="编辑平台"
-                              className="action-btn"
-                              onClick={() => openEditModal(p)}
-                            />
-                            <IconButton
-                              icon={<span className="icon icon-sm"><IconTrash /></span>}
-                              label="删除"
-                              title="删除"
-                              className="action-btn danger"
-                              onClick={() => setDeleteConfirm(p)}
-                            />
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                    {/* Account rows */}
-                    {isExpanded && accs.map(a => (
-                      <tr key={a.id} className="account-row">
-                        <td>
-                          <span className="indent-line"></span>
-                          {a.account}
-                        </td>
-                        <td className="cell-placeholder">—</td>
-                        <td>
-                          <div className="pwd-cell">
-                            <span>{a.account}</span>
-                            <IconButton
-                              icon={<span className="icon icon-sm"><IconCopy /></span>}
-                              label="复制账号"
-                              title="复制账号"
-                              className="copy-btn"
-                              onClick={e => handleCopyPwd(e, a.account)}
-                            />
-                          </div>
-                        </td>
-                        <td>
-                          <div className="pwd-cell">
-                            <span>{a.password}</span>
-                            <IconButton
-                              icon={<span className="icon icon-sm"><IconCopy /></span>}
-                              label="复制密码"
-                              title="复制密码"
-                              className="copy-btn"
-                              onClick={e => handleCopyPwd(e, a.password)}
-                            />
-                          </div>
-                        </td>
-                        <td>
-                          <span className="remark-cell" title={a.remark || ''}>
-                            {a.remark || <span className="cell-placeholder">—</span>}
-                          </span>
-                        </td>
-                        <td className="cell-placeholder">—</td>
-                        <td>
-                          {!readOnly && (
-                            <div className="table-actions">
-                              <IconButton
-                                icon={<span className="icon icon-sm"><IconPencil /></span>}
-                                label="编辑账号"
-                                title="编辑账号"
-                                className="action-btn"
-                                onClick={() => {
-                                  // Edit single account: open platform edit modal and focus
-                                  openEditModal(p);
-                                }}
-                              />
-                              <IconButton
-                                icon={<span className="icon icon-sm"><IconTrash /></span>}
-                                label="删除账号"
-                                title="删除账号"
-                                className="action-btn danger"
-                                onClick={async () => {
-                                  if (!confirm(`确定删除账号 "${a.account}" 吗？`)) return;
-                                  await window.api.credential.removeAccount({ accountId: a.id });
-                                  await loadData();
-                                  onDataChange?.();
-                                }}
-                              />
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          tableId="credentials"
+          columns={columns}
+          rows={filteredRows}
+          rowKey="id"
+          testId="credentials-table"
+        />
       )}
 
       {renderModal()}
-      {renderDeleteConfirm()}
     </div>
   );
 }
