@@ -414,7 +414,7 @@ describe('G · 验收记录上传', () => {
     });
   });
 
-  test('G07 已添加的文件可移除 → 移除后确定按钮回到禁用', async () => {
+  test('G07 已添加的文件可移除 → 行末 × 已下线，走「勾选 + 批量删除」移除后确定按钮回到禁用', async () => {
     const zone = openModal();
     await waitFor(() => expect(zone).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
@@ -428,8 +428,19 @@ describe('G · 验收记录上传', () => {
     });
     await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: '确定' })).not.toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: /移除文件 a\.pdf/ }));
+
+    // ⚠️ 行末的「×」移除按钮已下线，标题行的文件计数也下线了
+    expect(screen.queryByRole('button', { name: /移除文件 a\.pdf/ })).toBeNull();
+    expect(screen.queryByText(/个文件/)).toBeNull();
+
+    // 删「刚拖进来还没保存」的文件统一走「勾选 + 批量删除」：
+    // 物理文件一起删（file:deleteFile），文件行消失
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择删除 a.pdf' }));
+    fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
     await waitFor(() => expect(screen.queryByText('a.pdf')).not.toBeInTheDocument());
+    expect(window.api.file.deleteFile).toHaveBeenCalledWith(
+      expect.stringMatching(/^files\/qa-\d+\.pdf$/)
+    );
     expect(screen.getByRole('button', { name: '确定' })).toBeDisabled();
   });
 });

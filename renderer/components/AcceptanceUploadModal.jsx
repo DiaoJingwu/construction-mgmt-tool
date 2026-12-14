@@ -5,7 +5,6 @@ import Button from './ui/Button';
 import TextField from './ui/TextField';
 import Checkbox from './ui/Checkbox';
 import DropZone, { DOCUMENT_EXTS } from './DropZone';
-import { IconClose } from './Icons';
 import { formatCurrency } from '../utils/recordAmounts';
 
 /** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
@@ -36,11 +35,14 @@ export function parseAmountInput(text) {
  *    弹窗里拿到的已经是 data/files 下的相对路径（filePath），保存时直接引用，
  *    不再二次复制 —— 旧的同步授权通道（sendSync）会卡死渲染进程。
  *
- * 「上传确认单文件」区（实机反馈第 5 轮）：
+ * 「上传确认单文件」区（实机反馈第 5 轮 + 后续实机反馈）：
  *   · 每个文件一行、左边一个复选框；
  *   · 标题行右侧一个红色「批量删除」按钮：没勾选时置灰禁用，勾选后可点；
  *   · 批量删除**真删**（附件行 + data/files 里的物理文件），不是「前端消失」；
- *   · 删除后标题行的计数同步更新；「已有附件」四个字已下线。
+ *   · ⚠️ **行末的「×」移除按钮已下线**（实机反馈：用户不需要），标题行的「N 个文件」
+ *     计数也一并去掉 —— 删「刚拖进来还没保存」的文件统一走「勾选 + 批量删除」，
+ *     该路径会调 `file:deleteFile` 删掉 data/files 里的物理文件并从待上传列表移除；
+ *   · 「已有附件」四个字已下线。
  */
 export default function AcceptanceUploadModal({
   mode,
@@ -323,11 +325,10 @@ export default function AcceptanceUploadModal({
           <hr className="modal-divider" />
 
           <section className="modal-section">
-            {/* 标题行：左边标题 + 文件数，右边红色「批量删除」按钮 */}
+            {/* 标题行：左边标题，右边红色「批量删除」按钮（不再显示文件计数） */}
             <div className="modal-section-title">
               <h4>上传确认单文件</h4>
               <div className="picker-subhead-actions">
-                <span className="cell-muted">{totalFiles} 个文件</span>
                 <Button
                   size="sm"
                   variant="danger"
@@ -360,15 +361,6 @@ export default function AcceptanceUploadModal({
                       label={`选择删除 ${f.name}`}
                     />
                     <span className="pending-upload-name">{f.name}</span>
-                    <button
-                      type="button"
-                      className="pending-upload-remove"
-                      aria-label={`移除文件 ${f.name}`}
-                      title={`移除 ${f.name}`}
-                      onClick={() => setNewFiles(prev => prev.filter((_, idx) => idx !== i))}
-                    >
-                      <IconClose size={12} />
-                    </button>
                   </div>
                 ))}
               </div>

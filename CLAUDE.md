@@ -109,6 +109,8 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
   确认单文件统一在验收上传工作台管理（`?tab=shipment-accept` / `installation-accept` / `outsource-accept`），
   编辑时是「复选框 + 标题行红色『批量删除』」，批量删除走既有通道（`file:deleteFile` 删物理文件 +
   `attachment:remove` 删附件行），不做「只是前端消失」。
+  ⚠️ **上传单弹窗里文件行末尾没有「×」移除按钮，标题行也没有「N 个文件」计数**（实机反馈下线）——
+  删「刚拖进来还没保存」的文件同样走「勾选 + 批量删除」，物理文件一并真删，不留孤儿。
 - **级联删除（⚠️ 不靠外键）**：删合同 → **service 层显式 DELETE** 清单 / 发货 / 安装 / 外协 / 凭据 /
   验收上传单 / 附件（`services/contracts.js` 的 `purgeContractData`，按依赖顺序删）。
   **不要指望 `ON DELETE CASCADE`**：sql.js 的 `db.export()` 会把 `PRAGMA foreign_keys` 重置为 0，
@@ -180,7 +182,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - `db.run` 落点带 **R1 守卫**（调用栈出现 `renderer/` 且无 `src/main/services/` 就抛错——渲染层直连写库当场炸）；mock 可复位：`global.resetWriteMocks()`、`global.writeApiMock('contract.create')`。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：131 套件 / 1273 用例全绿**（2026-12-14，验收上传单的施工 / 采购金额（v14）+ 弹窗高度可控
+- **当前基线：132 套件 / 1276 用例全绿**（2026-12-14，验收上传单的施工 / 采购金额（v14）+ 弹窗高度可控
   + 选择记录弹窗外协单位列；工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`，约 73 s）
   ⚠️ **工作树里跑 jest 时，忽略模式里不要再加 `\.worktrees`** —— jest 按**绝对路径**匹配忽略模式，
   命中的是工作树自己 → 所有用例都被排除 → `No tests found`。仓库 `jest.config.js` 已经把
