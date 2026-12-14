@@ -289,6 +289,22 @@ function runMigrations() {
     }
     db.run('INSERT INTO db_version (version) VALUES (13)');
   }
+
+  if (currentVersion < 14) {
+    // 验收上传单加两个手填金额：施工金额 / 采购金额。
+    // 「实际结算金额」**不入库** —— 由这两个字段相加得出（避免第三个值与两个输入不一致）。
+    // ⚠️ acceptance_uploads 已发布（v9 建表），改列只能走 ALTER TABLE ADD COLUMN，
+    //    改 v9 的建表语句对老库无效（CREATE TABLE IF NOT EXISTS 在表已存在时静默跳过）。
+    //    新库走 init.sql（已带两列）→ 迁移判到列存在就跳过，保证两边一致。
+    //    幂等：重复跑迁移不重复加列、不重复写版本行。
+    if (!columnExists('acceptance_uploads', 'construction_amount')) {
+      db.run('ALTER TABLE acceptance_uploads ADD COLUMN construction_amount REAL NOT NULL DEFAULT 0');
+    }
+    if (!columnExists('acceptance_uploads', 'purchase_amount')) {
+      db.run('ALTER TABLE acceptance_uploads ADD COLUMN purchase_amount REAL NOT NULL DEFAULT 0');
+    }
+    db.run('INSERT INTO db_version (version) VALUES (14)');
+  }
 }
 
 function saveDb() {

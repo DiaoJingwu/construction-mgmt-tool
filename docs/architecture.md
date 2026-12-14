@@ -123,7 +123,7 @@ db_version (迁移版本追踪)
 ### 5.2 迁移
 
 新库直接吃 `init.sql` 的全量 DDL；旧库走 `database.js` 的 `runMigrations()`，
-按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：13**。
+按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：14**。
 
 > ⚠️ 新增表**必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移（`database.js` 的 `initDatabase()`），
 > 单测的内存库同理。
@@ -143,6 +143,7 @@ db_version (迁移版本追踪)
 | v11 | 发货「发货单号」改名为「备注」：把存量 `shipments.doc_no` 复制进 `shipments.remark`（**幂等**：仅当 remark 为空且 doc_no 非空才写；`doc_no` 列保留不删） |
 | v12 | `project_files`（项目文件管理：按项目上传 PDF / Word / Excel / PPT，记录留「文件名称 + 备注 + 日期」，文件本体在 data/files）+ `idx_project_files_contract` |
 | v13 | `project_files.remark`（项目文件备注列：`ALTER TABLE ADD COLUMN remark TEXT NOT NULL DEFAULT ''`；新库 `init.sql` 已带该列，迁移判到列存在就跳过） |
+| v14 | `acceptance_uploads.construction_amount` + `acceptance_uploads.purchase_amount`（验收上传单的施工金额 / 采购金额：`ALTER TABLE ADD COLUMN ... REAL NOT NULL DEFAULT 0`；**实际结算金额不入库**，由两者相加得出） |
 
 ### 5.3 关键不变量
 
@@ -155,7 +156,7 @@ db_version (迁移版本追踪)
   `src/main/services/contractGuard.js` 拒绝（抛「项目已归档，不可修改」）；
   **唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
   归档判定：**仅 `'归档'` 视为归档**，其余取值一律视为进行中 → 存量数据零改动。
-  （归档判定本身不需要迁移；`db_version` 现为 13，v10 引入发货运单、v11 是发货「备注」改名、v12 新增 `project_files` 表、v13 加 `project_files.remark`。）
+  （归档判定本身不需要迁移；`db_version` 现为 14，v10 引入发货运单、v11 是发货「备注」改名、v12 新增 `project_files` 表、v13 加 `project_files.remark`，v14 加验收上传单的施工 / 采购金额两列。）
   闸门放在 **service 层**（唯一持有写 SQL 的地方），渲染层隐藏按钮只是体验层；
   `update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。
   详见 [CLAUDE.md 业务不变量](../CLAUDE.md#业务不变量改数据逻辑前必看)。

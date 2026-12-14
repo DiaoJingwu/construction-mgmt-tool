@@ -68,7 +68,7 @@ npm run dist
 | 文件 | 受众 | 内容 |
 |---|---|---|
 | [CLAUDE.md](CLAUDE.md) | AI 助手 | 规则手册：分层约定、业务不变量、安全红线 R1–R9、踩坑警示 |
-| [docs/architecture.md](docs/architecture.md) | 新人 / 开发者 | 系统怎么搭的：进程模型、R1 分层、数据目录、17 张表与迁移 v1–v13、技术债 |
+| [docs/architecture.md](docs/architecture.md) | 新人 / 开发者 | 系统怎么搭的：进程模型、R1 分层、数据目录、17 张表与迁移 v1–v14、技术债 |
 | [docs/api-reference.md](docs/api-reference.md) | 开发者 | `window.api` 完整接口 + 62 个 IPC channel 注册表 + 入参校验工具 |
 | [docs/release-and-distribution.md](docs/release-and-distribution.md) | 运维 / 发版人 | 打包、代码签名、发版、自动更新、用户常见问题 |
 | [docs/重构说明-R1安全重构.md](docs/重构说明-R1安全重构.md) | 开发者 / 审计 | 2026-12-04 R1 安全重构的来龙去脉（分层决策、事务回滚、测试改造） |
@@ -101,8 +101,10 @@ npx jest src/__tests__/database.test.js
 npm run test:watch
 ```
 
-测试覆盖：**115 套件 / 1093 用例**（2026-12-13 复测全绿）。
+测试覆盖：**131 套件 / 1273 用例**（2026-12-14 复测全绿）。
 
 > ⚠️ **在 `.worktrees/` 下的工作树里**跑测试：仓库 `jest.config.js` 的 `testPathIgnorePatterns` 含 `/\.worktrees/`，
 > 直接 `npm test` 报 `No tests found`。改用
 > `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`。
+> ⚠️ 命令行传的忽略模式**不要再加 `\.worktrees`** —— jest 按绝对路径匹配，会把工作树自己的用例也排除掉。
+> `db_version` 现为 **14**（v14 = 验收上传单加施工金额 / 采购金额两列）。

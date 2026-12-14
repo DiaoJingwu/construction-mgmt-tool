@@ -64,6 +64,7 @@ const CANDIDATE_SQL = {
        (SELECT COUNT(*) FROM installation_items ii WHERE ii.installation_id = i.id) AS item_count
      FROM installations i WHERE i.contract_id = ? ORDER BY i.record_date DESC, i.id DESC`,
   outsource: `SELECT o.id, o.order_date AS record_date, o.outsourcer AS doc_no, o.remark AS remark,
+       o.outsourcer AS outsourcer, o.total_amount AS total_amount,
        o.is_settled AS customer_confirmed,
        (SELECT COUNT(*) FROM outsource_items oi WHERE oi.order_id = o.id) AS item_count
      FROM outsource_orders o WHERE o.contract_id = ? ORDER BY o.order_date DESC, o.id DESC`,
@@ -87,6 +88,29 @@ const CANDIDATE_DETAIL_SQL = {
   outsource: `SELECT oi.name AS name, oi.quantity AS quantity, oi.unit_price AS unit_price
      FROM outsource_items oi WHERE oi.order_id = ? ORDER BY oi.id`,
 };
+
+/**
+ * 金额校验口径：必须是有限数字、不能为负、最多两位小数（按分四舍五入）、上限 1e12（元）。
+ *
+ * 与 outsource_orders.total_amount 同一口径（那边是「数量 × 单价」算出来的实数）：
+ * 负数会算出负的结算金额，污染统计与报表；非数字会直接写坏表。
+ * 缺省（undefined / null / ''）按 0 处理 —— 存量上传单没有这两个字段。
+ */
+const MAX_AMOUNT = 1e12;
+
+function normalizeAmount(value, name) {
+  if (value === undefined || value === null || value === '') return 0;
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Error(`${name} 必须是数字`);
+  }
+  if (value < 0) {
+    throw new Error(`${name} 不能为负数`);
+  }
+  if (value > MAX_AMOUNT) {
+    throw new Error(`${name} 超出允许范围`);
+  }
+  return Math.round(value * 100) / 100;
+}
 
 function placeholders(n) {
   return new Array(n).fill('?').join(',');
@@ -115,7 +139,8 @@ function findOccupied(sourceType, ids, exceptUploadId) {
 /** 列出上传单（含汇总金额 / 日期区间 / 附件 / 关联记录 id）。 */
 async function list(contractId, sourceType) {
   const uploads = query(
-    `SELECT id, contract_id, source_type, upload_date, remark, created_at
+    `SELECT id, contract_id, source_type, upload_date, remark,
+            construction_amount, purchase_amount, created_at
      FROM acceptance_uploads WHERE contract_id = ? AND source_type = ?
      ORDER BY upload_date DESC, id DESC`,
     [contractId, sourceType]
@@ -159,6 +184,8 @@ async function list(contractId, sourceType) {
       source_type: u.source_type,
       upload_date: u.upload_date,
       remark: u.remark || '',
+      construction_amount: Number(u.construction_amount) || 0,
+      purchase_amount: Number(u.purchase_amount) || 0,
       created_at: u.created_at,
       total_amount: s.total_amount || 0,
       date_from: s.date_from || null,
@@ -175,21 +202,40 @@ async function candidates(contractId, sourceType, uploadId) {
   const occupied = new Set(findOccupied(sourceType, rows.map(r => r.id), uploadId));
   return rows
     .filter(r => !occupied.has(r.id))
-    .map(r => ({
-      id: r.id,
-      record_date: r.record_date,
-      label: r.doc_no || '',
-      remark: r.remark || '',
-      item_count: r.item_count,
+    .map(r => {
       // 设备明细行：渲染层用它显示设备明细列，并按数量 × 单价算金额
-      items: query(CANDIDATE_DETAIL_SQL[sourceType], [r.id]),
-      status_label: r.customer_confirmed ? '已确认' : '待确认',
-    }));
+      const items = query(CANDIDATE_DETAIL_SQL[sourceType], [r.id]);
+      const itemAmount = items.reduce(
+        (sum, it) => sum + (Number(it.quantity) || 0) * (Number(it.unit_price) || 0),
+        0
+      );
+      // 金额口径：外协单取 outsource_orders.total_amount（该单金额），
+      // 存量数据里它可能为 0 → 回退到明细合计；发货 / 安装取明细合计。
+      const amount = sourceType === 'outsource'
+        ? (Number(r.total_amount) || itemAmount)
+        : itemAmount;
+      return {
+        id: r.id,
+        record_date: r.record_date,
+        label: r.doc_no || '',
+        remark: r.remark || '',
+        // 外协单位（发货 / 安装来源没有这个概念，取不到时给空串）
+        outsourcer: r.outsourcer || '',
+        item_count: r.item_count,
+        // 该条记录的金额（渲染层「关联记录」列表与选择记录弹窗共用）
+        amount,
+        items,
+        status_label: r.customer_confirmed ? '已确认' : '待确认',
+      };
+    });
 }
 
 /** 新建上传单：建单 + 建关联 + 置状态 + 建附件行（同一事务）。 */
-async function create({ contractId, sourceType, uploadDate, remark, recordIds, files }) {
+async function create({ contractId, sourceType, uploadDate, remark, recordIds, files, constructionAmount, purchaseAmount }) {
   await assertContractWritable(contractId);
+  // 施工金额 / 采购金额：手填、非负。实际结算金额不入库（由两者相加得出）。
+  const construction = normalizeAmount(constructionAmount, '施工金额');
+  const purchase = normalizeAmount(purchaseAmount, '采购金额');
   // 一张上传单必须至少关联一条记录 —— 否则它既不驱动任何确认状态，
   // 也不会出现在任何统计里，是一张无意义的空单。
   if (!recordIds || recordIds.length === 0) {
@@ -201,8 +247,8 @@ async function create({ contractId, sourceType, uploadDate, remark, recordIds, f
   }
   return transaction(async () => {
     const ins = await runInTransaction(
-      'INSERT INTO acceptance_uploads (contract_id, source_type, upload_date, remark) VALUES (?, ?, ?, ?)',
-      [contractId, sourceType, uploadDate, remark || '']
+      'INSERT INTO acceptance_uploads (contract_id, source_type, upload_date, remark, construction_amount, purchase_amount) VALUES (?, ?, ?, ?, ?, ?)',
+      [contractId, sourceType, uploadDate, remark || '', construction, purchase]
     );
     const uploadId = ins.lastInsertRowid;
     for (const rid of recordIds) {
@@ -229,8 +275,11 @@ async function create({ contractId, sourceType, uploadDate, remark, recordIds, f
  * recordIds 是**完整**的关联记录列表：新增的置 1，移除的回退 0。
  * keepAttachmentIds 是要保留的已有附件 id；不在其中的现有附件连同物理文件一起删除。
  */
-async function update({ uploadId, uploadDate, remark, recordIds, keepAttachmentIds, addFiles }) {
+async function update({ uploadId, uploadDate, remark, recordIds, keepAttachmentIds, addFiles, constructionAmount, purchaseAmount }) {
   await assertEntityWritable('acceptance_upload', uploadId);
+  // 施工金额 / 采购金额：手填、非负。实际结算金额不入库（由两者相加得出）。
+  const construction = normalizeAmount(constructionAmount, '施工金额');
+  const purchase = normalizeAmount(purchaseAmount, '采购金额');
   const [upload] = query('SELECT * FROM acceptance_uploads WHERE id = ?', [uploadId]);
   if (!upload) throw new Error('上传单不存在');
   const sourceType = upload.source_type;
@@ -257,8 +306,8 @@ async function update({ uploadId, uploadDate, remark, recordIds, keepAttachmentI
 
   await transaction(async () => {
     await runInTransaction(
-      'UPDATE acceptance_uploads SET upload_date = ?, remark = ? WHERE id = ?',
-      [uploadDate, remark || '', uploadId]
+      'UPDATE acceptance_uploads SET upload_date = ?, remark = ?, construction_amount = ?, purchase_amount = ? WHERE id = ?',
+      [uploadDate, remark || '', construction, purchase, uploadId]
     );
     for (const id of added) {
       await runInTransaction(
