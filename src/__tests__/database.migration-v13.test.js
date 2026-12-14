@@ -40,11 +40,11 @@ function simulateV12() {
 }
 
 describe('Migration v13 — 项目文件备注列', () => {
-  test('版本号升到最新版本（13）', () => {
+  test('版本号升到最新版本（14）', () => {
     simulateV12();
     runMigrations();
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(13);
+    expect(versions[0].max_ver).toBe(14);
   });
 
   test('project_files 多出 remark 列', () => {
@@ -86,6 +86,6 @@ describe('Migration v13 — 项目文件备注列', () => {
     const cols = query('PRAGMA table_info(project_files)').map((c) => c.name);
     expect(cols).toContain('remark');
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(13);
+    expect(versions[0].max_ver).toBe(14);
   });
 });

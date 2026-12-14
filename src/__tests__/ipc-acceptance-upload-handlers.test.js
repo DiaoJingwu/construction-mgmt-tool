@@ -239,3 +239,64 @@ describe('acceptanceUpload · 非法入参被拒', () => {
     expect(() => invoke('acceptanceUpload:remove', {})).toThrow(/uploadId/);
   });
 });
+
+
+describe('acceptanceUpload · 金额入参（施工金额 / 采购金额）', () => {
+  test('create 把两个金额透传给 service', async () => {
+    await invoke('acceptanceUpload:create', {
+      contractId: 7, sourceType: 'outsource', uploadDate: '2026-12-08', remark: '',
+      recordIds: [1], constructionAmount: 1200.5, purchaseAmount: 300,
+    });
+    const arg = mockService.create.mock.calls[0][0];
+    expect(arg.constructionAmount).toBe(1200.5);
+    expect(arg.purchaseAmount).toBe(300);
+  });
+
+  test('create 不传金额时按 0 透传（存量单兼容）', async () => {
+    await invoke('acceptanceUpload:create', {
+      contractId: 7, sourceType: 'outsource', uploadDate: '2026-12-08', remark: '',
+      recordIds: [1],
+    });
+    const arg = mockService.create.mock.calls[0][0];
+    expect(arg.constructionAmount).toBe(0);
+    expect(arg.purchaseAmount).toBe(0);
+  });
+
+  test('create 金额为负数 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:create', {
+      contractId: 7, sourceType: 'outsource', uploadDate: '2026-12-08', remark: '',
+      recordIds: [1], constructionAmount: -1,
+    })).toThrow(/constructionAmount/);
+  });
+
+  test('create 金额不是数字 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:create', {
+      contractId: 7, sourceType: 'outsource', uploadDate: '2026-12-08', remark: '',
+      recordIds: [1], purchaseAmount: '一千',
+    })).toThrow(/purchaseAmount/);
+  });
+
+  test('update 把两个金额透传给 service', async () => {
+    await invoke('acceptanceUpload:update', {
+      uploadId: 5, uploadDate: '2026-12-09', remark: '', recordIds: [3],
+      keepAttachmentIds: [8], constructionAmount: 88.5, purchaseAmount: 11.5,
+    });
+    const arg = mockService.update.mock.calls[0][0];
+    expect(arg.constructionAmount).toBe(88.5);
+    expect(arg.purchaseAmount).toBe(11.5);
+  });
+
+  test('update 金额为负数 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:update', {
+      uploadId: 5, uploadDate: '2026-12-09', remark: '', recordIds: [3],
+      constructionAmount: -0.5,
+    })).toThrow(/constructionAmount/);
+  });
+
+  test('update 金额不是数字 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:update', {
+      uploadId: 5, uploadDate: '2026-12-09', remark: '', recordIds: [3],
+      purchaseAmount: {},
+    })).toThrow(/purchaseAmount/);
+  });
+});

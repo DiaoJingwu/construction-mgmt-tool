@@ -372,3 +372,110 @@ describe('既有 service · 状态字段归属', () => {
     expect(query('SELECT customer_confirmed FROM shipments WHERE id = ?', [s.id])[0].customer_confirmed).toBe(0);
   });
 });
+
+
+describe('acceptanceUploads · 施工金额 / 采购金额', () => {
+  test('建单写入两个金额，list 能读回', async () => {
+    const s1 = makeShipment('2026-12-01', 'A', 1);
+    await acceptanceUploads.create({
+      contractId, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [s1], files: oneFile(),
+      constructionAmount: 1200.5, purchaseAmount: 300,
+    });
+    const list = await acceptanceUploads.list(contractId, 'shipment');
+    expect(list[0].construction_amount).toBe(1200.5);
+    expect(list[0].purchase_amount).toBe(300);
+  });
+
+  test('不传金额时按 0 处理（存量单兼容）', async () => {
+    const s1 = makeShipment('2026-12-01', 'A', 1);
+    await acceptanceUploads.create({
+      contractId, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [s1], files: oneFile(),
+    });
+    const list = await acceptanceUploads.list(contractId, 'shipment');
+    expect(list[0].construction_amount).toBe(0);
+    expect(list[0].purchase_amount).toBe(0);
+  });
+
+  test('建单时施工金额为负数 → 拒绝', async () => {
+    const s1 = makeShipment('2026-12-01', 'A', 1);
+    await expect(acceptanceUploads.create({
+      contractId, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [s1], files: oneFile(), constructionAmount: -1,
+    })).rejects.toThrow(/不能为负数/);
+  });
+
+  test('建单时采购金额为负数 → 拒绝', async () => {
+    const s1 = makeShipment('2026-12-01', 'A', 1);
+    await expect(acceptanceUploads.create({
+      contractId, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [s1], files: oneFile(), purchaseAmount: -0.01,
+    })).rejects.toThrow(/不能为负数/);
+  });
+
+  test('建单时金额不是数字 → 拒绝', async () => {
+    const s1 = makeShipment('2026-12-01', 'A', 1);
+    await expect(acceptanceUploads.create({
+      contractId, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [s1], files: oneFile(), constructionAmount: '一千',
+    })).rejects.toThrow(/必须是数字/);
+  });
+
+  test('编辑时能改两个金额', async () => {
+    const s1 = makeShipment('2026-12-01', 'A', 1);
+    const res = await acceptanceUploads.create({
+      contractId, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [s1], files: oneFile(), constructionAmount: 100, purchaseAmount: 50,
+    });
+    await acceptanceUploads.update({
+      uploadId: res.id, uploadDate: '2026-12-09', remark: '',
+      recordIds: [s1], keepAttachmentIds: [], addFiles: [],
+      constructionAmount: 888.88, purchaseAmount: 111.12,
+    });
+    const list = await acceptanceUploads.list(contractId, 'shipment');
+    expect(list[0].construction_amount).toBe(888.88);
+    expect(list[0].purchase_amount).toBe(111.12);
+  });
+
+  test('编辑时金额为负数 → 拒绝', async () => {
+    const s1 = makeShipment('2026-12-01', 'A', 1);
+    const res = await acceptanceUploads.create({
+      contractId, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [s1], files: oneFile(),
+    });
+    await expect(acceptanceUploads.update({
+      uploadId: res.id, uploadDate: '2026-12-09', remark: '',
+      recordIds: [s1], keepAttachmentIds: [], addFiles: [], constructionAmount: -5,
+    })).rejects.toThrow(/不能为负数/);
+  });
+
+  test('编辑时金额不是数字 → 拒绝', async () => {
+    const s1 = makeShipment('2026-12-01', 'A', 1);
+    const res = await acceptanceUploads.create({
+      contractId, sourceType: 'shipment', uploadDate: '2026-12-08', remark: '',
+      recordIds: [s1], files: oneFile(),
+    });
+    await expect(acceptanceUploads.update({
+      uploadId: res.id, uploadDate: '2026-12-09', remark: '',
+      recordIds: [s1], keepAttachmentIds: [], addFiles: [], purchaseAmount: NaN,
+    })).rejects.toThrow(/必须是数字/);
+  });
+});
+
+describe('acceptanceUploads · 候选记录带外协单位与金额', () => {
+  test('外协候选记录带 outsourcer 与该单金额', async () => {
+    makeOutsource('2026-12-03', '华润安装', 5000);
+    const cands = await acceptanceUploads.candidates(contractId, 'outsource', 0);
+    expect(cands).toHaveLength(1);
+    expect(cands[0].outsourcer).toBe('华润安装');
+    expect(cands[0].amount).toBe(5000);
+  });
+
+  test('发货候选记录没有外协单位，金额按明细合计', async () => {
+    makeShipment('2026-12-01', 'A', 2);
+    const cands = await acceptanceUploads.candidates(contractId, 'shipment', 0);
+    expect(cands[0].outsourcer).toBe('');
+    expect(cands[0].amount).toBe(200); // 2 × 100
+  });
+});

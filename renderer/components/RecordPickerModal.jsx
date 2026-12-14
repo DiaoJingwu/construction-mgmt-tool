@@ -11,11 +11,17 @@ import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
  * 只列出**未被其它上传单占用**的记录（candidates 接口已过滤；
  * 编辑态还会带上本单自己已关联的记录）。
  *
- * 列（实机反馈第 5 轮）：复选框 → 日期 → 设备明细 → 金额 → 备注 → 状态
+ * 列（实机反馈第 5 轮 + 外协结算上传实机反馈）：
+ *   复选框 → 日期 → 外协单位 → 设备明细 → 金额 → 备注 → 状态
  *   · 「明细项数」列已下线；
- *   · 「设备明细」紧跟日期，显示方式与发货 / 安装记录列表一致；
- *   · 「金额」用 recordAmounts.js 的同一个取值函数（本次货物金额合计）；
- *   · 原「单号 / 名称」列改为「备注」，放在状态列前一格。
+ *   · 「设备明细」显示方式与发货 / 安装记录列表一致；
+ *   · 「金额」取候选记录的金额（发货 / 安装 = 明细合计，外协 = 该单金额）；
+ *   · 「外协单位」是新增列：外协记录取 outsource_orders.outsourcer，
+ *     发货 / 安装来源没有这个概念 → 显示「-」；
+ *   · 「备注」列**只显示 remark**，不再回退到 label ——
+ *     外协记录的 label 就是外协单位，早前两者混在一格里（实机反馈）。
+ *   · 列宽用 colgroup 百分比固定（table-layout: fixed），
+ *     「设备明细」超长时单行省略号，不把整表撑宽。
  *
  * 关闭入口只有头部 ✕（.modal-overlay 不挂 onClick）。
  */
@@ -58,7 +64,17 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
             <div className="empty-state"><p>没有可选择的记录</p></div>
           ) : (
             <div style={{ overflowX: 'auto' }}>
-              <table className="matrix-table">
+              <table className="matrix-table record-picker-table">
+                {/* 列宽：百分比合计 100%；复选框列 ≥56px（对齐 .col-check 的宽度） */}
+                <colgroup>
+                  <col style={{ width: '7%' }} />
+                  <col style={{ width: '11%' }} />
+                  <col style={{ width: '17%' }} />
+                  <col style={{ width: '25%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '18%' }} />
+                  <col style={{ width: '10%' }} />
+                </colgroup>
                 <thead>
                   <tr>
                     <th className="col-check">
@@ -70,6 +86,7 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
                       />
                     </th>
                     <th>日期</th>
+                    <th>外协单位</th>
                     <th>设备明细</th>
                     <th className="col-right">金额</th>
                     <th>备注</th>
@@ -92,11 +109,12 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
                         />
                       </td>
                       <td>{r.record_date}</td>
-                      <td>
+                      <td className="record-picker-cell" title={r.outsourcer || ''}>{r.outsourcer || '-'}</td>
+                      <td className="record-picker-detail">
                         <DeviceDetailCell rows={r.items || []} opposite="installed" />
                       </td>
-                      <td className="col-right num">{formatCurrency(sumRecordValue(r.items || []))}</td>
-                      <td>{r.remark || r.label || '-'}</td>
+                      <td className="col-right num">{formatCurrency(r.amount !== undefined ? r.amount : sumRecordValue(r.items || []))}</td>
+                      <td className="record-picker-cell" title={r.remark || ''}>{r.remark || '-'}</td>
                       <td>{r.status_label}</td>
                     </tr>
                   ))}

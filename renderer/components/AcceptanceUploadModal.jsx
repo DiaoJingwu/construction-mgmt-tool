@@ -6,9 +6,25 @@ import TextField from './ui/TextField';
 import Checkbox from './ui/Checkbox';
 import DropZone, { DOCUMENT_EXTS } from './DropZone';
 import { IconClose } from './Icons';
+import { formatCurrency } from '../utils/recordAmounts';
 
 /** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
 const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word' };
+
+/**
+ * 金额输入的解析：空串 → 0；非数字 / 负数 / 超过两位小数 → null（非法）。
+ *
+ * 口径与主进程 services/acceptanceUploads.js 的 normalizeAmount 一致：
+ * 非负、最多两位小数（按分四舍五入）。
+ */
+export function parseAmountInput(text) {
+  const s = String(text === undefined || text === null ? '' : text).trim();
+  if (s === '') return 0;
+  if (!/^\d+(\.\d{0,2})?$/.test(s)) return null;
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n * 100) / 100;
+}
 
 /**
  * AcceptanceUploadModal — 新建 / 编辑验收上传单
@@ -43,6 +59,13 @@ export default function AcceptanceUploadModal({
     return new Date().toISOString().slice(0, 10);
   });
   const [remark, setRemark] = useState(() => (isEdit && initial ? (initial.remark || '') : ''));
+  // 施工金额 / 采购金额（手填，存字符串以便输入中间态；保存时转数字）
+  const [constructionText, setConstructionText] = useState(() =>
+    (isEdit && initial && initial.construction_amount ? String(initial.construction_amount) : '')
+  );
+  const [purchaseText, setPurchaseText] = useState(() =>
+    (isEdit && initial && initial.purchase_amount ? String(initial.purchase_amount) : '')
+  );
   const [recordIds, setRecordIds] = useState(() => (isEdit && initial ? (initial.record_ids || []) : []));
   // 已入库的确认单文件（编辑态才有）
   const [existingFiles, setExistingFiles] = useState(
@@ -81,7 +104,12 @@ export default function AcceptanceUploadModal({
   };
 
   const totalFiles = existingFiles.length + newFiles.length;
-  const canSave = recordIds.length > 0 && totalFiles > 0;
+  // 两个手填金额的解析结果（null = 非法）；实际结算金额 = 两者之和，**不入库**
+  const constructionValue = parseAmountInput(constructionText);
+  const purchaseValue = parseAmountInput(purchaseText);
+  const amountsValid = constructionValue !== null && purchaseValue !== null;
+  const settledTotal = (constructionValue || 0) + (purchaseValue || 0);
+  const canSave = recordIds.length > 0 && totalFiles > 0 && amountsValid;
 
   /** 勾选 / 取消勾选一个待删除文件。 */
   const toggleSelected = (key) => {
@@ -147,6 +175,8 @@ export default function AcceptanceUploadModal({
           uploadId: initial.id,
           uploadDate,
           remark,
+          constructionAmount: constructionValue,
+          purchaseAmount: purchaseValue,
           recordIds,
           keepAttachmentIds: existingFiles.map(a => a.id),
           addFiles: newFiles.map(f => ({ filePath: f.filePath })),
@@ -157,6 +187,8 @@ export default function AcceptanceUploadModal({
           sourceType,
           uploadDate,
           remark,
+          constructionAmount: constructionValue,
+          purchaseAmount: purchaseValue,
           recordIds,
           files: newFiles.map(f => ({ filePath: f.filePath })),
         });
@@ -172,6 +204,13 @@ export default function AcceptanceUploadModal({
     const c = candidates.find(x => x.id === id);
     if (!c) return `记录 #${id}`;
     return `${c.record_date} ${c.label || ''}`.trim();
+  };
+
+  /** 该条关联记录的金额（外协单取单金额，发货 / 安装取明细合计）。 */
+  const amountOf = (id) => {
+    const c = candidates.find(x => x.id === id);
+    if (!c) return '-';
+    return formatCurrency(c.amount);
   };
 
   return (
@@ -206,6 +245,53 @@ export default function AcceptanceUploadModal({
             </div>
           </div>
 
+          {/* 金额：施工金额 / 采购金额手填，「实际结算金额」= 两者之和（只读、不入库） */}
+          <div className="form-row">
+            <div className="form-group">
+              <label>施工金额</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={constructionText}
+                onChange={e => setConstructionText(e.target.value)}
+                disabled={readOnly}
+                placeholder="0.00"
+                aria-label="施工金额"
+              />
+            </div>
+            <div className="form-group">
+              <label>采购金额</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={purchaseText}
+                onChange={e => setPurchaseText(e.target.value)}
+                disabled={readOnly}
+                placeholder="0.00"
+                aria-label="采购金额"
+              />
+            </div>
+            <div className="form-group">
+              <label>实际结算金额</label>
+              <input
+                type="text"
+                className="input-readonly"
+                value={formatCurrency(settledTotal)}
+                readOnly
+                aria-readonly="true"
+                aria-label="实际结算金额"
+              />
+            </div>
+          </div>
+
+          {!amountsValid && (
+            <div className="alert-block alert-block-danger" style={{ marginTop: 8 }}>
+              金额必须是不小于 0 的数字，最多两位小数
+            </div>
+          )}
+
           <section className="modal-section">
             <div className="modal-section-title">
               <h4>关联记录</h4>
@@ -214,10 +300,14 @@ export default function AcceptanceUploadModal({
             {recordIds.length === 0 ? (
               <div className="cell-muted">尚未选择关联记录</div>
             ) : (
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              <ul
+                className="modal-scroll-list"
+                style={{ listStyle: 'none', paddingLeft: 0, margin: 0 }}
+              >
                 {recordIds.map(id => (
                   <li key={id} className="file-chip" style={{ marginBottom: 4 }}>
-                    <span>{labelOf(id)}</span>
+                    <span className="acc-record-label">{labelOf(id)}</span>
+                    <span className="acc-record-amount num">{amountOf(id)}</span>
                     <Button
                       size="sm"
                       onClick={() => setRecordIds(prev => prev.filter(x => x !== id))}
@@ -250,7 +340,7 @@ export default function AcceptanceUploadModal({
             </div>
 
             {totalFiles > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
+              <div className="modal-scroll-list modal-scroll-list-files" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
                 {existingFiles.map(a => (
                   <div key={a.id} className="file-chip">
                     <Checkbox

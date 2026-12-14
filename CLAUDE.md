@@ -124,6 +124,10 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 - **确认状态只由验收上传单驱动**：`shipments.customer_confirmed` / `installations.customer_confirmed` / `outsource_orders.is_settled`
   只能被 `services/acceptanceUploads.js` 写。建单置 1，删单 / 移除关联回退 0，新建记录恒为 0。`shipments.update` /
   `installations.update` 的 SQL **不写** `customer_confirmed`（早前写表单值，勾选框下线后会把已确认记录清零）。
+- **验收上传单的施工 / 采购金额（v14）**：`acceptance_uploads` 有 `construction_amount`（施工金额）与
+  `purchase_amount`（采购金额）两列，**手填、非负、最多两位小数**（service 层 `normalizeAmount` 兜底）。
+  「实际结算金额」= 两者之和，**只读且不入库** —— 渲染层现算，避免第三个值与两个输入不一致。
+  外协结算上传的列表 / 抽屉另有「施工金额 / 采购金额 / 实际结算金额」三列（**只在外协来源出现**）。
 - **一条记录同时只能被一张验收上传单关联**（service 层校验）。`acceptance_upload_items.source_id` 是多态引用（三张主表 id
   空间重叠），按 `source_id` 查关联的 SQL **必须** join `acceptance_uploads` 并限定 `au.source_type`。
 - **拖拽 / 外部文件导入（⚠️ 不许有同步 IPC）**：`preload` 的 `webUtils.getPathForFile` **只解析路径、不发任何 IPC**
@@ -146,7 +150,7 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 数据库迁移
 
-`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 13**（v13 = `project_files.remark` 备注列；v12 = 新增 `project_files` 表；v11 = 幂等复制 `doc_no` → `remark`）。
+`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 14**（v14 = `acceptance_uploads` 加施工金额 / 采购金额两列；v13 = `project_files.remark` 备注列；v12 = 新增 `project_files` 表；v11 = 幂等复制 `doc_no` → `remark`）。
 逐版本清单见 [docs/architecture.md §5](docs/architecture.md)。
 
 > ⚠️ **新增表必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移。共 **17 张表**（含 `db_version`）。
@@ -176,8 +180,11 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - `db.run` 落点带 **R1 守卫**（调用栈出现 `renderer/` 且无 `src/main/services/` 就抛错——渲染层直连写库当场炸）；mock 可复位：`global.resetWriteMocks()`、`global.writeApiMock('contract.create')`。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：115 套件 / 1093 用例全绿**（2026-12-13，记录列表改版 + 拖拽上传卡死修复合入 main 后复测；
-  工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`，约 88 s）
+- **当前基线：131 套件 / 1273 用例全绿**（2026-12-14，验收上传单的施工 / 采购金额（v14）+ 弹窗高度可控
+  + 选择记录弹窗外协单位列；工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`，约 73 s）
+  ⚠️ **工作树里跑 jest 时，忽略模式里不要再加 `\.worktrees`** —— jest 按**绝对路径**匹配忽略模式，
+  命中的是工作树自己 → 所有用例都被排除 → `No tests found`。仓库 `jest.config.js` 已经把
+  「嵌套工作树」锚定到 rootDir，在工作树里跑不用额外处理。
 
 ### 状态管理
 

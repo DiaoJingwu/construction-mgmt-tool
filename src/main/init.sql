@@ -148,6 +148,8 @@ CREATE TABLE IF NOT EXISTS acceptance_uploads (
   source_type TEXT NOT NULL,
   upload_date TEXT NOT NULL,
   remark TEXT,
+  construction_amount REAL NOT NULL DEFAULT 0,
+  purchase_amount REAL NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 

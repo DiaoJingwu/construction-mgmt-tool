@@ -40,12 +40,25 @@ function formatRange(from, to) {
 }
 
 /**
+ * 实际结算金额 = 施工金额 + 采购金额（与上传单弹窗里那个只读字段同口径）。
+ * 不入库 —— 列表与抽屉都现算，避免第三个值与两个输入不一致。
+ */
+function settledAmount(upload) {
+  if (!upload) return 0;
+  return (Number(upload.construction_amount) || 0) + (Number(upload.purchase_amount) || 0);
+}
+
+/**
  * 验收上传单列定义。
  * 附件列下线（附件在抽屉里看）；备注列固定放在操作列前一格。
  * 宽度是百分比：可拖拽列合计 80%，剩下 20% 留给 DataTable 自动加的
  * 复选框列（4%，固定不可拖）与操作列（16%，固定不可拖）。
+ *
+ * 施工金额 / 采购金额 / 实际结算金额 三列**只在外协结算上传出现** ——
+ * 发货 / 安装验收上传没有「施工 / 采购金额」这个概念，加三列 ¥0.00 只是噪音。
+ * 三列插在「关联日期」之后、「备注」之前。
  */
-const UPLOAD_COLUMNS = [
+const UPLOAD_COLUMNS_BASE = [
   {
     key: 'upload_date',
     title: '上传日期',
@@ -65,13 +78,59 @@ const UPLOAD_COLUMNS = [
     width: 20,
     render: (u) => formatRange(u.date_from, u.date_to),
   },
+];
+
+/** 施工 / 采购 / 实际结算三个金额列（外协来源专有）。 */
+const UPLOAD_AMOUNT_COLUMNS = [
   {
-    key: 'remark',
-    title: '备注',
-    width: 28,
-    render: (u) => <TruncatedText text={u.remark} />,
+    key: 'construction_amount',
+    title: '施工金额',
+    width: 11,
+    align: 'right',
+    render: (u) => <TruncatedText text={formatCurrency(u.construction_amount)} />,
+  },
+  {
+    key: 'purchase_amount',
+    title: '采购金额',
+    width: 11,
+    align: 'right',
+    render: (u) => <TruncatedText text={formatCurrency(u.purchase_amount)} />,
+  },
+  {
+    key: 'settled_amount',
+    title: '实际结算金额',
+    width: 11,
+    align: 'right',
+    render: (u) => <TruncatedText text={formatCurrency(settledAmount(u))} />,
   },
 ];
+
+/** 备注列（两种来源都要，宽度不同）。 */
+const UPLOAD_REMARK_COLUMN = (width) => ({
+  key: 'remark',
+  title: '备注',
+  width,
+  render: (u) => <TruncatedText text={u.remark} />,
+});
+
+/**
+ * 按来源拼列：外协 → 上传日期 | 关联金额 | 关联日期 | 施工金额 | 采购金额 | 实际结算金额 | 备注
+ * 发货 / 安装 → 上传日期 | 关联金额 | 关联日期 | 备注（保持原样，不加噪音列）
+ *
+ * 可拖拽列合计恒为 80%（复选框 4% + 操作 16% 为固定列）。
+ */
+export function buildUploadColumns(sourceType) {
+  if (sourceType === 'outsource') {
+    return [
+      { ...UPLOAD_COLUMNS_BASE[0], width: 12 },
+      { ...UPLOAD_COLUMNS_BASE[1], width: 11 },
+      { ...UPLOAD_COLUMNS_BASE[2], width: 12 },
+      ...UPLOAD_AMOUNT_COLUMNS,
+      UPLOAD_REMARK_COLUMN(12),
+    ];
+  }
+  return [...UPLOAD_COLUMNS_BASE, UPLOAD_REMARK_COLUMN(28)];
+}
 
 export default function AcceptanceWorkbench({ contractId, sourceType, onDataChange, readOnly = false }) {
   const [uploads, setUploads] = useState([]);
@@ -204,7 +263,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
 
   /** 列定义里的操作列要在最后，且不可拖拽（固定宽度）。 */
   const uploadColumns = [
-    ...UPLOAD_COLUMNS,
+    ...buildUploadColumns(sourceType),
     {
       key: 'ops',
       title: '操作',
@@ -247,7 +306,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       ) : (
         /* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 点单行打开只读抽屉 */
         <DataTable
-          tableId="acceptance-uploads"
+          tableId={`acceptance-uploads-${sourceType}`}
           columns={uploadColumns}
           rows={uploads}
           rowKey="id"
@@ -284,6 +343,14 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
                 <tr><td>上传日期</td><td>{drawerUpload.upload_date}</td></tr>
                 <tr><td>关联金额</td><td>{formatCurrency(drawerUpload.total_amount)}</td></tr>
                 <tr><td>关联日期</td><td>{formatRange(drawerUpload.date_from, drawerUpload.date_to)}</td></tr>
+                {/* 施工 / 采购 / 实际结算金额：只在外协结算上传有这三个概念 */}
+                {sourceType === 'outsource' && (
+                  <>
+                    <tr><td>施工金额</td><td>{formatCurrency(drawerUpload.construction_amount)}</td></tr>
+                    <tr><td>采购金额</td><td>{formatCurrency(drawerUpload.purchase_amount)}</td></tr>
+                    <tr><td>实际结算金额</td><td>{formatCurrency(settledAmount(drawerUpload))}</td></tr>
+                  </>
+                )}
                 <tr><td>备注</td><td>{drawerUpload.remark || '-'}</td></tr>
                 <tr>
                   <td>关联记录</td>

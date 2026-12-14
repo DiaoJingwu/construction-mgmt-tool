@@ -139,14 +139,20 @@ window.api.express.openTracking({ id })   // 主进程查库 → 拼快递100查
 // 列该合同该类型的上传单（含关联金额、关联日期区间、附件、关联记录 id）
 window.api.acceptanceUpload.list({ contractId, sourceType })
 // → [{ id, upload_date, remark, source_type, total_amount, date_from, date_to,
+//      construction_amount, purchase_amount,
 //      attachments: [{ id, file_type, file_path, original_name }],
 //      record_ids: [number] }]
+//   · construction_amount / purchase_amount：施工金额 / 采购金额（手填，v14 起）
+//   · 「实际结算金额」**不入库**，由这两个字段相加得出（渲染层现算）
 
 // 候选记录（未被其它上传单占用的）；编辑时传 uploadId，本单自己关联的记录也返回
 window.api.acceptanceUpload.candidates({ contractId, sourceType, uploadId })
-// → [{ id, record_date, label, remark, item_count, status_label,
+// → [{ id, record_date, label, remark, outsourcer, item_count, amount, status_label,
 //      items: [{ name, quantity, unit_price }] }]
-//   · remark：该条记录的备注（「关联记录」列表的备注列）
+//   · remark：该条记录的备注（「关联记录」列表 / 选择记录弹窗的**备注列**只显示它）
+//   · outsourcer：外协单位（外协来源取 outsource_orders.outsourcer；发货 / 安装来源为空串）
+//   · amount：该条记录的金额（外协 = 该单金额 outsource_orders.total_amount；
+//     发货 / 安装 = 明细合计，数量 × 合同项单价）
 //   · items：该条记录的设备明细行 —— 渲染层用 renderer/utils/recordAmounts.js
 //     的 sumRecordValue(items) 算金额，口径与发货 / 安装记录列表的金额列一致
 
@@ -155,6 +161,8 @@ window.api.acceptanceUpload.create({
   contractId, sourceType,        // 'shipment' | 'installation' | 'outsource'
   uploadDate,                    // YYYY-MM-DD
   remark,                        // 可空
+  constructionAmount,            // 施工金额：非负数字，最多两位小数；缺省按 0
+  purchaseAmount,                // 采购金额：同上
   recordIds,                     // 正整数数组，非空
   sources: [{ path, name }],     // 外部文件绝对路径（须本会话授权，或本就在 data 目录内）
   files: [{ filePath }],         // 已导入文件的相对路径（见 file:importFiles），可空
@@ -164,6 +172,8 @@ window.api.acceptanceUpload.create({
 // 改单：recordIds 是完整列表（替换语义）；keepAttachmentIds 是要保留的已有附件 id
 window.api.acceptanceUpload.update({
   uploadId, uploadDate, remark, recordIds,
+  constructionAmount,            // 施工金额：非负数字，最多两位小数；缺省按 0
+  purchaseAmount,                // 采购金额：同上
   keepAttachmentIds,             // 数组，可空
   addSources: [{ path, name }],
   addFiles: [{ filePath }],      // 已导入文件的相对路径，可空
@@ -174,6 +184,11 @@ window.api.acceptanceUpload.update({
 window.api.acceptanceUpload.remove({ uploadId })
 // → { changes }
 ```
+
+**金额校验口径**：`constructionAmount` / `purchaseAmount` 必须是**非负的有限数字**（最多两位小数，
+按分四舍五入），缺省（undefined / null / ''）按 0 处理 —— 存量上传单没有这两个字段。
+IPC 层（`requireNonNegativeNumber`）与 service 层（`normalizeAmount`）各兜一道，
+负数 / 非数字一律拒绝。「实际结算金额」由两者相加得出，**不入库、不走 IPC**。
 
 **状态联动**：
 

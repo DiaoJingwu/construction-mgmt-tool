@@ -3207,3 +3207,63 @@ tbody tr:last-child td {
   outline-offset: 1px;
 }
 
+
+/* ==========================================================================
+   验收上传单弹窗：金额字段 / 内部滚动区 / 关联记录行
+   --------------------------------------------------------------------------
+   · 弹窗里「关联记录」「上传确认单文件」两块各自内部滚动：记录或文件一多，
+     弹窗不再被撑成长条，整体高度保持稳定，底部「取消 / 确定」始终可见；
+   · 限高走 CSS 变量（--modal-scroll-list-max），两个区块可以各自调。
+   ========================================================================== */
+
+/* 只读输入框（实际结算金额 = 施工金额 + 采购金额，渲染层现算，不入库） */
+.input-readonly {
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+/* 弹窗里的内部滚动区：关联记录 / 上传确认单文件 */
+.modal-scroll-list {
+  max-height: var(--modal-scroll-list-max, 200px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: var(--space-1);
+}
+.modal-scroll-list-files {
+  --modal-scroll-list-max: 180px;
+}
+
+/* 关联记录行：左侧标识撑开剩余空间，右侧金额与「移除」按钮靠右 */
+.acc-record-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.acc-record-amount {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/* 选择记录弹窗的表格：列宽用 colgroup 百分比固定（table-layout: fixed），
+   「设备明细」等长文本单行省略号，不把整表撑宽 */
+.record-picker-table {
+  table-layout: fixed;
+  width: 100%;
+}
+.record-picker-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-picker-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.record-picker-detail .cell-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

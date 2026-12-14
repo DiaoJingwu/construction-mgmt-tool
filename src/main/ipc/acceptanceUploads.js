@@ -18,6 +18,7 @@ const {
   optionalString,
   requireDateString,
   requireAttachmentPath,
+  requireNonNegativeNumber,
 } = require('./validate');
 
 const SOURCE_TYPES = acceptanceUploadService.SOURCE_TYPES;
@@ -99,6 +100,18 @@ function validateImportedFiles(files, name) {
   });
 }
 
+/**
+ * 金额入参：施工金额 / 采购金额。
+ *
+ * 缺省（undefined / null / ''）按 0 处理 —— 存量上传单没有这两个字段；
+ * 传了就必须是**非负的有限数字**（负数会算出负的结算金额）。
+ * 「实际结算金额」不入库，不走这里校验。
+ */
+function optionalAmount(value, name) {
+  if (value === undefined || value === null || value === '') return 0;
+  return requireNonNegativeNumber(value, name);
+}
+
 /** service 抛错时清掉刚复制的文件。 */
 function withCleanup(copied, promise) {
   return promise.catch(err => {
@@ -123,11 +136,13 @@ function registerAcceptanceUploadHandlers() {
   // ⚠️ handler 刻意**不写 async**：入参校验必须同步抛错（R9 既有断言依赖这一点，
   //    async handler 里抛错会变成 Promise rejection，调用方拿不到同步异常）。
   //    只有「复制文件」这一步是异步的（fs.promises），用 .then 串起来。
-  ipcMain.handle('acceptanceUpload:create', (_event, { contractId, sourceType, uploadDate, remark, recordIds, sources, files }) => {
+  ipcMain.handle('acceptanceUpload:create', (_event, { contractId, sourceType, uploadDate, remark, recordIds, sources, files, constructionAmount, purchaseAmount }) => {
     requireInt(contractId, 'contractId');
     requireEnum(sourceType, 'sourceType', SOURCE_TYPES);
     requireDateString(uploadDate, 'uploadDate');
     optionalString(remark, 'remark', { max: 500 });
+    const construction = optionalAmount(constructionAmount, 'constructionAmount');
+    const purchase = optionalAmount(purchaseAmount, 'purchaseAmount');
     const ids = requireIntArray(recordIds, 'recordIds', { maxLen: 500, nonEmpty: true });
     const srcs = validateSources(sources, 'sources');
     const imported = validateImportedFiles(files, 'files');
@@ -137,6 +152,8 @@ function registerAcceptanceUploadHandlers() {
       sourceType,
       uploadDate,
       remark: remark || '',
+      constructionAmount: construction,
+      purchaseAmount: purchase,
       recordIds: ids,
       files: [
         ...copied.map(c => ({ filePath: c.filePath, fileType: c.fileType, originalName: c.originalName })),
@@ -145,10 +162,12 @@ function registerAcceptanceUploadHandlers() {
     })));
   });
 
-  ipcMain.handle('acceptanceUpload:update', (_event, { uploadId, uploadDate, remark, recordIds, keepAttachmentIds, addSources, addFiles }) => {
+  ipcMain.handle('acceptanceUpload:update', (_event, { uploadId, uploadDate, remark, recordIds, keepAttachmentIds, addSources, addFiles, constructionAmount, purchaseAmount }) => {
     requireInt(uploadId, 'uploadId');
     requireDateString(uploadDate, 'uploadDate');
     optionalString(remark, 'remark', { max: 500 });
+    const construction = optionalAmount(constructionAmount, 'constructionAmount');
+    const purchase = optionalAmount(purchaseAmount, 'purchaseAmount');
     const ids = requireIntArray(recordIds, 'recordIds', { maxLen: 500, nonEmpty: true });
     const keep = keepAttachmentIds === undefined || keepAttachmentIds === null
       ? []
@@ -160,6 +179,8 @@ function registerAcceptanceUploadHandlers() {
       uploadId,
       uploadDate,
       remark: remark || '',
+      constructionAmount: construction,
+      purchaseAmount: purchase,
       recordIds: ids,
       keepAttachmentIds: keep,
       addFiles: [

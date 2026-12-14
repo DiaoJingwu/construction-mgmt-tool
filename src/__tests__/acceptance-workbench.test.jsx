@@ -27,7 +27,7 @@ beforeEach(() => {
   global.resetWriteMocks();
   window.api.acceptanceUpload.list.mockResolvedValue(uploads);
   window.api.acceptanceUpload.candidates.mockResolvedValue([
-    { id: 5, record_date: '2026-12-01', label: 'SH-001', item_count: 2, status_label: '待确认' },
+    { id: 5, record_date: '2026-12-01', label: 'SH-001', remark: 'SH-001', item_count: 2, status_label: '待确认' },
   ]);
   window.api.acceptanceUpload.create.mockResolvedValue({ id: 9 });
   window.api.acceptanceUpload.remove.mockResolvedValue({ changes: 1 });
