@@ -1913,8 +1913,9 @@ tbody tr:last-child td {
   color: var(--color-text);
   word-break: break-all;
 }
-/* 待上传项：文件名 + 备注两个输入框竖排（备注非必填） */
-.pending-upload-item {
+/* 项目文件待上传项：文件名 + 备注两个输入框竖排（备注非必填）
+   专属 class：与「待上传列表」的行式布局彻底分开，一个 class 不再承担两种布局 */
+.pending-upload-fields {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -3085,33 +3086,6 @@ tbody tr:last-child td {
 }
 .record-drawer-section-head .record-drawer-section-title {
   margin: 0;
-}
-.pending-upload-list {
-  list-style: none;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.pending-upload-list li,
-.pending-upload-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
-  font-size: 13px;
-  color: var(--color-text-secondary);
-}
-.pending-upload-item > span:first-child {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* 待上传项的文件名（超出省略） */
 .pending-upload-name {
