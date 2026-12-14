@@ -275,6 +275,20 @@ function runMigrations() {
     db.run('CREATE INDEX IF NOT EXISTS idx_project_files_contract ON project_files(contract_id)');
     db.run('INSERT INTO db_version (version) VALUES (12)');
   }
+
+  if (currentVersion < 13) {
+    // 项目文件加「备注」列：列表多一列备注，新增弹窗每个文件可填备注。
+    // ⚠️ project_files 表已发布（v12 建表），改列必须走 ALTER TABLE ADD COLUMN，
+    //    不能改 v12 的建表语句（老库表已存在，CREATE TABLE IF NOT EXISTS 会静默跳过）。
+    //    新库走 init.sql（已带 remark 列）→ 这里判到列存在就跳过，保证两边一致。
+    if (!columnExists('project_files', 'remark')) {
+      const hasTable = query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'project_files'");
+      if (hasTable.length > 0) {
+        db.run("ALTER TABLE project_files ADD COLUMN remark TEXT NOT NULL DEFAULT ''");
+      }
+    }
+    db.run('INSERT INTO db_version (version) VALUES (13)');
+  }
 }
 
 function saveDb() {

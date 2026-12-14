@@ -64,7 +64,7 @@ describe('services/projectFiles · 新增', () => {
     expect(result).toEqual({ id: 7 });
     expect(window.api.db.run).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO project_files'),
-      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf']
+      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf', '']
     );
   });
 
@@ -79,9 +79,42 @@ describe('services/projectFiles · 新增', () => {
       await projectFiles.create(1, { fileName: 'x', filePath });
       expect(window.api.db.run).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO project_files'),
-        [1, 'x', filePath, expected]
+        [1, 'x', filePath, expected, '']
       );
     }
+  });
+
+  test('备注随记录写进 INSERT', async () => {
+    await projectFiles.create(1, {
+      fileName: '施工合同.pdf',
+      filePath: 'files/abc123.pdf',
+      remark: '甲方签字版',
+    });
+
+    expect(window.api.db.run).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO project_files'),
+      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf', '甲方签字版']
+    );
+  });
+
+  test('备注留空 → 写空字符串（非必填）', async () => {
+    await projectFiles.create(1, { fileName: '施工合同.pdf', filePath: 'files/abc123.pdf' });
+
+    expect(window.api.db.run).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO project_files'),
+      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf', '']
+    );
+  });
+
+  test('备注超长（> 500）→ 拒绝写入', async () => {
+    await expect(
+      projectFiles.create(1, {
+        fileName: 'a.pdf',
+        filePath: 'files/a.pdf',
+        remark: 'x'.repeat(501),
+      })
+    ).rejects.toThrow(/remark/);
+    expect(window.api.db.run).not.toHaveBeenCalled();
   });
 
   test('不支持的类型明确拒绝（不静默丢弃）', async () => {

@@ -2,15 +2,15 @@
  * ProjectFilesTab —— 项目文件管理
  *
  * 一个项目（合同）下挂若干「项目文件」（PDF / Word / Excel / PPT）。
- * 记录只留两样东西：**文件名称 + 日期**（上传日期）。文件本体在 data/files。
+ * 记录留三样东西：**文件名称 + 备注 + 日期**（上传日期）。文件本体在 data/files。
  *
  * 功能：
  *   · 顶部工具栏（内容区左上角一处）：批量导出 / 批量删除 / 搜索框 / 新增
- *   · 列表：文件名称、日期、操作（查看、删除）；行前复选框、表头全选；默认按日期倒序
+ *   · 列表：文件名称、日期、备注、操作（查看、删除）；行前复选框、表头全选；默认按日期倒序
  *   · 查看：用**系统默认程序**打开该文件（main 走 shell.openPath → 装了 WPS 的机器上
  *     PDF / Word / Excel / PPT 就是 WPS 打开，路径不写死）
  *   · 删除：删物理文件 + 删记录（二次确认）
- *   · 新增：弹窗里点选或拖拽上传，文件名默认取原文件名（可改），日期取上传日期
+ *   · 新增：弹窗里点选或拖拽上传，文件名默认取原文件名（可改），可填备注（非必填），日期取上传日期
  *   · 页面本身也是拖拽区：直接把文件拖到列表区域即上传
  *
  * ⚠️ 归档项目（readOnly）只保留查看与导出：新增 / 删除入口下线（写操作另在主进程被守卫拦）。
@@ -140,7 +140,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
     setUploadError('');
     setPending((prev) => [
       ...prev,
-      ...imported.map((f) => ({ filePath: f.filePath, name: f.name || '' })),
+      ...imported.map((f) => ({ filePath: f.filePath, name: f.name || '', remark: '' })),
     ]);
   };
 
@@ -150,6 +150,11 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
 
   const renamePending = (index, name) => {
     setPending((prev) => prev.map((p, i) => (i === index ? { ...p, name } : p)));
+  };
+
+  /** 备注：非必填，留空即空字符串 */
+  const setPendingRemark = (index, remark) => {
+    setPending((prev) => prev.map((p, i) => (i === index ? { ...p, remark } : p)));
   };
 
   /** 关闭弹窗且未上传：把已复制进 data/files 的物理文件清掉（不留孤儿文件）。 */
@@ -179,6 +184,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
           contractId,
           fileName: item.name.trim(),
           filePath: item.filePath,
+          remark: (item.remark || '').trim(),
         });
       }
       setShowUploadModal(false);
@@ -227,6 +233,13 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
       title: '日期',
       width: 15,
       render: (f) => <TruncatedText text={formatDate(f.created_at)} />,
+    },
+    {
+      // 备注列：位于「日期」之后、「操作」之前；为空时按其它列惯例显示占位符「—」
+      key: 'remark',
+      title: '备注',
+      width: 20,
+      render: (f) => <TruncatedText text={f.remark} />,
     },
     {
       key: 'ops',
@@ -338,22 +351,32 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
           {pending.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
               {pending.map((item, index) => (
-                <div key={item.filePath + index} className="file-chip">
+                <div key={item.filePath + index} className="pending-upload-item">
+                  <div className="file-chip">
+                    <input
+                      className="form-input"
+                      value={item.name}
+                      aria-label={`文件名称 ${index + 1}`}
+                      placeholder="文件名称"
+                      onChange={(e) => renamePending(index, e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="pending-upload-remove"
+                      aria-label={`移除文件 ${item.name}`}
+                      title={`移除 ${item.name}`}
+                      onClick={() => removePending(index)}
+                    >
+                      ✕
+                    </button>
+                  </div>
                   <input
                     className="form-input"
-                    value={item.name}
-                    aria-label={`文件名称 ${index + 1}`}
-                    onChange={(e) => renamePending(index, e.target.value)}
+                    value={item.remark}
+                    aria-label={`备注 ${index + 1}`}
+                    placeholder="备注（选填）"
+                    onChange={(e) => setPendingRemark(index, e.target.value)}
                   />
-                  <button
-                    type="button"
-                    className="pending-upload-remove"
-                    aria-label={`移除文件 ${item.name}`}
-                    title={`移除 ${item.name}`}
-                    onClick={() => removePending(index)}
-                  >
-                    ✕
-                  </button>
                 </div>
               ))}
             </div>

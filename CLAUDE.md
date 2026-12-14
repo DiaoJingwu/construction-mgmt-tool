@@ -146,7 +146,7 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 数据库迁移
 
-`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 12**（v12 = 新增 `project_files` 表；v11 = 幂等复制 `doc_no` → `remark`）。
+`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 13**（v13 = `project_files.remark` 备注列；v12 = 新增 `project_files` 表；v11 = 幂等复制 `doc_no` → `remark`）。
 逐版本清单见 [docs/architecture.md §5](docs/architecture.md)。
 
 > ⚠️ **新增表必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移。共 **17 张表**（含 `db_version`）。
