@@ -145,6 +145,13 @@ window.api.acceptanceUpload.list({ contractId, sourceType })
 //   · construction_amount / purchase_amount：施工金额 / 采购金额（手填，v14 起）
 //   · 「实际结算金额」**不入库**，由这两个字段相加得出（渲染层现算）
 
+// 实际发生成本合计：该合同该来源的验收上传单据「施工金额 + 采购金额」总额
+window.api.acceptanceUpload.actualCostTotal({ contractId, sourceType })
+// → { total }
+//   · 外协口径：sourceType = 'outsource' → **外协总实际发生成本**
+//     （发货 / 安装验收上传不计入；只统计 source_type = 'outsource' 的单据）
+//   · 合计按 contract_id 过滤，实时按库里现存单据算（单据增删改后随之变化）
+
 // 候选记录（未被其它上传单占用的）；编辑时传 uploadId，本单自己关联的记录也返回
 window.api.acceptanceUpload.candidates({ contractId, sourceType, uploadId })
 // → [{ id, record_date, label, remark, outsourcer, item_count, amount, status_label,
@@ -255,7 +262,7 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（*
 > 越界（`../`）直接抛错。`file.saveFile` 与 `excel.parseWorkbook` 走「会话内授权路径集合」，
 > **不要**拿 data 目录边界去卡它们。
 
-## 5. IPC 通道注册表（62 个）
+## 5. IPC 通道注册表（63 个）
 
 全部走 `ipcMain.handle`（invoke / await），**没有裸事件通道**。注册入口 `src/main/ipc/index.js`。
 
@@ -272,7 +279,7 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（*
 | `ipc/outsource.js` | `outsource:create` `outsource:update` `outsource:remove` |
 | `ipc/credentials.js` | `credential:createPlatform` `credential:updatePlatform` `credential:removePlatform` `credential:removeAccount` `credential:bulkImport` |
 | `ipc/attachments.js` | `attachment:create` `attachment:remove` `attachment:removeByPath` `attachment:listBySource` |
-| `ipc/acceptanceUploads.js` | `acceptanceUpload:list` `acceptanceUpload:candidates` `acceptanceUpload:create` `acceptanceUpload:update` `acceptanceUpload:remove` |
+| `ipc/acceptanceUploads.js` | `acceptanceUpload:list` `acceptanceUpload:candidates` `acceptanceUpload:actualCostTotal` `acceptanceUpload:create` `acceptanceUpload:update` `acceptanceUpload:remove` |
 | `ipc/projectFiles.js` | `projectFile:create` `projectFile:remove` |
 
 > `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim，只转发到 `./ipc`，不要往里加逻辑。

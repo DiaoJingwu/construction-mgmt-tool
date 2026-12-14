@@ -171,6 +171,12 @@ db_version (迁移版本追踪)
   建单置 1，删单 / 移除关联回退 0；新建记录恒为 0。
 - **编辑记录不重置确认状态**：`shipments.update` / `installations.update` 的 SQL **不写** `customer_confirmed`
   （早前写表单值，勾选框下线后会把已确认记录清零）。
+- **外协两个成本口径（不可混用）**：
+  - **外协总提出成本** = Σ `outsource_orders.total_amount`（当前项目）→ 外协记录页工具栏（原「外协总成本」只改名）。
+  - **外协总实际发生成本** = Σ(`acceptance_uploads.construction_amount + purchase_amount`)，
+    且只算 `source_type = 'outsource'` 的单据 → 外协结算上传页工具栏，**总览页「外协成本」项也取这个口径**。
+  - 取数走 `services/acceptanceUploads.js` 的 `actualCostTotal()`（IPC `acceptanceUpload:actualCostTotal`），
+    按 `contract_id` + `source_type` 过滤，实时按库里现存单据算。
 - **一条记录同时只能被一张上传单关联**：service 层校验。
   `acceptance_upload_items.source_id` 是多态引用（三张主表 id 空间重叠），
   任何按 `source_id` 查关联的 SQL **必须** join `acceptance_uploads` 并限定 `au.source_type`。

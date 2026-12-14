@@ -117,6 +117,8 @@ contextBridge.exposeInMainWorld('api', {
   acceptanceUpload: {
     list: (opts) => ipcRenderer.invoke('acceptanceUpload:list', opts),
     candidates: (opts) => ipcRenderer.invoke('acceptanceUpload:candidates', opts),
+    // 实际发生成本合计（施工金额 + 采购金额），按项目 + 来源类型过滤
+    actualCostTotal: (opts) => ipcRenderer.invoke('acceptanceUpload:actualCostTotal', opts),
     create: (opts) => ipcRenderer.invoke('acceptanceUpload:create', opts),
     update: (opts) => ipcRenderer.invoke('acceptanceUpload:update', opts),
     remove: (opts) => ipcRenderer.invoke('acceptanceUpload:remove', opts),

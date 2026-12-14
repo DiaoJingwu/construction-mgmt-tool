@@ -127,6 +127,14 @@ function registerAcceptanceUploadHandlers() {
     return acceptanceUploadService.list(contractId, sourceType);
   });
 
+  // 实际发生成本合计：某合同某来源的验收上传单据「施工金额 + 采购金额」总额。
+  // 外协口径 = source_type 'outsource'（发货 / 安装验收上传不计入）。
+  ipcMain.handle('acceptanceUpload:actualCostTotal', (_event, { contractId, sourceType }) => {
+    requireInt(contractId, 'contractId');
+    requireEnum(sourceType, 'sourceType', SOURCE_TYPES);
+    return acceptanceUploadService.actualCostTotal(contractId, sourceType);
+  });
+
   ipcMain.handle('acceptanceUpload:candidates', (_event, { contractId, sourceType, uploadId }) => {
     requireInt(contractId, 'contractId');
     requireEnum(sourceType, 'sourceType', SOURCE_TYPES);

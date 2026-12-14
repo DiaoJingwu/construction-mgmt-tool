@@ -5,6 +5,7 @@ import RecordDrawer from './RecordDrawer';
 import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
 import ImageViewer from './ImageViewer';
 import Button from './ui/Button';
+import { formatCurrency as formatPlainAmount } from '../utils/recordAmounts';
 import EmptyState from './ui/EmptyState';
 import ConfirmDialog from './ui/ConfirmDialog';
 
@@ -142,6 +143,9 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
   // 列表勾选（只做选择状态与全选；本页没有批量导出接口）
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [error, setError] = useState(null);
+  // 外协总实际发生成本：该项目全部外协结算上传单据的「施工金额 + 采购金额」总额
+  // （实际结算金额是派生值，不入库；这里由主进程按现存单据实时求和）
+  const [actualCostTotal, setActualCostTotal] = useState(0);
 
   // 删除确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -204,6 +208,13 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       setError(null);
       const rows = await window.api.acceptanceUpload.list({ contractId, sourceType });
       setUploads(rows || []);
+      // 外协来源才需要「外协总实际发生成本」（发货 / 安装验收上传不参与）
+      if (sourceType === 'outsource') {
+        const total = await window.api.acceptanceUpload.actualCostTotal({ contractId, sourceType });
+        setActualCostTotal(Number(total && total.total) || 0);
+      } else {
+        setActualCostTotal(0);
+      }
     } catch (e) {
       setError(e.message || String(e));
     } finally {
@@ -289,6 +300,11 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
             >
               📋 新建验收上传单
             </Button>
+          )}
+          {sourceType === 'outsource' && (
+            <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
+              外协总实际发生成本: <strong style={{ color: '#e65100' }}>{formatPlainAmount(actualCostTotal)}</strong>
+            </span>
           )}
         </div>
       </div>

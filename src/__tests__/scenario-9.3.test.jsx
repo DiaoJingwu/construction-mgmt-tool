@@ -239,7 +239,8 @@ describe('场景 9.4 - Dashboard 下拉切换合同，所有数据完全刷新',
         const cid = params && params[0];
         return cid === 2 ? contract2Data.install : contract1Data.install;
       }
-      if (sql.includes('outsource_orders')) {
+      // 外协总实际发生成本：外协结算上传单据的施工金额 + 采购金额合计
+      if (sql.includes('acceptance_uploads') && sql.includes('construction_amount')) {
         const cid = params && params[0];
         return cid === 2 ? contract2Data.outsource : contract1Data.outsource;
       }

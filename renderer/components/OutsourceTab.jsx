@@ -642,7 +642,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             导出外协明细表
           </Button>
           <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
-            外协总成本: <strong style={{ color: '#e65100' }}>{formatCurrency(orders.reduce((s, o) => s + o.total_amount, 0))}</strong>
+            外协总提出成本: <strong style={{ color: '#e65100' }}>{formatCurrency(orders.reduce((s, o) => s + o.total_amount, 0))}</strong>
           </span>
 </div>
       </div>

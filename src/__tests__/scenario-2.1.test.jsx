@@ -82,7 +82,8 @@ describe('场景 2.1 - 下拉框切换合同', () => {
       if (sql.includes('installation_items')) {
         return mockDbForContract(params[0]).install;
       }
-      if (sql.includes('outsource_orders') && sql.includes('total_amount')) {
+      // 外协总实际发生成本：外协结算上传单据的施工金额 + 采购金额合计
+      if (sql.includes('acceptance_uploads') && sql.includes('construction_amount')) {
         return mockDbForContract(params[0]).outsource;
       }
       if (sql.includes('UNION ALL')) {
