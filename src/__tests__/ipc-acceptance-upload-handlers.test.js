@@ -1,5 +1,5 @@
 /**
- * R2 / R9 · acceptanceUpload 五个 IPC 通道
+ * R2 / R9 · acceptanceUpload 六个 IPC 通道
  *
  * 覆盖：正常路径（转发 service 的参数正确）+ 非法入参被拒。
  * service 与文件复制在这里都被替身掉 —— service 的行为由
@@ -30,6 +30,7 @@ jest.mock('electron', () => ({
 
 const mockService = {
   list: jest.fn(() => Promise.resolve([])),
+  actualCostTotal: jest.fn(() => Promise.resolve({ total: 0 })),
   candidates: jest.fn(() => Promise.resolve([])),
   create: jest.fn(() => Promise.resolve({ id: 1 })),
   update: jest.fn(() => Promise.resolve({ id: 1 })),
@@ -39,6 +40,7 @@ const mockService = {
 jest.mock('../main/services/acceptanceUploads', () => ({
   SOURCE_TYPES: ['shipment', 'installation', 'outsource'],
   list: (...a) => mockService.list(...a),
+  actualCostTotal: (...a) => mockService.actualCostTotal(...a),
   candidates: (...a) => mockService.candidates(...a),
   create: (...a) => mockService.create(...a),
   update: (...a) => mockService.update(...a),
@@ -84,8 +86,9 @@ beforeEach(() => {
 });
 
 describe('acceptanceUpload · 通道注册', () => {
-  test('五个通道都已注册', () => {
-    ['acceptanceUpload:list', 'acceptanceUpload:candidates', 'acceptanceUpload:create',
+  test('六个通道都已注册', () => {
+    ['acceptanceUpload:list', 'acceptanceUpload:candidates', 'acceptanceUpload:actualCostTotal',
+      'acceptanceUpload:create',
       'acceptanceUpload:update', 'acceptanceUpload:remove'].forEach(ch => {
       expect(mockHandlers.has(ch)).toBe(true);
     });
@@ -102,6 +105,11 @@ describe('acceptanceUpload · 正常路径', () => {
   test('list 转发 contractId + sourceType', async () => {
     await invoke('acceptanceUpload:list', { contractId: 7, sourceType: 'shipment' });
     expect(mockService.list).toHaveBeenCalledWith(7, 'shipment');
+  });
+
+  test('actualCostTotal 转发 contractId + sourceType', async () => {
+    await invoke('acceptanceUpload:actualCostTotal', { contractId: 7, sourceType: 'outsource' });
+    expect(mockService.actualCostTotal).toHaveBeenCalledWith(7, 'outsource');
   });
 
   test('candidates 转发 uploadId', async () => {
@@ -237,6 +245,14 @@ describe('acceptanceUpload · 非法入参被拒', () => {
 
   test('remove 缺 uploadId → 拒绝', () => {
     expect(() => invoke('acceptanceUpload:remove', {})).toThrow(/uploadId/);
+  });
+
+  test('actualCostTotal 缺 contractId → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:actualCostTotal', { sourceType: 'outsource' })).toThrow(/contractId/);
+  });
+
+  test('actualCostTotal sourceType 非法 → 拒绝', () => {
+    expect(() => invoke('acceptanceUpload:actualCostTotal', { contractId: 1, sourceType: 'bogus' })).toThrow(/sourceType/);
   });
 });
 

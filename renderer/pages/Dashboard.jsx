@@ -44,7 +44,7 @@ export default function Dashboard() {
       setSelectedIdState(cid);
 
       if (cid) {
-        const [shipment, install, outsource, totalAll, activity] = await Promise.all([
+        const [shipment, install, outsourceActualCost, totalAll, activity] = await Promise.all([
           window.api.db.query(
             `SELECT COALESCE(SUM(si.quantity * ci.unit_price), 0) as total
              FROM shipment_items si JOIN contract_items ci ON si.item_id = ci.id
@@ -55,9 +55,8 @@ export default function Dashboard() {
              FROM installation_items ii JOIN contract_items ci ON ii.item_id = ci.id
              JOIN installations i ON ii.installation_id = i.id WHERE i.contract_id = ?`, [cid]
           ),
-          window.api.db.query(
-            `SELECT COALESCE(SUM(total_amount), 0) as total FROM outsource_orders WHERE contract_id = ?`, [cid]
-          ),
+          // 外协成本：口径 = 外协总实际发生成本（外协结算上传单据的施工金额 + 采购金额）
+          window.api.acceptanceUpload.actualCostTotal({ contractId: cid, sourceType: 'outsource' }),
           window.api.db.query(
             `SELECT COALESCE(SUM(total_price), 0) AS total FROM contract_items WHERE contract_id = ?`, [cid]
           ),
@@ -72,7 +71,7 @@ export default function Dashboard() {
         setStats({
           shipmentValue: shipment[0]?.total || 0,
           installValue: install[0]?.total || 0,
-          outsourceCost: outsource[0]?.total || 0,
+          outsourceCost: outsourceActualCost?.total || 0,
           totalAmount: totalAll[0]?.total || 0,
         });
         setRecentActivity(activity);

@@ -12,7 +12,7 @@
  * 实现说明：
  * Dashboard 通过 SQL 在 main 进程（sql.js）里聚合：
  *   install     = SUM(ii.quantity * ci.unit_price)
- *   outsource   = SUM(total_amount)
+ *   outsource   = 外协总实际发生成本（外协结算上传单据的施工金额 + 采购金额）
  * 测试需要 mock 住 window.api.db.query，识别 SQL 关键字，返回聚合后的 { total } 行。
  */
 import React from 'react';
@@ -49,8 +49,8 @@ describe('场景 2.6 统计卡片 - 安装产值 / 外协成本', () => {
       if (sql.includes('shipment_items')) return [{ total: 0 }];
       // 3. 安装产值聚合 —— 关键：按 ci.unit_price 取价 → 25 × 10 = 250
       if (sql.includes('installation_items')) return [{ total: 250 }];
-      // 4. 外协成本聚合 —— 总额 800
-      if (sql.includes('outsource_orders')) return [{ total: 800 }];
+      // 4. 外协总实际发生成本聚合（外协结算上传单据的施工 + 采购合计）—— 总额 800
+      if (sql.includes('acceptance_uploads')) return [{ total: 800 }];
       // 5. 最近动态（UNION ALL）
       if (sql.includes('UNION ALL')) return [];
       return [];
@@ -82,7 +82,7 @@ describe('场景 2.6 统计卡片 - 安装产值 / 外协成本', () => {
     expect(screen.getByText('250')).toBe(installValue);
   });
 
-  test('外协成本卡片显示 800（outsource_orders.total_amount 求和）', async () => {
+  test('外协成本卡片显示 800（外协总实际发生成本 = 验收上传单据施工 + 采购合计）', async () => {
     renderDashboard();
 
     expect(await screen.findByText('合同金额')).toBeInTheDocument();

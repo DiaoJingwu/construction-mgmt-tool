@@ -236,6 +236,7 @@ const WRITE_API_DEFAULTS = {
   'outsource.remove': { changes: 1 },
   'acceptanceUpload.list': [],
   'acceptanceUpload.candidates': [],
+  'acceptanceUpload.actualCostTotal': { total: 0 },
   'acceptanceUpload.create': { id: 1 },
   'acceptanceUpload.update': { id: 1 },
   'acceptanceUpload.remove': { changes: 1 },
@@ -301,6 +302,8 @@ const WRITE_API_IMPLS = {
   'acceptanceUpload.list': (o) => acceptanceUploads.list(o.contractId, o.sourceType),
   'acceptanceUpload.candidates': (o) =>
     acceptanceUploads.candidates(o.contractId, o.sourceType, o.uploadId),
+  'acceptanceUpload.actualCostTotal': (o) =>
+    acceptanceUploads.actualCostTotal(o.contractId, o.sourceType),
   'acceptanceUpload.create': (o) => acceptanceUploads.create(o),
   'acceptanceUpload.update': (o) => acceptanceUploads.update(o),
   'acceptanceUpload.remove': (o) => acceptanceUploads.remove(o.uploadId),

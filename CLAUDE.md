@@ -50,7 +50,7 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 进程模型与路由
 
-主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**62 个 channel**）·
+主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**63 个 channel**）·
 `services/`（10 业务域 + `db.js` 接缝 + `contractGuard.js`）。渲染进程 `renderer/`：`index.js` → `App.jsx`(HashRouter) →
 `AppShell`(顶栏 + 侧栏 + 工作区) → `pages/(Dashboard, ContractDetail, ContractsPage)` + `context/ContractContext.jsx` +
 `components/ui/`（astryx 封装）+ `components/DataTable.jsx`（通用表格）+ `components/RecordDrawer.jsx`（右侧只读抽屉）+
@@ -128,6 +128,17 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
   `purchase_amount`（采购金额）两列，**手填、非负、最多两位小数**（service 层 `normalizeAmount` 兜底）。
   「实际结算金额」= 两者之和，**只读且不入库** —— 渲染层现算，避免第三个值与两个输入不一致。
   外协结算上传的列表 / 抽屉另有「施工金额 / 采购金额 / 实际结算金额」三列（**只在外协来源出现**）。
+- **外协两个成本口径（不可混用）**：
+  - **外协总提出成本** = 当前项目下所有外协记录（`outsource_orders`）的 `total_amount` 合计。
+    显示在「外协管理 → 外协记录」页工具栏（原「外协总成本」只是改名，数值口径不变）。
+  - **外协总实际发生成本** = 当前项目下所有**外协结算上传单据**的「实际结算金额」总额，
+    即 `Σ(acceptance_uploads.construction_amount + purchase_amount)`，且只算 `source_type = 'outsource'`
+    的单据（发货 / 安装验收上传不计入）。显示在「外协管理 → 外协结算上传」页工具栏，
+    **总览页的「外协成本」项数值也取这个口径**。
+  - 取数：service `services/acceptanceUploads.js` 的 `actualCostTotal(contractId, sourceType)`
+    → IPC `acceptanceUpload:actualCostTotal` → `window.api.acceptanceUpload.actualCostTotal`。
+    合计按当前项目过滤、实时按库里现存单据算（单据增删改后刷新即变），不在前端维护常量。
+  - 金额展示统一用 `renderer/utils/recordAmounts.js` 的 `formatCurrency`（千分位、无货币符号、最多两位小数）。
 - **一条记录同时只能被一张验收上传单关联**（service 层校验）。`acceptance_upload_items.source_id` 是多态引用（三张主表 id
   空间重叠），按 `source_id` 查关联的 SQL **必须** join `acceptance_uploads` 并限定 `au.source_type`。
 - **拖拽 / 外部文件导入（⚠️ 不许有同步 IPC）**：`preload` 的 `webUtils.getPathForFile` **只解析路径、不发任何 IPC**
@@ -166,7 +177,7 @@ window.api.<域>.create / update / remove / …   // 写：10 个业务域
 window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出、系统
 ```
 
-完整接口清单 + **62 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
+完整接口清单 + **63 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
 handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导出 **3 个 config**：`mainConfig` / `preloadConfig` /
 `rendererConfig`（web → `dist/renderer/`）。`sql.js` 与 `electron-updater` 是 `externals`，不打进 bundle。
 
@@ -180,8 +191,9 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - `db.run` 落点带 **R1 守卫**（调用栈出现 `renderer/` 且无 `src/main/services/` 就抛错——渲染层直连写库当场炸）；mock 可复位：`global.resetWriteMocks()`、`global.writeApiMock('contract.create')`。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：131 套件 / 1273 用例全绿**（2026-12-14，验收上传单的施工 / 采购金额（v14）+ 弹窗高度可控
-  + 选择记录弹窗外协单位列；工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`，约 73 s）
+- **当前基线：133 套件 / 1287 用例全绿**（2026-12-14，外协成本拆成「外协总提出成本 / 外协总实际发生成本」两个口径
+  + `acceptanceUpload:actualCostTotal` 通道（63 个 channel）；工作树里跑用
+  `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`，约 75 s）
   ⚠️ **工作树里跑 jest 时，忽略模式里不要再加 `\.worktrees`** —— jest 按**绝对路径**匹配忽略模式，
   命中的是工作树自己 → 所有用例都被排除 → `No tests found`。仓库 `jest.config.js` 已经把
   「嵌套工作树」锚定到 rootDir，在工作树里跑不用额外处理。
@@ -348,7 +360,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   「Allow users to download release assets without a GitHub account」。
 
 **R9 · 新增或修改 IPC handler 必须配测试**
-- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 62 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
+- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 63 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
   用例；`ipc-files-handlers.test.js` 覆盖文件 / 链接 handler 的正常与拒绝路径。
 - 红线：新增 / 修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。任何入参校验类改动必须有一条「拒绝」用例。
 

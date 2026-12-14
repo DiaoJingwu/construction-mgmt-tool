@@ -62,7 +62,7 @@ describe('Dashboard - normal state', () => {
       if (sql.includes('SELECT * FROM contracts')) return mockContracts;
       if (sql.includes('shipment_items')) return [{ total: 45000 }];
       if (sql.includes('installation_items')) return [{ total: 25000 }];
-      if (sql.includes('outsource_orders')) return [{ total: 15000 }];
+      if (sql.includes('acceptance_uploads')) return [{ total: 15000 }];
       if (sql.includes('UNION ALL')) return emptyActivity;
       return [];
     });

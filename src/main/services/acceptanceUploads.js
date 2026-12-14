@@ -368,6 +368,26 @@ async function remove(uploadId) {
 }
 
 /**
+ * 实际发生成本合计：某合同、某来源的验收上传单据「实际结算金额」总额。
+ *
+ * 实际结算金额 = 施工金额 + 采购金额（这两个字段入库；实际结算金额本身不入库，
+ * 这里现算）。按 contract_id + source_type 过滤 —— 外协口径只认 outsource 来源，
+ * 发货 / 安装验收上传不计入。
+ *
+ * @param {number} contractId
+ * @param {'shipment'|'installation'|'outsource'} sourceType
+ * @returns {Promise<{total:number}>} 总额（无单据时为 0）
+ */
+async function actualCostTotal(contractId, sourceType) {
+  const rows = query(
+    `SELECT COALESCE(SUM(COALESCE(construction_amount, 0) + COALESCE(purchase_amount, 0)), 0) AS total
+     FROM acceptance_uploads WHERE contract_id = ? AND source_type = ?`,
+    [contractId, sourceType]
+  );
+  return { total: Number((rows[0] && rows[0].total) || 0) };
+}
+
+/**
  * 记录被删除时清理指向它的关联行（避免悬挂关联）。
  *
  * ⚠️ 自己会开事务，调用方**不能**在事务回调里调它。
@@ -387,6 +407,7 @@ async function detachRecords(sourceType, sourceId) {
 module.exports = {
   SOURCE_TYPES,
   list,
+  actualCostTotal,
   candidates,
   create,
   update,
