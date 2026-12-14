@@ -365,8 +365,10 @@ test('需求3 · 「上传确认单文件」区：复选框 + 标题行批量删
     expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/a.pdf');
   });
   await waitFor(() => expect(screen.queryByText('到货确认单.pdf')).toBeNull());
-  // 标题行的计数同步更新（2 → 1）
-  expect(screen.getByText('1 个文件')).toBeInTheDocument();
+  // 剩下的文件仍在列表里
+  expect(screen.getByText('扫描件.jpg')).toBeInTheDocument();
+  // ⚠️ 标题行的文件计数已下线（实机反馈）—— 不再出现「N 个文件」
+  expect(screen.queryByText(/个文件/)).toBeNull();
 });
 
 test('需求3 · 没勾选任何文件时点批量删除不执行任何删除', async () => {
