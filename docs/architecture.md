@@ -105,7 +105,7 @@ renderer 组件
 
 ## 5. 数据库
 
-### 5.1 表结构（16 张表）
+### 5.1 表结构（17 张表）
 
 ```
 contracts ──→ contract_items
@@ -115,6 +115,7 @@ contracts ──→ outsource_orders (is_settled) ──→ outsource_items (rem
 contracts ──→ credential_platforms ──→ credential_accounts
 contracts ──→ acceptance_uploads ──→ acceptance_upload_items ──→ shipments/installations/outsource_orders
 contracts ──→ shipment_express ──→ shipment_express_items ──→ contract_items（发货运单：快递单号 ↔ 货物明细 多对多）
+contracts ──→ project_files（项目文件：文件名称 + 日期；文件本体在 data/files）
 attachments (多态：source_type + source_id，用于 shipments/installations/outsource/credential/acceptance_upload)
 db_version (迁移版本追踪)
 ```
@@ -122,7 +123,7 @@ db_version (迁移版本追踪)
 ### 5.2 迁移
 
 新库直接吃 `init.sql` 的全量 DDL；旧库走 `database.js` 的 `runMigrations()`，
-按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：11**。
+按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：12**。
 
 > ⚠️ 新增表**必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移（`database.js` 的 `initDatabase()`），
 > 单测的内存库同理。
@@ -140,6 +141,7 @@ db_version (迁移版本追踪)
 | v9 | `acceptance_uploads` + `acceptance_upload_items`；存量确认附件（pdf/word）按 `(source_type, source_id)` 收编为历史单据 |
 | v10 | `shipment_express` + `shipment_express_items`（发货运单 / 快递单号）+ `contracts.contact_phone`（联系电话，查快递取后四位） |
 | v11 | 发货「发货单号」改名为「备注」：把存量 `shipments.doc_no` 复制进 `shipments.remark`（**幂等**：仅当 remark 为空且 doc_no 非空才写；`doc_no` 列保留不删） |
+| v12 | `project_files`（项目文件管理：按项目上传 PDF / Word / Excel / PPT，记录只留「文件名称 + 日期」，文件本体在 data/files）+ `idx_project_files_contract` |
 
 ### 5.3 关键不变量
 
@@ -152,7 +154,7 @@ db_version (迁移版本追踪)
   `src/main/services/contractGuard.js` 拒绝（抛「项目已归档，不可修改」）；
   **唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
   归档判定：**仅 `'归档'` 视为归档**，其余取值一律视为进行中 → 存量数据零改动。
-  （归档判定本身不需要迁移；`db_version` 现为 11，v10 引入发货运单、v11 是发货「备注」改名。）
+  （归档判定本身不需要迁移；`db_version` 现为 12，v10 引入发货运单、v11 是发货「备注」改名、v12 新增 `project_files` 表。）
   闸门放在 **service 层**（唯一持有写 SQL 的地方），渲染层隐藏按钮只是体验层；
   `update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。
   详见 [CLAUDE.md 业务不变量](../CLAUDE.md#业务不变量改数据逻辑前必看)。
@@ -192,10 +194,10 @@ db_version (迁移版本追踪)
 
 ## 6. 业务域
 
-9 个业务域，对应 `src/main/services/` 下的模块（外加接缝 `db.js`）：
+10 个业务域，对应 `src/main/services/` 下的模块（外加接缝 `db.js`）：
 `contracts` / `contractItems` / `shipments` / `installations` / `outsource` / `credentials` / `attachments` /
-`acceptanceUploads` / `express`（发货运单 / 快递单号）。
-每个域的具名函数列表见 [api-reference.md](api-reference.md#3-写通道9-个业务域)。
+`acceptanceUploads` / `express`（发货运单 / 快递单号）/ `projectFiles`（项目文件）。
+每个域的具名函数列表见 [api-reference.md](api-reference.md#3-写通道10-个业务域)。
 
 ## 6.1 前端外壳与导航
 

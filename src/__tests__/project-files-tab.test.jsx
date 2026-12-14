@@ -11,7 +11,7 @@
  *  · 搜索框按文件名称过滤
  *  · 新增弹窗（点选 / 拖拽）→ projectFile.create
  *  · 页面级拖拽上传入口存在；不支持的类型有明确提示
- *  · 归档项目（readOnly）下新增 / 删除入口下线
+ *  · 归档项目（readOnly）下新增 / 删除 / 批量删除入口下线，查看与导出仍可用
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -251,6 +251,43 @@ describe('项目文件管理 · 归档项目只读', () => {
     expect(within(row).queryByRole('button', { name: '删除' })).toBeNull();
     // 查看仍然保留
     expect(within(row).getByRole('button', { name: '查看' })).toBeInTheDocument();
+  });
+
+  test('readOnly 时工具栏不渲染「批量删除」（与行内「删除」一致）', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} readOnly />);
+    await screen.findByTestId('project-files-table');
+
+    // 归档项目下勾选后点批量删除会被主进程 contractGuard 拦下 → 入口整体下线
+    expect(screen.queryByRole('button', { name: '批量删除' })).toBeNull();
+  });
+
+  test('readOnly 时查看 / 批量导出 / 搜索仍然可用', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} readOnly />);
+    const table = await screen.findByTestId('project-files-table');
+    const row = table.querySelectorAll('tbody tr')[0];
+
+    // 查看：用系统默认程序打开
+    fireEvent.click(within(row).getByRole('button', { name: '查看' }));
+    await waitFor(() => {
+      expect(window.api.shell.openPath).toHaveBeenCalledWith('files/a.pdf');
+    });
+
+    // 批量导出：勾选后打包 zip
+    fireEvent.click(within(row).getByRole('checkbox'));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '批量导出' })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '批量导出' }));
+    await waitFor(() => {
+      expect(window.api.file.downloadZip).toHaveBeenCalled();
+    });
+
+    // 搜索：按文件名称过滤
+    fireEvent.change(screen.getByLabelText('按文件名称搜索'), { target: { value: '清单' } });
+    await waitFor(() => {
+      expect(screen.queryByText('施工合同.pdf')).toBeNull();
+    });
+    expect(screen.getByText('工程量清单.xlsx')).toBeInTheDocument();
   });
 });
 

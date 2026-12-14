@@ -254,16 +254,20 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
           <Button onClick={handleBatchExport} disabled={selectedFiles.length === 0}>
             批量导出
           </Button>
-          <Button
-            variant="danger"
-            onClick={() => setDeleteTarget({
-              ids: selectedFiles.map((f) => f.id),
-              title: `选中的 ${selectedFiles.length} 个文件`,
-            })}
-            disabled={selectedFiles.length === 0}
-          >
-            批量删除
-          </Button>
+          {/* 归档项目（readOnly）只保留查看与导出：批量删除入口一并下线，
+              与行内「删除」保持一致（写操作另在主进程被守卫拦） */}
+          {!readOnly && (
+            <Button
+              variant="danger"
+              onClick={() => setDeleteTarget({
+                ids: selectedFiles.map((f) => f.id),
+                title: `选中的 ${selectedFiles.length} 个文件`,
+              })}
+              disabled={selectedFiles.length === 0}
+            >
+              批量删除
+            </Button>
+          )}
           <SearchInput
             value={searchText}
             onChange={setSearchText}
