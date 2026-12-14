@@ -202,7 +202,7 @@ window.api = {
 // ---------------------------------------------------------------------------
 
 const services = require('./jest-service-backend');
-const { contracts, contractItems, shipments, installations, outsource, credentials, attachments, acceptanceUploads, express } = services;
+const { contracts, contractItems, shipments, installations, outsource, credentials, attachments, acceptanceUploads, express, projectFiles } = services;
 
 /** 写域业务 API 的默认返回值（业务语义上的"成功"形状）。 */
 const WRITE_API_DEFAULTS = {
@@ -248,6 +248,8 @@ const WRITE_API_DEFAULTS = {
   'attachment.remove': { changes: 1 },
   'attachment.removeByPath': { changes: 1 },
   'attachment.listBySource': [],
+  'projectFile.create': { id: 1 },
+  'projectFile.remove': { changes: 1 },
 };
 
 /**
@@ -317,6 +319,10 @@ const WRITE_API_IMPLS = {
   'attachment.removeByPath': (o) =>
     attachments.removeByPath(o.sourceType, o.sourceId, o.filePath),
   'attachment.listBySource': (o) => attachments.listBySource(o.sourceType, o.sourceId),
+
+  'projectFile.create': (o) =>
+    projectFiles.create(o.contractId, { fileName: o.fileName, filePath: o.filePath }),
+  'projectFile.remove': (o) => projectFiles.remove(o.ids),
 };
 
 function resolveWriteApi(path) {

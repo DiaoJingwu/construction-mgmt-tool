@@ -58,6 +58,7 @@ const EXPECTED_CHANNELS = [
   'acceptanceUpload:update', 'acceptanceUpload:remove',
   'credential:createPlatform', 'credential:updatePlatform',
   'credential:removePlatform', 'credential:removeAccount', 'credential:bulkImport',
+  'projectFile:create', 'projectFile:remove',
   'attachment:create', 'attachment:remove', 'attachment:removeByPath', 'attachment:listBySource',
   // 外部链接
   'shell:openPath', 'shell:openExternal',
@@ -234,6 +235,32 @@ describe('R9 · IPC handler 注册表', () => {
           sourceType: 'evil', sourceId: 1, fileType: 'pdf', filePath: 'files/a.pdf', originalName: 'a.pdf',
         })
       ).toThrow(/sourceType/);
+    });
+
+    test('projectFile:create 缺 contractId → 拒绝', () => {
+      expect(() =>
+        invoke('projectFile:create', { fileName: '合同.pdf', filePath: 'files/a.pdf' })
+      ).toThrow(/contractId/);
+    });
+
+    test('projectFile:create 缺 fileName → 拒绝', () => {
+      expect(() =>
+        invoke('projectFile:create', { contractId: 1, filePath: 'files/a.pdf' })
+      ).toThrow(/fileName/);
+    });
+
+    test('projectFile:create filePath 非字符串 → 拒绝', () => {
+      expect(() =>
+        invoke('projectFile:create', { contractId: 1, fileName: '合同.pdf', filePath: 123 })
+      ).toThrow(/filePath/);
+    });
+
+    test('projectFile:remove ids 为空 → 拒绝', () => {
+      expect(() => invoke('projectFile:remove', { ids: [] })).toThrow(/ids/);
+    });
+
+    test('projectFile:remove ids 含非正整数 → 拒绝', () => {
+      expect(() => invoke('projectFile:remove', { ids: [1, 'x'] })).toThrow(/ids/);
     });
   });
 });

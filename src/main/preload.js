@@ -130,6 +130,12 @@ contextBridge.exposeInMainWorld('api', {
     bulkImport: (opts) => ipcRenderer.invoke('credential:bulkImport', opts),
   },
 
+  // 项目文件管理：按项目上传的文件（PDF / Word / Excel / PPT）
+  projectFile: {
+    create: (opts) => ipcRenderer.invoke('projectFile:create', opts),
+    remove: (opts) => ipcRenderer.invoke('projectFile:remove', opts),
+  },
+
   attachment: {
     create: (opts) => ipcRenderer.invoke('attachment:create', opts),
     remove: (opts) => ipcRenderer.invoke('attachment:remove', opts),

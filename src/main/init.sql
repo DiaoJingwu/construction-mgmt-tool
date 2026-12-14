@@ -187,3 +187,15 @@ CREATE TABLE IF NOT EXISTS shipment_express_items (
   UNIQUE(express_id, item_id)
 );
 CREATE INDEX IF NOT EXISTS idx_shipment_express_items_item ON shipment_express_items(item_id);
+
+-- 项目文件管理：按项目上传的文件（记录只留「文件名称 + 日期」，文件本体在 data/files）
+CREATE TABLE IF NOT EXISTS project_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+  file_name TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  file_type TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_files_contract ON project_files(contract_id);

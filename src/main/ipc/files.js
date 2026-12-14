@@ -95,13 +95,15 @@ function _resetImportedFiles() {
 /** 允许上传的外部文件扩展名。 */
 const UPLOAD_EXTENSIONS = [
   '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp',
-  '.pdf', '.doc', '.docx', '.xls', '.xlsx',
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
 ];
 
 const SELECT_FILE_FILTERS = {
   image: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }],
   pdf: [{ name: 'PDF', extensions: ['pdf'] }],
   document: [{ name: '文档', extensions: ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'gif', 'webp'] }],
+  // 项目文件管理用：PDF / Word / Excel / PPT
+  project: [{ name: '项目文件', extensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'] }],
   all: [{ name: '所有文件', extensions: ['*'] }],
 };
 

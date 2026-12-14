@@ -51,6 +51,7 @@ const NAV = [
     ],
   },
   { key: 'credentials', label: '项目账号管理', icon: IconKey, contract: true, tab: 'credentials', sep: true },
+  { key: 'project-files', label: '项目文件管理', icon: IconFileText, contract: true, tab: 'project-files' },
   { key: 'shipment-report', label: '发货报表', icon: IconChart, contract: true, tab: 'shipment-report' },
   { key: 'install-report', label: '安装报表', icon: IconChart, contract: true, tab: 'install-report' },
   { key: 'contracts', label: '项目管理', icon: IconFolder, to: '/contracts', sep: true },
@@ -58,7 +59,7 @@ const NAV = [
 
 /** 合同详情页的模块 key（与 ?tab= 取值一致） */
 const MODULE_KEYS = [
-  'items', 'shipments', 'installations', 'outsource', 'credentials', 'shipment-report', 'install-report',
+  'items', 'shipments', 'installations', 'outsource', 'credentials', 'project-files', 'shipment-report', 'install-report',
   'shipment-accept', 'installation-accept', 'outsource-accept',
 ];
 

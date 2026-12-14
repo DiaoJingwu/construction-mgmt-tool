@@ -37,6 +37,7 @@ const credentials = require('./src/main/services/credentials');
 const attachments = require('./src/main/services/attachments');
 const acceptanceUploads = require('./src/main/services/acceptanceUploads');
 const express = require('./src/main/services/express');
+const projectFiles = require('./src/main/services/projectFiles');
 
 module.exports = {
   contracts,
@@ -48,4 +49,5 @@ module.exports = {
   attachments,
   acceptanceUploads,
   express,
+  projectFiles,
 };
