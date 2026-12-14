@@ -1227,16 +1227,25 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           {editingId && (expressMap[editingId] || []).length > 0 && (
             <div className="form-group">
               <label>运单（快递单号）</label>
-              <div className="pending-upload-list">
+              {/* 运单行：复用抽屉同一套 express-row 结构（单号 | 公司 | 货物 | 操作），
+                  一张运单一行、三个按钮横排，不再竖排 */}
+              <div className="express-row-list">
                 {(expressMap[editingId] || []).map((ex) => (
-                  <div key={ex.id} className="pending-upload-item">
-                    <span>{ex.express_no}</span>
-                    <span className="cell-muted">{ex.goodsSummary || '未关联货物'}</span>
-                    <Button size="sm" onClick={() => { setExpressTargetId(editingId); setExpressModal({ express: ex }); }}>
-                      编辑
-                    </Button>
-                    <Button size="sm" onClick={() => handleTrackExpress(ex)}>查物流</Button>
-                    <Button size="sm" variant="danger" onClick={() => requestDeleteExpress(ex)}>删除</Button>
+                  <div key={ex.id} className="express-row">
+                    <span className="express-no" title={ex.express_no}>{ex.express_no}</span>
+                    {ex.carrier
+                      ? <span className="tag tag-blue">{ex.carrier}</span>
+                      : <span className="tag tag-gray">自动识别</span>}
+                    <span className="express-goods" title={ex.goodsSummary || ''}>
+                      {ex.goodsSummary || '未关联货物'}
+                    </span>
+                    <span className="express-actions">
+                      <Button size="sm" onClick={() => { setExpressTargetId(editingId); setExpressModal({ express: ex }); }}>
+                        编辑
+                      </Button>
+                      <Button size="sm" onClick={() => handleTrackExpress(ex)}>查物流</Button>
+                      <Button size="sm" variant="danger" onClick={() => requestDeleteExpress(ex)}>删除</Button>
+                    </span>
                   </div>
                 ))}
               </div>

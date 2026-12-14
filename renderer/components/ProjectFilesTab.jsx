@@ -351,7 +351,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
           {pending.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
               {pending.map((item, index) => (
-                <div key={item.filePath + index} className="pending-upload-item">
+                <div key={item.filePath + index} className="pending-upload-fields">
                   <div className="file-chip">
                     <input
                       className="form-input"
