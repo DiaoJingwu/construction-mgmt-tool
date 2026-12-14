@@ -101,12 +101,22 @@ describe('场景 3.5 删除清单项', () => {
     cleanup();
   });
 
+  /** 点删除 → 应用内确认弹窗点「确认删除」 */
+  async function deleteAndConfirm() {
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    await global.clickConfirmDialog('确认删除');
+  }
+
+  /** 点删除 → 应用内确认弹窗点「取消」 */
+  async function deleteAndCancel() {
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+    await global.clickConfirmDialog('取消');
+  }
+
   describe('子步骤 A：点删除 → 弹窗点「确定」', () => {
     beforeEach(setupConfirmMocks);
 
-    test('A.1 点击删除按钮触发 window.confirm 弹窗', async () => {
-      const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-
+    test('A.1 点击删除按钮弹出应用内确认弹窗（含设备名）', async () => {
       renderContractDetail();
       // 等待清单项渲染
       await screen.findByText('200万POE枪机');
@@ -115,22 +125,24 @@ describe('场景 3.5 删除清单项', () => {
       const deleteBtn = screen.getByRole('button', { name: '删除' });
       fireEvent.click(deleteBtn);
 
-      // 验证 confirm 被调用，含「确定删除」
-      expect(confirmSpy).toHaveBeenCalled();
-      const confirmMsg = confirmSpy.mock.calls[0][0];
-      expect(confirmMsg).toContain('确定删除');
-      expect(confirmMsg).toContain('200万POE枪机');
+      // 应用内确认弹窗（不再是浏览器原生确认框）
+      const box = await global.waitForConfirmDialog();
+      expect(box.textContent).toContain('确定删除');
+      expect(box.textContent).toContain('200万POE枪机');
 
-      confirmSpy.mockRestore();
+      // 还没点「确认删除」→ 不该有任何 DELETE
+      expect(window.api.db.run).not.toHaveBeenCalledWith(
+        'DELETE FROM contract_items WHERE id = ?',
+        expect.anything()
+      );
+
     });
 
-    test('A.2 confirm 弹窗点「确定」后调用 DELETE FROM contract_items', async () => {
-      const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-
+    test('A.2 确认弹窗点「确认删除」后调用 DELETE FROM contract_items', async () => {
       renderContractDetail();
       await screen.findByText('200万POE枪机');
 
-      fireEvent.click(screen.getByRole('button', { name: '删除' }));
+      await deleteAndConfirm();
 
       await waitFor(() => {
         expect(window.api.db.run).toHaveBeenCalledWith(
@@ -139,16 +151,13 @@ describe('场景 3.5 删除清单项', () => {
         );
       });
 
-      confirmSpy.mockRestore();
     });
 
     test('A.3 删除后清单为空（显示「暂无清单项」）', async () => {
-      const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-
       renderContractDetail();
       await screen.findByText('200万POE枪机');
 
-      fireEvent.click(screen.getByRole('button', { name: '删除' }));
+      await deleteAndConfirm();
 
       // 等待重新拉取数据完成（mock 中 contract_items 返回空）
       await waitFor(() => {
@@ -158,16 +167,13 @@ describe('场景 3.5 删除清单项', () => {
       // 200万POE枪机 不再渲染
       expect(screen.queryByText('200万POE枪机')).not.toBeInTheDocument();
 
-      confirmSpy.mockRestore();
     });
 
     test('A.4 删除后调用 recalcContractAmount：UPDATE contracts SET contract_amount = 0', async () => {
-      const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-
       renderContractDetail();
       await screen.findByText('200万POE枪机');
 
-      fireEvent.click(screen.getByRole('button', { name: '删除' }));
+      await deleteAndConfirm();
 
       // 验证 contract_amount 被更新为 0
       await waitFor(() => {
@@ -186,12 +192,9 @@ describe('场景 3.5 删除清单项', () => {
         expect(sumCall).toBeDefined();
       });
 
-      confirmSpy.mockRestore();
     });
 
     test('A.5 删除成功后合同金额合计行金额为 0', async () => {
-      const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-
       renderContractDetail();
       await screen.findByText('200万POE枪机');
 
@@ -199,7 +202,7 @@ describe('场景 3.5 删除清单项', () => {
       // 用 getAllByText 验证存在多条 1,000
       await screen.findByText('合同内小计 (普通 + 增补)');
 
-      fireEvent.click(screen.getByRole('button', { name: '删除' }));
+      await deleteAndConfirm();
 
       // 重新加载后 list 为空，会显示 empty state，table 不再渲染
       // 在 empty state 出现后，不应再看到「合计」
@@ -210,36 +213,29 @@ describe('场景 3.5 删除清单项', () => {
       // 合计行标签不应再存在
       expect(screen.queryByText('合同内小计 (普通 + 增补)')).not.toBeInTheDocument();
 
-      confirmSpy.mockRestore();
     });
   });
 
   describe('子步骤 B：点删除 → 弹窗点「取消」', () => {
     beforeEach(setupCancelMocks);
 
-    test('B.1 取消时 confirm 弹窗被调用', async () => {
-      const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
-
+    test('B.1 取消时应用内确认弹窗出现（含设备名）', async () => {
       renderContractDetail();
       await screen.findByText('200万POE枪机');
 
       fireEvent.click(screen.getByRole('button', { name: '删除' }));
 
-      expect(confirmSpy).toHaveBeenCalled();
-      const confirmMsg = confirmSpy.mock.calls[0][0];
-      expect(confirmMsg).toContain('确定删除');
-      expect(confirmMsg).toContain('200万POE枪机');
+      const box = await global.waitForConfirmDialog();
+      expect(box.textContent).toContain('确定删除');
+      expect(box.textContent).toContain('200万POE枪机');
 
-      confirmSpy.mockRestore();
     });
 
     test('B.2 取消时不应调用 DELETE FROM contract_items', async () => {
-      const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
-
       renderContractDetail();
       await screen.findByText('200万POE枪机');
 
-      fireEvent.click(screen.getByRole('button', { name: '删除' }));
+      await deleteAndCancel();
 
       // 等待并重试以确保没有 DELETE 调用
       await new Promise((r) => setTimeout(r, 50));
@@ -251,16 +247,13 @@ describe('场景 3.5 删除清单项', () => {
       );
       expect(deleteCall).toBeUndefined();
 
-      confirmSpy.mockRestore();
     });
 
     test('B.3 取消后清单项仍保留在表格中', async () => {
-      const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
-
       renderContractDetail();
       await screen.findByText('200万POE枪机');
 
-      fireEvent.click(screen.getByRole('button', { name: '删除' }));
+      await deleteAndCancel();
 
       // 等待一段时间确保不发生变化
       await new Promise((r) => setTimeout(r, 50));
@@ -270,18 +263,15 @@ describe('场景 3.5 删除清单项', () => {
       // 不应显示「暂无清单项」
       expect(screen.queryByText(/暂无清单项/)).not.toBeInTheDocument();
 
-      confirmSpy.mockRestore();
     });
 
     test('B.4 取消后合同金额不变（仍为 1,000）', async () => {
-      const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
-
       renderContractDetail();
       await screen.findByText('200万POE枪机');
       // 合计行的总价为 1,000
       await screen.findByText('合同内小计 (普通 + 增补)');
 
-      fireEvent.click(screen.getByRole('button', { name: '删除' }));
+      await deleteAndCancel();
 
       await new Promise((r) => setTimeout(r, 50));
 
@@ -300,7 +290,6 @@ describe('场景 3.5 删除清单项', () => {
       );
       expect(updateCall).toBeUndefined();
 
-      confirmSpy.mockRestore();
     });
   });
 });

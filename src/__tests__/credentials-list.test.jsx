@@ -46,7 +46,6 @@ beforeEach(() => {
   global.resetWriteMocks();
   window.api.excel.generateWorkbook.mockClear();
   window.api.excel.parseWorkbook.mockClear();
-  window.confirm = jest.fn(() => true);
   window.alert = jest.fn();
 });
 
@@ -310,17 +309,39 @@ describe('账号管理 · 导出 / 导入 / 下载模板', () => {
 });
 
 describe('账号管理 · 删除与只读', () => {
-  test('删除只删这一行账号，确认逻辑与原来一致', async () => {
+  test('删除只删这一行账号：应用内确认弹窗点「确认删除」才真删', async () => {
     render(<CredentialsTab contractId={1} />);
     const table = await screen.findByTestId('credentials-table');
 
     fireEvent.click(within(bodyRows(table)[0]).getByText('删除'));
 
+    // 应用内确认弹窗出现（不再用浏览器原生确认框）
+    const box = await global.waitForConfirmDialog();
+    expect(box.textContent).toContain('确定删除');
+    expect(box.textContent).toContain('admin');
+    // 还没点确认 → 不能删
+    expect(global.writeApiMock('credential.removeAccount')).not.toHaveBeenCalled();
+
+    // 点「确认删除」才真的删
+    await global.clickConfirmDialog('确认删除');
+
     await waitFor(() =>
       expect(global.writeApiMock('credential.removeAccount')).toHaveBeenCalledWith({ accountId: 11 }));
-    expect(window.confirm).toHaveBeenCalledWith('确定删除账号 "admin" 吗？');
     expect(global.writeApiMock('credential.removePlatform')).not.toHaveBeenCalled();
     expect(global.writeApiMock('credential.updatePlatform')).not.toHaveBeenCalled();
+  });
+
+  test('删除确认点「取消」→ 不删数据', async () => {
+    render(<CredentialsTab contractId={1} />);
+    const table = await screen.findByTestId('credentials-table');
+
+    fireEvent.click(within(bodyRows(table)[0]).getByText('删除'));
+    await global.waitForConfirmDialog();
+    await global.clickConfirmDialog('取消');
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(global.writeApiMock('credential.removeAccount')).not.toHaveBeenCalled();
+    expect(global.writeApiMock('credential.removePlatform')).not.toHaveBeenCalled();
   });
 
   test('readOnly 时不显示新增 / 编辑 / 删除按钮', async () => {

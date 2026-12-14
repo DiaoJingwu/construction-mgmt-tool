@@ -178,8 +178,6 @@ test('需求2 · 拖入图片后以缩略图方块显示（不是文件名条）
     files: [{ name: 'img1.png', filePath: 'files/aaa.png', fileType: 'image' }],
     failed: [],
   });
-  const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-
   render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
   await screen.findByTestId('shipment-table');
   fireEvent.click(screen.getByText(/记录发货/));
@@ -200,8 +198,7 @@ test('需求2 · 拖入图片后以缩略图方块显示（不是文件名条）
   // 右上角小叉：一点即移除，不做二次确认
   fireEvent.click(within(modal).getByRole('button', { name: '移除图片 img1.png' }));
   await waitFor(() => expect(within(modal).queryByAltText('img1.png')).toBeNull());
-  expect(confirmSpy).not.toHaveBeenCalled();
-  confirmSpy.mockRestore();
+  expect(global.confirmDialogVisible()).toBe(false);
 });
 
 test('需求2 · 已保存图片点右上角叉叉：一点即移除（不弹确认），物理文件与附件行仍真删', async () => {
@@ -218,8 +215,6 @@ test('需求2 · 已保存图片点右上角叉叉：一点即移除（不弹确
     if (sql.includes('contact_phone')) return [{ contact_phone: '13800001234' }];
     return [];
   });
-  const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-
   render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
   await screen.findByTestId('shipment-table');
   fireEvent.click(within(screen.getByTestId('shipment-table')).getByText('编辑'));
@@ -230,13 +225,12 @@ test('需求2 · 已保存图片点右上角叉叉：一点即移除（不弹确
   fireEvent.click(within(modal).getByRole('button', { name: '移除图片 现场照片.jpg' }));
 
   // ⚠️ 不弹二次确认
-  expect(confirmSpy).not.toHaveBeenCalled();
+  expect(global.confirmDialogVisible()).toBe(false);
   // 物理文件与附件行照旧真删
   await waitFor(() => {
     expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/saved.jpg');
     expect(window.api.attachment.remove).toHaveBeenCalledWith({ id: 50 });
   });
-  confirmSpy.mockRestore();
 });
 
 test('需求2 · 安装与外协的已保存图片叉叉同样不弹确认', async () => {
@@ -267,8 +261,6 @@ test('需求2 · 安装与外协的已保存图片叉叉同样不弹确认', asy
     }
     return [];
   });
-  const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-
   // 安装
   render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
   await screen.findByTestId('installation-table');
@@ -277,7 +269,7 @@ test('需求2 · 安装与外协的已保存图片叉叉同样不弹确认', asy
   await within(instModal).findByAltText('安装照片.jpg');
   fireEvent.click(within(instModal).getByRole('button', { name: '移除图片 安装照片.jpg' }));
   await waitFor(() => expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/inst.jpg'));
-  expect(confirmSpy).not.toHaveBeenCalled();
+  expect(global.confirmDialogVisible()).toBe(false);
   screen.getByText(/编辑安装/).closest('.modal-content').querySelector('.modal-close').click();
 
   // 外协
@@ -288,9 +280,7 @@ test('需求2 · 安装与外协的已保存图片叉叉同样不弹确认', asy
   await within(outModal).findByAltText('外协照片.jpg');
   fireEvent.click(within(outModal).getByRole('button', { name: '移除图片 外协照片.jpg' }));
   await waitFor(() => expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/out.jpg'));
-  expect(confirmSpy).not.toHaveBeenCalled();
-
-  confirmSpy.mockRestore();
+  expect(global.confirmDialogVisible()).toBe(false);
 });
 
 test('需求2 · 点击缩略图本体打开大图预览', async () => {

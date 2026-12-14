@@ -27,6 +27,10 @@ export default function Modal({
   className = '',
   bodyClassName = '',
   variant = 'default',
+  // purpose 决定 astryx 的关闭策略：
+  //   'required'（默认）→ 禁 Esc 与点蒙版关闭（项目既有表单弹窗的约定）
+  //   'info'             → 允许 Esc 与点蒙版关闭（确认类弹窗用：这两种都算「取消」）
+  purpose = 'required',
 }) {
   // narrow = 520px：给内容窄、表单单列的弹窗用（如回填快递单号）
   const sizeClass =
@@ -53,7 +57,7 @@ export default function Modal({
     <Dialog
       isOpen={true}
       onOpenChange={(next) => { if (!next && onClose) onClose(); }}
-      purpose="required"
+      purpose={purpose}
       aria-label={title}
       className={`modal-overlay ${className}`}
     >

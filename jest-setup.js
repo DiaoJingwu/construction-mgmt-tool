@@ -352,3 +352,46 @@ global.resetWriteMocks = function resetWriteMocks() {
 global.writeApiMock = function writeApiMock(apiPath) {
   return resolveWriteApi(apiPath);
 };
+
+// ---------------------------------------------------------------------------
+// 应用内确认弹窗（renderer/components/ui/ConfirmDialog）的测试驱动助手
+//
+// 删除确认从浏览器原生确认框换成应用内弹窗后，测试不能再 mock window.confirm，
+// 改成真的去点弹窗里的按钮：
+//   await global.waitForConfirmDialog();        // 等弹窗出现
+//   await global.clickConfirmDialog();          // 点「确认删除」
+//   await global.clickConfirmDialog('取消');     // 点「取消」
+// ---------------------------------------------------------------------------
+
+/** 找出确认弹窗容器（含「确认删除」或「继续」按钮的那个 .modal-content）。 */
+function findConfirmDialogBox() {
+  const boxes = Array.from(document.querySelectorAll('.modal-content'));
+  for (let i = boxes.length - 1; i >= 0; i--) {
+    const labels = Array.from(boxes[i].querySelectorAll('button')).map((b) => (b.textContent || '').trim());
+    if (labels.includes('确认删除') || labels.includes('继续')) return boxes[i];
+  }
+  return null;
+}
+
+/** 等应用内确认弹窗出现，返回弹窗容器。 */
+global.waitForConfirmDialog = async function waitForConfirmDialog() {
+  const { waitFor } = require('@testing-library/react');
+  await waitFor(() => {
+    if (!findConfirmDialogBox()) throw new Error('确认弹窗未出现');
+  });
+  return findConfirmDialogBox();
+};
+
+/** 当前页面上有没有应用内确认弹窗（用于断言「不弹二次确认」）。 */
+global.confirmDialogVisible = function confirmDialogVisible() {
+  return !!findConfirmDialogBox();
+};
+
+/** 点应用内确认弹窗里的按钮（默认「确认删除」）。 */
+global.clickConfirmDialog = async function clickConfirmDialog(label = '确认删除') {
+  const { fireEvent } = require('@testing-library/react');
+  const box = await global.waitForConfirmDialog();
+  const btn = Array.from(box.querySelectorAll('button')).find((b) => (b.textContent || '').trim() === label);
+  if (!btn) throw new Error('确认弹窗里找不到按钮：' + label);
+  fireEvent.click(btn);
+};

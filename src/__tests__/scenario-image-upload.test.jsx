@@ -192,8 +192,6 @@ describe('Scenario: 图片上传与删除', () => {
       }
       return [];
     });
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
-
     await openEditModal();
     // 已有图片在编辑弹窗里以缩略图方块显示，可以移除
     const modal = screen.getByText(/编辑发货/).closest('.modal-content');
@@ -207,7 +205,6 @@ describe('Scenario: 图片上传与删除', () => {
       );
     });
     // ⚠️ 图片右上角叉叉：一点即移除，**不弹二次确认**
-    expect(confirmSpy).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
+    expect(global.confirmDialogVisible()).toBe(false);
   });
 });

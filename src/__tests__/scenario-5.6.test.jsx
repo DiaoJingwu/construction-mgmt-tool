@@ -45,7 +45,6 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
-    window.confirm = jest.fn(() => true); // 用户点确认
     window.alert = jest.fn();
 
     // 用一个开关控制「安装单列表」返回哪一份数据
@@ -96,9 +95,10 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
     const deleteBtn = within(card2).getByText('删除');
     fireEvent.click(deleteBtn);
 
-    // confirm 弹窗点了「确定」
-    expect(window.confirm).toHaveBeenCalledTimes(1);
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('确定删除此安装记录'));
+    // 应用内确认弹窗 → 点「确认删除」才真删
+    const box = await global.waitForConfirmDialog();
+    expect(box.textContent).toContain('确定删除');
+    await global.clickConfirmDialog('确认删除');
 
     // 等待 DELETE 与 loadData 完成
     await waitFor(() => {
@@ -135,6 +135,7 @@ describe('场景 5.6: 删除安装单 - 子步骤 A (确认删除)', () => {
     // 找到 id=2 那一行，点操作列里的「删除」
     const card2b = screen.getByText('2026-04-10').closest('tr');
     fireEvent.click(within(card2b).getByText('删除'));
+    await global.clickConfirmDialog('确认删除');
 
     // 等 DELETE 触发 loadData 完成
     await waitFor(() => {
@@ -170,7 +171,6 @@ describe('场景 5.6: 删除安装单 - 子步骤 B (取消删除)', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
-    window.confirm = jest.fn(() => false); // 用户点取消
     window.alert = jest.fn();
 
     window.api.db.query.mockImplementation((sql, params) => {
@@ -203,12 +203,12 @@ describe('场景 5.6: 删除安装单 - 子步骤 B (取消删除)', () => {
     const card2c = screen.getByText('2026-04-10').closest('tr');
     fireEvent.click(within(card2c).getByText('删除'));
 
-    // confirm 弹窗被弹出
-    expect(window.confirm).toHaveBeenCalledTimes(1);
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('确定删除此安装记录'));
+    // 应用内确认弹窗出现 → 用户点「取消」
+    const box = await global.waitForConfirmDialog();
+    expect(box.textContent).toContain('确定删除');
+    await global.clickConfirmDialog('取消');
 
-    // 用户点取消 → handleDelete 在 await confirm() 后直接 return
-    // 不会调用 DELETE，也不会触发 onDataChange
+    // 用户点取消 → 不会调用 DELETE，也不会触发 onDataChange
     expect(window.api.db.run).not.toHaveBeenCalledWith(
       'DELETE FROM installations WHERE id = ?',
       expect.anything()

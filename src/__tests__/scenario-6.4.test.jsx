@@ -85,7 +85,6 @@ describe('场景 6.5 - 删除外协单', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
-    window.confirm = jest.fn();
     window.alert = jest.fn();
   });
 
@@ -105,8 +104,6 @@ describe('场景 6.5 - 删除外协单', () => {
     });
     // run 返回模拟 lastInsertRowid
     window.api.db.run.mockResolvedValue({ changes: 1, lastInsertRowid: 99 });
-    // 用户点击「确定」按钮
-    window.confirm.mockReturnValue(true);
     window.api.file.deleteFile.mockResolvedValue(true);
     window.api.shell.openPath.mockResolvedValue('');
 
@@ -125,10 +122,10 @@ describe('场景 6.5 - 删除外协单', () => {
     const deleteBtn = within(row).getByText('删除');
     fireEvent.click(deleteBtn);
 
-    // 确认 window.confirm 被调用
-    expect(window.confirm).toHaveBeenCalledWith(
-      expect.stringContaining('确定删除此外协记录')
-    );
+    // 应用内确认弹窗 → 点「确认删除」才真删
+    const box = await global.waitForConfirmDialog();
+    expect(box.textContent).toContain('确定删除');
+    await global.clickConfirmDialog('确认删除');
 
     // 等待 DELETE SQL 执行
     await waitFor(() => {
@@ -165,8 +162,6 @@ describe('场景 6.5 - 删除外协单', () => {
       return [];
     });
     window.api.db.run.mockResolvedValue({ changes: 1, lastInsertRowid: 99 });
-    // 用户点击「取消」
-    window.confirm.mockReturnValue(false);
     window.api.file.deleteFile.mockResolvedValue(true);
     window.api.shell.openPath.mockResolvedValue('');
 
@@ -183,12 +178,12 @@ describe('场景 6.5 - 删除外协单', () => {
     const deleteBtn = within(row).getByText('删除');
     fireEvent.click(deleteBtn);
 
-    // 确认 window.confirm 被调用
-    expect(window.confirm).toHaveBeenCalledWith(
-      expect.stringContaining('确定删除此外协记录')
-    );
+    // 应用内确认弹窗 → 点「取消」→ 不执行任何 DELETE
+    const box = await global.waitForConfirmDialog();
+    expect(box.textContent).toContain('确定删除');
+    await global.clickConfirmDialog('取消');
 
-    // 因为返回 false, 不应该执行任何 DELETE
+    // 点了取消，不应该执行任何 DELETE
     // 给一点时间让任何可能异步操作执行
     await new Promise(r => setTimeout(r, 50));
     const deleteCall = window.api.db.run.mock.calls.find(

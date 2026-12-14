@@ -185,9 +185,7 @@ function setupDefaultMocks() {
 describe('场景 4.3 记录发货 - 正常流程', () => {
   beforeEach(() => {
     setupDefaultMocks();
-    // 默认 confirm 返回 true，alert 静默
-    window.confirm = jest.fn(() => true);
-    window.alert = jest.fn(() => {});
+    // alert 静默
   });
   afterEach(() => cleanup());
 
@@ -508,7 +506,6 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
       return { changes: 1, lastInsertRowid: 1 };
     });
 
-    window.confirm = jest.fn(() => true);
     window.alert = jest.fn(() => {});
 
     // Task 7 改造后 handleConfirm 会调用 file API — 需要 mock 以通过早期 return

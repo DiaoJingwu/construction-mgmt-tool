@@ -72,7 +72,6 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation((...args) => {
     consoleErrors.push(args);
   });
-  window.confirm = jest.fn(() => true);
   window.alert = jest.fn();
 });
 

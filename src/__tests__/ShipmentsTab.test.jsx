@@ -290,12 +290,9 @@ describe('ShipmentsTab - handleDelete attachment cleanup', () => {
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
     window.api.file.deleteFile.mockReset();
-    // jsdom's window.confirm is not a mock; replace with jest.fn per test
-    window.confirm = jest.fn();
   });
 
   test('删除发货记录时，附件文件 + attachment 记录一并清理', async () => {
-    window.confirm.mockReturnValue(true);
     window.api.file.deleteFile.mockResolvedValue(true);
 
     const attachments = [
@@ -320,6 +317,9 @@ describe('ShipmentsTab - handleDelete attachment cleanup', () => {
     const deleteBtn = await screen.findAllByRole('button', { name: '删除' });
 
     fireEvent.click(deleteBtn[0]);
+
+    // 应用内确认弹窗：点「确认删除」才真的删
+    await global.clickConfirmDialog('确认删除');
 
     await waitFor(() => {
       expect(window.api.file.deleteFile).toHaveBeenCalledWith('C:\\fake\\uuid1.pdf');

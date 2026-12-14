@@ -15,6 +15,7 @@ import Checkbox from '../components/ui/Checkbox';
 import EmptyState from '../components/ui/EmptyState';
 import Modal from '../components/ui/Modal';
 import SelectorControl from '../components/ui/Selector';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 
 /** 清单项「标记类型」下拉的选项（值与 is_supplement 三态一一对应）。 */
 const MARKER_TYPE_OPTIONS = [
@@ -81,6 +82,10 @@ export default function ContractDetail() {
   const [batchMarkerSelected, setBatchMarkerSelected] = useState({});
   const [batchDeleteSelected, setBatchDeleteSelected] = useState({});
   const [showBatchDeleteModal, setShowBatchDeleteModal] = useState(false);
+
+  // 二次确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
+  // kind: 'item'（删除清单项） | 'marker'（更改标记）
+  const [confirmTarget, setConfirmTarget] = useState(null);
 
   // 清单表格容器（吸顶工具栏 + 定位高亮用）
   const itemTableRef = useRef(null);
@@ -284,12 +289,8 @@ export default function ContractDetail() {
     setShowItemModal(true);
   };
 
+  /** 删除清单项（真正的删除动作）：二次确认由应用内确认弹窗完成。 */
   const handleDeleteItem = async (item) => {
-    if (shippedMap[item.id]) {
-      alert('该设备已有发货记录，不能删除');
-      return;
-    }
-    if (!window.confirm(`确定删除「${item.name}」？`)) return;
     // 删除 + 同组 sort_order 重排，主进程一个事务
     await window.api.contractItems.remove({
       id: item.id,
@@ -299,6 +300,15 @@ export default function ContractDetail() {
     });
     await recalcContractAmount();
     loadData();
+  };
+
+  /** 点「删除」→ 已发货的直接拦下；否则弹应用内确认弹窗。 */
+  const requestDeleteItem = (item) => {
+    if (shippedMap[item.id]) {
+      alert('该设备已有发货记录，不能删除');
+      return;
+    }
+    setConfirmTarget({ kind: 'item', item });
   };
 
   const handleBatchDeleteItems = useCallback(async () => {
@@ -508,6 +518,33 @@ export default function ContractDetail() {
       {renderItemModal()}
       {renderBatchMarkerModal()}
       {renderBatchDeleteConfirmModal()}
+
+      {/* 二次确认弹窗：删除清单项 / 更改标记（取消 / 关闭 / 遮罩 / Esc 一律视为取消） */}
+      {confirmTarget && (
+        <ConfirmDialog
+          open
+          title={confirmTarget.kind === 'marker' ? '更改标记' : '删除清单项'}
+          message={
+            confirmTarget.kind === 'marker'
+              ? '该设备已有发货/安装记录，更改标记可能影响报表分类，确定继续？'
+              : <>确定删除 <strong>「{confirmTarget.item.name}」</strong> 吗？</>
+          }
+          detail={
+            confirmTarget.kind === 'marker'
+              ? '继续后该设备会按新标记重新归类，报表分类随之变化。'
+              : '清单项删除后无法恢复，合同金额会重新计算。'
+          }
+          danger={confirmTarget.kind !== 'marker'}
+          confirmText={confirmTarget.kind === 'marker' ? '继续' : '确认删除'}
+          onConfirm={() => {
+            const target = confirmTarget;
+            setConfirmTarget(null);
+            if (target.kind === 'marker') setItemForm(p => ({ ...p, is_supplement: target.value }));
+            else handleDeleteItem(target.item);
+          }}
+          onClose={() => setConfirmTarget(null)}
+        />
+      )}
     </div>
   );
 
@@ -631,7 +668,7 @@ export default function ContractDetail() {
                         {!readOnly && (
                           <div className="row-actions">
                             <Button size="sm" onClick={() => handleEditItem(item)}>编辑</Button>
-                            <Button size="sm" variant="danger" onClick={() => handleDeleteItem(item)}>删除</Button>
+                            <Button size="sm" variant="danger" onClick={() => requestDeleteItem(item)}>删除</Button>
                           </div>
                         )}
                       </td>
@@ -756,7 +793,9 @@ export default function ContractDetail() {
               onChange={v => {
                 const newVal = Number(v);
                 if (editingItem && (shippedMap[editingItem.id] || installedMap[editingItem.id])) {
-                  if (!window.confirm('该设备已有发货/安装记录，更改标记可能影响报表分类，确定继续？')) return;
+                  // 该设备已有发货 / 安装记录 → 弹应用内确认弹窗（不危险色，确认按钮是「继续」）
+                  setConfirmTarget({ kind: 'marker', value: newVal });
+                  return;
                 }
                 setItemForm(p => ({ ...p, is_supplement: newVal }));
               }}

@@ -60,8 +60,6 @@ const installed10 = [{ item_id: 201, total: 10 }];
 
 describe('场景 3.9: 序号与排序', () => {
   beforeEach(() => {
-    // 让 window.confirm 直接通过
-    window.confirm = jest.fn(() => true);
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
     window.api.db.query.mockImplementation((sql) => {
@@ -132,6 +130,8 @@ describe('场景 3.9: 序号与排序', () => {
 
     const deleteBtn = within(deviceCRow).getByText('删除');
     fireEvent.click(deleteBtn);
+    // 应用内确认弹窗 → 点「确认删除」才真删
+    await global.clickConfirmDialog('确认删除');
 
     // 等待重新加载完成：loadData 再次查询
     await waitFor(() => {
@@ -219,6 +219,8 @@ describe('场景 3.9: 序号与排序', () => {
     });
     const deleteBtn = within(deviceCRow).getByText('删除');
     fireEvent.click(deleteBtn);
+    // 应用内确认弹窗 → 点「确认删除」才真删
+    await global.clickConfirmDialog('确认删除');
 
     await waitFor(() => {
       expect(screen.queryByText('设备C')).not.toBeInTheDocument();

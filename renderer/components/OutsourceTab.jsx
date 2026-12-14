@@ -9,6 +9,7 @@ import PendingImageGrid from './PendingImageGrid';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import SelectorControl from './ui/Selector';
+import ConfirmDialog from './ui/ConfirmDialog';
 
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
@@ -96,6 +97,10 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [selectedInstallationDate, setSelectedInstallationDate] = useState('');
   const [linkedInstallDetail, setLinkedInstallDetail] = useState(null);
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
+
+  // 删除确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
+  // kind: 'record' | 'attachment'
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   // DataTable 用的勾选状态：列表勾选直接驱动批量导出
   const selection = {
@@ -482,17 +487,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     }
   };
 
-  /**
-   * 删掉一条**已保存的图片**附件（编辑弹窗「已有图片」区右上角那个叉叉）。
-   *
-   * ⚠️ **不做二次确认** —— 用户口径是「点图片右上角直接取消，不需要再去确认」。
-   *    物理文件与附件行照旧真删（file:deleteFile + attachment:remove）。
-   *    confirm 选项留给将来恢复附件列表时用（那时删的是别的已保存文件，需要问一句）。
-   *    ⚠️ 整条记录删除、运单删除的确认框与此无关，不要一起拿掉。
-   */
-  const handleDeleteAttachment = async (attachment, { confirm = false } = {}) => {
-    if (confirm && !window.confirm(`确定删除 ${attachment.original_name}？`)) return;
-
+  /** 真正删掉一条已保存的图片：物理文件 + 附件行照旧真删。 */
+  const doDeleteAttachment = async (attachment) => {
     try {
       await window.api.file.deleteFile(attachment.file_path);
     } catch {}
@@ -505,11 +501,25 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     }));
   };
 
+  /**
+   * 删掉一条**已保存的图片**附件（编辑弹窗「已有图片」区右上角那个叉叉）。
+   *
+   * ⚠️ **默认不做二次确认** —— 用户口径是「点图片右上角直接取消，不需要再去确认」。
+   *    只有调用方显式传 confirm: true 时才走应用内确认弹窗。
+   *    ⚠️ 整条记录删除的确认弹窗与此无关，不要一起拿掉。
+   */
+  const handleDeleteAttachment = async (attachment, { confirm = false } = {}) => {
+    if (!confirm) {
+      await doDeleteAttachment(attachment);
+      return;
+    }
+    setDeleteTarget({ kind: 'attachment', attachment });
+  };
+
 
   // Delete with attachment cleanup
+  /** 删除外协记录（真正的删除动作）：二次确认由应用内确认弹窗完成。 */
   const handleDelete = async (orderId) => {
-    if (!window.confirm('确定删除此外协记录？所有附件（PDF 和图片）将一并删除。')) return;
-
     const atts = await window.api.db.query(
       `SELECT * FROM attachments WHERE source_type = 'outsource' AND source_id = ?`,
       [orderId]
@@ -527,6 +537,11 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     } catch (e) {
       alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
     }
+  };
+
+  /** 点「删除」→ 弹应用内确认弹窗（取消 / 关闭 / 遮罩 / Esc 一律不删）。 */
+  const requestDeleteRecord = (orderId) => {
+    setDeleteTarget({ kind: 'record', id: orderId });
   };
 
   if (orders.length === 0 && !showModal) {
@@ -611,7 +626,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       render: (o) => (
         <div className="row-actions" onClick={(e) => e.stopPropagation()}>
           {!readOnly && <Button size="sm" onClick={() => handleEdit(o.id)}>编辑</Button>}
-          {!readOnly && <Button size="sm" variant="danger" onClick={() => handleDelete(o.id)}>删除</Button>}
+          {!readOnly && <Button size="sm" variant="danger" onClick={() => requestDeleteRecord(o.id)}>删除</Button>}
         </div>
       ),
     },
@@ -648,6 +663,32 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
       {showModal && renderModal()}
       {showInstallSelector && renderInstallSelector()}
+
+      {/* 删除确认弹窗：外协记录 / 已保存图片 共用一套（取消 / 关闭 / 遮罩 / Esc 都只是取消） */}
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          title={deleteTarget.kind === 'attachment' ? '删除图片' : '删除外协记录'}
+          message={
+            deleteTarget.kind === 'attachment'
+              ? <>确定删除 <strong>{deleteTarget.attachment.original_name}</strong> 吗？</>
+              : <>确定删除 <strong>此外协记录</strong> 吗？</>
+          }
+          detail={
+            deleteTarget.kind === 'record'
+              ? '所有附件（PDF 和图片）将一并删除，此操作不可恢复。'
+              : '文件会一并从本地数据目录删除，此操作不可恢复。'
+          }
+          confirmText="确认删除"
+          onConfirm={() => {
+            const target = deleteTarget;
+            setDeleteTarget(null);
+            if (target.kind === 'record') handleDelete(target.id);
+            else doDeleteAttachment(target.attachment);
+          }}
+          onClose={() => setDeleteTarget(null)}
+        />
+      )}
 
       {imageViewer.visible && (
         <ImageViewer
