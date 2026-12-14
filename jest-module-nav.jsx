@@ -16,6 +16,7 @@ export const TAB_MODULES = [
   { key: 'installations', label: '安装记录' },
   { key: 'outsource', label: '外协记录' },
   { key: 'credentials', label: '账号密码' },
+  { key: 'project-files', label: '项目文件管理' },
   { key: 'shipment-report', label: '发货报表' },
   { key: 'install-report', label: '安装报表' },
   { key: 'shipment-accept', label: '发货验收上传' },

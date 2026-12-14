@@ -8,6 +8,7 @@ import OutsourceTab from '../components/OutsourceTab';
 import ShipmentReport from '../components/ShipmentReport';
 import InstallReport from '../components/InstallReport';
 import CredentialsTab from '../components/CredentialsTab';
+import ProjectFilesTab from '../components/ProjectFilesTab';
 import AcceptanceWorkbench from '../components/AcceptanceWorkbench';
 import Button from '../components/ui/Button';
 import Checkbox from '../components/ui/Checkbox';
@@ -28,6 +29,7 @@ const TABS = [
   { key: 'installations', label: '安装记录' },
   { key: 'outsource', label: '外协记录' },
   { key: 'credentials', label: '账号密码' },
+  { key: 'project-files', label: '项目文件管理' },
   { key: 'shipment-report', label: '发货报表' },
   { key: 'install-report', label: '安装报表' },
   { key: 'shipment-accept', label: '发货验收上传' },
@@ -478,6 +480,9 @@ export default function ContractDetail() {
       )}
       {activeTab === 'credentials' && (
         <CredentialsTab contractId={contractId} onDataChange={loadData} readOnly={readOnly} />
+      )}
+      {activeTab === 'project-files' && (
+        <ProjectFilesTab contractId={contractId} onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'shipment-report' && (
         <ShipmentReport contractId={contractId} items={items} />
