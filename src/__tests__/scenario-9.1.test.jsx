@@ -223,15 +223,13 @@ describe('场景 9.1 - 合同金额联动', () => {
       unit_price: 1000, total_price: 2000, is_supplement: 0, remark: '',
     }];
     contractAmount = 2000;
-    // 让 window.confirm 自动返回 true
-    window.confirm = jest.fn(() => true);
-
     renderContractDetail();
     expect(await screen.findByText('测试设备A')).toBeInTheDocument();
 
-    // 点击「删除」
+    // 点击「删除」→ 应用内确认弹窗点「确认删除」
     const deleteButtons = await screen.findAllByText('删除');
     fireEvent.click(deleteButtons[0]);
+    await global.clickConfirmDialog('确认删除');
 
     // 等待 DELETE FROM contract_items
     await waitFor(() => {
@@ -257,8 +255,6 @@ describe('场景 9.1 - 合同金额联动', () => {
   });
 
   test('端到端：依次执行新增→修改→删除，Dashboard 合同金额依次 = 1000 → 2000 → 0', async () => {
-    window.confirm = jest.fn(() => true);
-
     renderContractDetail();
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
@@ -310,6 +306,7 @@ describe('场景 9.1 - 合同金额联动', () => {
     expect(await screen.findByText('端到端设备')).toBeInTheDocument();
     const deleteButtons = await screen.findAllByText('删除');
     fireEvent.click(deleteButtons[0]);
+    await global.clickConfirmDialog('确认删除');
 
     await waitFor(() => {
       const us = window.api.db.run.mock.calls

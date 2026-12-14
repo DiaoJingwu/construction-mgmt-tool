@@ -6,6 +6,7 @@ import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
 import ImageViewer from './ImageViewer';
 import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
+import ConfirmDialog from './ui/ConfirmDialog';
 
 /**
  * AcceptanceWorkbench — 验收上传工作台
@@ -82,6 +83,9 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
   // 列表勾选（只做选择状态与全选；本页没有批量导出接口）
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [error, setError] = useState(null);
+
+  // 删除确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
+  const [deleteTarget, setDeleteTarget] = useState(null);
   // 大图预览（抽屉里点附件名看图片）
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
 
@@ -157,12 +161,8 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
     try { await onDataChange?.(); } catch { /* 统计刷新失败不阻断 */ }
   };
 
+  /** 删除验收上传单（真正的删除动作）：二次确认由应用内确认弹窗完成。 */
   const handleDelete = async (upload) => {
-    const count = (upload.record_ids || []).length;
-    const msg = count > 0
-      ? `确定删除此上传单？关联的 ${count} 条记录将回退为「未确认 / 未结算」。`
-      : '确定删除此上传单？';
-    if (!window.confirm(msg)) return;
     try {
       await window.api.acceptanceUpload.remove({ uploadId: upload.id });
       await loadData();
@@ -170,6 +170,12 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
     } catch (e) {
       alert('删除失败: ' + (e.message || e));
     }
+  };
+
+  /** 点「删除」→ 弹应用内确认弹窗（取消 / 关闭 / 遮罩 / Esc 一律不删）。 */
+  const requestDeleteUpload = (upload) => {
+    const count = (upload.record_ids || []).length;
+    setDeleteTarget({ upload, count });
   };
 
   // 附件变化后刷新列表（抽屉只读，这里只是兜底刷新）
@@ -207,7 +213,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       render: (u) => (
         <div className="row-actions" onClick={(e) => e.stopPropagation()}>
           {!readOnly && <Button size="sm" onClick={() => openEdit(u)}>编辑</Button>}
-          {!readOnly && <Button size="sm" variant="danger" onClick={() => handleDelete(u)}>删除</Button>}
+          {!readOnly && <Button size="sm" variant="danger" onClick={() => requestDeleteUpload(u)}>删除</Button>}
         </div>
       ),
     },
@@ -313,6 +319,27 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           startIndex={imageViewer.startIndex}
           visible={imageViewer.visible}
           onClose={() => setImageViewer((prev) => ({ ...prev, visible: false }))}
+        />
+      )}
+
+      {/* 删除确认弹窗：取消 / 关闭 / 遮罩 / Esc 一律视为取消，不删数据 */}
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          title="删除验收上传单"
+          message={<>确定删除 <strong>此上传单</strong> 吗？</>}
+          detail={
+            deleteTarget.count > 0
+              ? `关联的 ${deleteTarget.count} 条记录将回退为「未确认 / 未结算」，此操作不可恢复。`
+              : '此操作不可恢复。'
+          }
+          confirmText="确认删除"
+          onConfirm={() => {
+            const upload = deleteTarget.upload;
+            setDeleteTarget(null);
+            handleDelete(upload);
+          }}
+          onClose={() => setDeleteTarget(null)}
         />
       )}
     </div>

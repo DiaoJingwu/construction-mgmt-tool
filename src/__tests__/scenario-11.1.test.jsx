@@ -237,7 +237,6 @@ describe('场景 11.1：连续录入后立即刷新 - 子项渲染', () => {
     window.api.db.run.mockReset();
     window.api.db.query.mockImplementation(makeQueryHandler());
     window.api.db.run.mockImplementation(makeRunHandler());
-    window.confirm = jest.fn(() => true);
     window.alert = jest.fn();
   });
 
@@ -373,7 +372,6 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     window.api.db.run.mockReset();
     window.api.db.query.mockImplementation(makeQueryHandler());
     window.api.db.run.mockImplementation(makeRunHandler());
-    window.confirm = jest.fn(() => true);
     window.alert = jest.fn();
   });
 
@@ -540,7 +538,6 @@ describe('场景 11.4：列表内部切换联动', () => {
     window.api.db.run.mockReset();
     window.api.db.query.mockImplementation(makeQueryHandler());
     window.api.db.run.mockImplementation(makeRunHandler());
-    window.confirm = jest.fn(() => true);
     window.alert = jest.fn();
   });
 

@@ -3,6 +3,7 @@ import { IconPlus, IconUpload, IconFileText, IconDownload, IconNote } from './Ic
 import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
 import Modal from './ui/Modal';
+import ConfirmDialog from './ui/ConfirmDialog';
 import SearchInput from './SearchInput';
 import DataTable, { TruncatedText } from './DataTable';
 
@@ -34,6 +35,9 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
   /** 正在编辑的账号行（null = 新增 / 复制） */
   const [editingAccount, setEditingAccount] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+
+  // 删除确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const loadData = useCallback(async () => {
     const platformRows = await window.api.db.query(
@@ -269,8 +273,8 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
 
   // --- 删除（只删这一行账号；确认逻辑与原账号删除一致）---
 
+  /** 删除账号（真正的删除动作）：二次确认由应用内确认弹窗完成。 */
   const handleDelete = async (row) => {
-    if (!window.confirm('确定删除账号 "' + row.account + '" 吗？')) return;
     try {
       await window.api.credential.removeAccount({ accountId: row.id });
       await loadData();
@@ -278,6 +282,11 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     } catch (e) {
       alert('删除失败：' + (e && e.message ? e.message : e));
     }
+  };
+
+  /** 点「删除」→ 弹应用内确认弹窗（取消 / 关闭 / 遮罩 / Esc 一律不删）。 */
+  const requestDeleteAccount = (row) => {
+    setDeleteTarget(row);
   };
 
   // --- Excel 导出（平铺：一行一个账号）---
@@ -432,7 +441,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
       render: (r) => (
         <div className="row-actions" onClick={(e) => e.stopPropagation()}>
           {!readOnly && <Button size="sm" onClick={() => openEditModal(r)}>编辑</Button>}
-          {!readOnly && <Button size="sm" variant="danger" onClick={() => handleDelete(r)}>删除</Button>}
+          {!readOnly && <Button size="sm" variant="danger" onClick={() => requestDeleteAccount(r)}>删除</Button>}
           {!readOnly && <Button size="sm" onClick={() => openCopyModal(r)}>复制</Button>}
         </div>
       ),
@@ -577,6 +586,23 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
       )}
 
       {renderModal()}
+
+      {/* 删除确认弹窗：取消 / 关闭 / 遮罩 / Esc 一律视为取消，不删数据 */}
+      {deleteTarget && (
+        <ConfirmDialog
+          open
+          title="删除账号"
+          message={<>确定删除 <strong>账号 "{deleteTarget.account}"</strong> 吗？</>}
+          detail="该账号将从本项目的账号列表中移除，此操作不可恢复。"
+          confirmText="确认删除"
+          onConfirm={() => {
+            const row = deleteTarget;
+            setDeleteTarget(null);
+            handleDelete(row);
+          }}
+          onClose={() => setDeleteTarget(null)}
+        />
+      )}
     </div>
   );
 }

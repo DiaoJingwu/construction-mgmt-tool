@@ -187,16 +187,28 @@ test('空列表显示空状态', async () => {
   await waitFor(() => expect(screen.getByText(/还没有上传单/)).toBeInTheDocument());
 });
 
-test('删除上传单走二次确认', async () => {
-  const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+test('删除上传单走应用内二次确认弹窗：点「取消」不删', async () => {
   render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
   await waitFor(() => expect(screen.getByText('删除')).toBeInTheDocument());
   fireEvent.click(screen.getByText('删除'));
-  expect(confirmSpy).toHaveBeenCalled();
+
+  // 应用内确认弹窗出现
+  const box = await global.waitForConfirmDialog();
+  expect(box.textContent).toContain('确定删除');
   expect(window.api.acceptanceUpload.remove).not.toHaveBeenCalled();
-  confirmSpy.mockRestore();
 
+  await global.clickConfirmDialog('取消');
+  expect(window.api.acceptanceUpload.remove).not.toHaveBeenCalled();
+});
 
+test('删除上传单点「确认删除」才真的删', async () => {
+  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
+  await waitFor(() => expect(screen.getByText('删除')).toBeInTheDocument());
+  fireEvent.click(screen.getByText('删除'));
+
+  await global.clickConfirmDialog('确认删除');
+
+  await waitFor(() => expect(window.api.acceptanceUpload.remove).toHaveBeenCalled());
 });
 
 test('抽屉展示单据全部内容（基本信息 + 关联记录条数 + 附件数）', async () => {

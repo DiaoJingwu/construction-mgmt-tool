@@ -40,6 +40,18 @@ function getDeleteButtonForShipment() {
   return within(row).getByRole('button', { name: '删除' });
 }
 
+/**
+ * 删除确认走应用内弹窗（不再是浏览器原生确认框）。
+ * confirmChoice 由所在 describe 的 beforeEach 设定：
+ *   '确认删除' → 子步骤 A（真删）；'取消' → 子步骤 B（不删）。
+ */
+let confirmChoice = '确认删除';
+
+async function clickDeleteAndChoose() {
+  fireEvent.click(getDeleteButtonForShipment());
+  await global.clickConfirmDialog(confirmChoice);
+}
+
 // ============= 共享 mock 数据 =============
 
 const mockContract = {
@@ -160,11 +172,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
       return { changes: 1, lastInsertRowid: 1 };
     });
 
-    window.confirm = jest.fn(() => true);
-  });
-
-  afterEach(() => {
-    delete window.confirm;
+    confirmChoice = '确认删除';
   });
 
   test('A.1 切换到发货 Tab：渲染发货卡片（含子项数量）', async () => {
@@ -197,24 +205,18 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     console.warn(`[BUG] ${SHIPMENT_ITEMS_RENDER_BUG}`);
   });
 
-  test('A.2 删除按钮触发 window.confirm 弹窗（提示文案含「确定删除此发货记录」）', async () => {
+  test('A.2 删除按钮弹出应用内确认弹窗（提示文案含「确定删除此发货记录」）', async () => {
     renderContractDetail();
     const shipTab = await screen.findByText(/^发货记录$/);
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    // Task 7：点击卡片 → 打开模态框 → 点「删除发货记录」
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
+    // Task 7：点列表操作列的「删除」→ 应用内确认弹窗
+    fireEvent.click(getDeleteButtonForShipment());
 
-    const deleteBtn = getDeleteButtonForShipment();
-    fireEvent.click(deleteBtn);
-
-    expect(confirmSpy).toHaveBeenCalled();
-    const msg = confirmSpy.mock.calls[0][0];
-    expect(msg).toContain('确定删除');
-    expect(msg).toContain('发货记录');
-
-    confirmSpy.mockRestore();
+    const box = await global.waitForConfirmDialog();
+    expect(box.textContent).toContain('确定删除');
+    expect(box.textContent).toContain('发货记录');
   });
 
   test('A.3 确认后调用 DELETE FROM shipments WHERE id = 100', async () => {
@@ -223,8 +225,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtn = getDeleteButtonForShipment();
-    fireEvent.click(deleteBtn);
+    await clickDeleteAndChoose();
 
     await waitFor(() => {
       const calls = window.api.db.run.mock.calls;
@@ -242,8 +243,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtn = getDeleteButtonForShipment();
-    fireEvent.click(deleteBtn);
+    await clickDeleteAndChoose();
 
     // 等待卡片消失
     await waitFor(() => {
@@ -260,8 +260,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtn = getDeleteButtonForShipment();
-    fireEvent.click(deleteBtn);
+    await clickDeleteAndChoose();
 
     // 等待发货记录清空
     await waitFor(() => {
@@ -292,8 +291,7 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    const deleteBtn = getDeleteButtonForShipment();
-    fireEvent.click(deleteBtn);
+    await clickDeleteAndChoose();
 
     // onDataChange -> ContractDetail.loadData -> 再次查询 SUM(si.quantity) ...
     await waitFor(() => {
@@ -333,27 +331,20 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     });
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 1 });
 
-    window.confirm = jest.fn(() => false);
+    confirmChoice = '取消';
   });
 
-  afterEach(() => {
-    delete window.confirm;
-  });
-
-  test('B.1 取消时 confirm 弹窗被调用', async () => {
+  test('B.1 取消时应用内确认弹窗出现', async () => {
     renderContractDetail();
     const shipTab = await screen.findByText(/^发货记录$/);
     fireEvent.click(shipTab);
     await screen.findByText('2026-06-15');
 
-    // Task 7：点击卡片 → 打开模态框 → 点「删除发货记录」
-    const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    // Task 7：点列表操作列的「删除」→ 应用内确认弹窗
+    fireEvent.click(getDeleteButtonForShipment());
 
-    const deleteBtn = getDeleteButtonForShipment();
-    fireEvent.click(deleteBtn);
-
-    expect(confirmSpy).toHaveBeenCalled();
-    confirmSpy.mockRestore();
+    const box = await global.waitForConfirmDialog();
+    expect(box.textContent).toContain('确定删除');
   });
 
   test('B.2 取消时不应调用 DELETE FROM shipments', async () => {
@@ -366,8 +357,7 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
 
-    const deleteBtn = getDeleteButtonForShipment();
-    fireEvent.click(deleteBtn);
+    await clickDeleteAndChoose();
 
     await new Promise((r) => setTimeout(r, 50));
 
@@ -387,8 +377,7 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
 
-    const deleteBtn = getDeleteButtonForShipment();
-    fireEvent.click(deleteBtn);
+    await clickDeleteAndChoose();
 
     await new Promise((r) => setTimeout(r, 50));
 
@@ -418,8 +407,7 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     fireEvent.click(card);
     await screen.findByText(/发货详情/);
 
-    const deleteBtn = getDeleteButtonForShipment();
-    fireEvent.click(deleteBtn);
+    await clickDeleteAndChoose();
 
     await new Promise((r) => setTimeout(r, 50));
 
@@ -454,11 +442,7 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
     });
 
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 999 });
-    window.confirm = jest.fn(() => true);
-  });
-
-  afterEach(() => {
-    delete window.confirm;
+    confirmChoice = '确认删除';
   });
 
   /**

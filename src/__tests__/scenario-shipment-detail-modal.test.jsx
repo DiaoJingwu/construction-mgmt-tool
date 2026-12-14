@@ -67,13 +67,14 @@ describe('Scenario: 发货详情模态框', () => {
   });
 
   it('列表操作列删除发货记录并刷新列表', async () => {
-    window.confirm = jest.fn(() => true);
     const onDataChange = jest.fn().mockResolvedValue();
 
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={onDataChange} />);
     await waitFor(() => screen.getByText('设备A ×5'));
 
     fireEvent.click(screen.getAllByRole('button', { name: '删除' })[0]);
+    // 应用内确认弹窗：点「确认删除」才真的删
+    await global.clickConfirmDialog('确认删除');
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
         'DELETE FROM shipments WHERE id = ?',

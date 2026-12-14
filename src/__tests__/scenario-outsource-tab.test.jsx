@@ -422,7 +422,6 @@ describe('Scenario: 外协记录tab页', () => {
   // === Delete Tests ===
 
   it('删除外协记录清理附件并刷新列表', async () => {
-    window.confirm = jest.fn(() => true);
     const onDataChange = jest.fn().mockResolvedValue();
 
     window.api.db.query.mockImplementation(async (sql) => {
@@ -446,6 +445,8 @@ describe('Scenario: 外协记录tab页', () => {
     // 删除入口在列表操作列
     const row = screen.getByText('施工单位A').closest('tr');
     fireEvent.click(within(row).getByText('删除'));
+    // 应用内确认弹窗：点「确认删除」才真的删
+    await global.clickConfirmDialog('确认删除');
     await waitFor(() => {
       expect(window.api.file.deleteFile).toHaveBeenCalledWith('C:\\test\\photo.jpg');
       expect(window.api.db.run).toHaveBeenCalledWith(
@@ -463,8 +464,6 @@ describe('Scenario: 外协记录tab页', () => {
       ['类别', '项目名称', '规格型号', '单位', '数量', '单价', '金额', '备注'],
       ['设备安装费', '新设备', '型号A', '台', 10, 50, 500, '测试备注'],
     ]);
-    window.confirm = jest.fn(() => true);
-
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('记录外协'));
     fireEvent.click(screen.getByText('记录外协'));

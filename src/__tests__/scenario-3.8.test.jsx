@@ -89,7 +89,6 @@ describe('场景 3.8 导出 Excel 清单', () => {
 
     // 静默 alert
     window.alert = jest.fn();
-    window.confirm = jest.fn(() => true);
   });
 
   afterEach(() => {
