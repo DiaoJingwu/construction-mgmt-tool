@@ -255,6 +255,23 @@ describe('R9 · IPC handler 注册表', () => {
       ).toThrow(/filePath/);
     });
 
+    test('projectFile:create remark 非字符串 → 拒绝', () => {
+      expect(() =>
+        invoke('projectFile:create', { contractId: 1, fileName: '合同.pdf', filePath: 'files/a.pdf', remark: 123 })
+      ).toThrow(/remark/);
+    });
+
+    test('projectFile:create remark 超长（> 500）→ 拒绝', () => {
+      expect(() =>
+        invoke('projectFile:create', {
+          contractId: 1,
+          fileName: '合同.pdf',
+          filePath: 'files/a.pdf',
+          remark: 'x'.repeat(501),
+        })
+      ).toThrow(/remark/);
+    });
+
     test('projectFile:remove ids 为空 → 拒绝', () => {
       expect(() => invoke('projectFile:remove', { ids: [] })).toThrow(/ids/);
     });

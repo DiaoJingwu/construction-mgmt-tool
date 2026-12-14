@@ -26,6 +26,8 @@ function registerProjectFileHandlers() {
     return projectFiles.create(payload.contractId, {
       fileName: requireString(payload.fileName, 'fileName', { max: 500 }),
       filePath: requireAttachmentPath(payload.filePath, 'filePath'),
+      // 备注：非必填（undefined / null → 空串），限长与 fileName 一致
+      remark: requireString(payload.remark ?? '', 'remark', { max: 500, allowEmpty: true }),
     });
   });
 

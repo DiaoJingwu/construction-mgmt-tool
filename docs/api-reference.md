@@ -187,12 +187,12 @@ window.api.acceptanceUpload.remove({ uploadId })
 
 ### 3.10 projectFile（项目文件）
 
-项目文件 = 用户按项目（合同）上传的 PDF / Word / Excel / PPT 文件。记录只留「文件名称 + 日期」，
+项目文件 = 用户按项目（合同）上传的 PDF / Word / Excel / PPT 文件。记录留「文件名称 + 备注 + 日期」，
 文件本体在 `data/files`（相对路径）。
 
 ```js
 // 新增一条项目文件记录（文件本体已由 file:importFiles 复制进 data/files）
-window.api.projectFile.create({ contractId, fileName, filePath })
+window.api.projectFile.create({ contractId, fileName, filePath, remark })
 // → { id }
 
 // 删除记录 + 物理文件（单个与批量共用同一入口）
@@ -202,6 +202,7 @@ window.api.projectFile.remove({ ids })
 
 - `filePath` 必须是 `files/<uuid>.<ext>` 形态的**相对路径**（`file:importFiles` 的产物）；
   绝对路径 / 越界路径在 service 层直接拒绝。
+- `remark`（备注）**非必填**：缺省 / 空串都存成空字符串，限长 500（与 `fileName` 一致）。
 - `file_type` **渲染层不传**：由主进程按扩展名判定（`pdf` / `word` / `excel` / `ppt`），
   不在白名单内的类型拒绝写入。
 - 归档项目（`contracts.status = '归档'`）下两个动作都被 `services/contractGuard.js` 拒绝

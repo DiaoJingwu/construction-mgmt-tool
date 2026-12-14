@@ -29,11 +29,11 @@ function simulateV10() {
 }
 
 describe('Migration v11 — 发货单号 → 备注', () => {
-  test('版本号升到最新版本（12）', () => {
+  test('版本号升到最新版本（13）', () => {
     simulateV10();
     runMigrations();
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(12);
+    expect(versions[0].max_ver).toBe(13);
   });
 
   test('remark 为空且 doc_no 非空 → doc_no 被复制进 remark', () => {

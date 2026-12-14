@@ -4,7 +4,8 @@
  * 项目文件管理（ProjectFilesTab）—— 渲染层行为测试
  *
  * 覆盖：
- *  · 列表两列（文件名称 / 日期）与行内「查看 / 删除」
+ *  · 列表三列（文件名称 / 日期 / 备注）与行内「查看 / 删除」；备注为空显示「—」
+ *  · 新增弹窗每个文件可填备注（非必填），备注随记录存库并显示在列表
  *  · 勾选联动：未勾选批量按钮置灰，勾选后解除置灰，批量导出打包 zip
  *  · 查看走系统默认程序（shell.openPath，不写死 WPS 路径）
  *  · 删除二次确认 → 走 projectFile.remove（记录 + 物理文件一起删）
@@ -24,6 +25,7 @@ const ROWS = [
     file_name: '施工合同.pdf',
     file_path: 'files/a.pdf',
     file_type: 'pdf',
+    remark: '甲方签字版',
     created_at: '2026-03-02 10:00:00',
   },
   {
@@ -32,6 +34,7 @@ const ROWS = [
     file_name: '工程量清单.xlsx',
     file_path: 'files/b.xlsx',
     file_type: 'excel',
+    remark: '',
     created_at: '2026-03-01 09:00:00',
   },
 ];
@@ -56,15 +59,30 @@ beforeEach(() => {
 });
 
 describe('项目文件管理 · 列表', () => {
-  test('表头只有「文件名称」「日期」两列，并渲染记录', async () => {
+  test('表头含「文件名称」「日期」「备注」「操作」，备注在日期之后、操作之前', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
     const table = await screen.findByTestId('project-files-table');
 
     expect(within(table).getByText('文件名称')).toBeInTheDocument();
     expect(within(table).getByText('日期')).toBeInTheDocument();
+    expect(within(table).getByText('备注')).toBeInTheDocument();
     expect(within(table).getByText('施工合同.pdf')).toBeInTheDocument();
     expect(within(table).getByText('2026-03-02')).toBeInTheDocument();
     expect(within(table).getByText('工程量清单.xlsx')).toBeInTheDocument();
+
+    const headers = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent.trim());
+    expect(headers.indexOf('备注')).toBeGreaterThan(headers.indexOf('日期'));
+    expect(headers.indexOf('备注')).toBeLessThan(headers.indexOf('操作'));
+  });
+
+  test('备注列显示记录的备注；备注为空时显示占位符「—」', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('project-files-table');
+    const rows = table.querySelectorAll('tbody tr');
+
+    expect(within(rows[0]).getByText('甲方签字版')).toBeInTheDocument();
+    // 第二行 remark 为空 → 与其它列一致的占位符
+    expect(within(rows[1]).getByText('—')).toBeInTheDocument();
   });
 
   test('行内有「查看」「删除」两个操作按钮', async () => {
@@ -175,6 +193,38 @@ describe('项目文件管理 · 新增与删除', () => {
         contractId: 1,
         fileName: '施工合同.pdf',
         filePath: 'files/abc.pdf',
+        remark: '',
+      });
+    });
+  });
+
+  test('新增弹窗每个文件有备注输入框，填写的备注随记录保存', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
+
+    const zone = await screen.findByTestId('project-files-drop-zone');
+    window.api.file.selectFiles.mockResolvedValue(['C:\\docs\\施工合同.pdf']);
+    window.api.file.importFiles.mockResolvedValue({
+      files: [{ name: '施工合同.pdf', filePath: 'files/abc.pdf', fileType: 'pdf', ext: '.pdf' }],
+      failed: [],
+    });
+
+    fireEvent.click(zone);
+
+    const remarkInput = await screen.findByLabelText('备注 1');
+    expect(remarkInput).toBeInTheDocument();
+    fireEvent.change(remarkInput, { target: { value: '甲方签字版' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+
+    await waitFor(() => {
+      expect(window.api.projectFile.create).toHaveBeenCalledWith({
+        contractId: 1,
+        fileName: '施工合同.pdf',
+        filePath: 'files/abc.pdf',
+        remark: '甲方签字版',
       });
     });
   });

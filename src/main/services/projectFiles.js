@@ -42,7 +42,7 @@ function fileTypeOf(pathOrName) {
 /**
  * 新增一条项目文件记录。
  * @param {number} contractId 所属项目
- * @param {{fileName:string, filePath:string}} file
+ * @param {{fileName:string, filePath:string, remark?:string}} file
  * @returns {Promise<{id:number}>}
  */
 async function create(contractId, file) {
@@ -62,10 +62,14 @@ async function create(contractId, file) {
   const fileType = fileTypeOf(filePath) || fileTypeOf(fileName);
   if (!fileType) throw new Error('只支持 PDF / Word / Excel / PPT 文件');
 
+  // 备注：非必填，留空即空串（与 fileName 同样限长 500）
+  const remark = String(file?.remark ?? '').trim();
+  if (remark.length > 500) throw new Error('remark 长度不能超过 500');
+
   return transaction(async () => {
     const result = await runInTransaction(
-      'INSERT INTO project_files (contract_id, file_name, file_path, file_type) VALUES (?, ?, ?, ?)',
-      [contractId, fileName, filePath, fileType]
+      'INSERT INTO project_files (contract_id, file_name, file_path, file_type, remark) VALUES (?, ?, ?, ?, ?)',
+      [contractId, fileName, filePath, fileType, remark]
     );
     return { id: result.lastInsertRowid };
   });
