@@ -27,7 +27,7 @@ window.api.db.query(sql, params)   // SELECT → rows array
 - 关键字黑名单：`INSERT UPDATE DELETE DROP ALTER CREATE REPLACE TRUNCATE PRAGMA ATTACH DETACH
   VACUUM BEGIN COMMIT ROLLBACK SAVEPOINT RELEASE REINDEX ANALYZE`。
 
-## 3. 写通道（9 个业务域）
+## 3. 写通道（10 个业务域）
 
 参数一律是**单个对象**。
 
@@ -185,6 +185,30 @@ window.api.acceptanceUpload.remove({ uploadId })
 
 一条记录**同时只能被一张上传单关联**（service 层校验，跨类型同号 id 不互相影响）。
 
+### 3.10 projectFile（项目文件）
+
+项目文件 = 用户按项目（合同）上传的 PDF / Word / Excel / PPT 文件。记录只留「文件名称 + 日期」，
+文件本体在 `data/files`（相对路径）。
+
+```js
+// 新增一条项目文件记录（文件本体已由 file:importFiles 复制进 data/files）
+window.api.projectFile.create({ contractId, fileName, filePath })
+// → { id }
+
+// 删除记录 + 物理文件（单个与批量共用同一入口）
+window.api.projectFile.remove({ ids })
+// → { changes }
+```
+
+- `filePath` 必须是 `files/<uuid>.<ext>` 形态的**相对路径**（`file:importFiles` 的产物）；
+  绝对路径 / 越界路径在 service 层直接拒绝。
+- `file_type` **渲染层不传**：由主进程按扩展名判定（`pdf` / `word` / `excel` / `ppt`），
+  不在白名单内的类型拒绝写入。
+- 归档项目（`contracts.status = '归档'`）下两个动作都被 `services/contractGuard.js` 拒绝
+  （渲染层同时隐藏「新增 / 删除 / 批量删除」入口）。
+
+---
+
 ## 4. 文件 / 对话框 / 导出 / 系统
 
 ```js
@@ -215,7 +239,7 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（*
 > 越界（`../`）直接抛错。`file.saveFile` 与 `excel.parseWorkbook` 走「会话内授权路径集合」，
 > **不要**拿 data 目录边界去卡它们。
 
-## 5. IPC 通道注册表（60 个）
+## 5. IPC 通道注册表（62 个）
 
 全部走 `ipcMain.handle`（invoke / await），**没有裸事件通道**。注册入口 `src/main/ipc/index.js`。
 
@@ -233,6 +257,7 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（*
 | `ipc/credentials.js` | `credential:createPlatform` `credential:updatePlatform` `credential:removePlatform` `credential:removeAccount` `credential:bulkImport` |
 | `ipc/attachments.js` | `attachment:create` `attachment:remove` `attachment:removeByPath` `attachment:listBySource` |
 | `ipc/acceptanceUploads.js` | `acceptanceUpload:list` `acceptanceUpload:candidates` `acceptanceUpload:create` `acceptanceUpload:update` `acceptanceUpload:remove` |
+| `ipc/projectFiles.js` | `projectFile:create` `projectFile:remove` |
 
 > `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim，只转发到 `./ipc`，不要往里加逻辑。
 

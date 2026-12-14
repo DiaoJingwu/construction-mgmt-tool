@@ -68,8 +68,8 @@ npm run dist
 | 文件 | 受众 | 内容 |
 |---|---|---|
 | [CLAUDE.md](CLAUDE.md) | AI 助手 | 规则手册：分层约定、业务不变量、安全红线 R1–R9、踩坑警示 |
-| [docs/architecture.md](docs/architecture.md) | 新人 / 开发者 | 系统怎么搭的：进程模型、R1 分层、数据目录、16 张表与迁移 v1–v11、技术债 |
-| [docs/api-reference.md](docs/api-reference.md) | 开发者 | `window.api` 完整接口 + 60 个 IPC channel 注册表 + 入参校验工具 |
+| [docs/architecture.md](docs/architecture.md) | 新人 / 开发者 | 系统怎么搭的：进程模型、R1 分层、数据目录、17 张表与迁移 v1–v12、技术债 |
+| [docs/api-reference.md](docs/api-reference.md) | 开发者 | `window.api` 完整接口 + 62 个 IPC channel 注册表 + 入参校验工具 |
 | [docs/release-and-distribution.md](docs/release-and-distribution.md) | 运维 / 发版人 | 打包、代码签名、发版、自动更新、用户常见问题 |
 | [docs/重构说明-R1安全重构.md](docs/重构说明-R1安全重构.md) | 开发者 / 审计 | 2026-12-04 R1 安全重构的来龙去脉（分层决策、事务回滚、测试改造） |
 | [docs/测试场景与成功标准.md](docs/测试场景与成功标准.md) | 测试人员 / QA | 12 模块 / 69 个测试场景 + 已知未实现清单 (B1-B10) |

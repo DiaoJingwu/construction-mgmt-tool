@@ -42,16 +42,16 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 | 接缝 | `src/main/services/db.js` | 数据库访问接缝（生产转发真实 DB，测试注入替身） | 否 |
 | 渲染层 | `renderer/**` | 只发具名业务 API + 受限只读 SELECT | 只能调 `window.api` |
 
-- **写**：渲染层 **0 处写 SQL**。9 个业务域（contracts / contractItems / shipments / installations / outsource /
-  credentials / attachments / acceptanceUploads / express）的具名函数全在 `src/main/services/`。
+- **写**：渲染层 **0 处写 SQL**。10 个业务域（contracts / contractItems / shipments / installations / outsource /
+  credentials / attachments / acceptanceUploads / express / projectFiles）的具名函数全在 `src/main/services/`。
 - **读**：渲染层只发 `window.api.db.query`，主进程强制只读白名单。
 - **事务**：多表写（发货/安装/外协/凭据）在 services 层**同一个 `transaction()`** 内完成，失败整单回滚。
 - `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim（只转发到 `./ipc`），不要往里加逻辑。
 
 ### 进程模型与路由
 
-主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**60 个 channel**）·
-`services/`（9 业务域 + `db.js` 接缝 + `contractGuard.js`）。渲染进程 `renderer/`：`index.js` → `App.jsx`(HashRouter) →
+主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**62 个 channel**）·
+`services/`（10 业务域 + `db.js` 接缝 + `contractGuard.js`）。渲染进程 `renderer/`：`index.js` → `App.jsx`(HashRouter) →
 `AppShell`(顶栏 + 侧栏 + 工作区) → `pages/(Dashboard, ContractDetail, ContractsPage)` + `context/ContractContext.jsx` +
 `components/ui/`（astryx 封装）+ `components/DataTable.jsx`（通用表格）+ `components/RecordDrawer.jsx`（右侧只读抽屉）+
 `components/SearchInput.jsx`（共用搜索框）+ `hooks/useColumnWidths.js`（列宽持久化）+ `styles/global.css`（唯一样式来源）。
@@ -146,23 +146,23 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 数据库迁移
 
-`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 11**（v11 = 幂等复制 `doc_no` → `remark`）。
+`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 12**（v12 = 新增 `project_files` 表；v11 = 幂等复制 `doc_no` → `remark`）。
 逐版本清单见 [docs/architecture.md §5](docs/architecture.md)。
 
-> ⚠️ **新增表必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移。共 **16 张表**（含 `db_version`）。
+> ⚠️ **新增表必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移。共 **17 张表**（含 `db_version`）。
 
 ### Preload API 与 Webpack
 
-**没有通用写通道**（`window.api.db.run` 已移除）。写操作一律走 9 个业务域的具名 API，参数是单个对象。
+**没有通用写通道**（`window.api.db.run` 已移除）。写操作一律走 10 个业务域的具名 API，参数是单个对象。
 
 ```js
 window.api.db.query(sql, params)              // 读：受限 SELECT → rows
 window.api.contract.list()                     // 读：合同列表——全应用唯一加载合同列表处
-window.api.<域>.create / update / remove / …   // 写：9 个业务域
+window.api.<域>.create / update / remove / …   // 写：10 个业务域
 window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出、系统
 ```
 
-完整接口清单 + **60 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
+完整接口清单 + **62 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
 handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导出 **3 个 config**：`mainConfig` / `preloadConfig` /
 `rendererConfig`（web → `dist/renderer/`）。`sql.js` 与 `electron-updater` 是 `externals`，不打进 bundle。
 
@@ -341,7 +341,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   「Allow users to download release assets without a GitHub account」。
 
 **R9 · 新增或修改 IPC handler 必须配测试**
-- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 60 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
+- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 62 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
   用例；`ipc-files-handlers.test.js` 覆盖文件 / 链接 handler 的正常与拒绝路径。
 - 红线：新增 / 修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。任何入参校验类改动必须有一条「拒绝」用例。
 
