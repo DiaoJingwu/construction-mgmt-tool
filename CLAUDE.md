@@ -200,10 +200,9 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - `db.run` 落点带 **R1 守卫**（调用栈出现 `renderer/` 且无 `src/main/services/` 就抛错——渲染层直连写库当场炸）；mock 可复位：`global.resetWriteMocks()`、`global.writeApiMock('contract.create')`。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：134 套件 / 1290 用例全绿**（2026-12-14，验收上传单的施工 / 采购金额（v14）+ 弹窗高度可控
-  + 选择记录弹窗外协单位列 + 弹窗去掉文件行末 × 按钮与标题行文件计数；外协成本拆成「外协总提出成本 /
-  外协总实际发生成本」两个口径 + `acceptanceUpload:actualCostTotal` 通道（63 个 channel）；
-  工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`，约 60 s）
+- **当前基线：136 套件 / 1305 用例全绿**（2026-12-18，外协记录图片自动拉取：弹窗去掉图片上传控件、图片从关联记录
+  自动拉取并合并去重 + v15 `outsource_record_links` 关联表迁移；
+  工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`，约 90 s）
   ⚠️ **工作树里跑 jest 时，忽略模式里不要再加 `\.worktrees`** —— jest 按**绝对路径**匹配忽略模式，
   命中的是工作树自己 → 所有用例都被排除 → `No tests found`。仓库 `jest.config.js` 已经把
   「嵌套工作树」锚定到 rootDir，在工作树里跑不用额外处理。
@@ -300,7 +299,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 
 ### 打包与分发（踩坑警示）
 
-- `npm run dist` → `release/智慧工地项目管理工具 Setup <version>.exe`（NSIS, x64, ~113 MB）。`electron` / `electron-builder` 在
+- `npm run dist` → `release/智慧工地项目管理工具 Setup <version>.exe`（NSIS, x64, ~117 MB / 123,036,064 字节）。`electron` / `electron-builder` 在
   **devDependencies**；**`electron-updater` 必须留在 dependencies**（运行期要用，且是 webpack `externals`，有动态 require 且会读
   自己的 package.json）。NSIS：`oneClick:false`、`perMachine:false`、`allowToChangeInstallationDirectory:true`，默认装到
   `D:\智慧工地项目管理工具`（D 盘不存在则回退用户目录）。

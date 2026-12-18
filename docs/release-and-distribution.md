@@ -34,8 +34,8 @@ npm run dist:signed   # 签名版安装包 → release-signed/
 > 工作树的 `node_modules` 应是指向主仓库的**目录联接**（junction），
 > 否则 `scenario-12.x` 会因找不到 `node_modules/sql.js/dist/sql-wasm.wasm` 而失败。
 
-- 当前版本：**1.4.2**（`package.json` → `version`；git tag 同步）。
-- 安装包约 **113 MB**（x64，NSIS）。
+- 当前版本：**1.4.3**（`package.json` → `version`；git tag 同步）。
+- 安装包约 **117 MB**（x64，NSIS；v1.4.3 实测 123,036,064 字节）。
 - `electron` 与 `electron-builder` 在 **devDependencies**（electron-builder 26.x 的要求，运行期不需要它们）。
   ⚠️ **`electron-updater` 必须留在 `dependencies`** —— 它运行期要用，且是 webpack `externals` 条目
   （有动态 require 且会读自己的 package.json，不能被打进 bundle）。

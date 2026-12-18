@@ -26,7 +26,7 @@ npm run dist
 ## 打包与分发
 
 - `npm run pack` → 仅打 unpacked 目录到 `release/win-unpacked/`
-- `npm run dist` → NSIS 安装包到 `release/智慧工地项目管理工具 Setup <version>.exe`（当前 1.4.2，约 117 MB）
+- `npm run dist` → NSIS 安装包到 `release/智慧工地项目管理工具 Setup <version>.exe`（当前 1.4.3，约 117 MB / 123,036,064 字节）
 - `npm run dist:signed` → **签名版**安装包到 `release-signed/`（需先设好 `$env:WIN_CERT_FILE` / `$env:WIN_CERT_PASSWORD`，详见 [`scripts/sign-release.md`](scripts/sign-release.md)）
 - 安装器默认目标 `D:\智慧工地项目管理工具`（D 盘不存在时回退到用户目录）
 - 安装范围为**当前用户**（无需管理员权限）
@@ -55,7 +55,7 @@ npm run dist
 - **合同管理** — 新建/编辑/删除合同，导入 Excel 清单（带补件识别），导出清单
 - **发货跟踪** — 录入发货单、关联合同清单项、客户确认状态
 - **安装跟踪** — 录入安装记录、自动过滤已发货清单项、超额提示
-- **外协成本** — 录入外协订单（支持 Excel 导入/导出、模板下载）、图片/PDF 附件上传、费用结算确认；两个口径分开看：**外协总提出成本**（外协记录金额合计）与**外协总实际发生成本**（外协结算上传单据的施工金额 + 采购金额合计）
+- **外协成本** — 录入外协订单（支持 Excel 导入/导出、模板下载）、费用结算确认；外协图片**不再手动上传**，改为选中关联记录后自动拉取其下全部图片（多条关联记录合并去重）；两个口径分开看：**外协总提出成本**（外协记录金额合计）与**外协总实际发生成本**（外协结算上传单据的施工金额 + 采购金额合计）
 - **报表** — 发货/安装交叉表（按设备 × 日期维度）
 - **Dashboard** — 合同金额、发货产值、安装产值、外协成本（取外协总实际发生成本）、进度条、最近动态
 - **记录列表** — 发货 / 安装 / 外协记录与三个验收上传工作台共用同一套通用表格（列宽可拖拽并按百分比记忆）；点单行打开右侧只读抽屉看明细与附件，导出由列表勾选直接驱动
@@ -68,7 +68,7 @@ npm run dist
 | 文件 | 受众 | 内容 |
 |---|---|---|
 | [CLAUDE.md](CLAUDE.md) | AI 助手 | 规则手册：分层约定、业务不变量、安全红线 R1–R9、踩坑警示 |
-| [docs/architecture.md](docs/architecture.md) | 新人 / 开发者 | 系统怎么搭的：进程模型、R1 分层、数据目录、17 张表与迁移 v1–v14、技术债 |
+| [docs/architecture.md](docs/architecture.md) | 新人 / 开发者 | 系统怎么搭的：进程模型、R1 分层、数据目录、18 张表与迁移 v1–v15、技术债 |
 | [docs/api-reference.md](docs/api-reference.md) | 开发者 | `window.api` 完整接口 + 63 个 IPC channel 注册表 + 入参校验工具 |
 | [docs/release-and-distribution.md](docs/release-and-distribution.md) | 运维 / 发版人 | 打包、代码签名、发版、自动更新、用户常见问题 |
 | [docs/重构说明-R1安全重构.md](docs/重构说明-R1安全重构.md) | 开发者 / 审计 | 2026-12-04 R1 安全重构的来龙去脉（分层决策、事务回滚、测试改造） |
@@ -101,10 +101,10 @@ npx jest src/__tests__/database.test.js
 npm run test:watch
 ```
 
-测试覆盖：**132 套件 / 1276 用例**（2026-12-14 复测全绿）。
+测试覆盖：**136 套件 / 1305 用例**（2026-12-18 复测全绿）。
 
 > ⚠️ **在 `.worktrees/` 下的工作树里**跑测试：仓库 `jest.config.js` 的 `testPathIgnorePatterns` 含 `/\.worktrees/`，
 > 直接 `npm test` 报 `No tests found`。改用
 > `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`。
 > ⚠️ 命令行传的忽略模式**不要再加 `\.worktrees`** —— jest 按绝对路径匹配，会把工作树自己的用例也排除掉。
-> `db_version` 现为 **14**（v14 = 验收上传单加施工金额 / 采购金额两列）。
+> `db_version` 现为 **15**（v15 = 外协关联记录表 `outsource_record_links`，幂等回填旧 `installation_id`）。
