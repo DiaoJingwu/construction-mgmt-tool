@@ -146,13 +146,12 @@ describe('2 · 四个拖拽区行为一致', () => {
     expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
     unmount();
 
+    // ⚠️ 外协弹窗已下线图片上传控件（v15：图片改为从关联记录自动拉取），
+    //    所以这里不存在拖拽区，也就没有「拖入无效类型」的提示。
     render(<OutsourceTab contractId={1} onDataChange={noop} />);
     fireEvent.click(await screen.findByRole('button', { name: /^记录外协$/ }));
-    await screen.findByTestId('outsource-image-drop-zone');
-    fireEvent.drop(screen.getByTestId('outsource-image-drop-zone'), {
-      dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
-    });
-    expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
+    await screen.findByText(/外协录入/);
+    expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
   });
 
   test('验收上传弹窗：拖入不支持的类型 → 弹窗内可见提示', async () => {

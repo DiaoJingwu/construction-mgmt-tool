@@ -13,6 +13,7 @@ const {
   requireNonNegativeNumber,
   optionalString,
   optionalInt,
+  requireIntArray,
   requireDateString,
 } = require('./validate');
 
@@ -24,6 +25,10 @@ function validateOutsourceHeader(h, name) {
     remark: optionalString(h.remark, `${name}.remark`, { max: 1000 }),
     totalAmount: requireNumber(h.totalAmount, `${name}.totalAmount`),
     installationId: optionalInt(h.installationId, `${name}.installationId`),
+    // 关联记录（安装记录）id 列表 —— 一条外协单可关联多条
+    linkedRecordIds: h.linkedRecordIds === undefined || h.linkedRecordIds === null
+      ? []
+      : requireIntArray(h.linkedRecordIds, `${name}.linkedRecordIds`, { maxLen: 50 }),
   };
 }
 

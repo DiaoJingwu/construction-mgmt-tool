@@ -21,8 +21,10 @@ import useImageDataUrl from '../hooks/useImageDataUrl';
  * @param {Array<{filePath: string, name: string}>} images 待展示的图片
  * @param {(index: number) => void} onRemove  点右上角小叉：把第 index 张移出表单
  * @param {(images: Array, index: number) => void} onPreview  点缩略图本体：打开大图预览
+ * @param {boolean} readOnly  只读模式：不画右上角那个「移除」小叉
+ *        （外协弹窗的「现场图片」来自关联记录，不能在表单里删）
  */
-export default function PendingImageGrid({ images = [], onRemove, onPreview }) {
+export default function PendingImageGrid({ images = [], onRemove, onPreview, readOnly = false }) {
   if (!images || images.length === 0) return null;
 
   return (
@@ -35,6 +37,7 @@ export default function PendingImageGrid({ images = [], onRemove, onPreview }) {
           images={images}
           onRemove={onRemove}
           onPreview={onPreview}
+          readOnly={readOnly}
         />
       ))}
     </div>
@@ -42,7 +45,7 @@ export default function PendingImageGrid({ images = [], onRemove, onPreview }) {
 }
 
 /** 单个缩略图方块：图 + 右上角小叉。 */
-function PendingImageCell({ img, idx, images, onRemove, onPreview }) {
+function PendingImageCell({ img, idx, images, onRemove, onPreview, readOnly }) {
   const { url, failed } = useImageDataUrl(img.filePath);
   const name = img.name || '图片';
 
@@ -62,15 +65,17 @@ function PendingImageCell({ img, idx, images, onRemove, onPreview }) {
           <span className="pending-image-failed">{failed ? '无图' : '加载中'}</span>
         )}
       </button>
-      <button
-        type="button"
-        className="pending-image-remove"
-        aria-label={`移除图片 ${name}`}
-        title={`移除 ${name}`}
-        onClick={() => onRemove?.(idx)}
-      >
-        <IconClose size={12} />
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          className="pending-image-remove"
+          aria-label={`移除图片 ${name}`}
+          title={`移除 ${name}`}
+          onClick={() => onRemove?.(idx)}
+        >
+          <IconClose size={12} />
+        </button>
+      )}
     </div>
   );
 }

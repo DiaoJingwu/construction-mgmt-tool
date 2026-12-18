@@ -109,6 +109,8 @@ async function purgeContractData(contractId) {
 
   // 外协（outsource_orders.installation_id → installations，必须先删外协）
   await runInTransaction(`DELETE FROM outsource_items WHERE order_id IN (${inList(orderIds)})`, []);
+  // 外协单 ↔ 关联记录（v15 新表）：级联不生效，必须显式删
+  await runInTransaction(`DELETE FROM outsource_record_links WHERE order_id IN (${inList(orderIds)})`, []);
   await runInTransaction('DELETE FROM outsource_orders WHERE contract_id = ?', [contractId]);
 
   // 安装

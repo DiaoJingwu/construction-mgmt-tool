@@ -149,7 +149,7 @@ test('需求1 · 安装弹窗同样只保留图片上传区', async () => {
   expect(screen.queryByTestId('installation-file-drop-zone')).toBeNull();
 });
 
-test('需求1 · 外协弹窗同样只保留图片上传区', async () => {
+test('需求1 · 外协弹窗的图片改为从关联记录自动拉取（不再有上传控件）', async () => {
   window.api.db.query.mockReset();
   window.api.db.query.mockImplementation((sql) => {
     if (sql.includes('FROM outsource_orders')) {
@@ -164,8 +164,9 @@ test('需求1 · 外协弹窗同样只保留图片上传区', async () => {
   await screen.findByTestId('outsource-table');
   fireEvent.click(screen.getByText(/记录外协/));
   await screen.findByText(/外协录入/);
-  expect(screen.getByTestId('outsource-image-drop-zone')).toBeInTheDocument();
+  expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
   expect(screen.queryByTestId('outsource-file-drop-zone')).toBeNull();
+  expect(screen.getByText(/现场图片（自动取自关联记录）/)).toBeInTheDocument();
 });
 
 // ---------------------------------------------------------------------------

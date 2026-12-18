@@ -176,9 +176,11 @@ describe('OutsourceTab — 上传入口', () => {
 
     fireEvent.click(screen.getByText(/记录外协/));
     await screen.findByText(/外协录入/);
-    // 图片上传保留
-    expect(screen.getByTestId('outsource-image-drop-zone')).toBeInTheDocument();
+    // ⚠️ v15 改造：弹窗内的图片上传控件已下线 —— 图片改为从关联记录自动拉取
+    expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
     // 附件（PDF / Word）上传区下线
     expect(screen.queryByTestId('outsource-file-drop-zone')).toBeNull();
+    // 图片区仍在原位（自动取自关联记录）
+    expect(screen.getByText(/现场图片（自动取自关联记录）/)).toBeInTheDocument();
   });
 });

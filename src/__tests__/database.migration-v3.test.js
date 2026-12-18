@@ -29,7 +29,7 @@ describe('Migration v3 — contract metadata columns', () => {
 
     // Verify version bumped to 10 (v3 → … → v10 migrations also run)
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(14);
+    expect(versions[0].max_ver).toBe(15);
 
     // Verify all 7 columns exist
     const tableInfo = query('PRAGMA table_info(contracts)');
@@ -48,7 +48,7 @@ describe('Migration v3 — contract metadata columns', () => {
     runMigrations();
 
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(14);
+    expect(versions[0].max_ver).toBe(15);
   });
 
   test('new columns default to NULL', () => {

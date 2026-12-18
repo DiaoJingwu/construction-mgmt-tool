@@ -239,6 +239,9 @@ async function seedProjectA(filesDir) {
   await attachments.create('shipment', s1.id, 'image', img1, '发货现场照片.png');
   const img2 = writeImage(filesDir, 'A-安装现场');
   await attachments.create('installation', ins1.id, 'image', img2, '安装现场照片.png');
+  // 第二条安装记录也带一张照片：验证「外协单关联多条记录 → 图片合并」
+  const img2b = writeImage(filesDir, 'A-安装现场B');
+  await attachments.create('installation', ins2.id, 'image', img2b, '安装现场照片B.png');
 
   // 验收上传单（确认状态由它驱动）
   const img3 = writeImage(filesDir, 'A-到货确认');
@@ -427,7 +430,7 @@ async function seedProjectC() {
   const tables = ['contracts', 'contract_items', 'shipments', 'shipment_items', 'installations',
     'installation_items', 'outsource_orders', 'outsource_items', 'shipment_express',
     'shipment_express_items', 'acceptance_uploads', 'acceptance_upload_items',
-    'credential_platforms', 'credential_accounts', 'attachments'];
+    'credential_platforms', 'credential_accounts', 'attachments', 'outsource_record_links'];
   console.log('\n落库统计：');
   for (const t of tables) {
     console.log('  ' + t.padEnd(24) + query('SELECT COUNT(*) AS n FROM ' + t)[0].n);

@@ -2,13 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import ImageViewer from './ImageViewer';
 import DataTable, { TruncatedText } from './DataTable';
 import RecordDrawer from './RecordDrawer';
-import DropZone from './DropZone';
-import { IMAGE_EXTS } from '../hooks/useDropImport';
 import RecordThumbnails from './RecordThumbnails';
 import PendingImageGrid from './PendingImageGrid';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import SelectorControl from './ui/Selector';
+import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
 
 
@@ -79,9 +78,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [drawerId, setDrawerId] = useState(null);
   // 列表勾选：驱动批量导出
   const [selectedIds, setSelectedIds] = useState(() => new Set());
-  // 新增/编辑弹窗里待上传的图片（保存后挂到这条记录上）
-  // ⚠️ 附件（PDF / Word）上传入口已下线：发货 / 安装 / 外协三个模块只保留图片。
-  const [pendingImages, setPendingImages] = useState([]);
   const [showModal, setShowModal] = useState(false);
 
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
@@ -90,12 +86,14 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [formLines, setFormLines] = useState([emptyLine()]);
   const [editingId, setEditingId] = useState(null);
 
-  // Install selector state
-  const [showInstallSelector, setShowInstallSelector] = useState(false);
+  // 关联记录（安装记录）选择器：一条外协单可关联**多条**
+  // ⚠️ 弹窗内不再有图片上传控件 —— 选中关联记录后自动把那些记录下面的图片拉过来
+  const [showLinkPicker, setShowLinkPicker] = useState(false);
   const [availableInstallations, setAvailableInstallations] = useState([]);
-  const [selectedInstallationId, setSelectedInstallationId] = useState(null);
-  const [selectedInstallationDate, setSelectedInstallationDate] = useState('');
-  const [linkedInstallDetail, setLinkedInstallDetail] = useState(null);
+  const [linkPickerChecked, setLinkPickerChecked] = useState([]);
+  const [linkedRecords, setLinkedRecords] = useState([]);
+  const [linkedImages, setLinkedImages] = useState([]);
+  const [linksMap, setLinksMap] = useState({});
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
 
   // 删除确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
@@ -131,6 +129,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const drawerItems = drawerOrder ? (orderItems[drawerOrder.id] || []) : [];
   const drawerAttachments = drawerOrder ? (attachmentsMap[drawerOrder.id] || []) : [];
   const drawerImages = drawerAttachments.filter((a) => a.file_type === 'image');
+  const drawerLinks = drawerOrder ? (linksMap[drawerOrder.id] || []) : [];
 
   // 保存后需要滚动定位并短暂高亮的外协单 id
   // 初值取模块级备份 —— 父组件刷新导致本组件重挂后仍知道要定位哪一条
@@ -144,6 +143,20 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       images: (imageAttachments || []).map(a => ({ path: a.file_path, name: a.original_name })),
       startIndex: startIndex || 0,
     });
+  };
+
+  /**
+   * 编辑态「已有图片」区用的历史手动上传图片。
+   *
+   * ⚠️ 自动从关联记录复制过来的图片（文件名形如 files/outsource_<orderId>_<来源附件id>.jpg）
+   *    不算「历史图片」—— 它们由「现场图片」区展示，这里只留真正手动上传过的那些。
+   */
+  const legacySavedImages = (orderId) => {
+    const prefix = `files/outsource_${orderId}_`;
+    return (attachmentsMap[orderId] || [])
+      .filter((att) => att.file_type === 'image' && !att.file_path.startsWith(prefix))
+      // ⚠️ 保留原始附件行（file_path / id）—— 删除动作要用它去删物理文件
+      .map((att) => ({ ...att, filePath: att.file_path, name: att.original_name }));
   };
 
   // 弹窗里待上传图片的大图预览（点缩略图本体）
@@ -184,6 +197,24 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       attMap[o.id] = atts;
     }
     setAttachments(attMap);
+
+    // 关联记录（外协单 ↔ 安装记录）：列表「关联安装」列与详情抽屉都要用
+    const linkRows = await window.api.db.query(
+      `SELECT l.order_id, l.source_id, l.sort_order, i.record_date,
+              (SELECT COUNT(*) FROM installation_items ii WHERE ii.installation_id = i.id) AS item_count
+       FROM outsource_record_links l
+       JOIN installations i ON i.id = l.source_id
+       WHERE l.source_type = 'installation'
+         AND l.order_id IN (SELECT id FROM outsource_orders WHERE contract_id = ?)
+       ORDER BY l.order_id, l.sort_order, l.id`,
+      [contractId]
+    );
+    const linkMap = {};
+    for (const row of linkRows) {
+      if (!linkMap[row.order_id]) linkMap[row.order_id] = [];
+      linkMap[row.order_id].push(row);
+    }
+    setLinksMap(linkMap);
   };
 
   useEffect(() => { loadData(); }, [contractId]);
@@ -203,64 +234,26 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     return () => clearTimeout(timer);
   }, [orders, flashOrderId]);
 
-  // Load linked installation detail when drawerId changes
-  useEffect(() => {
-    if (drawerId === null) {
-      setLinkedInstallDetail(null);
-      return;
-    }
-    const order = orders.find(o => o.id === drawerId);
-    if (order?.installation_id) {
-      Promise.all([
-        window.api.db.query(
-          `SELECT ci.name, ii.quantity
-           FROM installation_items ii
-           JOIN contract_items ci ON ii.item_id = ci.id
-           WHERE ii.installation_id = ?`,
-          [order.installation_id]
-        ),
-        window.api.db.query(
-          `SELECT * FROM attachments WHERE source_type = 'installation' AND source_id = ? AND file_type = 'image'`,
-          [order.installation_id]
-        ),
-      ]).then(([items, images]) => {
-        setLinkedInstallDetail({
-          record_date: order.installation_date,
-          items,
-          images,
-        });
-      });
-    } else {
-      setLinkedInstallDetail(null);
-    }
-  }, [drawerId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Install selector
-  const openInstallSelector = async () => {
-    let sql, params;
-    if (editingId && selectedInstallationId) {
-      sql = `SELECT i.id, i.record_date, i.customer_confirmed
-             FROM installations i
-             WHERE i.contract_id = ?
-               AND (i.id NOT IN (
-                 SELECT o.installation_id FROM outsource_orders o
-                 WHERE o.installation_id IS NOT NULL AND o.id != ?
-               ))
-             ORDER BY i.record_date DESC`;
-      params = [contractId, editingId];
-    } else {
-      sql = `SELECT i.id, i.record_date, i.customer_confirmed
-             FROM installations i
-             WHERE i.contract_id = ?
-               AND i.id NOT IN (
-                 SELECT o.installation_id FROM outsource_orders o
-                 WHERE o.installation_id IS NOT NULL
-               )
-             ORDER BY i.record_date DESC`;
-      params = [contractId];
-    }
-
-    const rows = await window.api.db.query(sql, params);
+  /**
+   * 打开关联记录选择器：列出本项目**还没被其它外协单占用**的安装记录。
+   * 编辑态要把本单自己已关联的记录也列出来（否则改不动）。
+   */
+  const openLinkPicker = async () => {
+    const rows = await window.api.db.query(
+      `SELECT i.id, i.record_date, i.customer_confirmed
+       FROM installations i
+       WHERE i.contract_id = ?
+         AND NOT EXISTS (
+           SELECT 1 FROM outsource_orders o
+           WHERE o.installation_id = i.id AND o.id != ?
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM outsource_record_links l
+           WHERE l.source_type = 'installation' AND l.source_id = i.id AND l.order_id != ?
+         )
+       ORDER BY i.record_date DESC, i.id DESC`,
+      [contractId, editingId || 0, editingId || 0]
+    );
 
     const withSummary = [];
     for (const inst of rows) {
@@ -272,17 +265,87 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
         [inst.id]
       );
       const summary = items.map(it => `${it.name} ×${it.quantity}`).join('、') || '无明细';
-      withSummary.push({ ...inst, deviceSummary: summary });
+      const imgs = await window.api.db.query(
+        `SELECT id FROM attachments
+         WHERE source_type = 'installation' AND source_id = ? AND file_type = 'image'`,
+        [inst.id]
+      );
+      withSummary.push({ ...inst, deviceSummary: summary, imageCount: imgs.length });
     }
 
     setAvailableInstallations(withSummary);
-    setShowInstallSelector(true);
+    // 选择器默认勾选当前已关联的记录
+    setLinkPickerChecked(linkedRecords.map(r => r.id));
+    setShowLinkPicker(true);
   };
 
-  const handleConfirmInstallSelect = (inst) => {
-    setSelectedInstallationId(inst.id);
-    setSelectedInstallationDate(inst.record_date);
-    setShowInstallSelector(false);
+  /** 勾选 / 取消勾选一条候选记录。 */
+  const toggleLink = (id) => {
+    setLinkPickerChecked(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  /**
+   * 确认关联记录 → 写回表单状态，并自动把些记录下面的图片拉过来。
+   * 顺序 = 勾选顺序（决定图片的合并顺序）。
+   */
+  const handleConfirmLinks = async (ids) => {
+    const picked = ids || [];
+    const next = picked.map((id) => {
+      const known = linkedRecords.find(r => r.id === id);
+      const cand = availableInstallations.find(r => r.id === id);
+      return known || cand || { id, record_date: '', deviceSummary: '' };
+    });
+    setLinkedRecords(next);
+    setShowLinkPicker(false);
+    await loadLinkedImages(next);
+  };
+
+  /** 取消关联一条记录 → 图片重新合并。 */
+  const removeLinkedRecord = async (id) => {
+    const next = linkedRecords.filter(r => r.id !== id);
+    setLinkedRecords(next);
+    await loadLinkedImages(next);
+  };
+
+  /**
+   * 自动拉取关联记录下面的全部图片：按关联顺序合并，同一文件路径只留一份。
+   * 图片直接读 data/files 下的相对路径（file:readFile 由主进程解析）。
+   */
+  const loadLinkedImages = async (records) => {
+    const merged = [];
+    const seen = new Set();
+    for (const rec of records || []) {
+      const imgs = await window.api.db.query(
+        `SELECT file_path, original_name FROM attachments
+         WHERE source_type = 'installation' AND source_id = ? AND file_type = 'image'
+         ORDER BY id`,
+        [rec.id]
+      );
+      for (const img of imgs) {
+        if (seen.has(img.file_path)) continue;
+        seen.add(img.file_path);
+        merged.push({ filePath: img.file_path, name: img.original_name || '图片' });
+      }
+    }
+    setLinkedImages(merged);
+  };
+
+  /** 取一批安装记录的设备明细摘要（弹窗里显示）。 */
+  const fetchRecordSummaries = async (ids) => {
+    const out = {};
+    for (const id of ids || []) {
+      const items = await window.api.db.query(
+        `SELECT ci.name, ii.quantity
+         FROM installation_items ii
+         JOIN contract_items ci ON ii.item_id = ci.id
+         WHERE ii.installation_id = ?`,
+        [id]
+      );
+      out[id] = items.map(it => `${it.name} ×${it.quantity}`).join('、') || '无明细';
+    }
+    return out;
   };
 
   const totalAmount = formLines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unit_price) || 0), 0);
@@ -298,7 +361,10 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       orderDate: formDate,
       remark: formRemark,
       totalAmount,
-      installationId: selectedInstallationId || null,
+      // 关联记录（可多条）：主进程写 outsource_record_links，
+      // 并把关联记录下面的图片自动复制到这条外协单上
+      installationId: linkedRecords.length ? linkedRecords[0].id : null,
+      linkedRecordIds: linkedRecords.map((r) => r.id),
     };
     const lines = validLines.map(l => ({
       category: l.category,
@@ -312,16 +378,19 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
     // 保存后要定位到这条记录 —— 先记住它的 id（编辑时就是被编辑的那条）
     let targetOrderId = null;
+    let sync = null;
     if (editingId) {
-      await window.api.outsource.update({ orderId: editingId, header, items: lines });
+      const updated = await window.api.outsource.update({ orderId: editingId, header, items: lines });
       targetOrderId = editingId;
+      sync = updated && updated.imageSync;
     } else {
       const created = await window.api.outsource.create({ contractId, header, items: lines });
       targetOrderId = created && created.id ? created.id : null;
+      sync = created && created.imageSync;
     }
-    // 保存成功后，把弹窗里待上传的图片 / 附件挂到这条记录上
-    if (targetOrderId) {
-      await uploadPendingFiles(targetOrderId, pendingImages);
+    // 关联记录的图片由主进程自动复制过来；个别失败时提示一下
+    if (sync && sync.failed && sync.failed.length > 0) {
+      alert('有 ' + sync.failed.length + ' 张图片没能复制过来: ' + sync.failed.join('、'));
     }
 
     // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
@@ -345,9 +414,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     setFormRemark('');
     setFormLines([emptyLine()]);
     setEditingId(null);
-    setSelectedInstallationId(null);
-    setSelectedInstallationDate('');
-    setPendingImages([]);
+    setLinkedRecords([]);
+    setLinkedImages([]);
   };
 
   const addLine = () => setFormLines(prev => [...prev, emptyLine()]);
@@ -378,9 +446,35 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     setFormLines(lines.length > 0 ? lines : [emptyLine()]);
     setEditingId(orderId);
     setDrawerId(null);
-    setSelectedInstallationId(order.installation_id || null);
-    setSelectedInstallationDate(order.installation_date || '');
     setShowModal(true);
+
+    // 关联记录：读 outsource_record_links（存量数据由 v15 迁移回填过 installation_id）
+    const linkRows = await window.api.db.query(
+      `SELECT l.source_id, i.record_date, i.customer_confirmed
+       FROM outsource_record_links l
+       JOIN installations i ON i.id = l.source_id
+       WHERE l.order_id = ? AND l.source_type = 'installation'
+       ORDER BY l.sort_order, l.id`,
+      [orderId]
+    );
+    let recs = linkRows.map((r) => ({
+      id: r.source_id,
+      record_date: r.record_date,
+      customer_confirmed: r.customer_confirmed,
+      deviceSummary: '',
+    }));
+    if (recs.length === 0 && order.installation_id) {
+      recs = [{
+        id: order.installation_id,
+        record_date: order.installation_date || '',
+        customer_confirmed: 0,
+        deviceSummary: '',
+      }];
+    }
+    const summaries = await fetchRecordSummaries(recs.map((r) => r.id));
+    recs = recs.map((r) => ({ ...r, deviceSummary: summaries[r.id] || '' }));
+    setLinkedRecords(recs);
+    await loadLinkedImages(recs);
   };
 
   // Download Excel template
@@ -461,29 +555,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       });
     } catch (e) {
       alert('导出外协明细失败: ' + (e.message || e));
-    }
-  };
-
-  /**
-   * 把弹窗里待上传的图片挂到刚保存的记录上。
-   * filePath 已经是 data/files 下的相对路径（file.importFiles 一次异步完成
-   * 「授权 + 复制」），这里直接建附件记录，不再走 file.saveFile 二次复制。
-   * ⚠️ 只挂图片：附件（PDF / Word）上传入口已下线。
-   */
-  const uploadPendingFiles = async (orderId, images) => {
-    const pending = (images || []).map((f) => ({ ...f, fileType: 'image' }));
-    for (const file of pending) {
-      try {
-        await window.api.attachment.create({
-          sourceType: 'outsource',
-          sourceId: orderId,
-          fileType: file.fileType,
-          filePath: file.filePath,
-          originalName: file.name,
-        });
-      } catch (e) {
-        alert('上传 ' + file.name + ' 失败: ' + (e.message || e));
-      }
     }
   };
 
@@ -586,12 +657,18 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       key: 'installation',
       title: '关联安装',
       width: 11,
-      render: (o) => (
-        <TruncatedText
-          text={o.installation_date || ''}
-          className={o.installation_date ? '' : 'cell-muted'}
-        />
-      ),
+      render: (o) => {
+        const links = linksMap[o.id] || [];
+        const text = links.length
+          ? links.map((l) => l.record_date).join('、')
+          : (o.installation_date || '');
+        return (
+          <TruncatedText
+            text={text}
+            className={text ? '' : 'cell-muted'}
+          />
+        );
+      },
     },
     {
       key: 'images',
@@ -662,7 +739,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       />
 
       {showModal && renderModal()}
-      {showInstallSelector && renderInstallSelector()}
+      {showLinkPicker && renderLinkPicker()}
 
       {/* 删除确认弹窗：外协记录 / 已保存图片 共用一套（取消 / 关闭 / 遮罩 / Esc 都只是取消） */}
       {deleteTarget && (
@@ -750,13 +827,20 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             </table>
           </section>
 
-          {linkedInstallDetail && (
+          {drawerLinks.length > 0 && (
             <section className="record-drawer-section">
-              <h4 className="record-drawer-section-title">关联安装记录</h4>
-              <div className="cell-muted">
-                安装日期 {linkedInstallDetail.record_date || '-'} ·{' '}
-                {(linkedInstallDetail.items || []).length} 项
-              </div>
+              <h4 className="record-drawer-section-title">关联安装记录 ({drawerLinks.length})</h4>
+              <table className="detail-table">
+                <tbody>
+                  {drawerLinks.map((l) => (
+                    <tr key={l.source_id}>
+                      <td>安装日期</td>
+                      <td>{l.record_date || '-'}</td>
+                      <td>{l.item_count || 0} 项</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </section>
           )}
 
@@ -803,20 +887,35 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           </div>
 
           <div className="form-group">
-            <label>关联安装</label>
+            <label>关联记录（安装记录，可多选）</label>
             <div className="picker-inline-actions">
-              <span style={{ color: selectedInstallationId ? 'var(--color-text-secondary)' : 'var(--color-text-muted)' }}>
-                {selectedInstallationId ? selectedInstallationDate : '未选择'}
-              </span>
-              <Button size="sm" type="button" onClick={openInstallSelector}>
-                选择安装记录
+              <Button size="sm" type="button" onClick={openLinkPicker}>
+                选择记录
               </Button>
-              {selectedInstallationId && (
-                <Button size="sm" type="button" onClick={() => { setSelectedInstallationId(null); setSelectedInstallationDate(''); }}>
-                  ✕
-                </Button>
-              )}
+              <span style={{ color: linkedRecords.length ? 'var(--color-text-secondary)' : 'var(--color-text-muted)' }}>
+                {linkedRecords.length ? `已关联 ${linkedRecords.length} 条` : '未选择'}
+              </span>
             </div>
+            {linkedRecords.length > 0 && (
+              <div className="linked-records">
+                {linkedRecords.map((rec) => (
+                  <span key={rec.id} className="linked-record-chip">
+                    <span className="linked-record-text" title={rec.deviceSummary || ''}>
+                      {rec.record_date || '安装记录'} · {rec.deviceSummary || '无明细'}
+                    </span>
+                    <button
+                      type="button"
+                      className="linked-record-remove"
+                      aria-label={`取消关联 ${rec.record_date || rec.id}`}
+                      title="取消关联"
+                      onClick={() => removeLinkedRecord(rec.id)}
+                    >
+                      ✕
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="picker-subhead">
@@ -897,40 +996,32 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             <Button size="sm" onClick={addLine}>+ 添加一行</Button>
           </div>
 
-          {/* 上传入口：新增/编辑弹窗是唯一的图片与附件上传入口（抽屉只读） */}
+          {/* 现场图片：来自关联记录，自动拉取（弹窗内不再有图片上传控件） */}
           <div className="form-row">
             <div className="form-group">
-              <label>现场图片</label>
-              <DropZone
-                testId="outsource-image-drop-zone"
-                label="拖拽图片到此处或点击上传"
-                accept={IMAGE_EXTS}
-                acceptLabel="图片文件"
-                invalidLabel="图片文件"
-                pickType="image"
-                onFiles={(files) => setPendingImages((prev) => [...prev, ...files])}
-                onError={(msg) => alert(msg)}
-              />
-              {/* 拖进来的图片直接以缩略图方块显示：右上角小叉一点即移除（无二次确认），
-                  点缩略图本体放大预览 */}
-              <PendingImageGrid
-                images={pendingImages}
-                onRemove={(idx) => setPendingImages((prev) => prev.filter((_, i) => i !== idx))}
-                onPreview={handlePendingImageClick}
-              />
+              <label>现场图片（自动取自关联记录）</label>
+              {linkedImages.length === 0 ? (
+                <p className="cell-muted linked-images-empty">
+                  {linkedRecords.length === 0 ? '尚未选择关联记录' : '关联记录下暂无图片'}
+                </p>
+              ) : (
+                <PendingImageGrid
+                  images={linkedImages}
+                  onPreview={handlePendingImageClick}
+                  readOnly
+                />
+              )}
             </div>
           </div>
 
           {/* 已有图片：只列图片。附件区已下线，但库里的历史附件数据仍保留不动。 */}
-          {editingId && (attachmentsMap[editingId] || []).some((att) => att.file_type === 'image') && (
+          {editingId && legacySavedImages(editingId).length > 0 && (
             <div className="form-group">
-              <label>已有图片</label>
+              <label>已有图片（历史手动上传）</label>
               <PendingImageGrid
-                images={(attachmentsMap[editingId] || [])
-                  .filter((att) => att.file_type === 'image')
-                  .map((att) => ({ filePath: att.file_path, name: att.original_name }))}
+                images={legacySavedImages(editingId)}
                 onRemove={(idx) => {
-                  const images = (attachmentsMap[editingId] || []).filter((att) => att.file_type === 'image');
+                  const images = legacySavedImages(editingId);
                   handleDeleteAttachment(images[idx]);
                 }}
                 onPreview={(imgs, idx) => handleImageClick(
@@ -944,16 +1035,27 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     );
   }
 
-  function renderInstallSelector() {
+  /**
+   * 关联记录选择器（可多选）。
+   * 勾选后点「确定」→ 关联记录写回表单，图片自动拉取合并。
+   */
+  function renderLinkPicker() {
     return (
       <Modal
         variant="picker"
         size="md"
-        title="选择安装记录"
-        onClose={() => setShowInstallSelector(false)}
+        title="选择关联记录（可多选）"
+        onClose={() => setShowLinkPicker(false)}
         footer={
             <div className="form-actions">
-            <Button onClick={() => setShowInstallSelector(false)}>取消</Button>
+            <Button onClick={() => setShowLinkPicker(false)}>取消</Button>
+            <Button
+              variant="primary"
+              onClick={() => handleConfirmLinks(linkPickerChecked)}
+              disabled={linkPickerChecked.length === 0}
+            >
+              确定
+            </Button>
             </div>
         }
       >
@@ -964,21 +1066,36 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               <table>
                 <thead>
                   <tr>
+                    <th className="col-check">选择</th>
                     <th>日期</th>
                     <th>设备明细</th>
                     <th>确认状态</th>
+                    <th>图片</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {availableInstallations.map(inst => (
-                    <tr key={inst.id}
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => handleConfirmInstallSelect(inst)}>
-                      <td>{inst.record_date}</td>
-                      <td style={{ color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
-                      <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
-                    </tr>
-                  ))}
+                  {availableInstallations.map(inst => {
+                    const checked = linkPickerChecked.includes(inst.id);
+                    return (
+                      <tr key={inst.id}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => toggleLink(inst.id)}
+                        className={checked ? 'row-selected' : undefined}
+                      >
+                        <td className="col-check" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={checked}
+                            onChange={() => toggleLink(inst.id)}
+                            label={`选择 ${inst.record_date || inst.id}`}
+                          />
+                        </td>
+                        <td>{inst.record_date}</td>
+                        <td style={{ color: 'var(--color-text-secondary)' }}>{inst.deviceSummary}</td>
+                        <td>{inst.customer_confirmed ? <span className="tag tag-green">已确认</span> : <span className="tag tag-yellow">待确认</span>}</td>
+                        <td>{inst.imageCount || 0} 张</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
