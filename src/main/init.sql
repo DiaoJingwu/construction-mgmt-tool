@@ -202,3 +202,17 @@ CREATE TABLE IF NOT EXISTS project_files (
 );
 
 CREATE INDEX IF NOT EXISTS idx_project_files_contract ON project_files(contract_id);
+
+-- 外协单 ↔ 关联记录（一条外协单可关联多条安装记录；图片按关联自动复制过来）
+CREATE TABLE IF NOT EXISTS outsource_record_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES outsource_orders(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL DEFAULT 'installation',
+  source_id INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_record_links_uniq ON outsource_record_links(order_id, source_type, source_id);
+-- 同一条记录不能被两个外协单占用（沿用「一条安装记录只对应一个外协单」的旧口径）
+CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_record_links_source ON outsource_record_links(source_type, source_id);
+CREATE INDEX IF NOT EXISTS idx_outsource_record_links_order ON outsource_record_links(order_id);

@@ -123,6 +123,13 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
   界面用 `idx+1` 跨组连续显示；由 `1→2`（外转补）要重算 `sort_order`，排到已有增补项之后。
 - **发货 90% 报警**：发货产值（含合同外）≥ 合同金额（不含合同外）的 90% 时三处标红（Dashboard 合同金额卡 / 发货进度条 /
   合同详情页脚已发货单元格）。阈值常量：`renderer/utils/threshold.js` 的 `SHIPMENT_ALARM_THRESHOLD = 0.9`。
+- **外协记录「图片来自关联记录」（v15）**：外协弹窗**没有图片上传控件**（DropZone 已下线），图片一律
+  从**关联记录**（安装记录）自动拉取 → 多条关联记录按记录顺序**合并去重**展示。关联行落
+  `outsource_record_links`（一条外协单可关联多条；`outsource_orders.installation_id` 继续写第一条，兼容旧口径）。
+  保存时主进程把关联记录下的图片**复制**一份进 `data/files/`（文件名 `outsource_<orderId>_<来源附件id>.<ext>`，确定性 → 重复保存不重复复制）
+  并登记为 `attachments`（`source_type='outsource'`）；**必须复制不能共用**——删安装记录会删掉它的物理图片，共用会让外协图变「无图」。
+  取消关联 → 自动副本被清理；手动上传的历史图片（文件名不带该前缀）不动。写入口：
+  `services/outsourceLinks.js`（关联行 + 图片同步），归档拦截仍走 `contractGuard`。
 - **确认状态只由验收上传单驱动**：`shipments.customer_confirmed` / `installations.customer_confirmed` / `outsource_orders.is_settled`
   只能被 `services/acceptanceUploads.js` 写。建单置 1，删单 / 移除关联回退 0，新建记录恒为 0。`shipments.update` /
   `installations.update` 的 SQL **不写** `customer_confirmed`（早前写表单值，勾选框下线后会把已确认记录清零）。
@@ -163,10 +170,10 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 数据库迁移
 
-`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 14**（v14 = `acceptance_uploads` 加施工金额 / 采购金额两列；v13 = `project_files.remark` 备注列；v12 = 新增 `project_files` 表；v11 = 幂等复制 `doc_no` → `remark`）。
+`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 15**（v15 = 新增 `outsource_record_links` 外协关联记录表 + 幂等回填 `installation_id`；v14 = `acceptance_uploads` 加施工金额 / 采购金额两列；v13 = `project_files.remark` 备注列；v12 = 新增 `project_files` 表；v11 = 幂等复制 `doc_no` → `remark`）。
 逐版本清单见 [docs/architecture.md §5](docs/architecture.md)。
 
-> ⚠️ **新增表必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移。共 **17 张表**（含 `db_version`）。
+> ⚠️ **新增表必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移。共 **18 张表**（含 `db_version`）。
 
 ### Preload API 与 Webpack
 

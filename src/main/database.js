@@ -305,6 +305,32 @@ function runMigrations() {
     }
     db.run('INSERT INTO db_version (version) VALUES (14)');
   }
+
+  if (currentVersion < 15) {
+    // 外协单关联多条安装记录：新增关联表 outsource_record_links。
+    // ⚠️ 新表只进 init.sql 不够 —— 老库必须走这里建表（CREATE TABLE IF NOT EXISTS 幂等）。
+    db.run(`CREATE TABLE IF NOT EXISTS outsource_record_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL REFERENCES outsource_orders(id) ON DELETE CASCADE,
+      source_type TEXT NOT NULL DEFAULT 'installation',
+      source_id INTEGER NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    )`);
+    db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_record_links_uniq ON outsource_record_links(order_id, source_type, source_id)');
+    db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_record_links_source ON outsource_record_links(source_type, source_id)');
+    db.run('CREATE INDEX IF NOT EXISTS idx_outsource_record_links_order ON outsource_record_links(order_id)');
+    // 回填：存量 outsource_orders.installation_id → 关联行（幂等，重复跑不重复插）
+    // ⚠️ outsource_orders.installation_id 上本来就有唯一索引，存量数据不会撞唯一约束。
+    db.run(`INSERT INTO outsource_record_links (order_id, source_type, source_id, sort_order)
+            SELECT o.id, 'installation', o.installation_id, 0
+            FROM outsource_orders o
+            WHERE o.installation_id IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM outsource_record_links l
+                              WHERE l.order_id = o.id AND l.source_type = 'installation'
+                                AND l.source_id = o.installation_id)`);
+    db.run('INSERT INTO db_version (version) VALUES (15)');
+  }
 }
 
 function saveDb() {

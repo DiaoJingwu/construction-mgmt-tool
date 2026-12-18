@@ -286,7 +286,7 @@ describe('安装记录 · 「引用发货记录」「从合同清单选择」弹
   });
 });
 
-describe('外协记录 · 「选择安装记录」弹窗', () => {
+describe('外协记录 · 「选择关联记录」弹窗（可多选）', () => {
   const mockInstallations = [
     { id: 9, contract_id: 1, record_date: '2026-03-01', customer_confirmed: 0, remark: '', created_at: '2026-03-01 09:00' },
   ];
@@ -305,15 +305,17 @@ describe('外协记录 · 「选择安装记录」弹窗', () => {
   test('选择器弹窗与发货/安装模块保持一致：外层不滚、列表滚、底部条常驻', async () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
     fireEvent.click(screen.getByText('记录外协'));
-    fireEvent.click(await screen.findByText('选择安装记录'));
+    fireEvent.click(await screen.findByText('选择记录'));
 
     const modal = await waitFor(() => {
-      const m = modalByHeader('选择安装记录');
+      const m = modalByHeader('选择关联记录（可多选）');
       expect(m).toBeTruthy();
       return m;
     });
 
     const { actions } = assertPickerStructure(modal, { expectRows: 1 });
-    expect(Array.from(actions.querySelectorAll('button')).map((b) => b.textContent)).toContain('取消');
+    const labels = Array.from(actions.querySelectorAll('button')).map((b) => b.textContent);
+    expect(labels).toContain('取消');
+    expect(labels).toContain('确定');
   });
 });

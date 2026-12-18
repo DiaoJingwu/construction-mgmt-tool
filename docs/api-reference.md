@@ -97,7 +97,16 @@ window.api.outsource.update({ orderId, header, items })
 window.api.outsource.remove({ orderId })
 ```
 
+`header` 字段：
+
+| 字段 | 说明 |
+|---|---|
+| `outsourcer` / `orderDate` / `remark` / `totalAmount` | 外协单主表字段（必填项按原口径） |
+| `installationId` | **兼容字段**：主进程改写为「第一条关联记录」，一般不用渲染层自己算 |
+| `linkedRecordIds` | **关联记录 id 数组（v15 起，可多条）** —— 关联的安装记录；主进程写 `outsource_record_links`，并把这些记录下面的图片复制成这条外协单的附件（`attachments`，`source_type='outsource'`） |
+
 > ⚠️ 没有 `setSettled` —— 外协的结算状态只由验收上传单驱动（见 §3.9）。
+> ⚠️ 外协弹窗**不再有图片上传控件**：图片一律来自关联记录（`linkedRecordIds`）。
 
 ### 3.6 credential
 

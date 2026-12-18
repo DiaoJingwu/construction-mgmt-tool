@@ -3267,3 +3267,51 @@ tbody tr:last-child td {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ==========================================================================
+   外协弹窗：关联记录 chips + 自动拉取的图片区
+   （图片不再手动上传 —— 来自关联记录，故无「移除」小叉）
+   ========================================================================== */
+.linked-records {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.linked-record-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.linked-record-text {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.linked-record-remove {
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1;
+  cursor: pointer;
+}
+.linked-record-remove:hover {
+  color: var(--color-danger);
+}
+.linked-images-empty {
+  margin: 0;
+}
+/* 选择器里已勾选的行 */
+.modal-picker-list tbody tr.row-selected {
+  background: var(--color-primary-soft);
+}
