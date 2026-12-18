@@ -1,11 +1,13 @@
 /**
- * 应用图标 + 顶部菜单移除 + 编辑快捷键补偿
+ * 应用图标 + 极简应用菜单（帮助 → 关于本软件）+ 编辑快捷键补偿
  *
- * 覆盖三件事（对应用户的两条诉求）：
+ * 覆盖四件事（对应用户的诉求）：
  *   1) 图标资源真实存在、格式合法、多尺寸齐全、electron-builder 配置指向它
- *   2) 顶部 View / Edit / Window 应用菜单被移除（Menu.setApplicationMenu(null)）
- *   3) 菜单撤掉后编辑快捷键仍然可用：Ctrl+V 粘贴、Ctrl+C 复制、Ctrl+X 剪切、
- *      Ctrl+A 全选，且窗口级 F5 / Ctrl+R 仍然刷新
+ *   2) 应用菜单顶部不再有 View / Edit / Window，只保留「帮助 → 关于本软件」这一个
+ *      查看版本号的入口（版本来自 app.getVersion()，即 package.json 的 version，
+ *      渲染界面上不新增任何版本显示）
+ *   3) Edit 菜单角色快捷键不存在时编辑快捷键仍然可用：Ctrl+V 粘贴、Ctrl+C 复制、
+ *      Ctrl+X 剪切、Ctrl+A 全选，且窗口级 F5 / Ctrl+R 仍然刷新
  *
  * ⚠️ 为什么这些必须有用例：菜单与快捷键都是**主进程行为**，
  *    渲染层的场景用例完全照不到，删了菜单而没补快捷键是「肉眼能发现、
@@ -21,6 +23,14 @@ const ICO_PATH = path.join(REPO_ROOT, 'build', 'icon.ico');
 
 const REQUIRED_PNG_SIZES = [16, 24, 32, 48, 64, 128, 256];
 const REQUIRED_ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
+
+// ---------------------------------------------------------------------------
+// electron 替身（顶部 jest.mock 工厂与各菜单用例共用）
+// ---------------------------------------------------------------------------
+const mockSetApplicationMenu = jest.fn();
+const mockBuildFromTemplate = jest.fn((template) => ({ __template: template }));
+const mockGetAppVersion = jest.fn(() => '1.2.3-menu-test');
+const mockShowMessageBox = jest.fn();
 
 // ---------------------------------------------------------------------------
 // PNG / ICO 的二进制格式解析（不引第三方依赖，直接读文件头）
@@ -120,8 +130,7 @@ describe('应用图标定位（appIcon.js）', () => {
   });
 });
 
-describe('顶部应用菜单移除', () => {
-  const mockSetApplicationMenu = jest.fn();
+describe('顶部应用菜单（极简：仅帮助）', () => {
   const mockWindowOptions = { current: null };
 
   class MockWebContents {
@@ -163,11 +172,12 @@ describe('顶部应用菜单移除', () => {
       isPackaged: false,
       getAppPath: jest.fn(() => 'C:\\fake\\app'),
       getPath: jest.fn(() => 'C:\\fake\\app.exe'),
+      getVersion: mockGetAppVersion,
     },
     BrowserWindow: jest.fn((options) => new MockBrowserWindow(options)),
-    Menu: { setApplicationMenu: mockSetApplicationMenu },
+    Menu: { setApplicationMenu: mockSetApplicationMenu, buildFromTemplate: mockBuildFromTemplate },
     shell: { openExternal: jest.fn() },
-    dialog: { showErrorBox: jest.fn() },
+    dialog: { showErrorBox: jest.fn(), showMessageBox: mockShowMessageBox },
   }));
 
   jest.mock('../main/migrate', () => ({ ensureMigrated: jest.fn().mockResolvedValue(undefined) }));
@@ -175,20 +185,30 @@ describe('顶部应用菜单移除', () => {
   jest.mock('../main/updater', () => ({ initAutoUpdater: jest.fn() }));
   jest.mock('../main/ipc', () => ({ registerIpcHandlers: jest.fn() }));
 
-  test('main.js 启动时把应用菜单置空（不再显示 View / Edit / Window）', async () => {
+  test('main.js 启动时装入极简应用菜单（顶层只有「帮助」，不再有 View / Edit / Window）', async () => {
     require('../main/main');
     mockReadyResolve();
     await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(mockSetApplicationMenu).toHaveBeenCalledWith(null);
+    expect(mockSetApplicationMenu).toHaveBeenCalledTimes(1);
+    expect(mockSetApplicationMenu).not.toHaveBeenCalledWith(null);
+    const template = mockBuildFromTemplate.mock.calls[0][0];
+    expect(template.map((item) => item.label)).toEqual(['帮助']);
   });
 
-  test('removeApplicationMenu() 直接调用也是把菜单置空', () => {
-    const { removeApplicationMenu } = require('../main/appMenu');
+  test('setupApplicationMenu() 直接调用装入同一份极简菜单', () => {
+    const { setupApplicationMenu } = require('../main/appMenu');
     mockSetApplicationMenu.mockClear();
-    removeApplicationMenu();
-    expect(mockSetApplicationMenu).toHaveBeenCalledWith(null);
+    mockBuildFromTemplate.mockClear();
+    setupApplicationMenu({ getWindow: () => null });
+    expect(mockBuildFromTemplate).toHaveBeenCalledTimes(1);
+    const template = mockBuildFromTemplate.mock.calls[0][0];
+    expect(template.map((item) => item.label)).toEqual(['帮助']);
+    expect(template[0].submenu.map((item) => item.label)).toEqual(['关于本软件']);
+    expect(mockSetApplicationMenu).toHaveBeenCalledWith(
+      mockBuildFromTemplate.mock.results[0].value
+    );
   });
 
   test('窗口创建时设置了应用图标（不是 Electron 默认图标）', () => {
@@ -196,6 +216,124 @@ describe('顶部应用菜单移除', () => {
     expect(options).toBeTruthy();
     expect(options.icon).toBeTruthy();
     expect(String(options.icon)).toContain('icon-256.png');
+  });
+});
+
+describe('版本查看入口（帮助 → 关于本软件）', () => {
+  beforeEach(() => {
+    mockGetAppVersion.mockClear();
+    mockGetAppVersion.mockReturnValue('1.2.3-menu-test');
+    mockShowMessageBox.mockClear();
+  });
+
+  test('菜单模板：顶层只有「帮助」，子菜单只有「关于本软件」且可点击', () => {
+    const { buildMenuTemplate } = require('../main/appMenu');
+    const template = buildMenuTemplate();
+    expect(template.map((item) => item.label)).toEqual(['帮助']);
+    const about = template[0].submenu[0];
+    expect(about.label).toBe('关于本软件');
+    expect(typeof about.click).toBe('function');
+  });
+
+  test('已是最新：弹窗显示版本号与「当前已是最新版本」，不提供立即更新', async () => {
+    const startUpdate = jest.fn();
+    const { buildMenuTemplate } = require('../main/appMenu');
+    mockShowMessageBox.mockResolvedValue({ response: 0 });
+    const click = buildMenuTemplate({
+      checkRelease: async () => ({ status: 'up-to-date', current: '1.2.3-menu-test', latest: '1.2.3-menu-test' }),
+      startUpdate,
+    })[0].submenu[0].click;
+    await click();
+    expect(mockGetAppVersion).toHaveBeenCalled();
+    expect(mockShowMessageBox).toHaveBeenCalledTimes(1);
+    const options = mockShowMessageBox.mock.calls[0][0];
+    expect(options.type).toBe('info');
+    expect(options.message).toContain('智慧工地项目管理工具');
+    expect(options.detail).toContain('版本：1.2.3-menu-test');
+    expect(options.detail).toContain('当前已是最新版本');
+    expect(options.buttons).toEqual(['关闭']);
+    expect(startUpdate).not.toHaveBeenCalled();
+  });
+
+  test('发现新版本：提示「发现新版本 vX.Y.Z」+「立即更新」按钮，点击触发更新', async () => {
+    const startUpdate = jest.fn().mockResolvedValue({ ok: true, mode: 'auto' });
+    const { buildMenuTemplate } = require('../main/appMenu');
+    mockShowMessageBox.mockResolvedValue({ response: 0 });
+    const click = buildMenuTemplate({
+      checkRelease: async () => ({ status: 'available', current: '1.2.3-menu-test', latest: '9.9.9' }),
+      startUpdate,
+    })[0].submenu[0].click;
+    await click();
+    const options = mockShowMessageBox.mock.calls[0][0];
+    expect(options.detail).toContain('版本：1.2.3-menu-test');
+    expect(options.detail).toContain('发现新版本 9.9.9');
+    expect(options.buttons).toEqual(['立即更新', '关闭']);
+    expect(startUpdate).toHaveBeenCalledTimes(1);
+    expect(typeof startUpdate.mock.calls[0][0].getWindow).toBe('function');
+  });
+
+  test('新版本弹窗里选「关闭」→ 不触发更新', async () => {
+    const startUpdate = jest.fn();
+    const { buildMenuTemplate } = require('../main/appMenu');
+    mockShowMessageBox.mockResolvedValue({ response: 1 });
+    const click = buildMenuTemplate({
+      checkRelease: async () => ({ status: 'available', current: '1.2.3-menu-test', latest: '9.9.9' }),
+      startUpdate,
+    })[0].submenu[0].click;
+    await click();
+    expect(startUpdate).not.toHaveBeenCalled();
+  });
+
+  test('更新检查失败：版本号照常显示 + 温和提示，不抛异常、不给更新按钮', async () => {
+    const startUpdate = jest.fn();
+    const { buildMenuTemplate } = require('../main/appMenu');
+    mockShowMessageBox.mockResolvedValue({ response: 0 });
+    const click = buildMenuTemplate({
+      checkRelease: async () => { throw new Error('getaddrinfo ENOTFOUND api.github.com'); },
+      startUpdate,
+    })[0].submenu[0].click;
+    await expect(click()).resolves.toBeUndefined();
+    expect(mockShowMessageBox).toHaveBeenCalledTimes(1);
+    const options = mockShowMessageBox.mock.calls[0][0];
+    expect(options.detail).toContain('版本：1.2.3-menu-test');
+    expect(options.detail).toContain('未能检查更新');
+    expect(options.buttons).toEqual(['关闭']);
+    expect(startUpdate).not.toHaveBeenCalled();
+  });
+
+  test('checkRelease 返回畸形结果按检查失败处理，弹窗仍出、版本仍显示', async () => {
+    const { buildMenuTemplate } = require('../main/appMenu');
+    mockShowMessageBox.mockResolvedValue({ response: 0 });
+    const click = buildMenuTemplate({
+      checkRelease: async () => null,
+      startUpdate: jest.fn(),
+    })[0].submenu[0].click;
+    await click();
+    const options = mockShowMessageBox.mock.calls[0][0];
+    expect(options.detail).toContain('版本：1.2.3-menu-test');
+    expect(options.detail).toContain('未能检查更新');
+  });
+
+  test('拿不到 app.getVersion 时回落「未知」且不抛错', () => {
+    const electronMock = require('electron');
+    const { getAppVersion } = require('../main/appMenu');
+    const previous = electronMock.app.getVersion;
+    delete electronMock.app.getVersion;
+    try {
+      expect(getAppVersion()).toBe('未知');
+    } finally {
+      electronMock.app.getVersion = previous;
+    }
+  });
+
+  test('appMenu.js 源码不写死版本号（唯一来源是 app.getVersion）', () => {
+    const src = fs.readFileSync(path.join(REPO_ROOT, 'src/main/appMenu.js'), 'utf8');
+    expect(src).not.toMatch(/\b\d+\.\d+\.\d+\b/);
+  });
+
+  test('package.json 版本为合法 semver（app.getVersion 的真实来源）', () => {
+    const pkg = require('../../package.json');
+    expect(pkg.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });
 
