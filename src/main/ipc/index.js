@@ -15,6 +15,7 @@ const { registerShipmentHandlers } = require('./shipments');
 const { registerExpressHandlers } = require('./express');
 const { registerInstallationHandlers } = require('./installations');
 const { registerOutsourceHandlers } = require('./outsource');
+const { registerAiHandlers } = require('./ai');
 const { registerCredentialHandlers } = require('./credentials');
 const { registerAttachmentHandlers } = require('./attachments');
 const { registerAcceptanceUploadHandlers } = require('./acceptanceUploads');
@@ -30,6 +31,7 @@ function registerIpcHandlers() {
   registerExpressHandlers();
   registerInstallationHandlers();
   registerOutsourceHandlers();
+  registerAiHandlers();
   registerCredentialHandlers();
   registerAttachmentHandlers();
   registerAcceptanceUploadHandlers();

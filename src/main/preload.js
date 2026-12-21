@@ -113,6 +113,11 @@ contextBridge.exposeInMainWorld('api', {
     remove: (opts) => ipcRenderer.invoke('outsource:remove', opts),
   },
 
+  // AI / 文本解析：本轮只有一个**只读**通道（纯函数、不写库、不接大模型）
+  ai: {
+    parseWorkload: (text) => ipcRenderer.invoke('ai:parseWorkload', { text }),
+  },
+
   // 验收上传单：一张单关联多条同类型记录，状态由上传单独家驱动
   acceptanceUpload: {
     list: (opts) => ipcRenderer.invoke('acceptanceUpload:list', opts),
