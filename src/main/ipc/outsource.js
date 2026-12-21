@@ -43,6 +43,10 @@ function validateOutsourceItems(items, name) {
       unit: optionalString(line.unit, `${name}[${i}].unit`, { max: 50 }),
       quantity: requireNonNegativeNumber(line.quantity, `${name}[${i}].quantity`),
       unit_price: requireNonNegativeNumber(line.unit_price, `${name}[${i}].unit_price`),
+      // 「只有金额」的行（数量 0）：amount 缺省 0，给了必须是非负数
+      amount: line.amount === undefined || line.amount === null
+        ? 0
+        : requireNonNegativeNumber(line.amount, `${name}[${i}].amount`),
       remark: optionalString(line.remark, `${name}[${i}].remark`, { max: 1000 }),
     };
   });

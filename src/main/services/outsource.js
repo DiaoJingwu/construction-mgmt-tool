@@ -25,6 +25,11 @@ function assertNonNegativeAmounts(items) {
     if (!Number.isFinite(line.unit_price) || line.unit_price < 0) {
       throw new Error('单价不能为负数');
     }
+    // 「只有金额」的行：amount 为负同样会污染外协成本统计
+    if (line.amount !== undefined && line.amount !== null
+        && (!Number.isFinite(line.amount) || line.amount < 0)) {
+      throw new Error('金额不能为负数');
+    }
   }
 }
 
@@ -50,7 +55,10 @@ async function create(contractId, header, items) {
     const newId = result.lastInsertRowid;
 
     for (const line of items) {
-      const totalPrice = line.quantity * line.unit_price;
+      // 数量 > 0 → 数量×单价（既有口径）；数量为 0 的「只有金额」行 → 用显式 amount
+      const totalPrice = Number(line.quantity) > 0
+        ? line.quantity * line.unit_price
+        : (Number(line.amount) || 0);
       await runInTransaction(
         'INSERT INTO outsource_items (order_id, category, name, spec, unit, quantity, unit_price, total_price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [newId, line.category, line.name, line.spec || '', line.unit || '',
@@ -89,7 +97,10 @@ async function update(orderId, header, items) {
 
     await runInTransaction('DELETE FROM outsource_items WHERE order_id = ?', [orderId]);
     for (const line of items) {
-      const totalPrice = line.quantity * line.unit_price;
+      // 数量 > 0 → 数量×单价（既有口径）；数量为 0 的「只有金额」行 → 用显式 amount
+      const totalPrice = Number(line.quantity) > 0
+        ? line.quantity * line.unit_price
+        : (Number(line.amount) || 0);
       await runInTransaction(
         'INSERT INTO outsource_items (order_id, category, name, spec, unit, quantity, unit_price, total_price, remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [orderId, line.category, line.name, line.spec || '', line.unit || '',

@@ -9,6 +9,7 @@ import Button from './ui/Button';
 import SelectorControl from './ui/Selector';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
+import { lineTotal, parseRowsToLines } from '../utils/outsourceLines';
 
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
@@ -72,7 +73,8 @@ function formatCurrency(n) {
 const CATEGORIES = ['设备安装费', '安装辅材费', '其他费用'];
 
 function emptyLine() {
-  return { category: '设备安装费', name: '', spec: '', unit: '', quantity: 0, unit_price: 0, total_price: 0, remark: '' };
+  // amount / flags 是外协粘贴填充带来的两个字段：手工新增的行为 0 / 空数组
+  return { category: '设备安装费', name: '', spec: '', unit: '', quantity: 0, unit_price: 0, amount: 0, total_price: 0, remark: '', flags: [] };
 }
 
 export default function OutsourceTab({ contractId, onDataChange, readOnly = false }) {
@@ -353,11 +355,13 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     return out;
   };
 
-  const totalAmount = formLines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unit_price) || 0), 0);
+  // 明细合计：金额口径与明细表金额列一致（lineTotal），否则只有金额的行会被算成 0
+  const totalAmount = formLines.reduce((s, l) => s + lineTotal(l), 0);
 
   const handleSave = async () => {
     if (!formDate || !formOutsourcer.trim()) return;
-    const validLines = formLines.filter(l => l.name.trim() && l.quantity > 0);
+    // 有名称且金额大于 0 的行才算数（数量×单价、或「只有金额」的行）
+    const validLines = formLines.filter(l => l.name.trim() && lineTotal(l) > 0);
     if (validLines.length === 0) return;
 
     // 主表 + 明细在主进程同一事务内落库（is_settled 由结算开关单独维护，此处不碰）
@@ -378,6 +382,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       unit: l.unit || '',
       quantity: l.quantity,
       unit_price: l.unit_price,
+      // 数量为 0 的行靠 amount 落库（主进程 total_price 取 quantity>0 ? 数量×单价 : amount）
+      amount: lineTotal(l),
       remark: l.remark || '',
     }));
 
@@ -869,7 +875,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
-            <Button variant="primary" onClick={handleSave} disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && l.quantity > 0).length === 0}>
+            <Button variant="primary" onClick={handleSave} disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && lineTotal(l) > 0).length === 0}>
               {editingId ? '更新' : '保存'}
             </Button>
             </div>
@@ -970,7 +976,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                       const p = Number(e.target.value);
                       setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, unit_price: p } : l));
                     }} style={{ width: 65, textAlign: 'right' }} min={0} /></td>
-                    <td style={{ textAlign: 'right' }}>{formatCurrency(line.quantity * line.unit_price)}</td>
+                    <td style={{ textAlign: 'right' }}>{formatCurrency(lineTotal(line))}</td>
                     <td><input type="text" value={line.spec} onChange={e => {
                       setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, spec: e.target.value } : l));
                     }} placeholder="规格" /></td>
@@ -982,7 +988,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                     }} placeholder="备注" style={{ width: 90 }} /></td>
                     <td>
                       <Button size="sm" onClick={() => removeLine(i)}
-                        disabled={formLines.length <= 1}>✕</Button>
+                        disabled={formLines.length <= 1 && !line.name.trim()}>✕</Button>
                     </td>
                   </tr>
                 ))}
