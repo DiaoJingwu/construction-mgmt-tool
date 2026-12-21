@@ -9,6 +9,8 @@
 | 跑起来 / 装上去 | [../README.md](../README.md) | 所有人 |
 | 改代码前先知道规矩 | [../CLAUDE.md](../CLAUDE.md) | AI 助手 / 开发者 |
 | 搞清楚系统怎么搭的 | [architecture.md](architecture.md) | 新人 / 开发者 |
+| 查业务术语到底指什么 | [../GLOSSARY.md](../GLOSSARY.md) | 所有人（写需求/改界面前必看） |
+| 查某个技术决策为什么这么定 | [adr/](adr/) | 开发者 |
 | 调接口、扩功能 | [api-reference.md](api-reference.md) | 开发者 |
 | 出包、签名、发版 | [release-and-distribution.md](release-and-distribution.md) | 运维 / 发版人 |
 | 人工验收、查功能边界 | [测试场景与成功标准.md](测试场景与成功标准.md) | 测试 / QA |
@@ -20,6 +22,8 @@
 - **仓库根 `CLAUDE.md`** = **规则手册**：硬边界、红线、约定、踩坑警示。
   不是变更日志，不写历史叙事。
 - **`docs/`** = **沉淀层**：讲清系统怎么工作、怎么用、怎么运维，给人和下游看。
+- **仓库根 `GLOSSARY.md`** = **业务词汇表**：钉住术语定义与边界，防止口语说法与界面标签漂移。
+- **`docs/adr/`** = **决策记录（ADR）**：编号连续，记录难以逆转的决策及其取舍与被否方案。
 - **`.superpowers/`** = 本地工作区（已 gitignore），是过程产物，不属于交付知识。
 
 ## 历史存档（只读，别当现状）
