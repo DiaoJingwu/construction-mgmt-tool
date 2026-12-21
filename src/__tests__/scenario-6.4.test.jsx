@@ -16,7 +16,7 @@ describe('场景 6.4 - 类别下拉固定值', () => {
     window.api.db.query.mockReturnValue([]);
   });
 
-  test('打开外协录入弹窗后, 类别下拉仅包含「设备安装费」「安装耗材费」', () => {
+  test('打开外协录入弹窗后, 类别下拉包含「设备安装费」「安装辅材费」「其他费用」', () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
 
     // 1) 点击「记录外协」打开弹窗
@@ -38,11 +38,11 @@ describe('场景 6.4 - 类别下拉固定值', () => {
       expect(listbox).not.toBeNull();
       const options = within(listbox).getAllByRole('option');
       const optionTexts = options.map(o => o.textContent);
-      expect(optionTexts).toEqual(['设备安装费', '安装辅材费']);
+      expect(optionTexts).toEqual(['设备安装费', '安装辅材费', '其他费用']);
     });
   });
 
-  test('添加多行后, 每行的类别下拉选项仍然只有「设备安装费」「安装辅材费」', () => {
+  test('添加多行后, 每行的类别下拉选项仍然是三个', () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
 
     fireEvent.click(screen.getByText(/记录外协/));
@@ -59,10 +59,26 @@ describe('场景 6.4 - 类别下拉固定值', () => {
       const listbox = document.getElementById(sel.getAttribute('aria-controls'));
       expect(listbox).not.toBeNull();
       const options = within(listbox).getAllByRole('option');
-      expect(options).toHaveLength(2);
+      expect(options).toHaveLength(3);
       expect(options[0].textContent).toBe('设备安装费');
       expect(options[1].textContent).toBe('安装辅材费');
+      expect(options[2].textContent).toBe('其他费用');
     });
+  });
+
+  test('渲染层的类别枚举与主进程解析器的枚举一致', () => {
+    const { CATEGORIES: MAIN_CATEGORIES } = require('../main/services/outsourceTextParser');
+
+    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
+    fireEvent.click(screen.getByText(/记录外协/));
+
+    const sel = screen.getAllByRole('combobox')[0];
+    fireEvent.click(sel);
+    const listbox = document.getElementById(sel.getAttribute('aria-controls'));
+    const optionTexts = within(listbox).getAllByRole('option').map((o) => o.textContent);
+
+    expect(optionTexts).toEqual(MAIN_CATEGORIES);
+    expect(MAIN_CATEGORIES).toContain('其他费用');
   });
 });
 

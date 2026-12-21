@@ -111,6 +111,7 @@ describe('Scenario: 外协记录tab页', () => {
         formulae: expect.stringContaining('安装辅材费'),
       });
       expect(callArg.validations[0].formulae).toContain('设备安装费');
+      expect(callArg.validations[0].formulae).toContain('其他费用');
     });
   });
 

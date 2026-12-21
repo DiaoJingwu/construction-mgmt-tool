@@ -64,7 +64,12 @@ function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
-const CATEGORIES = ['设备安装费', '安装辅材费'];
+/**
+ * 费用类别枚举。
+ * ⚠️ 第三个值「其他费用」是外协粘贴填充加的 —— 主进程解析器
+ *    src/main/services/outsourceTextParser.js 里有一份同名常量，取值必须一致。
+ */
+const CATEGORIES = ['设备安装费', '安装辅材费', '其他费用'];
 
 function emptyLine() {
   return { category: '设备安装费', name: '', spec: '', unit: '', quantity: 0, unit_price: 0, total_price: 0, remark: '' };
@@ -493,7 +498,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           sheet: '外协明细',
           range: 'A2:A100',
           allowBlank: true,
-          formulae: '"安装辅材费,设备安装费"',
+          formulae: `"${CATEGORIES.join(',')}`,
         }],
       });
       if (savedPath) alert('模板已下载: ' + savedPath);
