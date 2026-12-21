@@ -3311,6 +3311,14 @@ tbody tr:last-child td {
 .linked-images-empty {
   margin: 0;
 }
+/* 外协录入弹窗：解析出来的明细行状态标识
+   （黄底 = 数量×单价对不上；红底 = 类别认不出，归到「其他费用」） */
+.outsource-item-row-warn {
+  background: var(--color-warning-soft);
+}
+.outsource-item-row-error {
+  background: var(--color-danger-soft);
+}
 /* 选择器里已勾选的行 */
 .modal-picker-list tbody tr.row-selected {
   background: var(--color-primary-soft);

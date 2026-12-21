@@ -93,6 +93,12 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [formLines, setFormLines] = useState([emptyLine()]);
   const [editingId, setEditingId] = useState(null);
 
+  // 外协粘贴填充：只解析这段文字，结果写进下面的费用明细表（不落库）
+  const [pasteText, setPasteText] = useState('');
+  const [pasteHints, setPasteHints] = useState([]);
+  const [parsing, setParsing] = useState(false);
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+
   // 关联记录（安装记录）选择器：一条外协单可关联**多条**
   // ⚠️ 弹窗内不再有图片上传控件 —— 选中关联记录后自动把那些记录下面的图片拉过来
   const [showLinkPicker, setShowLinkPicker] = useState(false);
@@ -360,8 +366,10 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   const handleSave = async () => {
     if (!formDate || !formOutsourcer.trim()) return;
-    // 有名称且金额大于 0 的行才算数（数量×单价、或「只有金额」的行）
-    const validLines = formLines.filter(l => l.name.trim() && lineTotal(l) > 0);
+    // 有名称、且「有数量」或「有金额」的行才算数
+    // ⚠️ 既有口径是 quantity > 0（单价为 0 也照收），本轮只**追加**「只有金额」的行，
+    //    不能收紧成 lineTotal > 0 —— 那会把「数量>0、单价 0」的既有行悄悄丢掉。
+    const validLines = formLines.filter(l => l.name.trim() && ((Number(l.quantity) || 0) > 0 || lineTotal(l) > 0));
     if (validLines.length === 0) return;
 
     // 主表 + 明细在主进程同一事务内落库（is_settled 由结算开关单独维护，此处不碰）
@@ -431,6 +439,62 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   const addLine = () => setFormLines(prev => [...prev, emptyLine()]);
   const removeLine = (idx) => setFormLines(prev => prev.filter((_, i) => i !== idx));
+
+  /**
+   * 真正解析：把粘贴文本交给主进程解析器，结果写进费用明细表。
+   * ⚠️ 解析本身**不写数据库** —— 入账仍然只由弹窗原有的【保存】完成。
+   */
+  const runParse = async () => {
+    setParsing(true);
+    try {
+      const result = await window.api.ai.parseWorkload(pasteText.trim());
+      const rows = (result && result.rows) || [];
+      const hints = (result && result.hints) || [];
+      const date = result && result.dateCandidate;
+
+      // 全部行都读不懂 → 明细表保持不变，只提示
+      if (rows.length === 0) {
+        setPasteHints(hints);
+        return;
+      }
+
+      setFormLines(parseRowsToLines(rows));
+
+      // 日期候选 → 既有【施工日期】字段（年份取当前年，解析器给的是 { month, day }）
+      if (date) {
+        const year = new Date().getFullYear();
+        const mm = String(date.month).padStart(2, '0');
+        const dd = String(date.day).padStart(2, '0');
+        setFormDate(`${year}-${mm}-${dd}`);
+      }
+
+      setPasteHints(hints);
+    } catch (e) {
+      setPasteHints([{ level: 'warn', text: '解析失败：' + (e.message || e) }]);
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  /** 点【解析】/【重新解析】：文本为空直接提示；明细表已有内容先提示一次再覆盖。 */
+  const requestParse = () => {
+    if (!pasteText.trim()) {
+      setPasteHints([{ level: 'warn', text: '请先粘贴内容' }]);
+      return;
+    }
+    const hasExisting = formLines.some((l) => String(l.name || '').trim());
+    if (hasExisting) {
+      setConfirmOverwrite(true);
+      return;
+    }
+    runParse();
+  };
+
+  /** 【清空】：只清文本框与提示，不动下面的明细表。 */
+  const handleClearPaste = () => {
+    setPasteText('');
+    setPasteHints([]);
+  };
 
   const handleEdit = async (orderId) => {
     const order = orders.find(o => o.id === orderId);
@@ -867,15 +931,16 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   function renderModal() {
     return (
-      <Modal
-        variant="picker"
-        size="lg"
+      <>
+        <Modal
+          variant="picker"
+          size="lg"
         title={editingId ? '编辑外协' : '外协录入'}
         onClose={() => setShowModal(false)}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
-            <Button variant="primary" onClick={handleSave} disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && lineTotal(l) > 0).length === 0}>
+            <Button variant="primary" onClick={handleSave} disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && ((Number(l.quantity) || 0) > 0 || lineTotal(l) > 0)).length === 0}>
               {editingId ? '更新' : '保存'}
             </Button>
             </div>
@@ -929,11 +994,38 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             )}
           </div>
 
+          {/* 粘贴解析区：只读这段文字，结果直接写进下面的费用明细表（不落库） */}
+          <div className="form-group">
+            <label>粘贴工作量清单</label>
+            <textarea
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder="把外协单位发来的工作量粘贴到这里"
+              rows={4}
+              style={{ width: '100%', minHeight: 96, resize: 'vertical' }}
+            />
+            <div className="picker-inline-actions" style={{ marginTop: 'var(--space-2)' }}>
+              <Button size="sm" onClick={handleClearPaste}>清空</Button>
+              <Button size="sm" onClick={requestParse} disabled={parsing}>解析</Button>
+            </div>
+            <p className="cell-muted" style={{ marginTop: 'var(--space-2)' }}>
+              解析只读这段文字，不会自己保存；解析完下面的明细表里就能改、能删。
+            </p>
+            {pasteHints.length > 0 && (
+              <ul className="paste-hints" style={{ margin: 'var(--space-2) 0 0', paddingLeft: '1.2em' }}>
+                {pasteHints.map((h, i) => (
+                  <li key={i} className={h.level === 'warn' ? 'warning-text' : ''}>{h.text}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           <div className="picker-subhead">
             <h3 className="picker-subhead-title">费用明细</h3>
             <div className="picker-subhead-actions">
               <Button size="sm" onClick={handleDownloadTemplate}>下载模板</Button>
               {!readOnly && <Button size="sm" onClick={handleImportExcel}>从Excel导入</Button>}
+              <Button size="sm" onClick={requestParse} disabled={parsing || !pasteText.trim()}>重新解析</Button>
             </div>
           </div>
           <div className="modal-picker-list">
@@ -953,7 +1045,16 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               </thead>
               <tbody>
                 {formLines.map((line, i) => (
-                  <tr key={i}>
+                  <tr
+                    key={i}
+                    className={
+                      line.flags && line.flags.includes('category-out-of-range')
+                        ? 'outsource-item-row-error'
+                        : (line.flags && line.flags.includes('amount-mismatch')
+                          ? 'outsource-item-row-warn'
+                          : undefined)
+                    }
+                  >
                     <td>
                       <SelectorControl
                         label="费用类别"
@@ -1042,7 +1143,24 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               />
             </div>
           )}
-      </Modal>
+        </Modal>
+
+        {/* 重新解析覆盖明细表前的确认（点蒙版 / Esc = 取消，不覆盖） */}
+        {confirmOverwrite && (
+          <ConfirmDialog
+            open
+            title="重新解析并覆盖明细"
+            message={<>确定用粘贴内容覆盖当前的 <strong>{formLines.filter((l) => String(l.name || '').trim()).length}</strong> 行费用明细吗？</>}
+            detail="当前明细里手工改过的内容会丢失。"
+            confirmText="覆盖"
+            onConfirm={() => {
+              setConfirmOverwrite(false);
+              runParse();
+            }}
+            onClose={() => setConfirmOverwrite(false)}
+          />
+        )}
+      </>
     );
   }
 
