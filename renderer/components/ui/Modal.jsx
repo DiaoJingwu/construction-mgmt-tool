@@ -26,6 +26,8 @@ export default function Modal({
   footer,
   className = '',
   bodyClassName = '',
+  // contentClassName：直接挂到 .modal-content 上的额外类名（外协弹窗用它定宽 795px）
+  contentClassName = '',
   variant = 'default',
   // purpose 决定 astryx 的关闭策略：
   //   'required'（默认）→ 禁 Esc 与点蒙版关闭（项目既有表单弹窗的约定）
@@ -48,7 +50,9 @@ export default function Modal({
   //   的「整体滚动」分支与 .modal-picker 的 flex 列布局打架），
   //   children 直接摊在 .modal-content 下，footer 仍由调用方给 .form-actions。
   const isPicker = variant === 'picker';
-  const contentClass = `modal-content ${sizeClass}${isPicker ? ' modal-picker' : ''}`;
+  const contentClass = 'modal-content ' + sizeClass
+    + (isPicker ? ' modal-picker' : '')
+    + (contentClassName ? ' ' + contentClassName : '');
   const body = isPicker
     ? children
     : <div className={`modal-body ${bodyClassName}`}>{children}</div>;

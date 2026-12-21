@@ -83,6 +83,9 @@
   --focus-ring-shadow: 0 0 0 3px rgba(30, 64, 175, 0.12);
   --focus-ring-shadow-danger: 0 0 0 3px rgba(198, 40, 40, 0.12);
 
+  /* 编辑中的单元格描边（Excel 式网格）*/
+  --color-cell-edit-border: #c4b5fd;
+
   /* ---- 浮层 / 灯箱 ---- */
   --color-overlay-light: rgba(255, 255, 255, 0.15);
   --color-overlay-light-hover: rgba(255, 255, 255, 0.3);
@@ -2556,6 +2559,110 @@ tbody tr:last-child td {
   display: none;
 }
 
+/* ==========================================================================
+   外协录入弹窗 · 明细表 Excel 式网格（定稿第七版）
+   · 单元格默认纯文本，单击才出输入框（输入框无边框，聚焦才描一圈淡紫）
+   · 行高固定 46px（表头 26px），任何内容都不撑高行
+   · 备注是长文本自动换行，超出部分在单元格内滚动
+   ========================================================================== */
+.outsource-grid {
+  width: 763px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: var(--color-surface);
+}
+.outsource-grid th,
+.outsource-grid td {
+  height: 46px;
+  padding: 0;
+  vertical-align: middle;
+  border-right: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--color-divider);
+}
+.outsource-grid thead th {
+  height: 26px;
+  padding: 0 var(--space-2);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  text-align: left;
+}
+.outsource-grid .th-num {
+  text-align: right;
+}
+.outsource-grid .cell {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 var(--space-2);
+  cursor: text;
+}
+.outsource-grid .cell-num {
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.outsource-grid .cell-wrap {
+  white-space: pre-wrap;
+  overflow-y: auto;
+}
+.outsource-grid .cell-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 var(--space-2);
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+.outsource-grid .cell-input:focus {
+  box-shadow: inset 0 0 0 2px var(--color-cell-edit-border);
+}
+.outsource-grid textarea.cell-input {
+  height: 46px;
+  resize: none;
+  overflow-y: auto;
+}
+/* 类别列：文字 + 小箭头（astryx ghost 变体）*/
+.outsource-grid .cell-category {
+  padding: 0 var(--space-1);
+}
+.outsource-grid .ui-selector {
+  width: 100%;
+}
+/* 列宽写死：复选框 36 + 行号 32 + 类别 100 + 名称 120 + 数量/单价/金额 65×3
+   + 规格 65 + 单位 65 + 备注 150 = 763px */
+.outsource-grid col.g-check { width: 36px; }
+.outsource-grid col.g-rowno { width: 32px; }
+.outsource-grid .th-check,
+.outsource-grid .cell-check {
+  text-align: center;
+}
+.outsource-grid .th-rownum,
+.outsource-grid .cell-rownum {
+  text-align: center;
+  color: var(--color-text-muted);
+}
+.outsource-grid col.g-category { width: 100px; }
+.outsource-grid col.g-name { width: 120px; }
+.outsource-grid col.g-num { width: 65px; }
+.outsource-grid col.g-spec { width: 65px; }
+.outsource-grid col.g-unit { width: 65px; }
+.outsource-grid col.g-remark { width: 150px; }
+/* 金额对不上：浅黄底 + 左侧 2px 黄条 */
+.outsource-grid tbody tr.outsource-item-row-warn td:first-child {
+  box-shadow: inset 2px 0 0 var(--color-warning-border);
+}
+/* 表格首末列的内缩交给单元格自己的 padding（picker 弹窗默认 20px 会挤坏 36px 的复选框列）*/
+.modal-content.modal-picker > .modal-picker-list .outsource-grid th:first-child,
+.modal-content.modal-picker > .modal-picker-list .outsource-grid td:first-child {
+  padding-left: 0;
+}
+.modal-content.modal-picker > .modal-picker-list .outsource-grid th:last-child,
+.modal-content.modal-picker > .modal-picker-list .outsource-grid td:last-child {
+  padding-right: 0;
+}
+
 /* 表尾合计行 */
 .footer-row {
   font-weight: 600;
@@ -3311,7 +3418,70 @@ tbody tr:last-child td {
 .linked-images-empty {
   margin: 0;
 }
+/* 外协录入弹窗：解析出来的明细行状态标识
+   （黄底 = 数量×单价对不上；红底 = 类别认不出，归到「其他费用」） */
+.outsource-item-row-warn {
+  background: var(--color-warning-soft);
+}
+.outsource-item-row-error {
+  background: var(--color-danger-soft);
+}
 /* 选择器里已勾选的行 */
 .modal-picker-list tbody tr.row-selected {
   background: var(--color-primary-soft);
+}
+
+/* ==========================================================================
+   外协录入弹窗 · 定稿宽度（总宽 795px，内容区左右 16px）
+   · 明细表 763px：795 − 16×2 = 763 → 表格正好占满内容区
+   · 出现纵向滚动条时右侧少约 15px，横向滚动由 .modal-picker-list（overflow: auto）承担
+   ⚠️ 本段必须位于 global.css 末尾：它要盖过 .modal-picker 的 20px 外边距规则
+      （同特异性，靠后生效），追加在前面会被 .modal-picker 规则反盖。
+   ⚠️ 左右 16px 用「外边距」而不是给 .modal-content 加 padding：
+      加 padding 会把 .modal-header（20px 基线）与底部操作条一起内缩，破坏
+      .modal-picker 的 20px 视觉基线；改外边距只影响正文块与列表容器。
+   ========================================================================== */
+.modal-content.outsource-modal {
+  max-width: 795px;
+}
+.modal-content.outsource-modal > *:not(.modal-header):not(.form-actions):not(.modal-picker-list) {
+  margin-left: var(--space-4);
+  margin-right: var(--space-4);
+}
+.modal-content.outsource-modal > .modal-picker-list {
+  padding-left: var(--space-4);
+  padding-right: var(--space-4);
+}
+.modal-content.outsource-modal .outsource-grid {
+  margin: 0 auto;
+}
+/* 顶部字段行（施工日期 / 外协单位 / 备注）间距收紧到 8px */
+.modal-content.outsource-modal .form-row {
+  gap: var(--space-2);
+}
+
+/* ==========================================================================
+   外协录入 · 【解析】独立小弹窗
+   · 总宽 460px（.modal-sm），正文左右 14px → 文本框正好 432px
+   · 文本框固定 432×170，尺寸不随文字长短变化
+   ========================================================================== */
+.modal-content.outsource-parse-modal .modal-body {
+  padding: 12px 14px;
+}
+.outsource-parse-textarea {
+  width: 432px;
+  height: 170px;
+  resize: none;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-base);
+  font-family: inherit;
+}
+.outsource-parse-textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring-shadow);
 }

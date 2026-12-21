@@ -54,6 +54,8 @@ const EXPECTED_CHANNELS = [
   'installation:create', 'installation:update', 'installation:remove',
   'installation:batchImport',
   'outsource:create', 'outsource:update', 'outsource:remove',
+  // AI / 文本解析（只读，纯函数）
+  'ai:parseWorkload',
   'acceptanceUpload:list', 'acceptanceUpload:candidates', 'acceptanceUpload:actualCostTotal',
   'acceptanceUpload:create',
   'acceptanceUpload:update', 'acceptanceUpload:remove',
@@ -279,6 +281,23 @@ describe('R9 · IPC handler 注册表', () => {
 
     test('projectFile:remove ids 含非正整数 → 拒绝', () => {
       expect(() => invoke('projectFile:remove', { ids: [1, 'x'] })).toThrow(/ids/);
+    });
+
+    test('ai:parseWorkload 缺 text → 拒绝', () => {
+      expect(() => invoke('ai:parseWorkload', {})).toThrow(/text/);
+    });
+
+    test('ai:parseWorkload text 非字符串 → 拒绝', () => {
+      expect(() => invoke('ai:parseWorkload', { text: 123 })).toThrow(/text/);
+    });
+
+    test('ai:parseWorkload 返回 rows / hints / dateCandidate', () => {
+      const r = invoke('ai:parseWorkload', { text: '球机安装 2*300=600' });
+      expect(Array.isArray(r.rows)).toBe(true);
+      expect(Array.isArray(r.hints)).toBe(true);
+      expect(r.rows).toHaveLength(1);
+      expect(r.rows[0].name).toBe('球机安装');
+      expect(r.dateCandidate).toBeNull();
     });
   });
 });

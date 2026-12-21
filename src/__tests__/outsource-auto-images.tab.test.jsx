@@ -77,12 +77,12 @@ describe('外协弹窗 · 图片来自关联记录（无上传控件）', () => 
     expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
     expect(screen.queryByText(/拖拽图片到此处/)).toBeNull();
     // 图片区仍在（说明位置）
-    expect(screen.getByText(/现场图片（自动取自关联记录）/)).toBeInTheDocument();
+    expect(screen.getByText('现场图片')).toBeInTheDocument();
   });
 
-  test('未选关联记录时提示「尚未选择关联记录」', async () => {
+  test('未关联安装记录时提示「未关联安装记录」', async () => {
     await openModal();
-    expect(screen.getByText(/尚未选择关联记录/)).toBeInTheDocument();
+    expect(screen.getByText('未关联安装记录')).toBeInTheDocument();
   });
 
   test('选中一条关联记录 → 它的图片自动出现', async () => {
@@ -107,10 +107,11 @@ describe('外协弹窗 · 图片来自关联记录（无上传控件）', () => 
     await openModal();
     await pickRecords(['2026-03-01', '2026-03-02']);
     fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '华润安装' } });
-    // 补一行明细：项目名称 + 数量（第一个 number 输入框是数量）
-    fireEvent.change(screen.getByPlaceholderText('项目名称'), { target: { value: '枪机安装' } });
-    const numbers = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(numbers[0], { target: { value: '2' } });
+    // 补一行明细：先点网格单元格出现输入框再填（Excel 式单格编辑）
+    fireEvent.click(document.querySelector('[data-cell="0:name"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:name"]'), { target: { value: '枪机安装' } });
+    fireEvent.click(document.querySelector('[data-cell="0:quantity"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:quantity"]'), { target: { value: '2' } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(window.api.outsource.create).toHaveBeenCalled());

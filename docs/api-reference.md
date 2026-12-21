@@ -265,13 +265,14 @@ window.api.word.generateAcceptance(opts)      // { installationIds, contractId }
 window.api.shell.openPath(filePath)          // 打开 data 内附件或本会话导出的文件
 window.api.shell.openExternal(url)            // 仅放行 http: / https:
 window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（**只解析路径，不发 IPC**）
+window.api.ai.parseWorkload(text)           // 解析外协工作量文本 → { rows, hints, dateCandidate }（只读，不写库）
 ```
 
 > ⚠️ `file.readFile` / `file.deleteFile` / `shell.openPath` 内部走 `paths.resolveAttachmentPath()`，
 > 越界（`../`）直接抛错。`file.saveFile` 与 `excel.parseWorkbook` 走「会话内授权路径集合」，
 > **不要**拿 data 目录边界去卡它们。
 
-## 5. IPC 通道注册表（63 个）
+## 5. IPC 通道注册表（64 个）
 
 全部走 `ipcMain.handle`（invoke / await），**没有裸事件通道**。注册入口 `src/main/ipc/index.js`。
 
@@ -286,6 +287,7 @@ window.api.webUtils.getPathForFile(file)      // 拖拽文件的绝对路径（*
 | `ipc/express.js` | `express:create` `express:update` `express:remove` `express:openTracking` |
 | `ipc/installations.js` | `installation:create` `installation:update` `installation:remove` `installation:batchImport` |
 | `ipc/outsource.js` | `outsource:create` `outsource:update` `outsource:remove` |
+| `ipc/ai.js` | `ai:parseWorkload` |
 | `ipc/credentials.js` | `credential:createPlatform` `credential:updatePlatform` `credential:removePlatform` `credential:removeAccount` `credential:bulkImport` |
 | `ipc/attachments.js` | `attachment:create` `attachment:remove` `attachment:removeByPath` `attachment:listBySource` |
 | `ipc/acceptanceUploads.js` | `acceptanceUpload:list` `acceptanceUpload:candidates` `acceptanceUpload:actualCostTotal` `acceptanceUpload:create` `acceptanceUpload:update` `acceptanceUpload:remove` |
@@ -372,6 +374,12 @@ const templatePath = requireTemplatePath('到货确认单模板.docx'); // 找�
 模板源文件在 `src/templates/`（3 个：到货确认单.docx / 项目验收单.docx / 请购单模板.xlsx），
 由 `webpack.config.js` 的 `CopyTemplatesPlugin` 复制进产物 `dist/main/templates/`。
 **`excel:generateOutsourceDetail`（外协明细）不依赖模板**，代码里不读任何模板文件。
+
+### 5.5 AI / 文本解析（`ipc/ai.js`）
+
+| channel | 入参 | 说明 |
+|---|---|---|
+| `ai:parseWorkload` | `{ text: string }` | **只读**：把外协工作量文本解析成 `{ rows, hints, dateCandidate }`；纯函数、不写数据库、不接大模型 |
 
 ## 6. 入参校验工具
 

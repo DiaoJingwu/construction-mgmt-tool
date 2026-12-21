@@ -111,6 +111,7 @@ describe('Scenario: 外协记录tab页', () => {
         formulae: expect.stringContaining('安装辅材费'),
       });
       expect(callArg.validations[0].formulae).toContain('设备安装费');
+      expect(callArg.validations[0].formulae).toContain('其他费用');
     });
   });
 
@@ -119,10 +120,10 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('记录外协'));
     fireEvent.click(screen.getByText('记录外协'));
     await waitFor(() => screen.getByText('外协录入'));
-    fireEvent.click(screen.getByText('+ 添加一行'));
-    // Should now have 2 rows with name inputs
-    const nameInputs = screen.getAllByPlaceholderText('项目名称');
-    expect(nameInputs.length).toBe(2);
+    fireEvent.click(screen.getByText('添加一行'));
+    // 网格默认渲染纯文本，没有输入框；行数看 tbody 行节点
+    const rows = document.querySelectorAll('.outsource-grid tbody tr');
+    expect(rows.length).toBe(2);
   });
 
   it('取消按钮关闭弹窗', async () => {

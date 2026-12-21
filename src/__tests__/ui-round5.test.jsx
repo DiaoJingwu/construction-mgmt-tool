@@ -166,7 +166,7 @@ test('需求1 · 外协弹窗的图片改为从关联记录自动拉取（不再
   await screen.findByText(/外协录入/);
   expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
   expect(screen.queryByTestId('outsource-file-drop-zone')).toBeNull();
-  expect(screen.getByText(/现场图片（自动取自关联记录）/)).toBeInTheDocument();
+  expect(screen.getByText('现场图片')).toBeInTheDocument();
 });
 
 // ---------------------------------------------------------------------------

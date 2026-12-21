@@ -188,6 +188,14 @@ window.api = {
     generateConfirmation: jest.fn().mockResolvedValue('C:\\test\\到货确认单.docx'),
     generateAcceptance: jest.fn().mockResolvedValue('C:\\test\\项目验收单.docx'),
   },
+  // AI / 文本解析：默认返回空解析结果，组件用例按需 mockResolvedValue 覆盖
+  ai: {
+    parseWorkload: jest.fn().mockResolvedValue({
+      rows: [],
+      hints: [{ level: 'info', text: '解析完成：填入 0 行明细' }],
+      dateCandidate: null,
+    }),
+  },
   shell: {
     openPath: jest.fn(),
     openExternal: jest.fn(),

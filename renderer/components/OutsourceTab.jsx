@@ -9,6 +9,7 @@ import Button from './ui/Button';
 import SelectorControl from './ui/Selector';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
+import { lineTotal, parseRowsToLines } from '../utils/outsourceLines';
 
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
@@ -64,10 +65,16 @@ function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
-const CATEGORIES = ['设备安装费', '安装辅材费'];
+/**
+ * 费用类别枚举。
+ * ⚠️ 第三个值「其他费用」是外协粘贴填充加的 —— 主进程解析器
+ *    src/main/services/outsourceTextParser.js 里有一份同名常量，取值必须一致。
+ */
+const CATEGORIES = ['设备安装费', '安装辅材费', '其他费用'];
 
 function emptyLine() {
-  return { category: '设备安装费', name: '', spec: '', unit: '', quantity: 0, unit_price: 0, total_price: 0, remark: '' };
+  // amount / flags 是外协粘贴填充带来的两个字段：手工新增的行为 0 / 空数组
+  return { category: '设备安装费', name: '', spec: '', unit: '', quantity: 0, unit_price: 0, amount: 0, total_price: 0, remark: '', flags: [] };
 }
 
 export default function OutsourceTab({ contractId, onDataChange, readOnly = false }) {
@@ -85,6 +92,18 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [formRemark, setFormRemark] = useState('');
   const [formLines, setFormLines] = useState([emptyLine()]);
   const [editingId, setEditingId] = useState(null);
+
+  // 外协粘贴填充：只解析这段文字，结果写进下面的费用明细表（不落库）
+  const [parsing, setParsing] = useState(false);
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+
+  // 行首复选框选中的行下标（驱动【批量删除】）
+  const [selectedRows, setSelectedRows] = useState([]);
+
+  // Excel 式网格：当前编辑中的单元格 { rowIndex, field }；null = 没有单元格在编辑
+  const [activeCell, setActiveCell] = useState(null);
+  // 进入编辑态时的原值快照（Esc 用它还原）
+  const [editOrigin, setEditOrigin] = useState(null);
 
   // 关联记录（安装记录）选择器：一条外协单可关联**多条**
   // ⚠️ 弹窗内不再有图片上传控件 —— 选中关联记录后自动把那些记录下面的图片拉过来
@@ -348,11 +367,15 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     return out;
   };
 
-  const totalAmount = formLines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unit_price) || 0), 0);
+  // 明细合计：金额口径与明细表金额列一致（lineTotal），否则只有金额的行会被算成 0
+  const totalAmount = formLines.reduce((s, l) => s + lineTotal(l), 0);
 
   const handleSave = async () => {
     if (!formDate || !formOutsourcer.trim()) return;
-    const validLines = formLines.filter(l => l.name.trim() && l.quantity > 0);
+    // 有名称、且「有数量」或「有金额」的行才算数
+    // ⚠️ 既有口径是 quantity > 0（单价为 0 也照收），本轮只**追加**「只有金额」的行，
+    //    不能收紧成 lineTotal > 0 —— 那会把「数量>0、单价 0」的既有行悄悄丢掉。
+    const validLines = formLines.filter(l => l.name.trim() && ((Number(l.quantity) || 0) > 0 || lineTotal(l) > 0));
     if (validLines.length === 0) return;
 
     // 主表 + 明细在主进程同一事务内落库（is_settled 由结算开关单独维护，此处不碰）
@@ -373,6 +396,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       unit: l.unit || '',
       quantity: l.quantity,
       unit_price: l.unit_price,
+      // 数量为 0 的行靠 amount 落库（主进程 total_price 取 quantity>0 ? 数量×单价 : amount）
+      amount: lineTotal(l),
       remark: l.remark || '',
     }));
 
@@ -420,6 +445,176 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   const addLine = () => setFormLines(prev => [...prev, emptyLine()]);
   const removeLine = (idx) => setFormLines(prev => prev.filter((_, i) => i !== idx));
+
+  /** 勾选 / 取消勾选某一行 */
+  const toggleRow = (rowIndex) => {
+    setSelectedRows(prev => (
+      prev.includes(rowIndex) ? prev.filter(i => i !== rowIndex) : prev.concat(rowIndex)
+    ));
+  };
+
+  /** 表头全选：全选 → 清空 */
+  const toggleAllRows = () => {
+    setSelectedRows(prev => (prev.length === formLines.length ? [] : formLines.map((_, i) => i)));
+  };
+
+  /** 批量删除：只删被勾选的行，删完清空选择 */
+  const removeSelectedRows = () => {
+    if (selectedRows.length === 0) return;
+    setFormLines(prev => prev.filter((_, i) => !selectedRows.includes(i)));
+    setSelectedRows([]);
+    setActiveCell(null);
+    setEditOrigin(null);
+  };
+
+  /** 可编辑字段的顺序（Tab / ↑↓ 在这些列之间走）*/
+  const EDITABLE_FIELDS = ['name', 'quantity', 'unit_price', 'spec', 'unit', 'remark'];
+
+  /** 点单元格 → 进入编辑态（记下原值，供 Esc 还原）*/
+  const startEdit = (rowIndex, field) => {
+    const line = formLines[rowIndex];
+    if (!line) return;
+    setEditOrigin({ rowIndex, field, value: line[field] });
+    setActiveCell({ rowIndex, field });
+  };
+
+  /** 退出编辑态 */
+  const stopEdit = () => {
+    setActiveCell(null);
+    setEditOrigin(null);
+  };
+
+  /** 单格改动即时写回 formLines（点【保存】才落库，零后端改动）*/
+  const setCellValue = (rowIndex, field, value) => {
+    setFormLines(prev => prev.map((l, i) => (i === rowIndex ? { ...l, [field]: value } : l)));
+  };
+
+  /** 键盘：Enter 下一行同列 / Tab 下一格 / Esc 还原并退出 / ↑↓ 上下行同列 */
+  const handleCellKeyDown = (e, rowIndex, field) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const nextRow = rowIndex + 1;
+      if (nextRow < formLines.length) startEdit(nextRow, field);
+      else stopEdit();
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const idx = EDITABLE_FIELDS.indexOf(field);
+      const nextField = EDITABLE_FIELDS[idx + 1];
+      if (nextField) {
+        startEdit(rowIndex, nextField);
+        return;
+      }
+      const nextRow = rowIndex + 1;
+      if (nextRow < formLines.length) startEdit(nextRow, EDITABLE_FIELDS[0]);
+      else stopEdit();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (editOrigin) setCellValue(editOrigin.rowIndex, editOrigin.field, editOrigin.value);
+      stopEdit();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const nextRow = rowIndex + (e.key === 'ArrowDown' ? 1 : -1);
+      if (nextRow >= 0 && nextRow < formLines.length) startEdit(nextRow, field);
+    }
+  };
+
+  /** 一个可编辑单元格：默认纯文本，单击才渲染输入框 */
+  const renderCell = (line, rowIndex, field) => {
+    const isEditing = !!activeCell && activeCell.rowIndex === rowIndex && activeCell.field === field;
+    const isNumber = field === 'quantity' || field === 'unit_price';
+    const isWrap = field === 'remark';
+    const display = isNumber ? (line[field] ? String(line[field]) : '') : (line[field] || '');
+
+    if (!isEditing) {
+      const className = 'cell' + (isNumber ? ' cell-num' : '') + (isWrap ? ' cell-wrap' : '');
+      return (
+        <div
+          className={className}
+          data-cell={rowIndex + ':' + field}
+          onClick={() => startEdit(rowIndex, field)}
+        >
+          {display}
+        </div>
+      );
+    }
+
+    const common = {
+      className: 'cell-input',
+      'data-cell-input': rowIndex + ':' + field,
+      value: isNumber && !line[field] ? '' : (line[field] == null ? '' : line[field]),
+      autoFocus: true,
+      onChange: (ev) => {
+        const raw = ev.target.value;
+        setCellValue(rowIndex, field, isNumber ? (raw === '' ? 0 : Number(raw)) : raw);
+      },
+      onKeyDown: (ev) => handleCellKeyDown(ev, rowIndex, field),
+    };
+
+    if (isWrap) {
+      return <textarea {...common} />;
+    }
+    return <input {...common} type={isNumber ? 'number' : 'text'} min={isNumber ? 0 : undefined} />;
+  };
+
+  /**
+   * 真正解析：把文本交给主进程解析器，结果写进费用明细表。
+   * ⚠️ 解析本身**不写数据库** —— 入账仍然只由弹窗原有的【保存】完成。
+   * ⚠️ 定稿口径：界面上**不显示任何提示 / 说明 / 统计文字**，hints 一律丢弃。
+   */
+  const runParse = async (text) => {
+    setParsing(true);
+    try {
+      const result = await window.api.ai.parseWorkload(String(text || '').trim());
+      const rows = (result && result.rows) || [];
+      const date = result && result.dateCandidate;
+
+      // 一行都没读懂 → 明细表保持不变（静默）
+      if (rows.length === 0) return;
+
+      // 覆盖整表前先退出正在编辑的格子 —— 否则旧编辑态会挂在被替换的单元格上
+      stopEdit();
+      setFormLines(parseRowsToLines(rows));
+
+      // 日期候选 → 既有【施工日期】字段（年份取当前年，解析器给的是 { month, day }，
+      //    不用 new Date('12.15') 解析 —— 那会得到 2001-12-15）
+      if (date) {
+        const year = new Date().getFullYear();
+        const mm = String(date.month).padStart(2, '0');
+        const dd = String(date.day).padStart(2, '0');
+        setFormDate(year + '-' + mm + '-' + dd);
+      }
+    } catch (e) {
+      // 解析异常：明细表保持不变，不提示
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  // 【解析】独立小弹窗：工具条【解析】只开弹窗，点弹窗内【解析】才执行
+  const [parseDialogOpen, setParseDialogOpen] = useState(false);
+  const [parseText, setParseText] = useState('');
+
+  const openParseDialog = () => {
+    setParseText('');
+    setParseDialogOpen(true);
+  };
+
+  /** 弹窗内【解析】：已有明细先问一次，确认后才覆盖 */
+  const requestParse = () => {
+    const hasExisting = formLines.some((l) => String(l.name || '').trim());
+    if (hasExisting) {
+      setConfirmOverwrite(true);
+      return;
+    }
+    setParseDialogOpen(false);
+    runParse(parseText);
+  };
 
   const handleEdit = async (orderId) => {
     const order = orders.find(o => o.id === orderId);
@@ -493,7 +688,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           sheet: '外协明细',
           range: 'A2:A100',
           allowBlank: true,
-          formulae: '"安装辅材费,设备安装费"',
+          formulae: `"${CATEGORIES.join(',')}`,
         }],
       });
       if (savedPath) alert('模板已下载: ' + savedPath);
@@ -856,15 +1051,17 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   function renderModal() {
     return (
-      <Modal
-        variant="picker"
-        size="lg"
+      <>
+        <Modal
+          variant="picker"
+          size="lg"
+          contentClassName="outsource-modal"
         title={editingId ? '编辑外协' : '外协录入'}
         onClose={() => setShowModal(false)}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
-            <Button variant="primary" onClick={handleSave} disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && l.quantity > 0).length === 0}>
+            <Button variant="primary" onClick={handleSave} disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && ((Number(l.quantity) || 0) > 0 || lineTotal(l) > 0)).length === 0}>
               {editingId ? '更新' : '保存'}
             </Button>
             </div>
@@ -923,30 +1120,71 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             <div className="picker-subhead-actions">
               <Button size="sm" onClick={handleDownloadTemplate}>下载模板</Button>
               {!readOnly && <Button size="sm" onClick={handleImportExcel}>从Excel导入</Button>}
+              <Button size="sm" onClick={addLine}>添加一行</Button>
+              <Button size="sm" onClick={removeSelectedRows} disabled={selectedRows.length === 0}>批量删除</Button>
+              <Button size="sm" onClick={openParseDialog}>解析</Button>
             </div>
           </div>
           <div className="modal-picker-list">
-            <table>
+            <table className="outsource-grid">
+              <colgroup>
+                <col className="g-check" />
+                <col className="g-rowno" />
+                <col className="g-category" />
+                <col className="g-name" />
+                <col className="g-num" />
+                <col className="g-num" />
+                <col className="g-num" />
+                <col className="g-spec" />
+                <col className="g-unit" />
+                <col className="g-remark" />
+              </colgroup>
               <thead>
                 <tr>
-                  <th style={{ width: 110 }}>类别</th>
+                  <th className="th-check">
+                    <Checkbox
+                      checked={selectedRows.length > 0 && selectedRows.length === formLines.length}
+                      indeterminate={selectedRows.length > 0 && selectedRows.length < formLines.length}
+                      onChange={toggleAllRows}
+                      label="选择全部行"
+                    />
+                  </th>
+                  <th className="th-rownum">行号</th>
+                  <th>类别</th>
                   <th>项目名称</th>
-                  <th style={{ width: 60, textAlign: 'right' }}>数量</th>
-                  <th style={{ width: 70, textAlign: 'right' }}>单价</th>
-                  <th style={{ width: 80, textAlign: 'right' }}>金额</th>
+                  <th className="th-num">数量</th>
+                  <th className="th-num">单价</th>
+                  <th className="th-num">金额</th>
                   <th>规格型号</th>
-                  <th style={{ width: 50 }}>单位</th>
-                  <th style={{ width: 100 }}>备注</th>
-                  <th style={{ width: 30 }}></th>
+                  <th>单位</th>
+                  <th>备注</th>
                 </tr>
               </thead>
               <tbody>
                 {formLines.map((line, i) => (
-                  <tr key={i}>
-                    <td>
+                  <tr
+                    key={i}
+                    className={
+                      line.flags && line.flags.includes('category-out-of-range')
+                        ? 'outsource-item-row-error'
+                        : (line.flags && line.flags.includes('amount-mismatch')
+                          ? 'outsource-item-row-warn'
+                          : undefined)
+                    }
+                  >
+                    <td className="cell-check">
+                      <Checkbox
+                        checked={selectedRows.includes(i)}
+                        onChange={() => toggleRow(i)}
+                        label={'选择第 ' + (i + 1) + ' 行'}
+                      />
+                    </td>
+                    <td className="cell cell-rownum">{i + 1}</td>
+                    <td className="cell-category">
                       <SelectorControl
                         label="费用类别"
                         size="sm"
+                        variant="ghost"
                         value={line.category}
                         options={CATEGORIES}
                         onChange={v => {
@@ -954,55 +1192,33 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                         }}
                       />
                     </td>
-                    <td><input type="text" value={line.name} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, name: e.target.value } : l));
-                    }} placeholder="项目名称" /></td>
-                    <td><input type="number" value={line.quantity || ''} onChange={e => {
-                      const q = Number(e.target.value);
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: q } : l));
-                    }} style={{ width: 60, textAlign: 'right' }} min={0} /></td>
-                    <td><input type="number" value={line.unit_price || ''} onChange={e => {
-                      const p = Number(e.target.value);
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, unit_price: p } : l));
-                    }} style={{ width: 65, textAlign: 'right' }} min={0} /></td>
-                    <td style={{ textAlign: 'right' }}>{formatCurrency(line.quantity * line.unit_price)}</td>
-                    <td><input type="text" value={line.spec} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, spec: e.target.value } : l));
-                    }} placeholder="规格" /></td>
-                    <td><input type="text" value={line.unit} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, unit: e.target.value } : l));
-                    }} placeholder="单位" /></td>
-                    <td><input type="text" value={line.remark || ''} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, remark: e.target.value } : l));
-                    }} placeholder="备注" style={{ width: 90 }} /></td>
-                    <td>
-                      <Button size="sm" onClick={() => removeLine(i)}
-                        disabled={formLines.length <= 1}>✕</Button>
-                    </td>
+                    <td>{renderCell(line, i, 'name')}</td>
+                    <td>{renderCell(line, i, 'quantity')}</td>
+                    <td>{renderCell(line, i, 'unit_price')}</td>
+                    <td className="cell cell-num">{formatCurrency(lineTotal(line))}</td>
+                    <td>{renderCell(line, i, 'spec')}</td>
+                    <td>{renderCell(line, i, 'unit')}</td>
+                    <td>{renderCell(line, i, 'remark')}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr style={{ fontWeight: 600, background: 'var(--color-warning-soft)' }}>
-                  <td colSpan={4} style={{ textAlign: 'right' }}>合计</td>
+                  <td colSpan={6} style={{ textAlign: 'right' }}>合计</td>
                   <td style={{ textAlign: 'right', color: 'var(--color-accent-orange-text)' }}>{formatCurrency(totalAmount)}</td>
-                  <td colSpan={4}></td>
+                  <td colSpan={3}></td>
                 </tr>
               </tfoot>
             </table>
           </div>
 
-          <div className="picker-inline-actions">
-            <Button size="sm" onClick={addLine}>+ 添加一行</Button>
-          </div>
-
           {/* 现场图片：来自关联记录，自动拉取（弹窗内不再有图片上传控件） */}
           <div className="form-row">
             <div className="form-group">
-              <label>现场图片（自动取自关联记录）</label>
+              <label>现场图片</label>
               {linkedImages.length === 0 ? (
                 <p className="cell-muted linked-images-empty">
-                  {linkedRecords.length === 0 ? '尚未选择关联记录' : '关联记录下暂无图片'}
+                  {linkedRecords.length === 0 ? '未关联安装记录' : '关联记录下暂无图片'}
                 </p>
               ) : (
                 <PendingImageGrid
@@ -1031,7 +1247,48 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               />
             </div>
           )}
-      </Modal>
+        </Modal>
+
+        {/* 解析结果覆盖明细表前的确认（点蒙版 / Esc = 取消，不覆盖） */}
+        {confirmOverwrite && (
+          <ConfirmDialog
+            open
+            title="解析结果将覆盖明细"
+            message={<>确定用解析结果覆盖当前的 <strong>{formLines.filter((l) => String(l.name || '').trim()).length}</strong> 行费用明细吗？</>}
+            detail="当前明细里手工改过的内容会丢失。"
+            confirmText="覆盖"
+            onConfirm={() => {
+              setConfirmOverwrite(false);
+              setParseDialogOpen(false);
+              runParse(parseText);
+            }}
+            onClose={() => setConfirmOverwrite(false)}
+          />
+        )}
+
+        {/* 【解析】独立小弹窗：总宽 460px（.modal-sm），文本框 432×170 固定尺寸 */}
+        {parseDialogOpen && (
+          <Modal
+            size="sm"
+            contentClassName="outsource-parse-modal"
+            title="解析工作量清单"
+            onClose={() => setParseDialogOpen(false)}
+            footer={
+              <div className="form-actions">
+                <Button onClick={() => setParseDialogOpen(false)}>取消</Button>
+                <Button variant="primary" onClick={requestParse} disabled={parsing || !parseText.trim()}>解析</Button>
+              </div>
+            }
+          >
+            <textarea
+              className="outsource-parse-textarea"
+              value={parseText}
+              onChange={(e) => setParseText(e.target.value)}
+              placeholder="把外协单位发来的工作量粘贴到这里"
+            />
+          </Modal>
+        )}
+      </>
     );
   }
 

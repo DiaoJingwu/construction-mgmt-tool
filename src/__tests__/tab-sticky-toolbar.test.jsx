@@ -316,12 +316,13 @@ describe('三个 Tab 的保存后定位', () => {
     fireEvent.click(screen.getByRole('button', { name: '记录外协' }));
     await screen.findByText('外协录入');
     fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '乙安装公司' } });
-    fireEvent.change(screen.getByPlaceholderText('项目名称'), { target: { value: '枪机安装' } });
-
-    const lineTable = document.querySelector('.modal-picker-list table');
-    const numbers = within(lineTable).getAllByRole('spinbutton');
-    fireEvent.change(numbers[0], { target: { value: 2 } }); // 数量
-    fireEvent.change(numbers[1], { target: { value: 50 } }); // 单价
+    // Excel 式网格：先点单元格出现输入框再填（单格编辑态）
+    fireEvent.click(document.querySelector('[data-cell="0:name"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:name"]'), { target: { value: '枪机安装' } });
+    fireEvent.click(document.querySelector('[data-cell="0:quantity"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:quantity"]'), { target: { value: 2 } });
+    fireEvent.click(document.querySelector('[data-cell="0:unit_price"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:unit_price"]'), { target: { value: 50 } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
@@ -548,11 +549,13 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
     fireEvent.click(screen.getByRole('button', { name: '记录外协' }));
     await screen.findByText('外协录入');
     fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '乙安装公司' } });
-    fireEvent.change(screen.getByPlaceholderText('项目名称'), { target: { value: '枪机安装' } });
-    const lineTable = document.querySelector('.modal-picker-list table');
-    const numbers = within(lineTable).getAllByRole('spinbutton');
-    fireEvent.change(numbers[0], { target: { value: 2 } });
-    fireEvent.change(numbers[1], { target: { value: 50 } });
+    // Excel 式网格：先点单元格出现输入框再填（单格编辑态）
+    fireEvent.click(document.querySelector('[data-cell="0:name"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:name"]'), { target: { value: '枪机安装' } });
+    fireEvent.click(document.querySelector('[data-cell="0:quantity"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:quantity"]'), { target: { value: 2 } });
+    fireEvent.click(document.querySelector('[data-cell="0:unit_price"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:unit_price"]'), { target: { value: 50 } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => {
