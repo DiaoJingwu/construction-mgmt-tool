@@ -125,6 +125,59 @@ describe('上传单弹窗 · 金额字段', () => {
   });
 });
 
+describe('上传单弹窗 · 金额范围收口（只在外协结算来源出现）', () => {
+  const expectNoAmountInputs = () => {
+    expect(screen.queryByLabelText('施工金额')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('采购金额')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('实际结算金额')).not.toBeInTheDocument();
+    expect(screen.queryByText(/金额必须是不小于 0 的数字，最多两位小数/)).not.toBeInTheDocument();
+  };
+
+  test('发货来源：三个金额框与非法值提示都不渲染，保存按钮不被金额校验挡住', async () => {
+    renderEdit({ sourceType: 'shipment' });
+    const confirm = await screen.findByRole('button', { name: '确定' });
+    expectNoAmountInputs();
+    expect(confirm).not.toBeDisabled();
+  });
+
+  test('安装来源：三个金额框与非法值提示都不渲染', async () => {
+    renderEdit({ sourceType: 'installation' });
+    await screen.findByRole('button', { name: '确定' });
+    expectNoAmountInputs();
+  });
+
+  test('发货来源：点保存提交入参不含 constructionAmount / purchaseAmount（后端缺省按 0）', async () => {
+    renderEdit({ sourceType: 'shipment' });
+    fireEvent.click(await screen.findByRole('button', { name: '确定' }));
+    await waitFor(() => expect(window.api.acceptanceUpload.update).toHaveBeenCalled());
+    const arg = window.api.acceptanceUpload.update.mock.calls[0][0];
+    expect(Object.keys(arg)).not.toContain('constructionAmount');
+    expect(Object.keys(arg)).not.toContain('purchaseAmount');
+  });
+
+  test('安装来源：点保存提交入参不含 constructionAmount / purchaseAmount', async () => {
+    renderEdit({ sourceType: 'installation' });
+    fireEvent.click(await screen.findByRole('button', { name: '确定' }));
+    await waitFor(() => expect(window.api.acceptanceUpload.update).toHaveBeenCalled());
+    const arg = window.api.acceptanceUpload.update.mock.calls[0][0];
+    expect(Object.keys(arg)).not.toContain('constructionAmount');
+    expect(Object.keys(arg)).not.toContain('purchaseAmount');
+  });
+
+  test('外协来源：三个金额框、编辑态回填、保存入参两字段照旧（防回归）', async () => {
+    renderEdit({ sourceType: 'outsource' });
+    const construction = await screen.findByLabelText('施工金额');
+    expect(construction).toHaveValue(100);   // number 输入框回读为数值
+    expect(screen.getByLabelText('采购金额')).toHaveValue(50);
+    expect(screen.getByLabelText('实际结算金额')).toHaveValue('150');
+    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    await waitFor(() => expect(window.api.acceptanceUpload.update).toHaveBeenCalled());
+    const arg = window.api.acceptanceUpload.update.mock.calls[0][0];
+    expect(arg.constructionAmount).toBe(100);
+    expect(arg.purchaseAmount).toBe(50);
+  });
+});
+
 describe('上传单弹窗 · 高度可控', () => {
   test('「关联记录」与「上传确认单文件」两块各自是内部滚动区', async () => {
     renderEdit();

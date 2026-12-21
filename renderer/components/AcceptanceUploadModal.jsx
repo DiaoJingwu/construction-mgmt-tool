@@ -30,6 +30,8 @@ export function parseAmountInput(text) {
  *
  * 新建与编辑共用一个弹窗：
  *   上传日期（新建默认当天）+ 备注 + 关联记录（引用弹窗选）+ 文件（拖拽移入）
+ *   施工金额 / 采购金额 / 实际结算金额 —— ⚠️ 仅外协结算来源（sourceType === 'outsource'）
+ *   出现；发货 / 安装来源不渲染、不校验、保存入参也不带这两项（后端缺省按 0）。
  *
  * ⚠️ 拖拽 / 点击选中的文件在**主进程一次异步完成**「授权 + 复制进 data/files」，
  *    弹窗里拿到的已经是 data/files 下的相对路径（filePath），保存时直接引用，
@@ -55,18 +57,20 @@ export default function AcceptanceUploadModal({
   readOnly = false,
 }) {
   const isEdit = mode === 'edit';
+  // 金额三项只属于外协结算来源（与 AcceptanceWorkbench 的列 / 抽屉分支同一判定）
+  const isOutsource = sourceType === 'outsource';
 
   const [uploadDate, setUploadDate] = useState(() => {
     if (isEdit && initial) return initial.upload_date;
     return new Date().toISOString().slice(0, 10);
   });
   const [remark, setRemark] = useState(() => (isEdit && initial ? (initial.remark || '') : ''));
-  // 施工金额 / 采购金额（手填，存字符串以便输入中间态；保存时转数字）
+  // 施工金额 / 采购金额（手填，存字符串以便输入中间态；保存时转数字）—— 仅外协来源回填
   const [constructionText, setConstructionText] = useState(() =>
-    (isEdit && initial && initial.construction_amount ? String(initial.construction_amount) : '')
+    (isOutsource && isEdit && initial && initial.construction_amount ? String(initial.construction_amount) : '')
   );
   const [purchaseText, setPurchaseText] = useState(() =>
-    (isEdit && initial && initial.purchase_amount ? String(initial.purchase_amount) : '')
+    (isOutsource && isEdit && initial && initial.purchase_amount ? String(initial.purchase_amount) : '')
   );
   const [recordIds, setRecordIds] = useState(() => (isEdit && initial ? (initial.record_ids || []) : []));
   // 已入库的确认单文件（编辑态才有）
@@ -107,9 +111,10 @@ export default function AcceptanceUploadModal({
 
   const totalFiles = existingFiles.length + newFiles.length;
   // 两个手填金额的解析结果（null = 非法）；实际结算金额 = 两者之和，**不入库**
-  const constructionValue = parseAmountInput(constructionText);
-  const purchaseValue = parseAmountInput(purchaseText);
-  const amountsValid = constructionValue !== null && purchaseValue !== null;
+  // —— 仅外协来源参与解析与校验；发货 / 安装来源没有金额框，恒通过
+  const constructionValue = isOutsource ? parseAmountInput(constructionText) : 0;
+  const purchaseValue = isOutsource ? parseAmountInput(purchaseText) : 0;
+  const amountsValid = !isOutsource || (constructionValue !== null && purchaseValue !== null);
   const settledTotal = (constructionValue || 0) + (purchaseValue || 0);
   const canSave = recordIds.length > 0 && totalFiles > 0 && amountsValid;
 
@@ -177,8 +182,8 @@ export default function AcceptanceUploadModal({
           uploadId: initial.id,
           uploadDate,
           remark,
-          constructionAmount: constructionValue,
-          purchaseAmount: purchaseValue,
+          // 仅外协来源提交金额；其他来源不传，由后端缺省按 0
+          ...(isOutsource ? { constructionAmount: constructionValue, purchaseAmount: purchaseValue } : {}),
           recordIds,
           keepAttachmentIds: existingFiles.map(a => a.id),
           addFiles: newFiles.map(f => ({ filePath: f.filePath })),
@@ -189,8 +194,7 @@ export default function AcceptanceUploadModal({
           sourceType,
           uploadDate,
           remark,
-          constructionAmount: constructionValue,
-          purchaseAmount: purchaseValue,
+          ...(isOutsource ? { constructionAmount: constructionValue, purchaseAmount: purchaseValue } : {}),
           recordIds,
           files: newFiles.map(f => ({ filePath: f.filePath })),
         });
@@ -248,50 +252,55 @@ export default function AcceptanceUploadModal({
           </div>
 
           {/* 金额：施工金额 / 采购金额手填，「实际结算金额」= 两者之和（只读、不入库） */}
-          <div className="form-row">
-            <div className="form-group">
-              <label>施工金额</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={constructionText}
-                onChange={e => setConstructionText(e.target.value)}
-                disabled={readOnly}
-                placeholder="0.00"
-                aria-label="施工金额"
-              />
-            </div>
-            <div className="form-group">
-              <label>采购金额</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={purchaseText}
-                onChange={e => setPurchaseText(e.target.value)}
-                disabled={readOnly}
-                placeholder="0.00"
-                aria-label="采购金额"
-              />
-            </div>
-            <div className="form-group">
-              <label>实际结算金额</label>
-              <input
-                type="text"
-                className="input-readonly"
-                value={formatCurrency(settledTotal)}
-                readOnly
-                aria-readonly="true"
-                aria-label="实际结算金额"
-              />
-            </div>
-          </div>
+          {/* ⚠️ 只在外协结算上传出现；发货 / 安装来源整块（含非法值提示）不渲染 */}
+          {isOutsource && (
+            <>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>施工金额</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={constructionText}
+                    onChange={e => setConstructionText(e.target.value)}
+                    disabled={readOnly}
+                    placeholder="0.00"
+                    aria-label="施工金额"
+                  />
+                </div>
+                <div className="form-group">
+                  <label>采购金额</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={purchaseText}
+                    onChange={e => setPurchaseText(e.target.value)}
+                    disabled={readOnly}
+                    placeholder="0.00"
+                    aria-label="采购金额"
+                  />
+                </div>
+                <div className="form-group">
+                  <label>实际结算金额</label>
+                  <input
+                    type="text"
+                    className="input-readonly"
+                    value={formatCurrency(settledTotal)}
+                    readOnly
+                    aria-readonly="true"
+                    aria-label="实际结算金额"
+                  />
+                </div>
+              </div>
 
-          {!amountsValid && (
-            <div className="alert-block alert-block-danger" style={{ marginTop: 8 }}>
-              金额必须是不小于 0 的数字，最多两位小数
-            </div>
+              {!amountsValid && (
+                <div className="alert-block alert-block-danger" style={{ marginTop: 8 }}>
+                  金额必须是不小于 0 的数字，最多两位小数
+                </div>
+              )}
+            </>
           )}
 
           <section className="modal-section">
