@@ -99,6 +99,11 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [parsing, setParsing] = useState(false);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
+  // Excel 式网格：当前编辑中的单元格 { rowIndex, field }；null = 没有单元格在编辑
+  const [activeCell, setActiveCell] = useState(null);
+  // 进入编辑态时的原值快照（Esc 用它还原）
+  const [editOrigin, setEditOrigin] = useState(null);
+
   // 关联记录（安装记录）选择器：一条外协单可关联**多条**
   // ⚠️ 弹窗内不再有图片上传控件 —— 选中关联记录后自动把那些记录下面的图片拉过来
   const [showLinkPicker, setShowLinkPicker] = useState(false);
@@ -439,6 +444,101 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   const addLine = () => setFormLines(prev => [...prev, emptyLine()]);
   const removeLine = (idx) => setFormLines(prev => prev.filter((_, i) => i !== idx));
+
+  /** 可编辑字段的顺序（Tab / ↑↓ 在这些列之间走）*/
+  const EDITABLE_FIELDS = ['name', 'quantity', 'unit_price', 'spec', 'unit', 'remark'];
+
+  /** 点单元格 → 进入编辑态（记下原值，供 Esc 还原）*/
+  const startEdit = (rowIndex, field) => {
+    const line = formLines[rowIndex];
+    if (!line) return;
+    setEditOrigin({ rowIndex, field, value: line[field] });
+    setActiveCell({ rowIndex, field });
+  };
+
+  /** 退出编辑态 */
+  const stopEdit = () => {
+    setActiveCell(null);
+    setEditOrigin(null);
+  };
+
+  /** 单格改动即时写回 formLines（点【保存】才落库，零后端改动）*/
+  const setCellValue = (rowIndex, field, value) => {
+    setFormLines(prev => prev.map((l, i) => (i === rowIndex ? { ...l, [field]: value } : l)));
+  };
+
+  /** 键盘：Enter 下一行同列 / Tab 下一格 / Esc 还原并退出 / ↑↓ 上下行同列 */
+  const handleCellKeyDown = (e, rowIndex, field) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const nextRow = rowIndex + 1;
+      if (nextRow < formLines.length) startEdit(nextRow, field);
+      else stopEdit();
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const idx = EDITABLE_FIELDS.indexOf(field);
+      const nextField = EDITABLE_FIELDS[idx + 1];
+      if (nextField) {
+        startEdit(rowIndex, nextField);
+        return;
+      }
+      const nextRow = rowIndex + 1;
+      if (nextRow < formLines.length) startEdit(nextRow, EDITABLE_FIELDS[0]);
+      else stopEdit();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (editOrigin) setCellValue(editOrigin.rowIndex, editOrigin.field, editOrigin.value);
+      stopEdit();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const nextRow = rowIndex + (e.key === 'ArrowDown' ? 1 : -1);
+      if (nextRow >= 0 && nextRow < formLines.length) startEdit(nextRow, field);
+    }
+  };
+
+  /** 一个可编辑单元格：默认纯文本，单击才渲染输入框 */
+  const renderCell = (line, rowIndex, field) => {
+    const isEditing = !!activeCell && activeCell.rowIndex === rowIndex && activeCell.field === field;
+    const isNumber = field === 'quantity' || field === 'unit_price';
+    const isWrap = field === 'remark';
+    const display = isNumber ? (line[field] ? String(line[field]) : '') : (line[field] || '');
+
+    if (!isEditing) {
+      const className = 'cell' + (isNumber ? ' cell-num' : '') + (isWrap ? ' cell-wrap' : '');
+      return (
+        <div
+          className={className}
+          data-cell={rowIndex + ':' + field}
+          onClick={() => startEdit(rowIndex, field)}
+        >
+          {display}
+        </div>
+      );
+    }
+
+    const common = {
+      className: 'cell-input',
+      'data-cell-input': rowIndex + ':' + field,
+      value: isNumber && !line[field] ? '' : (line[field] == null ? '' : line[field]),
+      autoFocus: true,
+      onChange: (ev) => {
+        const raw = ev.target.value;
+        setCellValue(rowIndex, field, isNumber ? (raw === '' ? 0 : Number(raw)) : raw);
+      },
+      onKeyDown: (ev) => handleCellKeyDown(ev, rowIndex, field),
+    };
+
+    if (isWrap) {
+      return <textarea {...common} />;
+    }
+    return <input {...common} type={isNumber ? 'number' : 'text'} min={isNumber ? 0 : undefined} />;
+  };
 
   /**
    * 真正解析：把粘贴文本交给主进程解析器，结果写进费用明细表。
@@ -1029,18 +1129,29 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             </div>
           </div>
           <div className="modal-picker-list">
-            <table>
+            <table className="outsource-grid">
+              <colgroup>
+                <col className="g-category" />
+                <col className="g-name" />
+                <col className="g-num" />
+                <col className="g-num" />
+                <col className="g-num" />
+                <col className="g-spec" />
+                <col className="g-unit" />
+                <col className="g-remark" />
+                <col className="g-del" />
+              </colgroup>
               <thead>
                 <tr>
-                  <th style={{ width: 110 }}>类别</th>
+                  <th>类别</th>
                   <th>项目名称</th>
-                  <th style={{ width: 60, textAlign: 'right' }}>数量</th>
-                  <th style={{ width: 70, textAlign: 'right' }}>单价</th>
-                  <th style={{ width: 80, textAlign: 'right' }}>金额</th>
+                  <th className="th-num">数量</th>
+                  <th className="th-num">单价</th>
+                  <th className="th-num">金额</th>
                   <th>规格型号</th>
-                  <th style={{ width: 50 }}>单位</th>
-                  <th style={{ width: 100 }}>备注</th>
-                  <th style={{ width: 30 }}></th>
+                  <th>单位</th>
+                  <th>备注</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -1055,10 +1166,11 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                           : undefined)
                     }
                   >
-                    <td>
+                    <td className="cell-category">
                       <SelectorControl
                         label="费用类别"
                         size="sm"
+                        variant="ghost"
                         value={line.category}
                         options={CATEGORIES}
                         onChange={v => {
@@ -1066,27 +1178,13 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                         }}
                       />
                     </td>
-                    <td><input type="text" value={line.name} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, name: e.target.value } : l));
-                    }} placeholder="项目名称" /></td>
-                    <td><input type="number" value={line.quantity || ''} onChange={e => {
-                      const q = Number(e.target.value);
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: q } : l));
-                    }} style={{ width: 60, textAlign: 'right' }} min={0} /></td>
-                    <td><input type="number" value={line.unit_price || ''} onChange={e => {
-                      const p = Number(e.target.value);
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, unit_price: p } : l));
-                    }} style={{ width: 65, textAlign: 'right' }} min={0} /></td>
-                    <td style={{ textAlign: 'right' }}>{formatCurrency(lineTotal(line))}</td>
-                    <td><input type="text" value={line.spec} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, spec: e.target.value } : l));
-                    }} placeholder="规格" /></td>
-                    <td><input type="text" value={line.unit} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, unit: e.target.value } : l));
-                    }} placeholder="单位" /></td>
-                    <td><input type="text" value={line.remark || ''} onChange={e => {
-                      setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, remark: e.target.value } : l));
-                    }} placeholder="备注" style={{ width: 90 }} /></td>
+                    <td>{renderCell(line, i, 'name')}</td>
+                    <td>{renderCell(line, i, 'quantity')}</td>
+                    <td>{renderCell(line, i, 'unit_price')}</td>
+                    <td className="cell cell-num">{formatCurrency(lineTotal(line))}</td>
+                    <td>{renderCell(line, i, 'spec')}</td>
+                    <td>{renderCell(line, i, 'unit')}</td>
+                    <td>{renderCell(line, i, 'remark')}</td>
                     <td>
                       <Button size="sm" onClick={() => removeLine(i)}
                         disabled={formLines.length <= 1 && !line.name.trim()}>✕</Button>

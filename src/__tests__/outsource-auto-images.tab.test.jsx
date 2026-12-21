@@ -107,10 +107,11 @@ describe('外协弹窗 · 图片来自关联记录（无上传控件）', () => 
     await openModal();
     await pickRecords(['2026-03-01', '2026-03-02']);
     fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '华润安装' } });
-    // 补一行明细：项目名称 + 数量（第一个 number 输入框是数量）
-    fireEvent.change(screen.getByPlaceholderText('项目名称'), { target: { value: '枪机安装' } });
-    const numbers = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(numbers[0], { target: { value: '2' } });
+    // 补一行明细：先点网格单元格出现输入框再填（Excel 式单格编辑）
+    fireEvent.click(document.querySelector('[data-cell="0:name"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:name"]'), { target: { value: '枪机安装' } });
+    fireEvent.click(document.querySelector('[data-cell="0:quantity"]'));
+    fireEvent.change(document.querySelector('[data-cell-input="0:quantity"]'), { target: { value: '2' } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(window.api.outsource.create).toHaveBeenCalled());

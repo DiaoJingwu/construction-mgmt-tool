@@ -33,6 +33,19 @@ function openModal() {
   screen.getByText(/外协录入/);
 }
 
+/** 明细表当前行数（Excel 式网格默认纯文本，没有输入框，按行节点数）*/
+function rowCount() {
+  return document.querySelectorAll('.outsource-grid tbody tr').length;
+}
+
+/** 文本态单元格 / 编辑态输入框 */
+function cell(rowIndex, field) {
+  return document.querySelector('[data-cell="' + rowIndex + ':' + field + '"]');
+}
+function editor(rowIndex, field) {
+  return document.querySelector('[data-cell-input="' + rowIndex + ':' + field + '"]');
+}
+
 async function paste(text) {
   const area = screen.getByPlaceholderText('把外协单位发来的工作量粘贴到这里');
   fireEvent.change(area, { target: { value: text } });
@@ -53,7 +66,7 @@ describe('外协记录 · 粘贴填充', () => {
     await paste('球机安装 2*300=600\r\n网线 150');
 
     await waitFor(() => {
-      expect(screen.getAllByPlaceholderText('项目名称')).toHaveLength(2);
+      expect(rowCount()).toBe(2);
     });
     expect(screen.getByText('600')).toBeInTheDocument();
     expect(screen.getByText('150')).toBeInTheDocument();
@@ -83,21 +96,22 @@ describe('外协记录 · 粘贴填充', () => {
   test('重新解析覆盖前提示一次，确认后明细被覆盖', async () => {
     openModal();
     await paste('球机安装 2*300=600\r\n网线 150');
-    await waitFor(() => expect(screen.getAllByPlaceholderText('项目名称')).toHaveLength(2));
+    await waitFor(() => expect(rowCount()).toBe(2));
 
     window.api.ai.parseWorkload.mockResolvedValue(PARSED_ONE);
     fireEvent.click(screen.getByRole('button', { name: '重新解析' }));
 
     // 覆盖确认弹窗出现，点「覆盖」才真的覆盖
     await waitFor(() => expect(screen.getByText('重新解析并覆盖明细')).toBeInTheDocument());
-    expect(screen.getAllByPlaceholderText('项目名称')).toHaveLength(2);
+    expect(rowCount()).toBe(2);
 
     fireEvent.click(screen.getByRole('button', { name: '覆盖' }));
 
     await waitFor(() => {
-      expect(screen.getAllByPlaceholderText('项目名称')).toHaveLength(1);
+      expect(rowCount()).toBe(1);
     });
-    expect(screen.getByDisplayValue('枪机安装')).toBeInTheDocument();
+    // 网格默认是文本态，解析进来的名称直接渲染在单元格里
+    expect(cell(0, 'name').textContent).toBe('枪机安装');
   });
 
   test('文本为空时提示「请先粘贴内容」，不调解析接口', async () => {
@@ -111,11 +125,12 @@ describe('外协记录 · 粘贴填充', () => {
   test('既有编辑 / 保存流程不受影响：改完名称点保存照常入账', async () => {
     openModal();
     await paste('球机安装 2*300=600\r\n网线 150');
-    await waitFor(() => expect(screen.getAllByPlaceholderText('项目名称')).toHaveLength(2));
+    await waitFor(() => expect(rowCount()).toBe(2));
 
     fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '华润安装' } });
-    const nameInputs = screen.getAllByPlaceholderText('项目名称');
-    fireEvent.change(nameInputs[0], { target: { value: '球机安装（含调试）' } });
+    // 单格编辑：先点第 0 行「项目名称」格，出现输入框再改
+    fireEvent.click(cell(0, 'name'));
+    fireEvent.change(editor(0, 'name'), { target: { value: '球机安装（含调试）' } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
@@ -131,13 +146,15 @@ describe('外协记录 · 粘贴填充', () => {
   test('解析出来的行可以删掉', async () => {
     openModal();
     await paste('球机安装 2*300=600\r\n网线 150');
-    await waitFor(() => expect(screen.getAllByPlaceholderText('项目名称')).toHaveLength(2));
+    await waitFor(() => expect(rowCount()).toBe(2));
 
-    const removeButtons = screen.getAllByRole('button', { name: '✕' });
-    fireEvent.click(removeButtons[removeButtons.length - 1]);
+    // 行尾 ✕（Task 6 下线，改为勾选 + 批量删除）
+    const grid = document.querySelector('.outsource-grid');
+    const rowCross = Array.from(grid.querySelectorAll('button')).filter((b) => b.textContent.trim() === '✕');
+    fireEvent.click(rowCross[rowCross.length - 1]);
 
     await waitFor(() => {
-      expect(screen.getAllByPlaceholderText('项目名称')).toHaveLength(1);
+      expect(rowCount()).toBe(1);
     });
   });
 });
