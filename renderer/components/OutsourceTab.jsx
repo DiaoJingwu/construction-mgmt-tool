@@ -577,6 +577,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       // 一行都没读懂 → 明细表保持不变（静默）
       if (rows.length === 0) return;
 
+      // 覆盖整表前先退出正在编辑的格子 —— 否则旧编辑态会挂在被替换的单元格上
+      stopEdit();
       setFormLines(parseRowsToLines(rows));
 
       // 日期候选 → 既有【施工日期】字段（年份取当前年，解析器给的是 { month, day }，

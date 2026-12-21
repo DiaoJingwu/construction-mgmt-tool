@@ -66,6 +66,8 @@ describe('外协录入弹窗 · 解析独立小弹窗', () => {
     await waitFor(() => {
       expect(document.querySelectorAll('.outsource-grid tbody tr').length).toBe(2);
     });
+    // 解析落表后不残留任何编辑态（实机验收反馈：旧编辑格会挂到被替换的行上）
+    expect(document.querySelectorAll('.outsource-grid .cell-input')).toHaveLength(0);
   });
 
   test('覆盖已有明细前弹一次确认', async () => {
