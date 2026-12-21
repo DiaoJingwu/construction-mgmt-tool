@@ -189,7 +189,7 @@ function parseWorkload(text, categories = CATEGORIES) {
       if (cat.misc) {
         hints.push({
           level: 'warn',
-          text: `「${name}」不属于「设备安装费 / 安装辅材费」，已归到「${OTHER_CATEGORY}」；类别可在明细表里改`,
+          text: `「${name}」未匹配到安装 / 辅材类别，按「${OTHER_CATEGORY}」计入，可在明细表里改`,
         });
       }
       rows.push({
@@ -238,7 +238,7 @@ function parseWorkload(text, categories = CATEGORIES) {
       if (cat.misc) {
         hints.push({
           level: 'warn',
-          text: `「${name}」不属于「设备安装费 / 安装辅材费」，已归到「${OTHER_CATEGORY}」；类别可在明细表里改`,
+          text: `「${name}」未匹配到安装 / 辅材类别，按「${OTHER_CATEGORY}」计入，可在明细表里改`,
         });
       }
       rows.push({

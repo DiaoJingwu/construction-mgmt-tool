@@ -94,8 +94,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [editingId, setEditingId] = useState(null);
 
   // 外协粘贴填充：只解析这段文字，结果写进下面的费用明细表（不落库）
-  const [pasteText, setPasteText] = useState('');
-  const [pasteHints, setPasteHints] = useState([]);
   const [parsing, setParsing] = useState(false);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
@@ -565,59 +563,35 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   };
 
   /**
-   * 真正解析：把粘贴文本交给主进程解析器，结果写进费用明细表。
+   * 真正解析：把文本交给主进程解析器，结果写进费用明细表。
    * ⚠️ 解析本身**不写数据库** —— 入账仍然只由弹窗原有的【保存】完成。
+   * ⚠️ 定稿口径：界面上**不显示任何提示 / 说明 / 统计文字**，hints 一律丢弃。
    */
-  const runParse = async () => {
+  const runParse = async (text) => {
     setParsing(true);
     try {
-      const result = await window.api.ai.parseWorkload(pasteText.trim());
+      const result = await window.api.ai.parseWorkload(String(text || '').trim());
       const rows = (result && result.rows) || [];
-      const hints = (result && result.hints) || [];
       const date = result && result.dateCandidate;
 
-      // 全部行都读不懂 → 明细表保持不变，只提示
-      if (rows.length === 0) {
-        setPasteHints(hints);
-        return;
-      }
+      // 一行都没读懂 → 明细表保持不变（静默）
+      if (rows.length === 0) return;
 
       setFormLines(parseRowsToLines(rows));
 
-      // 日期候选 → 既有【施工日期】字段（年份取当前年，解析器给的是 { month, day }）
+      // 日期候选 → 既有【施工日期】字段（年份取当前年，解析器给的是 { month, day }，
+      //    不用 new Date('12.15') 解析 —— 那会得到 2001-12-15）
       if (date) {
         const year = new Date().getFullYear();
         const mm = String(date.month).padStart(2, '0');
         const dd = String(date.day).padStart(2, '0');
-        setFormDate(`${year}-${mm}-${dd}`);
+        setFormDate(year + '-' + mm + '-' + dd);
       }
-
-      setPasteHints(hints);
     } catch (e) {
-      setPasteHints([{ level: 'warn', text: '解析失败：' + (e.message || e) }]);
+      // 解析异常：明细表保持不变，不提示
     } finally {
       setParsing(false);
     }
-  };
-
-  /** 点【解析】/【重新解析】：文本为空直接提示；明细表已有内容先提示一次再覆盖。 */
-  const requestParse = () => {
-    if (!pasteText.trim()) {
-      setPasteHints([{ level: 'warn', text: '请先粘贴内容' }]);
-      return;
-    }
-    const hasExisting = formLines.some((l) => String(l.name || '').trim());
-    if (hasExisting) {
-      setConfirmOverwrite(true);
-      return;
-    }
-    runParse();
-  };
-
-  /** 【清空】：只清文本框与提示，不动下面的明细表。 */
-  const handleClearPaste = () => {
-    setPasteText('');
-    setPasteHints([]);
   };
 
   /**
@@ -1123,32 +1097,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                   </span>
                 ))}
               </div>
-            )}
-          </div>
-
-          {/* 粘贴解析区：只读这段文字，结果直接写进下面的费用明细表（不落库） */}
-          <div className="form-group">
-            <label>粘贴工作量清单</label>
-            <textarea
-              value={pasteText}
-              onChange={(e) => setPasteText(e.target.value)}
-              placeholder="把外协单位发来的工作量粘贴到这里"
-              rows={4}
-              style={{ width: '100%', minHeight: 96, resize: 'vertical' }}
-            />
-            <div className="picker-inline-actions" style={{ marginTop: 'var(--space-2)' }}>
-              <Button size="sm" onClick={handleClearPaste}>清空</Button>
-              <Button size="sm" onClick={requestParse} disabled={parsing}>解析</Button>
-            </div>
-            <p className="cell-muted" style={{ marginTop: 'var(--space-2)' }}>
-              解析只读这段文字，不会自己保存；解析完下面的明细表里就能改、能删。
-            </p>
-            {pasteHints.length > 0 && (
-              <ul className="paste-hints" style={{ margin: 'var(--space-2) 0 0', paddingLeft: '1.2em' }}>
-                {pasteHints.map((h, i) => (
-                  <li key={i} className={h.level === 'warn' ? 'warning-text' : ''}>{h.text}</li>
-                ))}
-              </ul>
             )}
           </div>
 
