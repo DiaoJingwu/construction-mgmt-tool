@@ -1213,10 +1213,10 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           {/* 现场图片：来自关联记录，自动拉取（弹窗内不再有图片上传控件） */}
           <div className="form-row">
             <div className="form-group">
-              <label>现场图片（自动取自关联记录）</label>
+              <label>现场图片</label>
               {linkedImages.length === 0 ? (
                 <p className="cell-muted linked-images-empty">
-                  {linkedRecords.length === 0 ? '尚未选择关联记录' : '关联记录下暂无图片'}
+                  {linkedRecords.length === 0 ? '未关联安装记录' : '关联记录下暂无图片'}
                 </p>
               ) : (
                 <PendingImageGrid

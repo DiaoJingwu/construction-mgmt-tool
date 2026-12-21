@@ -181,6 +181,6 @@ describe('OutsourceTab — 上传入口', () => {
     // 附件（PDF / Word）上传区下线
     expect(screen.queryByTestId('outsource-file-drop-zone')).toBeNull();
     // 图片区仍在原位（自动取自关联记录）
-    expect(screen.getByText(/现场图片（自动取自关联记录）/)).toBeInTheDocument();
+    expect(screen.getByText('现场图片')).toBeInTheDocument();
   });
 });

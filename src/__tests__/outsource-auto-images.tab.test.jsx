@@ -77,12 +77,12 @@ describe('外协弹窗 · 图片来自关联记录（无上传控件）', () => 
     expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
     expect(screen.queryByText(/拖拽图片到此处/)).toBeNull();
     // 图片区仍在（说明位置）
-    expect(screen.getByText(/现场图片（自动取自关联记录）/)).toBeInTheDocument();
+    expect(screen.getByText('现场图片')).toBeInTheDocument();
   });
 
-  test('未选关联记录时提示「尚未选择关联记录」', async () => {
+  test('未关联安装记录时提示「未关联安装记录」', async () => {
     await openModal();
-    expect(screen.getByText(/尚未选择关联记录/)).toBeInTheDocument();
+    expect(screen.getByText('未关联安装记录')).toBeInTheDocument();
   });
 
   test('选中一条关联记录 → 它的图片自动出现', async () => {
