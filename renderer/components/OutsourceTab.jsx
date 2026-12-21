@@ -594,12 +594,25 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     }
   };
 
-  /**
-   * 工具条【解析】（Task 7 先占位，Task 9 接独立小弹窗）：
-   * 点击只开解析弹窗，不直接执行解析。
-   */
+  // 【解析】独立小弹窗：工具条【解析】只开弹窗，点弹窗内【解析】才执行
   const [parseDialogOpen, setParseDialogOpen] = useState(false);
-  const openParseDialog = () => setParseDialogOpen(true);
+  const [parseText, setParseText] = useState('');
+
+  const openParseDialog = () => {
+    setParseText('');
+    setParseDialogOpen(true);
+  };
+
+  /** 弹窗内【解析】：已有明细先问一次，确认后才覆盖 */
+  const requestParse = () => {
+    const hasExisting = formLines.some((l) => String(l.name || '').trim());
+    if (hasExisting) {
+      setConfirmOverwrite(true);
+      return;
+    }
+    setParseDialogOpen(false);
+    runParse(parseText);
+  };
 
   const handleEdit = async (orderId) => {
     const order = orders.find(o => o.id === orderId);
@@ -1234,20 +1247,44 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           )}
         </Modal>
 
-        {/* 重新解析覆盖明细表前的确认（点蒙版 / Esc = 取消，不覆盖） */}
+        {/* 解析结果覆盖明细表前的确认（点蒙版 / Esc = 取消，不覆盖） */}
         {confirmOverwrite && (
           <ConfirmDialog
             open
-            title="重新解析并覆盖明细"
-            message={<>确定用粘贴内容覆盖当前的 <strong>{formLines.filter((l) => String(l.name || '').trim()).length}</strong> 行费用明细吗？</>}
+            title="解析结果将覆盖明细"
+            message={<>确定用解析结果覆盖当前的 <strong>{formLines.filter((l) => String(l.name || '').trim()).length}</strong> 行费用明细吗？</>}
             detail="当前明细里手工改过的内容会丢失。"
             confirmText="覆盖"
             onConfirm={() => {
               setConfirmOverwrite(false);
-              runParse();
+              setParseDialogOpen(false);
+              runParse(parseText);
             }}
             onClose={() => setConfirmOverwrite(false)}
           />
+        )}
+
+        {/* 【解析】独立小弹窗：总宽 460px（.modal-sm），文本框 432×170 固定尺寸 */}
+        {parseDialogOpen && (
+          <Modal
+            size="sm"
+            contentClassName="outsource-parse-modal"
+            title="解析工作量清单"
+            onClose={() => setParseDialogOpen(false)}
+            footer={
+              <div className="form-actions">
+                <Button onClick={() => setParseDialogOpen(false)}>取消</Button>
+                <Button variant="primary" onClick={requestParse} disabled={parsing || !parseText.trim()}>解析</Button>
+              </div>
+            }
+          >
+            <textarea
+              className="outsource-parse-textarea"
+              value={parseText}
+              onChange={(e) => setParseText(e.target.value)}
+              placeholder="把外协单位发来的工作量粘贴到这里"
+            />
+          </Modal>
         )}
       </>
     );
