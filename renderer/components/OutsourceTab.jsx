@@ -99,6 +99,9 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [parsing, setParsing] = useState(false);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
+  // 行首复选框选中的行下标（驱动【批量删除】）
+  const [selectedRows, setSelectedRows] = useState([]);
+
   // Excel 式网格：当前编辑中的单元格 { rowIndex, field }；null = 没有单元格在编辑
   const [activeCell, setActiveCell] = useState(null);
   // 进入编辑态时的原值快照（Esc 用它还原）
@@ -444,6 +447,27 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   const addLine = () => setFormLines(prev => [...prev, emptyLine()]);
   const removeLine = (idx) => setFormLines(prev => prev.filter((_, i) => i !== idx));
+
+  /** 勾选 / 取消勾选某一行 */
+  const toggleRow = (rowIndex) => {
+    setSelectedRows(prev => (
+      prev.includes(rowIndex) ? prev.filter(i => i !== rowIndex) : prev.concat(rowIndex)
+    ));
+  };
+
+  /** 表头全选：全选 → 清空 */
+  const toggleAllRows = () => {
+    setSelectedRows(prev => (prev.length === formLines.length ? [] : formLines.map((_, i) => i)));
+  };
+
+  /** 批量删除：只删被勾选的行，删完清空选择 */
+  const removeSelectedRows = () => {
+    if (selectedRows.length === 0) return;
+    setFormLines(prev => prev.filter((_, i) => !selectedRows.includes(i)));
+    setSelectedRows([]);
+    setActiveCell(null);
+    setEditOrigin(null);
+  };
 
   /** 可编辑字段的顺序（Tab / ↑↓ 在这些列之间走）*/
   const EDITABLE_FIELDS = ['name', 'quantity', 'unit_price', 'spec', 'unit', 'remark'];
@@ -1125,12 +1149,15 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             <div className="picker-subhead-actions">
               <Button size="sm" onClick={handleDownloadTemplate}>下载模板</Button>
               {!readOnly && <Button size="sm" onClick={handleImportExcel}>从Excel导入</Button>}
-              <Button size="sm" onClick={requestParse} disabled={parsing || !pasteText.trim()}>重新解析</Button>
+              <Button size="sm" onClick={addLine}>添加一行</Button>
+              <Button size="sm" onClick={removeSelectedRows} disabled={selectedRows.length === 0}>批量删除</Button>
             </div>
           </div>
           <div className="modal-picker-list">
             <table className="outsource-grid">
               <colgroup>
+                <col className="g-check" />
+                <col className="g-rowno" />
                 <col className="g-category" />
                 <col className="g-name" />
                 <col className="g-num" />
@@ -1139,10 +1166,18 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                 <col className="g-spec" />
                 <col className="g-unit" />
                 <col className="g-remark" />
-                <col className="g-del" />
               </colgroup>
               <thead>
                 <tr>
+                  <th className="th-check">
+                    <Checkbox
+                      checked={selectedRows.length > 0 && selectedRows.length === formLines.length}
+                      indeterminate={selectedRows.length > 0 && selectedRows.length < formLines.length}
+                      onChange={toggleAllRows}
+                      label="选择全部行"
+                    />
+                  </th>
+                  <th className="th-rownum">行号</th>
                   <th>类别</th>
                   <th>项目名称</th>
                   <th className="th-num">数量</th>
@@ -1151,7 +1186,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                   <th>规格型号</th>
                   <th>单位</th>
                   <th>备注</th>
-                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -1166,6 +1200,14 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                           : undefined)
                     }
                   >
+                    <td className="cell-check">
+                      <Checkbox
+                        checked={selectedRows.includes(i)}
+                        onChange={() => toggleRow(i)}
+                        label={'选择第 ' + (i + 1) + ' 行'}
+                      />
+                    </td>
+                    <td className="cell cell-rownum">{i + 1}</td>
                     <td className="cell-category">
                       <SelectorControl
                         label="费用类别"
@@ -1185,25 +1227,17 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                     <td>{renderCell(line, i, 'spec')}</td>
                     <td>{renderCell(line, i, 'unit')}</td>
                     <td>{renderCell(line, i, 'remark')}</td>
-                    <td>
-                      <Button size="sm" onClick={() => removeLine(i)}
-                        disabled={formLines.length <= 1 && !line.name.trim()}>✕</Button>
-                    </td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr style={{ fontWeight: 600, background: 'var(--color-warning-soft)' }}>
-                  <td colSpan={4} style={{ textAlign: 'right' }}>合计</td>
+                  <td colSpan={6} style={{ textAlign: 'right' }}>合计</td>
                   <td style={{ textAlign: 'right', color: 'var(--color-accent-orange-text)' }}>{formatCurrency(totalAmount)}</td>
-                  <td colSpan={4}></td>
+                  <td colSpan={3}></td>
                 </tr>
               </tfoot>
             </table>
-          </div>
-
-          <div className="picker-inline-actions">
-            <Button size="sm" onClick={addLine}>+ 添加一行</Button>
           </div>
 
           {/* 现场图片：来自关联记录，自动拉取（弹窗内不再有图片上传控件） */}

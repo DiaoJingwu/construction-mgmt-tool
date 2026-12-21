@@ -99,7 +99,8 @@ describe('外协记录 · 粘贴填充', () => {
     await waitFor(() => expect(rowCount()).toBe(2));
 
     window.api.ai.parseWorkload.mockResolvedValue(PARSED_ONE);
-    fireEvent.click(screen.getByRole('button', { name: '重新解析' }));
+    // 旧【重新解析】按钮已随工具条改版下线；再点粘贴区的【解析】同样走「覆盖前确认」
+    fireEvent.click(screen.getByRole('button', { name: '解析' }));
 
     // 覆盖确认弹窗出现，点「覆盖」才真的覆盖
     await waitFor(() => expect(screen.getByText('重新解析并覆盖明细')).toBeInTheDocument());
@@ -148,10 +149,9 @@ describe('外协记录 · 粘贴填充', () => {
     await paste('球机安装 2*300=600\r\n网线 150');
     await waitFor(() => expect(rowCount()).toBe(2));
 
-    // 行尾 ✕（Task 6 下线，改为勾选 + 批量删除）
-    const grid = document.querySelector('.outsource-grid');
-    const rowCross = Array.from(grid.querySelectorAll('button')).filter((b) => b.textContent.trim() === '✕');
-    fireEvent.click(rowCross[rowCross.length - 1]);
+    // Task 6 起：行尾 ✕ 下线，改为勾选 + 【批量删除】
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择第 2 行' }));
+    fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
 
     await waitFor(() => {
       expect(rowCount()).toBe(1);

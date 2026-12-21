@@ -48,8 +48,8 @@ describe('场景 6.4 - 类别下拉固定值', () => {
     fireEvent.click(screen.getByText(/记录外协/));
 
     // 添加两行, 共有三行明细
-    fireEvent.click(screen.getByText(/\+ 添加一行/));
-    fireEvent.click(screen.getByText(/\+ 添加一行/));
+    fireEvent.click(screen.getByText('添加一行'));
+    fireEvent.click(screen.getByText('添加一行'));
 
     const categorySelects = screen.getAllByRole('combobox');
     expect(categorySelects.length).toBe(3);

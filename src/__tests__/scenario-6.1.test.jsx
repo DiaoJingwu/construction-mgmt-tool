@@ -287,20 +287,23 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     const outsourcerInput = screen.getByPlaceholderText(/单位名称/);
     fireEvent.change(outsourcerInput, { target: { value: 'XX 安装公司' } });
 
-    // 5) 第一行：设备安装费 5×200=1000
-    // 项目名称 input 是弹窗中第一个文本输入（按 table 顺序）
-    const textInputs = document.querySelectorAll('.modal-content input[type="text"]');
-    // [0] 项目名称, [1] 规格, [2] 单位
-    fireEvent.change(textInputs[0], { target: { value: '枪机安装' } });
-    fireEvent.change(textInputs[2], { target: { value: '台' } });
-    // 数量与单价
-    const numberInputs = document.querySelectorAll('.modal-content input[type="number"]');
-    // [0] 数量, [1] 单价
-    fireEvent.change(numberInputs[0], { target: { value: '5' } });
-    fireEvent.change(numberInputs[1], { target: { value: '200' } });
+    /** Excel 式网格：点单元格出现单格输入框再填值 */
+    const typeCell = (rowIndex, field, value) => {
+      fireEvent.click(document.querySelector('[data-cell="' + rowIndex + ':' + field + '"]'));
+      const input = document.querySelector('[data-cell-input="' + rowIndex + ':' + field + '"]');
+      fireEvent.change(input, { target: { value } });
+      // Enter 提交退出（Esc 会还原原值）；change 已实时写入 formLines
+      fireEvent.keyDown(input, { key: 'Enter' });
+    };
 
-    // 6) 添加一行：安装耗材费 1×300=300
-    fireEvent.click(screen.getByText(/\+ 添加一行/));
+    // 5) 第一行：设备安装费 5×200=1000
+    typeCell(0, 'name', '枪机安装');
+    typeCell(0, 'unit', '台');
+    typeCell(0, 'quantity', '5');
+    typeCell(0, 'unit_price', '200');
+
+    // 6) 添加一行：安装辅材费 1×300=300
+    fireEvent.click(screen.getByText('添加一行'));
 
     // 7) 切换第二行的类别为「安装辅材费」（默认就是「设备安装费」）
     // astryx Selector：每行一个 role=combobox 的触发器，选项在浮层 listbox 里
@@ -312,15 +315,10 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     fireEvent.click(within(listbox).getByRole('option', { name: '安装辅材费' }));
 
     // 8) 填写第二行
-    // 重新查询 inputs（DOM 已变化）- 每行 4 个 text inputs: 项目名称, 规格, 单位, 备注
-    const textInputs2 = document.querySelectorAll('.modal-content input[type="text"]');
-    // 第二行的项目名称在索引 4
-    fireEvent.change(textInputs2[4], { target: { value: '线材' } });
-    fireEvent.change(textInputs2[6], { target: { value: '批' } });
-    const numberInputs2 = document.querySelectorAll('.modal-content input[type="number"]');
-    // 第二行数量在索引 2, 单价在索引 3
-    fireEvent.change(numberInputs2[2], { target: { value: '1' } });
-    fireEvent.change(numberInputs2[3], { target: { value: '300' } });
+    typeCell(1, 'name', '线材');
+    typeCell(1, 'unit', '批');
+    typeCell(1, 'quantity', '1');
+    typeCell(1, 'unit_price', '300');
 
     // 9) 保存按钮此时应可用
     const saveBtn = screen.getByRole('button', { name: '保存' });

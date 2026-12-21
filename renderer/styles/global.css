@@ -2566,7 +2566,7 @@ tbody tr:last-child td {
    · 备注是长文本自动换行，超出部分在单元格内滚动
    ========================================================================== */
 .outsource-grid {
-  width: 725px;
+  width: 763px;
   table-layout: fixed;
   border-collapse: collapse;
   background: var(--color-surface);
@@ -2630,14 +2630,25 @@ tbody tr:last-child td {
 .outsource-grid .ui-selector {
   width: 100%;
 }
-/* 列宽写死（Task 6 删掉 g-del 30px、加上复选框 36 / 行号 32 两列 → 合计 763px）*/
+/* 列宽写死：复选框 36 + 行号 32 + 类别 100 + 名称 120 + 数量/单价/金额 65×3
+   + 规格 65 + 单位 65 + 备注 150 = 763px */
+.outsource-grid col.g-check { width: 36px; }
+.outsource-grid col.g-rowno { width: 32px; }
+.outsource-grid .th-check,
+.outsource-grid .cell-check {
+  text-align: center;
+}
+.outsource-grid .th-rownum,
+.outsource-grid .cell-rownum {
+  text-align: center;
+  color: var(--color-text-muted);
+}
 .outsource-grid col.g-category { width: 100px; }
 .outsource-grid col.g-name { width: 120px; }
 .outsource-grid col.g-num { width: 65px; }
 .outsource-grid col.g-spec { width: 65px; }
 .outsource-grid col.g-unit { width: 65px; }
 .outsource-grid col.g-remark { width: 150px; }
-.outsource-grid col.g-del { width: 30px; }
 /* 金额对不上：浅黄底 + 左侧 2px 黄条 */
 .outsource-grid tbody tr.outsource-item-row-warn td:first-child {
   box-shadow: inset 2px 0 0 var(--color-warning-border);

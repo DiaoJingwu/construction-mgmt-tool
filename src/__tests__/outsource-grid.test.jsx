@@ -65,7 +65,7 @@ describe('外协明细表 · Excel 式网格', () => {
 
   test('输入即时写进 formLines：Enter 落值并跳到下一行同列', () => {
     openModal();
-    fireEvent.click(screen.getByText('+ 添加一行'));   // 两行
+    fireEvent.click(screen.getByText('添加一行'));   // 两行
     fireEvent.click(cell(0, 'name'));
     fireEvent.change(editor(0, 'name'), { target: { value: '球机安装' } });
     fireEvent.keyDown(editor(0, 'name'), { key: 'Enter' });

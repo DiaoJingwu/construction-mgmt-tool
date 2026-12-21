@@ -120,7 +120,7 @@ describe('Scenario: 外协记录tab页', () => {
     await waitFor(() => screen.getByText('记录外协'));
     fireEvent.click(screen.getByText('记录外协'));
     await waitFor(() => screen.getByText('外协录入'));
-    fireEvent.click(screen.getByText('+ 添加一行'));
+    fireEvent.click(screen.getByText('添加一行'));
     // 网格默认渲染纯文本，没有输入框；行数看 tbody 行节点
     const rows = document.querySelectorAll('.outsource-grid tbody tr');
     expect(rows.length).toBe(2);
