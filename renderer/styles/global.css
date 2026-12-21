@@ -3430,3 +3430,32 @@ tbody tr:last-child td {
 .modal-picker-list tbody tr.row-selected {
   background: var(--color-primary-soft);
 }
+
+/* ==========================================================================
+   外协录入弹窗 · 定稿宽度（总宽 795px，内容区左右 16px）
+   · 明细表 763px：795 − 16×2 = 763 → 表格正好占满内容区
+   · 出现纵向滚动条时右侧少约 15px，横向滚动由 .modal-picker-list（overflow: auto）承担
+   ⚠️ 本段必须位于 global.css 末尾：它要盖过 .modal-picker 的 20px 外边距规则
+      （同特异性，靠后生效），追加在前面会被 .modal-picker 规则反盖。
+   ⚠️ 左右 16px 用「外边距」而不是给 .modal-content 加 padding：
+      加 padding 会把 .modal-header（20px 基线）与底部操作条一起内缩，破坏
+      .modal-picker 的 20px 视觉基线；改外边距只影响正文块与列表容器。
+   ========================================================================== */
+.modal-content.outsource-modal {
+  max-width: 795px;
+}
+.modal-content.outsource-modal > *:not(.modal-header):not(.form-actions):not(.modal-picker-list) {
+  margin-left: var(--space-4);
+  margin-right: var(--space-4);
+}
+.modal-content.outsource-modal > .modal-picker-list {
+  padding-left: var(--space-4);
+  padding-right: var(--space-4);
+}
+.modal-content.outsource-modal .outsource-grid {
+  margin: 0 auto;
+}
+/* 顶部字段行（施工日期 / 外协单位 / 备注）间距收紧到 8px */
+.modal-content.outsource-modal .form-row {
+  gap: var(--space-2);
+}

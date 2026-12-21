@@ -46,10 +46,15 @@ function editor(rowIndex, field) {
   return document.querySelector('[data-cell-input="' + rowIndex + ':' + field + '"]');
 }
 
+/** 粘贴区的【解析】按钮（工具条也有一个同名【解析】占位 → 按 DOM 顺序取第一个）*/
+function pasteParseButton() {
+  return screen.getAllByRole('button', { name: '解析' })[0];
+}
+
 async function paste(text) {
   const area = screen.getByPlaceholderText('把外协单位发来的工作量粘贴到这里');
   fireEvent.change(area, { target: { value: text } });
-  fireEvent.click(screen.getByRole('button', { name: '解析' }));
+  fireEvent.click(pasteParseButton());
 }
 
 describe('外协记录 · 粘贴填充', () => {
@@ -100,7 +105,7 @@ describe('外协记录 · 粘贴填充', () => {
 
     window.api.ai.parseWorkload.mockResolvedValue(PARSED_ONE);
     // 旧【重新解析】按钮已随工具条改版下线；再点粘贴区的【解析】同样走「覆盖前确认」
-    fireEvent.click(screen.getByRole('button', { name: '解析' }));
+    fireEvent.click(pasteParseButton());
 
     // 覆盖确认弹窗出现，点「覆盖」才真的覆盖
     await waitFor(() => expect(screen.getByText('重新解析并覆盖明细')).toBeInTheDocument());
@@ -117,7 +122,7 @@ describe('外协记录 · 粘贴填充', () => {
 
   test('文本为空时提示「请先粘贴内容」，不调解析接口', async () => {
     openModal();
-    fireEvent.click(screen.getByRole('button', { name: '解析' }));
+    fireEvent.click(pasteParseButton());
 
     await waitFor(() => expect(screen.getByText('请先粘贴内容')).toBeInTheDocument());
     expect(window.api.ai.parseWorkload).not.toHaveBeenCalled();

@@ -620,6 +620,13 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     setPasteHints([]);
   };
 
+  /**
+   * 工具条【解析】（Task 7 先占位，Task 9 接独立小弹窗）：
+   * 点击只开解析弹窗，不直接执行解析。
+   */
+  const [parseDialogOpen, setParseDialogOpen] = useState(false);
+  const openParseDialog = () => setParseDialogOpen(true);
+
   const handleEdit = async (orderId) => {
     const order = orders.find(o => o.id === orderId);
     if (!order) return;
@@ -1059,6 +1066,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
         <Modal
           variant="picker"
           size="lg"
+          contentClassName="outsource-modal"
         title={editingId ? '编辑外协' : '外协录入'}
         onClose={() => setShowModal(false)}
         footer={
@@ -1151,6 +1159,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               {!readOnly && <Button size="sm" onClick={handleImportExcel}>从Excel导入</Button>}
               <Button size="sm" onClick={addLine}>添加一行</Button>
               <Button size="sm" onClick={removeSelectedRows} disabled={selectedRows.length === 0}>批量删除</Button>
+              <Button size="sm" onClick={openParseDialog}>解析</Button>
             </div>
           </div>
           <div className="modal-picker-list">
