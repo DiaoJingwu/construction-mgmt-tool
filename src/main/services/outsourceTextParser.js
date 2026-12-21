@@ -31,6 +31,13 @@ const CATEGORY_KEYWORDS = [
   { category: '设备安装费', keywords: ['球机', '枪机', '安装', '调试', '登高', '上电'] },
 ];
 
+/**
+ * 「不属于设备安装费 / 安装辅材费」的杂费名称（路费、运费、餐补……）。
+ * ⚠️ 这类行**不随分组标题走** —— 分组标题只决定它后面那些正常费用行的类别；
+ *    杂费归「其他费用」并标红，让用户自己确认（设计稿 §3 规则 2 / 规则 7）。
+ */
+const MISC_NAME_RE = /^(路费|运费|杂费|餐费|餐补|住宿费|搬运费|吊车费)/;
+
 /** 「名称 数量*单价=金额」。 */
 const MULT_LINE_RE = /^(.+?)\s*(\d+(?:\.\d+)?)\s*\*\s*(\d+(?:\.\d+)?)\s*=\s*(\d+(?:\.\d+)?)$/;
 /** 「名称 月.日」。 */
@@ -80,6 +87,20 @@ function resolveCategory(text, categories) {
 }
 
 /**
+ * 决定一行的类别。
+ * - 名称是杂费（路费/运费/…）→ 归「其他费用」并标红，**不随分组标题走**
+ * - 有分组标题 → 用分组给的类别
+ * - 否则按名称关键字推断；推断不出 → 归「其他费用」并标红
+ */
+function resolveRowCategory(name, groupCategory, groupOk, categories) {
+  if (MISC_NAME_RE.test(String(name || '').trim())) {
+    return { category: OTHER_CATEGORY, ok: false, misc: true };
+  }
+  if (groupCategory) return { category: groupCategory, ok: groupOk };
+  return resolveCategory(name, categories);
+}
+
+/**
  * 解析一段外协工作量文本。
  * @param {string} text 整段粘贴文本
  * @param {string[]} [categories] 合法类别枚举（缺省用本模块的 CATEGORIES）
@@ -96,16 +117,35 @@ function parseWorkload(text, categories = CATEGORIES) {
   const hints = [];
   const unreadable = [];
 
-  // 末尾括号说明段（以「（」或「(」开头）先摘出来，最后按规则 6 处理
+  // 末尾括号说明段先摘出来，最后按规则 6 处理。
+  // ⚠️ 括号段可能**跨多行**（如「（楼顶球机网线 39米，\n 汽机平台网线 88米，\n冷凝器枪机网线65米）」），
+  //    所以要按「开括号 → 攒行 → 收括号」的状态机来切，不能只按「本行以（开头」判定。
   const noteLines = [];
   const bodyLines = [];
+  let inParen = false;
+  let parenBuf = [];
   for (const line of lines) {
+    if (inParen) {
+      parenBuf.push(line);
+      if (/[）)]\s*$/.test(line)) {
+        noteLines.push(parenBuf.join(' '));
+        parenBuf = [];
+        inParen = false;
+      }
+      continue;
+    }
     if (/^[（(]/.test(line)) {
-      noteLines.push(line);
+      if (/[）)]\s*$/.test(line)) {
+        noteLines.push(line);
+      } else {
+        inParen = true;
+        parenBuf = [line];
+      }
       continue;
     }
     bodyLines.push(line);
   }
+  if (parenBuf.length) noteLines.push(parenBuf.join(' '));
 
   // 当前分组标题给出的类别（null = 还没遇到分组标题）
   let currentCategory = null;
@@ -144,10 +184,14 @@ function parseWorkload(text, categories = CATEGORIES) {
           text: `「${name}」金额对不上（${m[2]}×${m[3]}=${calc}，原文写 ${m[4]}）`,
         });
       }
-      const cat = currentCategory
-        ? { category: currentCategory, ok: currentOk }
-        : resolveCategory(name, cats);
+      const cat = resolveRowCategory(name, currentCategory, currentOk, cats);
       if (!cat.ok) flags.push('category-out-of-range');
+      if (cat.misc) {
+        hints.push({
+          level: 'warn',
+          text: `「${name}」不属于「设备安装费 / 安装辅材费」，已归到「${OTHER_CATEGORY}」；类别可在明细表里改`,
+        });
+      }
       rows.push({
         category: cat.category,
         name,
@@ -188,11 +232,15 @@ function parseWorkload(text, categories = CATEGORIES) {
     if (m) {
       const name = m[1].trim();
       const amount = Number(m[2]);
-      const cat = currentCategory
-        ? { category: currentCategory, ok: currentOk }
-        : resolveCategory(name, cats);
+      const cat = resolveRowCategory(name, currentCategory, currentOk, cats);
       const flags = [];
       if (!cat.ok) flags.push('category-out-of-range');
+      if (cat.misc) {
+        hints.push({
+          level: 'warn',
+          text: `「${name}」不属于「设备安装费 / 安装辅材费」，已归到「${OTHER_CATEGORY}」；类别可在明细表里改`,
+        });
+      }
       rows.push({
         category: cat.category,
         name,

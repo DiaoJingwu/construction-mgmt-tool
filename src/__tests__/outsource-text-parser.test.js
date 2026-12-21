@@ -82,6 +82,36 @@ describe('外协工作量解析器', () => {
     expect(r.hints.some((h) => h.text.includes('末尾说明没有对应行'))).toBe(true);
   });
 
+  test('末尾括号说明段跨多行时，整段并进唯一的网线行 remark', () => {
+    const r = parseWorkload(
+      [
+        '网线布线           4*192=768',
+        '（楼顶球机网线 39米，',
+        '  汽机平台网线 88米，',
+        '冷凝器枪机网线65米）',
+      ].join('\n'),
+      CATEGORIES
+    );
+    expect(r.rows).toHaveLength(1);
+    // 三段长度都在同一行的 remark 里
+    expect(r.rows[0].remark).toContain('39米');
+    expect(r.rows[0].remark).toContain('88米');
+    expect(r.rows[0].remark).toContain('65米');
+    // 括号段本身不成行，也不进「没读懂」
+    expect(r.hints.some((h) => h.text.includes('没读懂'))).toBe(false);
+  });
+
+  test('「路费」这类杂费不随分组走 → 归「其他费用」并标红', () => {
+    const r = parseWorkload(
+      ['辅材：', '防水箱                1*30=30', '路费                   1*200=200'].join('\n'),
+      CATEGORIES
+    );
+    expect(r.rows[0].category).toBe('安装辅材费');
+    expect(r.rows[0].flags).toEqual([]);
+    expect(r.rows[1].category).toBe('其他费用');
+    expect(r.rows[1].flags).toContain('category-out-of-range');
+  });
+
   test('读不懂的行不落表，进「N 处没读懂」提示', () => {
     const r = parseWorkload(
       ['球机安装 2*300=600', '今天天气不错'].join('\n'),
