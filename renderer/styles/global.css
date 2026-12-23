@@ -2946,6 +2946,381 @@ tbody tr:last-child td {
    颜色 / 间距 / 圆角一律走 :root 语义令牌，不写裸 hex。
    ========================================================================== */
 
+/* ==========================================================================
+   项目文件管理：区域拖拽 + 卡片视图
+   ========================================================================== */
+/* 整块区域就是拖拽区：去掉 .drop-zone 的虚线框与内边距，
+   只保留拖拽悬停时的视觉反馈（与弹窗内的虚线拖拽区区分开）。 */
+.drop-region {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
+.drop-region.is-over {
+  border-color: transparent;
+  background: transparent;
+  color: inherit;
+}
+.project-files-region {
+  position: relative;
+  border-radius: var(--radius-md);
+  transition: background-color var(--duration-base) var(--ease),
+    box-shadow var(--duration-base) var(--ease);
+}
+.project-files-region.is-drag-over {
+  background-color: var(--color-primary-soft);
+  box-shadow: inset 0 0 0 2px var(--color-primary-border);
+}
+
+/* 视图切换：图标 + 文案（对标飞书云盘右上角） */
+.segmented-item-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* 卡片网格 */
+.file-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+.file-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: border-color var(--duration-base) var(--ease),
+    box-shadow var(--duration-base) var(--ease);
+}
+.file-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+}
+.file-card:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.file-card.is-checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.file-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.file-card-type {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+}
+.file-type-pdf {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.file-type-word {
+  background: var(--color-info-soft);
+  color: var(--color-info-text);
+}
+.file-type-excel {
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+}
+.file-type-ppt {
+  background: var(--color-accent-orange-bg);
+  color: var(--color-accent-orange-text);
+}
+.file-type-other {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+.file-card-name {
+  font-size: var(--text-base);
+  color: var(--color-text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-card-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+.file-card-size {
+  color: var(--color-text-secondary);
+}
+.file-card-date {
+  font-variant-numeric: tabular-nums;
+}
+.file-card-actions {
+  display: flex;
+  gap: var(--space-2);
+  border-top: 1px solid var(--color-divider);
+  padding-top: var(--space-2);
+}
+
+/* ==========================================================================
+   项目文件管理：卡片视图（飞书云盘式网格卡）+ 收藏星标 + 更多菜单
+   ========================================================================== */
+.file-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+.file-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color var(--duration-base) var(--ease),
+    box-shadow var(--duration-base) var(--ease);
+}
+.file-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+}
+.file-card:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.file-card.is-checked {
+  border-color: var(--color-primary);
+}
+
+/* 上半块预览区：固定高度、浅灰底、居中类型图标 */
+.file-card-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 96px;
+  background: var(--color-surface-muted);
+  border-bottom: 1px solid var(--color-divider);
+}
+.file-card-type {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-md);
+}
+.file-type-pdf {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.file-type-word {
+  background: var(--color-info-soft);
+  color: var(--color-info-text);
+}
+.file-type-excel {
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+}
+.file-type-ppt {
+  background: var(--color-accent-orange-bg);
+  color: var(--color-accent-orange-text);
+}
+.file-type-other {
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+/* 勾选框固定在预览区右上角（悬停显现） */
+.file-card-check {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+}
+.file-card:hover .file-card-check,
+.file-card-check:focus-within {
+  opacity: 1;
+}
+
+/* 已收藏卡片：预览区右上角实心星标标记 */
+.file-card-star-mark {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-accent);
+}
+
+/* 下半条信息栏：左＝类型小图标 + 文件名 + 次要行 */
+.file-card-info {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  grid-template-areas: "icon name" "icon meta";
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  min-height: 52px;
+}
+.file-card-type-sm {
+  grid-area: icon;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+}
+.file-card-name {
+  grid-area: name;
+  font-size: var(--text-base);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-card-meta {
+  grid-area: meta;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 信息栏右侧动作区：⭐ 收藏快捷图标 + 「…」更多操作 */
+.file-card-actions {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.file-card-star,
+.file-row-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease),
+    background-color var(--duration-fast) var(--ease);
+}
+.file-card-star:hover,
+.file-row-star:hover {
+  background: var(--color-surface-muted);
+  color: var(--color-accent);
+}
+.file-card-star.is-on,
+.file-row-star.is-on {
+  color: var(--color-accent);
+}
+
+/* 列表行内的收藏星标：悬停显现（不另开一列） */
+.file-row-star {
+  width: 18px;
+  height: 18px;
+  opacity: 0;
+}
+tr:hover .file-row-star,
+.file-row-star:focus-visible,
+.file-row-star.is-on {
+  opacity: 1;
+}
+.file-name-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* 「…」更多操作菜单（自绘轻量菜单，纯文字项） */
+.file-card-more {
+  position: relative;
+  display: inline-flex;
+}
+.file-card-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.file-card-more-btn:hover {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+.file-card-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-1));
+  z-index: var(--z-lightbox);
+  min-width: 132px;
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+.file-card-menu-item {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-base);
+  text-align: left;
+  cursor: pointer;
+}
+.file-card-menu-item:hover {
+  background: var(--color-surface-muted);
+}
+.file-card-menu-item.is-danger {
+  color: var(--color-danger);
+}
+
 /* ---- 通用表格 ---- */
 .datatable-wrap {
   overflow: auto;

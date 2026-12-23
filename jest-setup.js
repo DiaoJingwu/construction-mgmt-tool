@@ -161,6 +161,8 @@ window.api = {
             filePath: `files/import-${seq}${ext}`,
             fileType: typeOf(ext),
             ext,
+            // 文件大小（字节）：与主进程 file:importFiles 一致地返回
+            size: 1024,
           };
         }),
         failed: [],
@@ -332,7 +334,11 @@ const WRITE_API_IMPLS = {
   'attachment.listBySource': (o) => attachments.listBySource(o.sourceType, o.sourceId),
 
   'projectFile.create': (o) =>
-    projectFiles.create(o.contractId, { fileName: o.fileName, filePath: o.filePath }),
+    projectFiles.create(o.contractId, {
+      fileName: o.fileName,
+      filePath: o.filePath,
+      fileSize: o.fileSize,
+    }),
   'projectFile.remove': (o) => projectFiles.remove(o.ids),
 };
 

@@ -61,7 +61,7 @@ const EXPECTED_CHANNELS = [
   'acceptanceUpload:update', 'acceptanceUpload:remove',
   'credential:createPlatform', 'credential:updatePlatform',
   'credential:removePlatform', 'credential:removeAccount', 'credential:bulkImport',
-  'projectFile:create', 'projectFile:remove',
+  'projectFile:create', 'projectFile:setFavorite', 'projectFile:export', 'projectFile:remove',
   'attachment:create', 'attachment:remove', 'attachment:removeByPath', 'attachment:listBySource',
   // 外部链接
   'shell:openPath', 'shell:openExternal',
@@ -258,21 +258,42 @@ describe('R9 · IPC handler 注册表', () => {
       ).toThrow(/filePath/);
     });
 
-    test('projectFile:create remark 非字符串 → 拒绝', () => {
+    test('projectFile:create fileSize 非数字 → 拒绝', () => {
       expect(() =>
-        invoke('projectFile:create', { contractId: 1, fileName: '合同.pdf', filePath: 'files/a.pdf', remark: 123 })
-      ).toThrow(/remark/);
+        invoke('projectFile:create', { contractId: 1, fileName: '合同.pdf', filePath: 'files/a.pdf', fileSize: 'big' })
+      ).toThrow(/fileSize/);
     });
 
-    test('projectFile:create remark 超长（> 500）→ 拒绝', () => {
+    test('projectFile:create fileSize 为负数 → 拒绝', () => {
       expect(() =>
         invoke('projectFile:create', {
           contractId: 1,
           fileName: '合同.pdf',
           filePath: 'files/a.pdf',
-          remark: 'x'.repeat(501),
+          fileSize: -1,
         })
-      ).toThrow(/remark/);
+      ).toThrow(/fileSize/);
+    });
+
+    test('projectFile:create fileSize 缺省 → 通过（落 NULL，界面显示「—」）', () => {
+      expect(() =>
+        invoke('projectFile:create', {
+          contractId: 1,
+          fileName: '合同.pdf',
+          filePath: 'files/a.pdf',
+        })
+      ).not.toThrow();
+    });
+
+    test('projectFile:create fileSize 为 0 → 通过（空文件）', () => {
+      expect(() =>
+        invoke('projectFile:create', {
+          contractId: 1,
+          fileName: '合同.pdf',
+          filePath: 'files/a.pdf',
+          fileSize: 0,
+        })
+      ).not.toThrow();
     });
 
     test('projectFile:remove ids 为空 → 拒绝', () => {

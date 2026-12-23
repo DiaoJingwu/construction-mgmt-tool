@@ -140,6 +140,8 @@ contextBridge.exposeInMainWorld('api', {
   // 项目文件管理：按项目上传的文件（PDF / Word / Excel / PPT）
   projectFile: {
     create: (opts) => ipcRenderer.invoke('projectFile:create', opts),
+    setFavorite: (opts) => ipcRenderer.invoke('projectFile:setFavorite', opts),
+    export: (opts) => ipcRenderer.invoke('projectFile:export', opts),
     remove: (opts) => ipcRenderer.invoke('projectFile:remove', opts),
   },
 

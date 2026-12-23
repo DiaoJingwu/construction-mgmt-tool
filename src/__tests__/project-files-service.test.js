@@ -5,6 +5,7 @@
  *  · 新增记录：SQL 落点、参数、file_type 由扩展名判定（渲染层说了不算）
  *  · 格式白名单：只接受 PDF / Word / Excel / PPT，其它类型明确拒绝
  *  · 路径形状：只接受 data/files 下的相对路径（拒绝绝对路径 / 越界路径）
+ *  · 文件大小（file_size）：导入时落库；缺省 / 非法值处理
  *  · 归档项目只读：写入被合同守卫拦下
  *  · 删除：同一条 DELETE 删记录，且物理文件一并消失
  */
@@ -59,12 +60,13 @@ describe('services/projectFiles · 新增', () => {
     const result = await projectFiles.create(1, {
       fileName: '施工合同.pdf',
       filePath: 'files/abc123.pdf',
+      fileSize: 2048,
     });
 
     expect(result).toEqual({ id: 7 });
     expect(window.api.db.run).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO project_files'),
-      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf', '']
+      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf', 2048]
     );
   });
 
@@ -76,44 +78,64 @@ describe('services/projectFiles · 新增', () => {
     ];
     for (const [filePath, expected] of cases) {
       window.api.db.run.mockClear();
-      await projectFiles.create(1, { fileName: 'x', filePath });
+      await projectFiles.create(1, { fileName: 'x', filePath, fileSize: 100 });
       expect(window.api.db.run).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO project_files'),
-        [1, 'x', filePath, expected, '']
+        [1, 'x', filePath, expected, 100]
       );
     }
   });
 
-  test('备注随记录写进 INSERT', async () => {
+  test('文件大小（字节数）随记录落库', async () => {
     await projectFiles.create(1, {
       fileName: '施工合同.pdf',
       filePath: 'files/abc123.pdf',
-      remark: '甲方签字版',
+      fileSize: 1536,
     });
 
     expect(window.api.db.run).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO project_files'),
-      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf', '甲方签字版']
+      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf', 1536]
     );
   });
 
-  test('备注留空 → 写空字符串（非必填）', async () => {
+  test('文件大小缺省 → 落 NULL（存量记录同口径，界面显示「—」）', async () => {
     await projectFiles.create(1, { fileName: '施工合同.pdf', filePath: 'files/abc123.pdf' });
 
     expect(window.api.db.run).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO project_files'),
-      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf', '']
+      [1, '施工合同.pdf', 'files/abc123.pdf', 'pdf', null]
     );
   });
 
-  test('备注超长（> 500）→ 拒绝写入', async () => {
+  test('文件大小为 0（空文件）→ 正常写入', async () => {
+    await projectFiles.create(1, {
+      fileName: '空.pdf',
+      filePath: 'files/abc123.pdf',
+      fileSize: 0,
+    });
+
+    expect(window.api.db.run).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO project_files'),
+      [1, '空.pdf', 'files/abc123.pdf', 'pdf', 0]
+    );
+  });
+
+  test('文件大小为负数 / 非整数 → 拒绝写入', async () => {
     await expect(
       projectFiles.create(1, {
         fileName: 'a.pdf',
         filePath: 'files/a.pdf',
-        remark: 'x'.repeat(501),
+        fileSize: -1,
       })
-    ).rejects.toThrow(/remark/);
+    ).rejects.toThrow(/fileSize/);
+    await expect(
+      projectFiles.create(1, {
+        fileName: 'a.pdf',
+        filePath: 'files/a.pdf',
+        fileSize: 1.5,
+      })
+    ).rejects.toThrow(/fileSize/);
     expect(window.api.db.run).not.toHaveBeenCalled();
   });
 
@@ -139,6 +161,146 @@ describe('services/projectFiles · 新增', () => {
       projectFiles.create(1, { fileName: 'a.pdf', filePath: 'files/a.pdf' })
     ).rejects.toThrow(/已归档/);
     expect(window.api.db.run).not.toHaveBeenCalled();
+  });
+});
+
+describe('services/projectFiles · 收藏', () => {
+  beforeEach(() => {
+    mockContractStatus('进行中');
+    window.api.db.run.mockClear();
+    window.api.db.run.mockImplementation(() => ({ changes: 1, lastInsertRowid: 0 }));
+  });
+
+  test('收藏：写 is_favorite = 1', async () => {
+    window.api.db.query.mockImplementation((sql) => {
+      if (String(sql).includes('FROM project_files')) {
+        return [{ id: 1, contract_id: 1, file_path: 'files/a.pdf' }];
+      }
+      if (String(sql).includes('FROM contracts')) return [{ id: 1, status: '进行中' }];
+      return [];
+    });
+
+    const result = await projectFiles.setFavorite(1, true);
+
+    expect(result).toEqual({ changes: 1 });
+    expect(window.api.db.run).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE project_files SET is_favorite'),
+      [1, 1]
+    );
+  });
+
+  test('取消收藏：写 is_favorite = 0', async () => {
+    window.api.db.query.mockImplementation((sql) => {
+      if (String(sql).includes('FROM project_files')) {
+        return [{ id: 1, contract_id: 1, file_path: 'files/a.pdf' }];
+      }
+      if (String(sql).includes('FROM contracts')) return [{ id: 1, status: '进行中' }];
+      return [];
+    });
+
+    await projectFiles.setFavorite(1, false);
+
+    expect(window.api.db.run).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE project_files SET is_favorite'),
+      [0, 1]
+    );
+  });
+
+  test('归档项目不允许改收藏', async () => {
+    window.api.db.query.mockImplementation((sql) => {
+      if (String(sql).includes('FROM project_files')) {
+        return [{ id: 1, contract_id: 1, file_path: 'files/a.pdf' }];
+      }
+      if (String(sql).includes('FROM contracts')) return [{ id: 1, status: '归档' }];
+      return [];
+    });
+
+    await expect(projectFiles.setFavorite(1, true)).rejects.toThrow(/已归档/);
+    expect(window.api.db.run).not.toHaveBeenCalled();
+  });
+
+  test('id 非法 → 拒绝', async () => {
+    await expect(projectFiles.setFavorite(0, true)).rejects.toThrow(/id/);
+    await expect(projectFiles.setFavorite('x', true)).rejects.toThrow(/id/);
+  });
+});
+
+describe('services/projectFiles · 导出（另存）', () => {
+  beforeEach(() => {
+    mockContractStatus('进行中');
+    window.api.db.run.mockClear();
+  });
+
+  /** 造一个 data/files 下真实存在的物理文件。 */
+  function makePhysical(name) {
+    const filesDir = path.join(tmpDir, 'data', 'files');
+    fs.mkdirSync(filesDir, { recursive: true });
+    const abs = path.join(filesDir, name);
+    fs.writeFileSync(abs, 'pdf-bytes');
+    return abs;
+  }
+
+  test('导出：把文件复制到用户选定的位置', async () => {
+    const src = makePhysical('abc123.pdf');
+    const dest = path.join(tmpDir, '导出结果.pdf');
+    window.api.db.query.mockImplementation((sql) => {
+      if (String(sql).includes('FROM project_files')) {
+        return [{ id: 1, file_name: '施工合同.pdf', file_path: 'files/abc123.pdf' }];
+      }
+      if (String(sql).includes('FROM contracts')) return [{ id: 1, status: '进行中' }];
+      return [];
+    });
+
+    const result = await projectFiles.exportTo(1, dest);
+
+    expect(result).toEqual({ path: dest });
+    expect(fs.existsSync(dest)).toBe(true);
+    expect(fs.readFileSync(dest, 'utf-8')).toBe('pdf-bytes');
+    // 原件不动
+    expect(fs.existsSync(src)).toBe(true);
+  });
+
+  test('源路径越界（不在 files/ 下）→ 拒绝', async () => {
+    window.api.db.query.mockImplementation((sql) => {
+      if (String(sql).includes('FROM project_files')) {
+        return [{ id: 1, file_name: 'x.pdf', file_path: 'C:\\evil\\a.pdf' }];
+      }
+      return [];
+    });
+    await expect(
+      projectFiles.exportTo(1, path.join(tmpDir, 'out.pdf'))
+    ).rejects.toThrow(/相对路径/);
+  });
+
+  test('扩展名不在白名单 → 拒绝', async () => {
+    window.api.db.query.mockImplementation((sql) => {
+      if (String(sql).includes('FROM project_files')) {
+        return [{ id: 1, file_name: 'x.zip', file_path: 'files/a.zip' }];
+      }
+      return [];
+    });
+    await expect(
+      projectFiles.exportTo(1, path.join(tmpDir, 'out.zip'))
+    ).rejects.toThrow(/只支持导出/);
+  });
+
+  test('物理文件不存在 → 拒绝', async () => {
+    window.api.db.query.mockImplementation((sql) => {
+      if (String(sql).includes('FROM project_files')) {
+        return [{ id: 1, file_name: 'x.pdf', file_path: 'files/missing.pdf' }];
+      }
+      return [];
+    });
+    await expect(
+      projectFiles.exportTo(1, path.join(tmpDir, 'out.pdf'))
+    ).rejects.toThrow(/不存在/);
+  });
+
+  test('记录不存在 → 拒绝', async () => {
+    window.api.db.query.mockImplementation(() => []);
+    await expect(
+      projectFiles.exportTo(99, path.join(tmpDir, 'out.pdf'))
+    ).rejects.toThrow(/不存在/);
   });
 });
 

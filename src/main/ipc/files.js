@@ -354,7 +354,9 @@ function registerFileHandlers() {
           const originalName = path.basename(item.src);
           const fileType = fileTypeOf(item.src);
           registerImportedFile(rel, { fileType, originalName });
-          files.push({ name: originalName, filePath: rel, fileType, ext });
+          // 一并返回源文件字节数：项目文件管理要把它落库（列表显示文件大小），
+          // 免得渲染层再 stat 磁盘。复制后的文件与源文件同大小。
+          files.push({ name: originalName, filePath: rel, fileType, ext, size: stat.size });
         } catch (e) {
           failed.push({ name: item.label, reason: e.message || String(e) });
         }
