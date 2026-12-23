@@ -9,7 +9,7 @@ import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
 import DeviceDetailCell from './DeviceDetailCell';
-import { IconAlert, IconInfo, IconSearch, IconClose } from './Icons';
+import { IconAlert, IconInfo, IconSearch, IconTrash } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -1045,7 +1045,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                             aria-label="移除该行"
                             onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}
                           >
-                            <IconClose size={14} />
+                            <IconTrash size={14} />
                           </button>
                         </td>
                       </tr>

@@ -114,8 +114,8 @@ function assertItemRowHas(itemName, qtyText) {
 const SHIPMENT_ITEMS_RENDER_BUG = 'shipment_items 子项渲染缺失（loadData 中 forEach(async) 模式 bug）';
 
 /**
- * 在外层发货录入弹窗表格（tbody 内）中查找删除行按钮（文本为 ✕）。
- * 不包含 modal-header 中的关闭 ✕ 按钮。
+ * 在外层发货录入弹窗表格（tbody 内）中查找删除行按钮（aria-label 为「移除该行」，图标用 IconTrash）。
+ * 不包含 modal-header 中的关闭按钮。
  */
 function getRowDeleteButtons() {
   const tbodies = document.querySelectorAll('tbody');
