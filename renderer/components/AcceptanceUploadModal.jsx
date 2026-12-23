@@ -222,7 +222,7 @@ export default function AcceptanceUploadModal({
   return (
     <>
       <Modal
-        title={isEdit ? '编辑验收上传单' : '新建验收上传单'}
+        title={isEdit ? '编辑验收上传单' : '新增验收上传单'}
         size="md"
         onClose={onClose}
         footer={
@@ -230,7 +230,7 @@ export default function AcceptanceUploadModal({
             <Button onClick={onClose}>取消</Button>
             {!readOnly && (
               <Button variant="primary" onClick={handleSave} disabled={!canSave || saving}>
-                {saving ? '保存中...' : '确定'}
+                {saving ? '保存中...' : '保存'}
               </Button>
             )}
           </div>
@@ -306,7 +306,7 @@ export default function AcceptanceUploadModal({
           <section className="modal-section">
             <div className="modal-section-title">
               <h4>关联记录</h4>
-              {!readOnly && <Button size="sm" onClick={() => setShowPicker(true)}>🔗 选择记录</Button>}
+              {!readOnly && <Button size="sm" onClick={() => setShowPicker(true)}>选择记录</Button>}
             </div>
             {recordIds.length === 0 ? (
               <div className="cell-muted">尚未选择关联记录</div>

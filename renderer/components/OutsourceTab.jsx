@@ -9,6 +9,7 @@ import Button from './ui/Button';
 import SelectorControl from './ui/Selector';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
+import { IconClose } from './Icons';
 import { lineTotal, parseRowsToLines } from '../utils/outsourceLines';
 
 
@@ -815,7 +816,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       <div>
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
-            {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</Button>}
+            {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
           </div>
         </div>
         <div className="empty-state"><p>暂无外协记录</p></div>
@@ -909,7 +910,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     <div ref={listRef}>
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
-          {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录外协</Button>}
+          {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
           <Button onClick={handleBatchExport} disabled={selectedIds.size === 0}>
             导出外协明细表
           </Button>
@@ -1062,7 +1063,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
             <Button variant="primary" onClick={handleSave} disabled={!formDate || !formOutsourcer.trim() || formLines.filter(l => l.name.trim() && ((Number(l.quantity) || 0) > 0 || lineTotal(l) > 0)).length === 0}>
-              {editingId ? '更新' : '保存'}
+              保存
             </Button>
             </div>
         }
@@ -1107,7 +1108,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
                       title="取消关联"
                       onClick={() => removeLinkedRecord(rec.id)}
                     >
-                      ✕
+                      <IconClose size={12} />
                     </button>
                   </span>
                 ))}
@@ -1119,7 +1120,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             <h3 className="picker-subhead-title">费用明细</h3>
             <div className="picker-subhead-actions">
               <Button size="sm" onClick={handleDownloadTemplate}>下载模板</Button>
-              {!readOnly && <Button size="sm" onClick={handleImportExcel}>从Excel导入</Button>}
+              {!readOnly && <Button size="sm" onClick={handleImportExcel}>导入</Button>}
               <Button size="sm" onClick={addLine}>添加一行</Button>
               <Button size="sm" onClick={removeSelectedRows} disabled={selectedRows.length === 0}>批量删除</Button>
               <Button size="sm" onClick={openParseDialog}>解析</Button>
@@ -1311,7 +1312,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               onClick={() => handleConfirmLinks(linkPickerChecked)}
               disabled={linkPickerChecked.length === 0}
             >
-              确定
+              确认
             </Button>
             </div>
         }

@@ -109,7 +109,7 @@ describe('2 · 四个拖拽区行为一致', () => {
     await openRecordModal(
       ShipmentsTab,
       { contractId: 1, items: [], onDataChange: noop },
-      /^记录发货$/,
+      /^新增$/,
       'shipment-image-drop-zone'
     );
     fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
@@ -124,7 +124,7 @@ describe('2 · 四个拖拽区行为一致', () => {
     await openRecordModal(
       ShipmentsTab,
       { contractId: 1, items: [], onDataChange: noop },
-      /^记录发货$/,
+      /^新增$/,
       'shipment-image-drop-zone'
     );
     fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
@@ -138,7 +138,7 @@ describe('2 · 四个拖拽区行为一致', () => {
     const { unmount } = render(
       <InstallationsTab contractId={1} items={[]} onDataChange={noop} />
     );
-    fireEvent.click(await screen.findByRole('button', { name: /^记录安装$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^新增$/ }));
     await screen.findByTestId('installation-image-drop-zone');
     fireEvent.drop(screen.getByTestId('installation-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
@@ -149,7 +149,7 @@ describe('2 · 四个拖拽区行为一致', () => {
     // ⚠️ 外协弹窗已下线图片上传控件（v15：图片改为从关联记录自动拉取），
     //    所以这里不存在拖拽区，也就没有「拖入无效类型」的提示。
     render(<OutsourceTab contractId={1} onDataChange={noop} />);
-    fireEvent.click(await screen.findByRole('button', { name: /^记录外协$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^新增$/ }));
     await screen.findByText(/外协录入/);
     expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
   });

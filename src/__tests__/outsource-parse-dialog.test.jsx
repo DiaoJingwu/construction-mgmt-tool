@@ -27,7 +27,7 @@ const PARSED = {
 
 function openModal() {
   render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(screen.getByText(/记录外协/));
+  fireEvent.click(screen.getByText(/^新增$/));
   screen.getByText(/外协录入/);
 }
 

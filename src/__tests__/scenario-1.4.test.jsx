@@ -57,10 +57,10 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     window.api.db.query.mockReturnValue([]);
   });
 
-  test('1.4.1 空状态下点击「新建项目」可打开弹窗', async () => {
+  test('1.4.1 空状态下点击「新增项目」可打开弹窗', async () => {
     renderDashboard();
-    // 空状态：显示「新建项目」按钮
-    const btn = await screen.findByRole('button', { name: /新建项目/ });
+    // 空状态：显示「新增项目」按钮
+    const btn = await screen.findByRole('button', { name: /新增项目/ });
     fireEvent.click(btn);
     // 弹窗可见，含「请输入项目名称」标签
     expect(await screen.findByText(/请输入项目名称/)).toBeInTheDocument();
@@ -75,7 +75,7 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     renderDashboard();
 
     // 打开弹窗
-    const newBtn = await screen.findByRole('button', { name: /新建项目/ });
+    const newBtn = await screen.findByRole('button', { name: /新增项目/ });
     fireEvent.click(newBtn);
 
     // 输入项目名称
@@ -83,7 +83,7 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     fireEvent.change(input, { target: { value: '测试项目A' } });
 
     // 点击「确定」
-    const okBtn = screen.getByRole('button', { name: /确定/ });
+    const okBtn = screen.getByRole('button', { name: /确认/ });
     fireEvent.click(okBtn);
 
     // 验证 db.run 接收了正确的 INSERT SQL 和参数
@@ -100,13 +100,13 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     renderDashboard();
 
     // 打开弹窗
-    fireEvent.click(await screen.findByRole('button', { name: /新建项目/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /新增项目/ }));
     expect(await screen.findByText(/请输入项目名称/)).toBeInTheDocument();
 
     // 提交
     const input = screen.getByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: '测试项目A' } });
-    fireEvent.click(screen.getByRole('button', { name: /确定/ }));
+    fireEvent.click(screen.getByRole('button', { name: /确认/ }));
 
     // 弹窗消失
     await waitFor(() => {
@@ -128,10 +128,10 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     renderDashboard();
 
     // 打开弹窗并提交
-    fireEvent.click(await screen.findByRole('button', { name: /新建项目/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /新增项目/ }));
     const input = await screen.findByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: '测试项目A' } });
-    fireEvent.click(screen.getByRole('button', { name: /确定/ }));
+    fireEvent.click(screen.getByRole('button', { name: /确认/ }));
 
     // 等待下拉框渲染
     await waitFor(() => {
@@ -162,10 +162,10 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     renderDashboard();
 
     // 打开弹窗并提交
-    fireEvent.click(await screen.findByRole('button', { name: /新建项目/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /新增项目/ }));
     const input = await screen.findByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: '测试项目A' } });
-    fireEvent.click(screen.getByRole('button', { name: /确定/ }));
+    fireEvent.click(screen.getByRole('button', { name: /确认/ }));
 
     // 等待 Dashboard 渲染完统计卡：合同金额应显示为 0
     await waitFor(() => {
@@ -197,7 +197,7 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
       created_at: '2026-06-22 10:00:00',
     };
     const seenSelectContracts = jest.fn();
-    // 首次拉取返空（空状态 → 有「新建项目」引导入口），写入后再拉一次才有数据
+    // 首次拉取返空（空状态 → 有「新增项目」引导入口），写入后再拉一次才有数据
     const baseQuery = makeContractsQuery(newContract);
     window.api.db.query.mockImplementation((sql) => {
       if (sql.includes('SELECT * FROM contracts')) seenSelectContracts();
@@ -209,10 +209,10 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     await waitFor(() => expect(seenSelectContracts).toHaveBeenCalled());
 
     // 打开弹窗并提交
-    fireEvent.click(await screen.findByRole('button', { name: /新建项目/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /新增项目/ }));
     const input = await screen.findByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: '测试项目A' } });
-    fireEvent.click(screen.getByRole('button', { name: /确定/ }));
+    fireEvent.click(screen.getByRole('button', { name: /确认/ }));
 
     // 提交后 handleCreateContract 内部会 setSelectedId 再触发 loadData
     // loadData 内部又会查 SELECT * FROM contracts
@@ -237,8 +237,8 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     // 1) 空状态显示「暂无项目」
     expect(await screen.findByText(/暂无项目/)).toBeInTheDocument();
 
-    // 2) 点「新建项目」打开弹窗
-    fireEvent.click(screen.getByRole('button', { name: /新建项目/ }));
+    // 2) 点「新增项目」打开弹窗
+    fireEvent.click(screen.getByRole('button', { name: /新增项目/ }));
     expect(await screen.findByText(/请输入项目名称/)).toBeInTheDocument();
 
     // 3) 输入项目名称
@@ -246,7 +246,7 @@ describe('场景 1.4：数据库初始化（首次写入）', () => {
     fireEvent.change(input, { target: { value: '测试项目A' } });
 
     // 4) 点「确定」
-    fireEvent.click(screen.getByRole('button', { name: /确定/ }));
+    fireEvent.click(screen.getByRole('button', { name: /确认/ }));
 
     // 5) 弹窗关闭
     await waitFor(() => {

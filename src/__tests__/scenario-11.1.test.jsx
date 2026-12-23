@@ -392,7 +392,7 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     });
 
     // 点 "记录发货" 打开模态框
-    fireEvent.click(screen.getByRole('button', { name: /记录发货/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^新增$/ }));
 
     // 等待模态框（发货录入）
     expect(await screen.findByText('发货录入')).toBeInTheDocument();
@@ -408,7 +408,7 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
     const sels = selectorModal.querySelectorAll('input[type="checkbox"]');
     if (sels.length > 0) fireEvent.click(sels[0]);
-    fireEvent.click(screen.getByRole('button', { name: /^确定$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^确认$/ }));
 
     // 此时回到发货录入模态框，formLines 应当有"设备A"
     // 在发货录入模态框中找到 数量 输入框 (type=number)
@@ -466,7 +466,7 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     await waitFor(() => expect(screen.getByText(/暂无发货记录/)).toBeInTheDocument());
 
     // 2) 录入发货 10
-    fireEvent.click(screen.getByRole('button', { name: /记录发货/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^新增$/ }));
     expect(await screen.findByText('发货录入')).toBeInTheDocument();
     fireEvent.click(screen.getByText('从合同清单选择'));
     await waitFor(() => expect(screen.getByText('选择合同清单项')).toBeInTheDocument());
@@ -474,7 +474,7 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
     const sels = selectorModal.querySelectorAll('input[type="checkbox"]');
     if (sels.length > 0) fireEvent.click(sels[0]);
-    fireEvent.click(screen.getByRole('button', { name: /^确定$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^确认$/ }));
 
     await waitFor(() => {
       const m = Array.from(document.querySelectorAll('.modal-content')).find(m => m.textContent.includes('设备A'));
@@ -550,7 +550,7 @@ describe('场景 11.4：列表内部切换联动', () => {
     // 1) 录入发货 5
     fireEvent.click(screen.getByText('发货记录'));
     await waitFor(() => expect(screen.getByText(/暂无发货记录/)).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /记录发货/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^新增$/ }));
     expect(await screen.findByText('发货录入')).toBeInTheDocument();
     fireEvent.click(screen.getByText('从合同清单选择'));
     await waitFor(() => expect(screen.getByText('选择合同清单项')).toBeInTheDocument());
@@ -558,7 +558,7 @@ describe('场景 11.4：列表内部切换联动', () => {
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
     const sels = selectorModal.querySelectorAll('input[type="checkbox"]');
     if (sels.length > 0) fireEvent.click(sels[0]);
-    fireEvent.click(screen.getByRole('button', { name: /^确定$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^确认$/ }));
 
     await waitFor(() => {
       const m = Array.from(document.querySelectorAll('.modal-content')).find(m => m.textContent.includes('枪机X'));

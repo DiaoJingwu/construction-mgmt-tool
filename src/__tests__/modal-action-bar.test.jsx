@@ -4,7 +4,7 @@
  * 弹窗底部操作条（.form-actions / .modal-footer）的留白契约
  *
  * 背景（2026-12-08）：验收上传工作台相关的四个弹窗
- *   （项目管理·新建项目、外协/安装/发货验收上传·新建上传单、其中「选择相关记录」弹窗）
+ *   （项目管理·新增项目、外协/安装/发货验收上传·新建上传单、其中「选择相关记录」弹窗）
  *   底部按钮紧贴弹窗右边缘与下边缘 —— 实测 gapRight=0、gapBottom=0，
  *   右下角那个按钮还被弹窗圆角裁掉一块（截图 accept-04 / accept-05）。
  *
@@ -145,7 +145,7 @@ describe('弹窗底部操作条 · 留白契约', () => {
 });
 
 describe('弹窗底部操作条 · DOM 结构', () => {
-  test('项目管理·新建项目弹窗：操作条挂在 .modal-content 下', () => {
+  test('项目管理·新增项目弹窗：操作条挂在 .modal-content 下', () => {
     render(
       <ContractMetadataModal
         contract={null}
@@ -160,7 +160,7 @@ describe('弹窗底部操作条 · DOM 结构', () => {
     expect(screen.getByText('保存')).toBeInTheDocument();
   });
 
-  test('新建验收上传单弹窗：操作条挂在 .modal-content 下', async () => {
+  test('新增验收上传单弹窗：操作条挂在 .modal-content 下', async () => {
     window.api.acceptanceUpload.candidates.mockResolvedValue([]);
     render(
       <AcceptanceUploadModal

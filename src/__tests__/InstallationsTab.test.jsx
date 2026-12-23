@@ -106,7 +106,7 @@ describe('InstallationsTab — 上传入口', () => {
     expect(within(table).queryByTestId('installation-image-drop-zone')).toBeNull();
     expect(within(table).queryByTestId('installation-file-drop-zone')).toBeNull();
 
-    fireEvent.click(screen.getByText(/记录安装/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/安装录入/);
     // 图片上传保留
     expect(screen.getByTestId('installation-image-drop-zone')).toBeInTheDocument();
@@ -124,7 +124,7 @@ describe('InstallationsTab — 上传入口', () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByTestId('installation-table');
 
-    fireEvent.click(screen.getByText(/记录安装/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/安装录入/);
 
     fireEvent.click(screen.getByTestId('installation-image-drop-zone'));
@@ -178,7 +178,7 @@ describe('InstallationsTab — 导出项目验收单', () => {
 
   test('shows 导出项目验收单 button in toolbar when records exist', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    expect(await screen.findByText('📋 导出项目验收单')).toBeInTheDocument();
+    expect(await screen.findByText('导出项目验收单')).toBeInTheDocument();
   });
 
   test('未勾选任何行时导出按钮禁用', async () => {

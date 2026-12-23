@@ -4,7 +4,7 @@
  * 场景 3.1：进入合同清单 Tab
  * 前置条件：合同无清单项
  * 操作：进入 #/contract/<id>，默认显示「合同清单」Tab
- * 预期结果：显示空状态「暂无清单项，点击导入Excel或手动添加」
+ * 预期结果：显示空状态「暂无清单项，点击导入或手动添加」
  * 成功判据：
  *  - 空状态可见
  *  - 点「新增清单项」打开弹窗
@@ -64,10 +64,10 @@ describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
     expect(screen.getByText('安装报表')).toBeInTheDocument();
   });
 
-  test('空合同显示空状态文案「暂无清单项，点击导入Excel或手动添加」', async () => {
+  test('空合同显示空状态文案「暂无清单项，点击导入或手动添加」', async () => {
     renderContractDetail();
 
-    const emptyMsg = await screen.findByText(/暂无清单项.*点击导入Excel或手动添加/);
+    const emptyMsg = await screen.findByText(/暂无清单项.*点击导入或手动添加/);
     expect(emptyMsg).toBeInTheDocument();
 
     // 验证空状态容器使用 .empty-state class
@@ -103,7 +103,7 @@ describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
 
     // 关闭按钮 ✕ 可见
-    expect(screen.getByRole('button', { name: '✕' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument();
   });
 
   test('点击弹窗遮罩不关闭弹窗，未保存的数据保留', async () => {
@@ -167,7 +167,7 @@ describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
     });
 
     // 点击右上角 ✕ 关闭弹窗
-    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
 
     // 弹窗应被移除
     await waitFor(() => {
@@ -220,7 +220,7 @@ describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
       expect(document.querySelector('.modal-overlay')).not.toBeNull();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
 
     await waitFor(() => {
       expect(document.querySelector('.modal-overlay')).toBeNull();

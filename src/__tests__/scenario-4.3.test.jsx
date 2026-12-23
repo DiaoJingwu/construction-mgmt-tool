@@ -200,7 +200,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     await screen.findByText(/暂无发货记录/);
 
     // 1) 点「记录发货」打开外层弹窗
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
 
     // 2) 填日期「2026-06-18」
     const dateInput = document.querySelector('input[type="date"]');
@@ -241,7 +241,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     fireEvent.click(innerCheckboxes[2]);
 
     // 点「确定」关闭内层弹窗（提交勾选项到 formLines）
-    fireEvent.click(screen.getByText('确定'));
+    fireEvent.click(screen.getByText('确认'));
 
     // 切回外层弹窗，现在显示已选清单项
     // 7) 给每项填 10
@@ -303,7 +303,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     await screen.findByText(/暂无发货记录/);
 
     // 打开「记录发货」外层弹窗
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText('发货录入');
 
     // 数据录入弹窗不再支持点击遮罩关闭，改为点击头部 ✕ 按钮关闭
@@ -324,7 +324,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     await screen.findByText(/暂无发货记录/);
 
     // 打开外层「记录发货」弹窗
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText('发货录入');
 
     // 点「从合同清单选择」打开内层弹窗
@@ -361,7 +361,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     // 切到「发货记录」Tab 完成一次发货
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
 
     const dateInput = document.querySelector('input[type="date"]');
     fireEvent.change(dateInput, { target: { value: '2026-06-18' } });
@@ -381,7 +381,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     const sels = selectorModal.querySelectorAll('input[type="checkbox"]');
     // 点击表头全选复选框（index 0）即可全选所有项目
     fireEvent.click(sels[0]);
-    fireEvent.click(screen.getByText('确定'));
+    fireEvent.click(screen.getByText('确认'));
 
     await waitFor(() => {
       expect(screen.queryByText(/选择合同清单项/)).not.toBeInTheDocument();
@@ -569,9 +569,9 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
 
     // 切到「发货验收上传」模块
     fireEvent.click(screen.getByText('发货验收上传'));
-    await screen.findByRole('button', { name: /新建验收上传单/ });
+    await screen.findByRole('button', { name: /新增验收上传单/ });
 
-    fireEvent.click(screen.getByRole('button', { name: /新建验收上传单/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新增验收上传单/ }));
     // 打开引用弹窗并勾选那条记录
     await screen.findByRole('button', { name: /选择记录/ });
     fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
@@ -580,7 +580,7 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
     fireEvent.click(checkboxes[checkboxes.length - 1]);
     // 关联记录弹窗的「确定」按钮不再带「（已选 N 条）」后缀
     const picker = screen.getByText('选择要关联的记录').closest('.modal-content');
-    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
+    fireEvent.click(within(picker).getByRole('button', { name: '确认' }));
 
     // 选文件后确定
     await screen.findByTestId('acc-drop-zone');
@@ -590,7 +590,7 @@ describe('场景 4.4 客户确认按钮（📋）', () => {
     });
     // 等文件进入待上传列表（否则「确定」还是禁用态）
     await screen.findByText('confirm.pdf');
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     // 确认状态由上传单驱动 → 记录变「已确认」
     await waitFor(() => {

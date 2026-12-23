@@ -41,7 +41,7 @@ describe('场景 5.1 - 进入安装 Tab', () => {
     });
 
     // 工具栏有「记录安装」按钮
-    const recordBtns = screen.getAllByText(/记录安装/);
+    const recordBtns = screen.getAllByText(/^新增$/);
     expect(recordBtns.length).toBeGreaterThan(0);
   });
 
@@ -167,7 +167,7 @@ describe('场景 5.2 - 清单选择器仅显示已发货项', () => {
     await screen.findByText(/暂无安装记录/);
 
     // 2) 点「记录安装」打开录入弹窗
-    const recordBtn = screen.getByText('记录安装');
+    const recordBtn = screen.getByText('新增');
     fireEvent.click(recordBtn);
 
     // 3) 弹窗打开：等待「从合同清单选择」按钮出现

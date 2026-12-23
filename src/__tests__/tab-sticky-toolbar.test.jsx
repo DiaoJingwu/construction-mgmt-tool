@@ -104,7 +104,7 @@ function pickFirstContractItem() {
   const checkboxes = within(picker).getAllByRole('checkbox');
   // 第一个是表头「全选」，第二个是第一条明细
   fireEvent.click(checkboxes[1]);
-  fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
+  fireEvent.click(within(picker).getByRole('button', { name: '确认' }));
 }
 
 /** 断言：某个按钮所在的工具栏是吸顶的 */
@@ -147,14 +147,14 @@ describe('三个 Tab 的吸顶工具栏 · 结构', () => {
     ]);
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('FH-001');
-    expectStickyToolbar('记录发货');
+    expectStickyToolbar('新增');
   });
 
   test('发货记录：空状态时工具栏同样带 toolbar-sticky（两分支结构一致）', async () => {
     setupShipmentsMock([]);
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText(/暂无发货记录/);
-    expectStickyToolbar('记录发货');
+    expectStickyToolbar('新增');
   });
 
   test('安装记录：有数据时工具栏带 toolbar-sticky', async () => {
@@ -163,14 +163,14 @@ describe('三个 Tab 的吸顶工具栏 · 结构', () => {
     ]);
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-02-15');
-    expectStickyToolbar('记录安装');
+    expectStickyToolbar('新增');
   });
 
   test('安装记录：空状态时工具栏同样带 toolbar-sticky', async () => {
     setupInstallationsMock([]);
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText(/暂无安装记录/);
-    expectStickyToolbar('记录安装');
+    expectStickyToolbar('新增');
   });
 
   test('外协：有数据时工具栏带 toolbar-sticky', async () => {
@@ -179,14 +179,14 @@ describe('三个 Tab 的吸顶工具栏 · 结构', () => {
     ]);
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
     await screen.findByText('甲安装公司');
-    expectStickyToolbar('记录外协');
+    expectStickyToolbar('新增');
   });
 
   test('外协：空状态时工具栏同样带 toolbar-sticky', async () => {
     setupOutsourceMock([]);
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
     await screen.findByText(/暂无外协记录/);
-    expectStickyToolbar('记录外协');
+    expectStickyToolbar('新增');
   });
 });
 
@@ -252,7 +252,7 @@ describe('三个 Tab 的保存后定位', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('FH-001');
 
-    fireEvent.click(screen.getByRole('button', { name: '记录发货' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('发货录入');
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
@@ -283,7 +283,7 @@ describe('三个 Tab 的保存后定位', () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('2026-02-15');
 
-    fireEvent.click(screen.getByRole('button', { name: '记录安装' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('安装录入');
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
@@ -313,7 +313,7 @@ describe('三个 Tab 的保存后定位', () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
     await screen.findByText('甲安装公司');
 
-    fireEvent.click(screen.getByRole('button', { name: '记录外协' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('外协录入');
     fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '乙安装公司' } });
     // Excel 式网格：先点单元格出现输入框再填（单格编辑态）
@@ -345,7 +345,7 @@ describe('三个 Tab 的保存后定位', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     await screen.findByText('FH-001');
 
-    fireEvent.click(screen.getByRole('button', { name: '记录发货' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('发货录入');
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
@@ -420,7 +420,7 @@ describe('三个 Tab 的保存后定位 · 滚动容器', () => {
     Object.defineProperty(host, 'scrollHeight', { value: 3000, configurable: true });
     Object.defineProperty(host, 'scrollTop', { value: 0, writable: true, configurable: true });
 
-    fireEvent.click(screen.getByRole('button', { name: '记录发货' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('发货录入');
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
@@ -480,7 +480,7 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
     );
     await screen.findByText('FH-001');
 
-    fireEvent.click(screen.getByRole('button', { name: '记录发货' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('发货录入');
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
@@ -513,7 +513,7 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
     );
     await screen.findByText('2026-02-15');
 
-    fireEvent.click(screen.getByRole('button', { name: '记录安装' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('安装录入');
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
@@ -546,7 +546,7 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
     );
     await screen.findByText('甲安装公司');
 
-    fireEvent.click(screen.getByRole('button', { name: '记录外协' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('外协录入');
     fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '乙安装公司' } });
     // Excel 式网格：先点单元格出现输入框再填（单格编辑态）

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useReducer } from 'react';
-import { IconChevronLeft, IconChevronRight } from './Icons';
+import { IconChevronLeft, IconChevronRight, IconClose } from './Icons';
 import { getCachedImage, cacheImage } from '../utils/imageCache';
 
 const PRELOAD_ADJACENT = 1; // preload this many images ahead/behind
@@ -141,7 +141,9 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
         className="image-viewer-close"
         onClick={onClose}
         aria-label="关闭"
-      >✕</button>
+      >
+        <IconClose size={16} />
+      </button>
 
       {hasMultiple && (
         <div className="image-viewer-counter">

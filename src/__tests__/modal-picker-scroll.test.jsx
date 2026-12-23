@@ -190,7 +190,7 @@ describe('发货记录 · 「从合同清单选择」弹窗', () => {
 
   test('外层不整体滚动、列表是滚动容器、底部操作条常驻', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('记录发货'));
+    fireEvent.click(screen.getByText('新增'));
     fireEvent.click(await screen.findByText('从合同清单选择'));
 
     const modal = await waitFor(() => {
@@ -201,13 +201,13 @@ describe('发货记录 · 「从合同清单选择」弹窗', () => {
 
     const { actions, list } = assertPickerStructure(modal, { expectRows: 2 });
     // 底部条里就是「确定」，且不在滚动容器里 → 永远点得到
-    expect(actions.querySelector('button.btn-primary').textContent).toContain('确定');
+    expect(actions.querySelector('button.btn-primary').textContent).toContain('确认');
     expect(list.contains(actions)).toBe(false);
   });
 
   test('底部「确定」可点：点完选择器关闭、清单项进入录入弹窗', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('记录发货'));
+    fireEvent.click(screen.getByText('新增'));
     fireEvent.click(await screen.findByText('从合同清单选择'));
 
     const modal = await waitFor(() => {
@@ -219,7 +219,7 @@ describe('发货记录 · 「从合同清单选择」弹窗', () => {
     // 勾选第一项再确定
     const checkboxes = modal.querySelectorAll('tbody input[type="checkbox"]');
     fireEvent.click(checkboxes[0]);
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
 
     await waitFor(() => expect(modalByHeader('选择合同清单项')).toBeFalsy());
     // 选中的设备出现在录入弹窗的明细表里（表也在滚动容器里）
@@ -253,7 +253,7 @@ describe('安装记录 · 「引用发货记录」「从合同清单选择」弹
 
   test('「引用发货记录」：外层不滚、列表滚、底部「确定/取消」常驻', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('记录安装'));
+    fireEvent.click(screen.getByText('新增'));
     fireEvent.click(await screen.findByText('引用发货记录'));
 
     const modal = await waitFor(() => {
@@ -265,12 +265,12 @@ describe('安装记录 · 「引用发货记录」「从合同清单选择」弹
     const { actions } = assertPickerStructure(modal, { expectRows: 1 });
     const labels = Array.from(actions.querySelectorAll('button')).map((b) => b.textContent);
     expect(labels).toContain('取消');
-    expect(labels).toContain('确定');
+    expect(labels).toContain('确认');
   });
 
   test('「从合同清单选择」：只列已发货设备，且走同一套滚动结构', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('记录安装'));
+    fireEvent.click(screen.getByText('新增'));
     fireEvent.click(await screen.findByText('从合同清单选择'));
 
     const modal = await waitFor(() => {
@@ -304,7 +304,7 @@ describe('外协记录 · 「选择关联记录」弹窗（可多选）', () => 
 
   test('选择器弹窗与发货/安装模块保持一致：外层不滚、列表滚、底部条常驻', async () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('记录外协'));
+    fireEvent.click(screen.getByText('新增'));
     fireEvent.click(await screen.findByText('选择记录'));
 
     const modal = await waitFor(() => {
@@ -316,6 +316,6 @@ describe('外协记录 · 「选择关联记录」弹窗（可多选）', () => 
     const { actions } = assertPickerStructure(modal, { expectRows: 1 });
     const labels = Array.from(actions.querySelectorAll('button')).map((b) => b.textContent);
     expect(labels).toContain('取消');
-    expect(labels).toContain('确定');
+    expect(labels).toContain('确认');
   });
 });

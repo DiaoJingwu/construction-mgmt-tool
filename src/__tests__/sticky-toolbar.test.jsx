@@ -173,20 +173,20 @@ describe('吸顶工具栏 · 结构', () => {
     expect(toolbar.classList.contains('toolbar-sticky')).toBe(true);
   });
 
-  test('项目管理页的工具栏带 toolbar-sticky，且「新建项目」仍在工具栏左侧', async () => {
+  test('项目管理页的工具栏带 toolbar-sticky，且「新增项目」仍在工具栏左侧', async () => {
     setupContractMocks();
     renderContractsPage();
 
-    // 等列表加载完（空状态里也有一个「新建项目」按钮，先等真实列表出现）
+    // 等列表加载完（空状态里也有一个「新增项目」按钮，先等真实列表出现）
     await screen.findAllByText('海怡英济项目');
-    const btn = screen.getAllByRole('button', { name: '新建项目' })
+    const btn = screen.getAllByRole('button', { name: '新增项目' })
       .find(b => b.closest('.toolbar'));
     const toolbar = btn.closest('.toolbar');
     expect(toolbar).toBeTruthy();
     expect(toolbar.classList.contains('toolbar-sticky')).toBe(true);
     // 按钮入口收敛的既有契约：按钮仍落在 .toolbar-left 里
     expect(toolbar.querySelector('.toolbar-left')).toBeTruthy();
-    expect(within(toolbar.querySelector('.toolbar-left')).getByRole('button', { name: '新建项目' })).toBeTruthy();
+    expect(within(toolbar.querySelector('.toolbar-left')).getByRole('button', { name: '新增项目' })).toBeTruthy();
   });
 
   test('global.css：.toolbar-sticky 是真吸顶（sticky + 不透明底 + 下边框 + z-index）', () => {
@@ -291,12 +291,12 @@ describe('吸顶工具栏 · 保存后定位', () => {
     }, { timeout: 5000 });
   });
 
-  test('新建项目后：新项目行被滚动定位并高亮', async () => {
+  test('新增项目后：新项目行被滚动定位并高亮', async () => {
     setupContractMocks();
     renderContractsPage();
 
     await screen.findAllByText('海怡英济项目');
-    const createBtn = screen.getAllByRole('button', { name: '新建项目' })
+    const createBtn = screen.getAllByRole('button', { name: '新增项目' })
       .find(b => b.closest('.toolbar'));
     fireEvent.click(createBtn);
     fireEvent.change(await screen.findByPlaceholderText('项目名称'), {

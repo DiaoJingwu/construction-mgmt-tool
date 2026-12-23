@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { IconPlus, IconUpload, IconFileText, IconDownload, IconNote } from './Icons';
+import { IconNote } from './Icons';
 import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
 import Modal from './ui/Modal';
@@ -549,18 +549,10 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
           label="搜索平台/网址/账号/备注"
         />
         <div className="toolbar-left">
-          {!readOnly && <Button variant="primary" label="新增单个" onClick={openAddModal}>
-            <span className="icon icon-sm"><IconPlus /></span>新增单个
-          </Button>}
-          {!readOnly && <Button label="导入Excel" onClick={handleImport}>
-            <span className="icon icon-sm"><IconUpload /></span>导入Excel
-          </Button>}
-          <Button label="下载模板" onClick={handleDownloadTemplate}>
-            <span className="icon icon-sm"><IconFileText /></span>下载模板
-          </Button>
-          <Button label="导出Excel" onClick={handleExport}>
-            <span className="icon icon-sm"><IconDownload /></span>导出Excel
-          </Button>
+          {!readOnly && <Button variant="primary" label="新增" onClick={openAddModal}>新增</Button>}
+          {!readOnly && <Button label="导入" onClick={handleImport}>导入</Button>}
+          <Button label="下载模板" onClick={handleDownloadTemplate}>下载模板</Button>
+          <Button label="导出" onClick={handleExport}>导出</Button>
         </div>
       </div>
 
@@ -569,11 +561,6 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
         <EmptyState
           icon={<span className="empty-icon icon icon-lg"><IconNote /></span>}
           title={searchText ? '没有匹配的账号' : '暂无账号密码记录'}
-          actions={!readOnly && !searchText ? (
-            <Button variant="primary" label="新增单个" onClick={openAddModal}>
-              <span className="icon icon-sm"><IconPlus /></span>新增单个
-            </Button>
-          ) : undefined}
         />
       ) : (
         <DataTable

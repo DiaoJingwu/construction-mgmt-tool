@@ -41,7 +41,7 @@ function setupDb(imagesByInstall = {}) {
 /** 打开外协录入弹窗 */
 async function openModal() {
   render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(await screen.findByText(/记录外协/));
+  fireEvent.click(await screen.findByText(/^新增$/));
   await screen.findByText(/外协录入/);
 }
 
@@ -52,7 +52,7 @@ async function pickRecords(dates) {
   for (const date of dates) {
     fireEvent.click(within(picker).getByText(date));
   }
-  fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
+  fireEvent.click(within(picker).getByRole('button', { name: '确认' }));
   await waitFor(() => expect(screen.queryByText(/选择关联记录（可多选）/)).toBeNull());
   return (await screen.findByText(/外协录入/)).closest('.modal-content');
 }

@@ -1,9 +1,9 @@
 /**
- * 场景 1.3：新建项目引导
+ * 场景 1.3：新增项目引导
  *
  * 前置条件：场景 1.1 之后（无任何合同）
- * 操作：点击空状态卡片中的「新建项目」按钮
- * 预期结果：弹出新建项目弹窗，焦点自动落在「项目名称」输入框
+ * 操作：点击空状态卡片中的「新增项目」按钮
+ * 预期结果：弹出新增项目弹窗，焦点自动落在「项目名称」输入框
  * 成功判据：
  *   - 弹窗可见，输入框可输入
  *   - 点「取消」按钮可关闭弹窗
@@ -26,19 +26,19 @@ function renderDashboard() {
   );
 }
 
-// 打开弹窗的公共流程：等到空状态出现，点击「新建项目」按钮，验证弹窗可见
+// 打开弹窗的公共流程：等到空状态出现，点击「新增项目」按钮，验证弹窗可见
 async function openNewProjectModal() {
   renderDashboard();
   // 等待空状态出现（数据为空）
   await screen.findByText(/暂无项目/);
-  // 点击空状态中的「新建项目」按钮
-  const newBtn = screen.getByRole('button', { name: /新建项目/ });
+  // 点击空状态中的「新增项目」按钮
+  const newBtn = screen.getByRole('button', { name: /新增项目/ });
   fireEvent.click(newBtn);
   // 等待弹窗可见（请输入项目名称标签）
   await screen.findByText(/请输入项目名称/);
 }
 
-describe('场景 1.3：新建项目引导', () => {
+describe('场景 1.3：新增项目引导', () => {
   beforeEach(() => {
     // 数据库为空：所有 query 返回 []
     window.api.db.query.mockReset();
@@ -46,22 +46,22 @@ describe('场景 1.3：新建项目引导', () => {
     window.api.db.query.mockReturnValue([]);
   });
 
-  test('1.3.1 空状态下渲染 Dashboard：显示「暂无项目」与「新建项目」按钮', async () => {
+  test('1.3.1 空状态下渲染 Dashboard：显示「暂无项目」与「新增项目」按钮', async () => {
     renderDashboard();
     expect(await screen.findByText(/暂无项目/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /新建项目/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /新增项目/ })).toBeInTheDocument();
   });
 
-  test('1.3.2 点击「新建项目」按钮弹出新建项目弹窗', async () => {
+  test('1.3.2 点击「新增项目」按钮弹出新增项目弹窗', async () => {
     renderDashboard();
     await screen.findByText(/暂无项目/);
-    fireEvent.click(screen.getByRole('button', { name: /新建项目/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新增项目/ }));
     // 弹窗可见：含「请输入项目名称」标签与项目名称输入框
     expect(await screen.findByText(/请输入项目名称/)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/项目名称/)).toBeInTheDocument();
-    // 弹窗标题「新建项目」span 出现在 .modal-header 内
+    // 弹窗标题「新增项目」span 出现在 .modal-header 内
     const headerSpans = document.querySelectorAll('.modal-header span');
-    const headerTitle = Array.from(headerSpans).find(s => s.textContent === '新建项目');
+    const headerTitle = Array.from(headerSpans).find(s => s.textContent === '新增项目');
     expect(headerTitle).toBeTruthy();
   });
 
@@ -120,7 +120,7 @@ describe('场景 1.3：新建项目引导', () => {
     expect(screen.getByText(/请输入项目名称/)).toBeInTheDocument();
     // 关闭按钮是 .modal-header 内的 ✕
     // 整个 DOM 中应有「✕」文本
-    const closeBtn = screen.getByRole('button', { name: '✕' });
+    const closeBtn = screen.getByRole('button', { name: '关闭' });
     fireEvent.click(closeBtn);
     // 弹窗消失
     expect(screen.queryByText(/请输入项目名称/)).not.toBeInTheDocument();
@@ -143,8 +143,8 @@ describe('场景 1.3：新建项目引导', () => {
     expect(await screen.findByText(/暂无项目/)).toBeInTheDocument();
     expect(screen.queryByText(/请输入项目名称/)).not.toBeInTheDocument();
 
-    // 点击「新建项目」
-    fireEvent.click(screen.getByRole('button', { name: /新建项目/ }));
+    // 点击「新增项目」
+    fireEvent.click(screen.getByRole('button', { name: /新增项目/ }));
     expect(await screen.findByText(/请输入项目名称/)).toBeInTheDocument();
     // 焦点自动落在项目名称输入框
     expect(document.activeElement).toBe(screen.getByPlaceholderText(/项目名称/));
@@ -155,6 +155,6 @@ describe('场景 1.3：新建项目引导', () => {
 
     // 仍处于空状态
     expect(screen.getByText(/暂无项目/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /新建项目/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /新增项目/ })).toBeInTheDocument();
   });
 });

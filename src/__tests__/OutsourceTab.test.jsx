@@ -51,12 +51,12 @@ describe('OutsourceTab - with records', () => {
 
   test('shows record outsource button', () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    expect(screen.getByText(/记录外协/)).toBeInTheDocument();
+    expect(screen.getByText(/^新增$/)).toBeInTheDocument();
   });
 
   test('opens modal on record button click', () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
     expect(screen.getByText(/外协录入/)).toBeInTheDocument();
   });
 
@@ -174,7 +174,7 @@ describe('OutsourceTab — 上传入口', () => {
     expect(within(table).queryByTestId('outsource-image-drop-zone')).toBeNull();
     expect(within(table).queryByTestId('outsource-file-drop-zone')).toBeNull();
 
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/外协录入/);
     // ⚠️ v15 改造：弹窗内的图片上传控件已下线 —— 图片改为从关联记录自动拉取
     expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();

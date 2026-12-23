@@ -339,13 +339,13 @@ describe('G · 验收记录上传', () => {
 
   test('G01 未选关联记录 → 确定按钮禁用（阻止提交）', async () => {
     openModal();
-    await waitFor(() => expect(screen.getByRole('button', { name: '确定' })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeDisabled());
   });
 
   test('G02 未选文件 → 确定按钮禁用（阻止提交）', async () => {
     openModal();
     await waitFor(() => expect(screen.getByRole('button', { name: /选择记录/ })).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: '确定' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
   });
 
   test('G03 拖入不支持的文件类型 → 给出明确警告，不加入待上传列表', async () => {
@@ -379,13 +379,13 @@ describe('G · 验收记录上传', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
     // 关联记录弹窗的「确定」按钮不再带「（已选 N 条）」后缀
     const picker = screen.getByText('选择要关联的记录').closest('.modal-content');
-    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
+    fireEvent.click(within(picker).getByRole('button', { name: '确认' }));
     // 加文件
     fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
     });
     await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(window.api.acceptanceUpload.create).toHaveBeenCalled());
     const call = window.api.acceptanceUpload.create.mock.calls[0][0];
     expect(call.recordIds).toEqual([5]);
@@ -403,12 +403,12 @@ describe('G · 验收记录上传', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
     // 关联记录弹窗的「确定」按钮不再带「（已选 N 条）」后缀
     const picker = screen.getByText('选择要关联的记录').closest('.modal-content');
-    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
+    fireEvent.click(within(picker).getByRole('button', { name: '确认' }));
     fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
     });
     await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => {
       expect(screen.getByText(/已被其它上传单关联/)).toBeInTheDocument();
     });
@@ -422,12 +422,12 @@ describe('G · 验收记录上传', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /SH-001/ }));
     // 关联记录弹窗的「确定」按钮不再带「（已选 N 条）」后缀
     const picker = screen.getByText('选择要关联的记录').closest('.modal-content');
-    fireEvent.click(within(picker).getByRole('button', { name: '确定' }));
+    fireEvent.click(within(picker).getByRole('button', { name: '确认' }));
     fireEvent.drop(screen.getByTestId('acc-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.pdf', type: 'application/pdf', path: 'C:/p/a.pdf' }] },
     });
     await waitFor(() => expect(screen.getByText('a.pdf')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: '确定' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存' })).not.toBeDisabled();
 
     // ⚠️ 行末的「×」移除按钮已下线，标题行的文件计数也下线了
     expect(screen.queryByRole('button', { name: /移除文件 a\.pdf/ })).toBeNull();
@@ -441,6 +441,6 @@ describe('G · 验收记录上传', () => {
     expect(window.api.file.deleteFile).toHaveBeenCalledWith(
       expect.stringMatching(/^files\/qa-\d+\.pdf$/)
     );
-    expect(screen.getByRole('button', { name: '确定' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
   });
 });

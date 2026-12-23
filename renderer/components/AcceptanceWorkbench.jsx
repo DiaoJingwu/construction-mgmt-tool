@@ -298,7 +298,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
               variant="primary"
               onClick={() => { setEditing(null); setShowModal(true); }}
             >
-              📋 新建验收上传单
+              新增验收上传单
             </Button>
           )}
           {sourceType === 'outsource' && (
@@ -317,7 +317,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
         <div className="card loading-state">加载中...</div>
       ) : uploads.length === 0 ? (
         <EmptyState
-          title={readOnly ? '还没有上传单' : '还没有上传单，点击「新建验收上传单」开始'}
+          title={readOnly ? '还没有上传单' : '还没有上传单，点击「新增验收上传单」开始'}
         />
       ) : (
         /* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 点单行打开只读抽屉 */

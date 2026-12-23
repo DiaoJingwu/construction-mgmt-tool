@@ -4,9 +4,9 @@
  * 归档项目的合同详情页 —— 只读降级
  *
  *  - 顶部有只读提示条
- *  - 合同清单 Tab：没有「新增清单项」/「导入Excel」，保留「导出Excel」
- *  - 发货 Tab：没有「记录发货」/「📤 从Excel导入」
- *  - 验收上传工作台：没有「📋 新建验收上传单」
+ *  - 合同清单 Tab：没有「新增清单项」/「导入」，保留「导出」
+ *  - 发货 Tab：没有「记录发货」/「导入」
+ *  - 验收上传工作台：没有「新增验收上传单」
  *  - 进行中的项目照常显示全部写入口
  */
 import React from 'react';
@@ -56,9 +56,9 @@ describe('归档项目 · 合同详情页只读', () => {
     await screen.findByText('该项目已归档，仅可查看与导出数据。新增、修改、删除操作已停用。');
 
     expect(screen.queryByText('新增清单项')).toBeNull();
-    expect(screen.queryByText('导入Excel')).toBeNull();
+    expect(screen.queryByText('导入')).toBeNull();
     expect(screen.queryByText('批量更改标记')).toBeNull();
-    expect(screen.getByText('导出Excel')).toBeInTheDocument();
+    expect(screen.getByText('导出')).toBeInTheDocument();
   });
 
   test('清单行没有编辑 / 删除按钮', async () => {
@@ -76,8 +76,8 @@ describe('归档项目 · 合同详情页只读', () => {
     renderDetail('?tab=shipments');
     await screen.findByText('该项目已归档，仅可查看与导出数据。新增、修改、删除操作已停用。');
 
-    expect(screen.queryByText('记录发货')).toBeNull();
-    expect(screen.queryByText('📤 从Excel导入')).toBeNull();
+    expect(screen.queryByText('新增')).toBeNull();
+    expect(screen.queryByText('导入')).toBeNull();
   });
 
   test('验收上传工作台没有写入口', async () => {
@@ -85,7 +85,7 @@ describe('归档项目 · 合同详情页只读', () => {
     renderDetail('?tab=shipment-accept');
     await screen.findByText('该项目已归档，仅可查看与导出数据。新增、修改、删除操作已停用。');
 
-    expect(screen.queryByText('📋 新建验收上传单')).toBeNull();
+    expect(screen.queryByText('新增验收上传单')).toBeNull();
   });
 
   test('进行中的项目照常显示写入口，且无只读提示条', async () => {

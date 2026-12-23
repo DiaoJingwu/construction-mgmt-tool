@@ -101,8 +101,8 @@ describe('渲染层 · 发货运单（快递单号）', () => {
     render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
     await waitFor(() => screen.getByText(/塔式起重机 ×2/));
     fireEvent.click(screen.getByText(/塔式起重机 ×2/));
-    await waitFor(() => screen.getByText('🔍 查物流'));
-    fireEvent.click(screen.getByText('🔍 查物流'));
+    await waitFor(() => screen.getByText('查物流'));
+    fireEvent.click(screen.getByText('查物流'));
     await waitFor(() => {
       expect(window.api.express.openTracking).toHaveBeenCalledWith({ id: 10 });
     });
@@ -118,7 +118,7 @@ describe('渲染层 · 发货运单（快递单号）', () => {
     await waitFor(() => screen.getByText(/快递与物流/));
     expect(screen.queryByText('+ 添加运单')).not.toBeInTheDocument();
     // 查物流是只读动作，归档项目仍保留
-    expect(screen.getByText('🔍 查物流')).toBeInTheDocument();
+    expect(screen.getByText('查物流')).toBeInTheDocument();
   });
 
 });

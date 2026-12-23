@@ -93,7 +93,7 @@ export default function Dashboard() {
       setSelectedId(result.id);
       loadData();
     } catch (e) {
-      alert('新建项目失败: ' + (e.message || e));
+      alert('新增项目失败: ' + (e.message || e));
     }
   };
 
@@ -118,13 +118,13 @@ export default function Dashboard() {
     );
   }
 
-  // 空状态：不渲染页眉操作区（避免与空状态里的「新建项目」按钮重名）
+  // 空状态：不渲染页眉操作区（避免与空状态里的「新增项目」按钮重名）
   if (contracts.length === 0) {
     return (
       <div className="page-content">
         <EmptyState
-          title="暂无项目，点击新建"
-          actions={<Button variant="primary" onClick={() => setShowNewModal(true)}>新建项目</Button>}
+          title="暂无项目，点击新增"
+          actions={<Button variant="primary" onClick={() => setShowNewModal(true)}>新增项目</Button>}
         />
         {renderNewModal()}
       </div>
@@ -225,7 +225,7 @@ export default function Dashboard() {
   function renderNewModal() {
     if (!showNewModal) return null;
     return (
-      <Modal title="新建项目" size="md" onClose={() => setShowNewModal(false)}>
+      <Modal title="新增项目" size="md" onClose={() => setShowNewModal(false)}>
         {/* Enter 直接提交：keydown 从输入框冒泡到这层容器 */}
         <div onKeyDown={e => { if (e.key === 'Enter') handleCreateContract(); }}>
           <TextField
@@ -238,7 +238,7 @@ export default function Dashboard() {
         </div>
         <div className="form-actions">
           <Button onClick={() => setShowNewModal(false)}>取消</Button>
-          <Button variant="primary" onClick={handleCreateContract} disabled={!newName.trim()}>确定</Button>
+          <Button variant="primary" onClick={handleCreateContract} disabled={!newName.trim()}>确认</Button>
         </div>
       </Modal>
     );

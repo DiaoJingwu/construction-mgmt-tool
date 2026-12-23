@@ -5,7 +5,7 @@
  * 场景 3.8 导出 Excel 清单
  *
  * 前置条件：清单有数行（3 行）。
- * 操作：点击「导出Excel」按钮。
+ * 操作：点击「导出」按钮。
  * 预期结果：保存对话框，文件名含合同名，导出 xlsx。
  * 成功判据：文件可打开，行数一致（表头 1 行 + 数据行 N 行 = N+1 行）。
  *
@@ -102,7 +102,7 @@ describe('场景 3.8 导出 Excel 清单', () => {
     }
   });
 
-  test('清单有数行 → 点击「导出Excel」→ 弹出保存对话框、文件名含合同名、xlsx 行数与表格一致（12 列布局）', async () => {
+  test('清单有数行 → 点击「导出」→ 弹出保存对话框、文件名含合同名、xlsx 行数与表格一致（12 列布局）', async () => {
     renderContractDetail();
 
     // 等合同名 / 清单数据渲染完毕
@@ -110,8 +110,8 @@ describe('场景 3.8 导出 Excel 清单', () => {
     await screen.findByText('枪机支架');
     await screen.findByText('电源线2*1.5');
 
-    // 找到「导出Excel」按钮（清单 Tab 工具栏上的那个）
-    const exportBtn = screen.getByText('导出Excel');
+    // 找到「导出」按钮（清单 Tab 工具栏上的那个）
+    const exportBtn = screen.getByText('导出');
     expect(exportBtn).toBeInTheDocument();
 
     // 模拟真人点击

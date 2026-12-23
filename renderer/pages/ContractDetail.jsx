@@ -16,6 +16,7 @@ import EmptyState from '../components/ui/EmptyState';
 import Modal from '../components/ui/Modal';
 import SelectorControl from '../components/ui/Selector';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import { IconClose } from '../components/Icons';
 
 /** 清单项「标记类型」下拉的选项（值与 is_supplement 三态一一对应）。 */
 const MARKER_TYPE_OPTIONS = [
@@ -574,10 +575,10 @@ export default function ContractDetail() {
                 {items.some(i => i.is_supplement === MARKER.OUTSIDE_CONTRACT) && (
                   <Button onClick={() => { setBatchMarkerSelected({}); setShowBatchMarkerModal(true); }}>批量更改标记</Button>
                 )}
-                <Button onClick={handleImportItems}>导入Excel</Button>
+                <Button onClick={handleImportItems}>导入</Button>
               </>
             )}
-            <Button onClick={handleExportItems}>导出Excel</Button>
+            <Button onClick={handleExportItems}>导出</Button>
             {!readOnly && (
               <Button
                 variant="danger"
@@ -591,7 +592,7 @@ export default function ContractDetail() {
         </div>
 
         {!hasItems ? (
-          <EmptyState title="暂无清单项，点击导入Excel或手动添加" />
+          <EmptyState title="暂无清单项，点击导入或手动添加" />
         ) : (
           <div className="table-wrap table-wrap-scroll" ref={itemTableRef}>
             <table className="item-table">
@@ -733,7 +734,9 @@ export default function ContractDetail() {
         <div className="modal-content" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>{title}</span>
-            <button className="modal-close" onClick={() => setShowItemModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowItemModal(false)} aria-label="关闭">
+              <IconClose size={16} />
+            </button>
           </div>
           <div className="modal-body">
           <div className="form-row">
@@ -852,7 +855,9 @@ export default function ContractDetail() {
         <div className="modal-content modal-md" onClick={e => e.stopPropagation()}>
           <div className="modal-header">
             <span>批量更改标记 — 合同外 → 增补</span>
-            <button className="modal-close" onClick={() => setShowBatchMarkerModal(false)}>✕</button>
+            <button className="modal-close" onClick={() => setShowBatchMarkerModal(false)} aria-label="关闭">
+              <IconClose size={16} />
+            </button>
           </div>
           <div className="modal-body">
           <table className="mini-table">
@@ -892,7 +897,7 @@ export default function ContractDetail() {
           </div>
           <div className="modal-footer">
             <button className="btn" onClick={() => setShowBatchMarkerModal(false)}>取消</button>
-            <button className="btn btn-primary" onClick={handleBatchConfirm} disabled={selectedCount === 0}>确定</button>
+            <button className="btn btn-primary" onClick={handleBatchConfirm} disabled={selectedCount === 0}>确认</button>
           </div>
         </div>
       </div>

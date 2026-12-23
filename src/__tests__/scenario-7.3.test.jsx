@@ -3,11 +3,11 @@
  *
  * 场景 7.3 + 7.4：报表 - 导出 Excel / 报表 - 无日期列
  *
- * 场景 7.3：点击「导出Excel」
- *  - 操作：点击「导出Excel」（已实现预期为生成 xlsx 文件）
+ * 场景 7.3：点击「导出」
+ *  - 操作：点击「导出」（已实现预期为生成 xlsx 文件）
  *  - 预期结果：保存对话框
  *  - 成功判据：文件可打开，结构与表格一致
- *  - 已知未实现：ShipmentReport / InstallReport 的「导出Excel」按钮目前无 onClick
+ *  - 已知未实现：ShipmentReport / InstallReport 的「导出」按钮目前无 onClick
  *
  * 场景 7.4：报表 - 无日期列
  *  - 前置条件：尚无发货/安装记录
@@ -68,24 +68,24 @@ describe('场景 7.3 - 报表导出 Excel', () => {
       });
     });
 
-    test('「导出Excel」按钮存在并可点击（已知未挂 onClick，验证不报错）', async () => {
+    test('「导出」按钮存在并可点击（已知未挂 onClick，验证不报错）', async () => {
       render(<ShipmentReport contractId={1} items={mockItems} />);
 
       // 等待数据加载
       await screen.findByText('2026-01-15');
 
-      const exportBtn = screen.getByRole('button', { name: '导出Excel' });
+      const exportBtn = screen.getByRole('button', { name: '导出' });
       expect(exportBtn).toBeInTheDocument();
 
       // 点击按钮，组件应不抛错（因为该按钮当前未挂 onClick）
       expect(() => fireEvent.click(exportBtn)).not.toThrow();
     });
 
-    test('点击「导出Excel」未调用任何 IPC（已知未实现）', async () => {
+    test('点击「导出」未调用任何 IPC（已知未实现）', async () => {
       render(<ShipmentReport contractId={1} items={mockItems} />);
       await screen.findByText('2026-01-15');
 
-      const exportBtn = screen.getByRole('button', { name: '导出Excel' });
+      const exportBtn = screen.getByRole('button', { name: '导出' });
       fireEvent.click(exportBtn);
 
       // 由于按钮未挂 onClick，IPC 不应被调用
@@ -97,7 +97,7 @@ describe('场景 7.3 - 报表导出 Excel', () => {
       render(<ShipmentReport contractId={1} items={mockItems} />);
       await screen.findByText('2026-01-15');
 
-      const exportBtn = screen.getByRole('button', { name: '导出Excel' });
+      const exportBtn = screen.getByRole('button', { name: '导出' });
       fireEvent.click(exportBtn);
 
       // 数据应仍在
@@ -124,22 +124,22 @@ describe('场景 7.3 - 报表导出 Excel', () => {
       });
     });
 
-    test('「导出Excel」按钮存在并可点击（已知未挂 onClick，验证不报错）', async () => {
+    test('「导出」按钮存在并可点击（已知未挂 onClick，验证不报错）', async () => {
       render(<InstallReport contractId={1} items={mockInstallItems} />);
 
       await screen.findByText('2026-02-20');
 
-      const exportBtn = screen.getByRole('button', { name: '导出Excel' });
+      const exportBtn = screen.getByRole('button', { name: '导出' });
       expect(exportBtn).toBeInTheDocument();
 
       expect(() => fireEvent.click(exportBtn)).not.toThrow();
     });
 
-    test('点击「导出Excel」未调用任何 IPC（已知未实现）', async () => {
+    test('点击「导出」未调用任何 IPC（已知未实现）', async () => {
       render(<InstallReport contractId={1} items={mockInstallItems} />);
       await screen.findByText('2026-02-20');
 
-      const exportBtn = screen.getByRole('button', { name: '导出Excel' });
+      const exportBtn = screen.getByRole('button', { name: '导出' });
       fireEvent.click(exportBtn);
 
       expect(window.api.dialog.saveFile).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe('场景 7.3 - 报表导出 Excel', () => {
       render(<InstallReport contractId={1} items={mockInstallItems} />);
       await screen.findByText('2026-02-20');
 
-      const exportBtn = screen.getByRole('button', { name: '导出Excel' });
+      const exportBtn = screen.getByRole('button', { name: '导出' });
       fireEvent.click(exportBtn);
 
       expect(screen.getByText('枪机')).toBeInTheDocument();

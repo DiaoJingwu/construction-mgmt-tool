@@ -183,7 +183,7 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       const input = screen.getByLabelText('按设备名称筛选');
       fireEvent.change(input, { target: { value: '枪机' } });
 
-      fireEvent.click(screen.getByRole('button', { name: '导出Excel' }));
+      fireEvent.click(screen.getByRole('button', { name: '导出' }));
       await waitFor(() => {
         expect(window.api.excel.generateWorkbook).toHaveBeenCalledTimes(1);
       });
@@ -201,7 +201,7 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       render(<ShipmentReport contractId={1} items={items} />);
       await screen.findByText('2026-01-15');
 
-      fireEvent.click(screen.getByRole('button', { name: '导出Excel' }));
+      fireEvent.click(screen.getByRole('button', { name: '导出' }));
       await waitFor(() => {
         expect(window.api.excel.generateWorkbook).toHaveBeenCalledTimes(1);
       });
@@ -263,7 +263,7 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       const input = screen.getByLabelText('按设备名称筛选');
       fireEvent.change(input, { target: { value: '枪机' } });
 
-      fireEvent.click(screen.getByRole('button', { name: '导出Excel' }));
+      fireEvent.click(screen.getByRole('button', { name: '导出' }));
       await waitFor(() => {
         expect(window.api.excel.generateWorkbook).toHaveBeenCalledTimes(1);
       });

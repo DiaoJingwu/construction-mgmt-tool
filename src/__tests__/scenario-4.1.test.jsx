@@ -98,7 +98,7 @@ describe('场景 4.1 进入发货 Tab', () => {
     });
 
     // 4) 验证「记录发货」按钮可见
-    expect(screen.getByText(/记录发货/)).toBeInTheDocument();
+    expect(screen.getByText(/^新增$/)).toBeInTheDocument();
   });
 
   test('切到「发货记录」模块后，导航项的 active 状态正确切换', async () => {
@@ -175,7 +175,7 @@ describe('场景 4.2 记录发货 - 必填校验', () => {
     await screen.findByText(/暂无发货记录/);
 
     // 点击「记录发货」打开弹窗
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await waitFor(() => {
       expect(screen.getByText('发货录入')).toBeInTheDocument();
     });
@@ -193,7 +193,7 @@ describe('场景 4.2 记录发货 - 必填校验', () => {
 
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
 
     await waitFor(() => {
       expect(screen.getByText('发货录入')).toBeInTheDocument();
@@ -223,7 +223,7 @@ describe('场景 4.2 记录发货 - 必填校验', () => {
 
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await waitFor(() => {
       expect(screen.getByText('发货录入')).toBeInTheDocument();
     });
@@ -242,7 +242,7 @@ describe('场景 4.2 记录发货 - 必填校验', () => {
 
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await waitFor(() => {
       expect(screen.getByText('发货录入')).toBeInTheDocument();
     });

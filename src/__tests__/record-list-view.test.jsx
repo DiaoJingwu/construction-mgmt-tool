@@ -211,7 +211,7 @@ describe('记录列表 · 表格化', () => {
     expect(screen.queryByLabelText('上传附件')).toBeNull();
 
     // 新增弹窗里有拖拽上传区（**只有图片**）
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/发货录入/);
     expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument();
     expect(screen.queryByTestId('shipment-file-drop-zone')).toBeNull();

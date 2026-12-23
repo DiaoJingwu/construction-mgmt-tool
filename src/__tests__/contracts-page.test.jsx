@@ -96,12 +96,12 @@ describe('场景 B · 项目管理页', () => {
     });
   });
 
-  test('新建项目 → 先 create 再 update 补全元数据', async () => {
+  test('新增项目 → 先 create 再 update 补全元数据', async () => {
     renderPage();
     await waitFor(() => {
       expect(table().getByText('海怡英济项目')).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole('button', { name: '新建项目' }));
+    fireEvent.click(screen.getByRole('button', { name: '新增项目' }));
 
     const nameInput = await screen.findByPlaceholderText('项目名称');
     fireEvent.change(nameInput, { target: { value: '新项目C' } });
@@ -151,14 +151,14 @@ describe('场景 B · 项目管理页', () => {
     });
   });
 
-  test('页眉已移除：「新建项目」按钮在列表左上方的工具条内', async () => {
+  test('页眉已移除：「新增项目」按钮在列表左上方的工具条内', async () => {
     renderPage();
     await waitFor(() => {
       expect(table().getByText('海怡英济项目')).toBeInTheDocument();
     });
     expect(document.querySelector('.page-header')).toBeNull();
 
-    const btn = screen.getByRole('button', { name: '新建项目' });
+    const btn = screen.getByRole('button', { name: '新增项目' });
     const toolbar = btn.closest('.toolbar');
     expect(toolbar).toBeTruthy();
     expect(toolbar.querySelector('.toolbar-left')).toBeTruthy();
@@ -206,7 +206,7 @@ describe('场景 B · 项目管理页', () => {
     fireEvent.click(document.querySelector('.modal-overlay'));
     expect(document.querySelector('.modal-overlay')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await waitFor(() => {
       expect(document.querySelector('.modal-overlay')).toBeNull();
     });
@@ -216,7 +216,7 @@ describe('场景 B · 项目管理页', () => {
     setupMocks([]);
     renderPage();
     await waitFor(() => {
-      expect(screen.getAllByText('暂无项目，点击新建').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('暂无项目，点击新增').length).toBeGreaterThan(0);
     });
   });
 });
@@ -313,7 +313,7 @@ describe('场景 B · 归档状态', () => {
     fireEvent.click(document.querySelector('.modal-overlay'));
     expect(document.querySelector('.modal-overlay')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '✕' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await waitFor(() => {
       expect(document.querySelector('.modal-overlay')).toBeNull();
     });

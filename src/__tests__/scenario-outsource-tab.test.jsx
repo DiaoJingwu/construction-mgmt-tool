@@ -56,8 +56,8 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('点击记录外协打开录入弹窗', async () => {
     render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('记录外协'));
-    fireEvent.click(screen.getByText('记录外协'));
+    await waitFor(() => screen.getByText('新增'));
+    fireEvent.click(screen.getByText('新增'));
     await waitFor(() => {
       expect(screen.getByText('外协录入')).toBeInTheDocument();
     });
@@ -65,8 +65,8 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('录入弹窗包含 reordered 列（8列 + 删除）和备注字段', async () => {
     render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('记录外协'));
-    fireEvent.click(screen.getByText('记录外协'));
+    await waitFor(() => screen.getByText('新增'));
+    fireEvent.click(screen.getByText('新增'));
     await waitFor(() => screen.getByText('外协录入'));
 
     // Column headers in the new order
@@ -80,19 +80,19 @@ describe('Scenario: 外协记录tab页', () => {
     expect(screen.getAllByText('备注')[0]).toBeInTheDocument();
   });
 
-  it('录入弹窗包含下载模板和从Excel导入按钮', async () => {
+  it('录入弹窗包含下载模板和导入按钮', async () => {
     render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('记录外协'));
-    fireEvent.click(screen.getByText('记录外协'));
+    await waitFor(() => screen.getByText('新增'));
+    fireEvent.click(screen.getByText('新增'));
     await waitFor(() => screen.getByText('外协录入'));
     expect(screen.getByText('下载模板')).toBeInTheDocument();
-    expect(screen.getByText('从Excel导入')).toBeInTheDocument();
+    expect(screen.getByText('导入')).toBeInTheDocument();
   });
 
   it('点击下载模板调用generateWorkbook', async () => {
     render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('记录外协'));
-    fireEvent.click(screen.getByText('记录外协'));
+    await waitFor(() => screen.getByText('新增'));
+    fireEvent.click(screen.getByText('新增'));
     await waitFor(() => screen.getByText('外协录入'));
 
     fireEvent.click(screen.getByText('下载模板'));
@@ -117,8 +117,8 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('点击添加一行增加空行', async () => {
     render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('记录外协'));
-    fireEvent.click(screen.getByText('记录外协'));
+    await waitFor(() => screen.getByText('新增'));
+    fireEvent.click(screen.getByText('新增'));
     await waitFor(() => screen.getByText('外协录入'));
     fireEvent.click(screen.getByText('添加一行'));
     // 网格默认渲染纯文本，没有输入框；行数看 tbody 行节点
@@ -128,8 +128,8 @@ describe('Scenario: 外协记录tab页', () => {
 
   it('取消按钮关闭弹窗', async () => {
     render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('记录外协'));
-    fireEvent.click(screen.getByText('记录外协'));
+    await waitFor(() => screen.getByText('新增'));
+    fireEvent.click(screen.getByText('新增'));
     await waitFor(() => screen.getByText('外协录入'));
     fireEvent.click(screen.getByText('取消'));
     await waitFor(() => {
@@ -236,13 +236,13 @@ describe('Scenario: 外协记录tab页', () => {
     expect(within(drawer).getByText('备注1')).toBeInTheDocument();
   });
 
-  it('详情抽屉里没有导出Excel按钮（导出只在列表里勾选后进行）', async () => {
+  it('详情抽屉里没有导出按钮（导出只在列表里勾选后进行）', async () => {
     render(<OutsourceTab contractId={contractId} />);
     await waitFor(() => screen.getByText('施工单位A'));
     fireEvent.click(screen.getByText('施工单位A'));
     await waitFor(() => screen.getByText(/外协详情/));
     const drawer = screen.getByText(/外协详情/).closest('.record-drawer-panel');
-    expect(within(drawer).queryByText('导出Excel')).toBeNull();
+    expect(within(drawer).queryByText('导出')).toBeNull();
     // 列表工具栏的「导出外协明细表」仍在
     expect(screen.getByText('导出外协明细表')).toBeInTheDocument();
   });
@@ -459,18 +459,18 @@ describe('Scenario: 外协记录tab页', () => {
 
   // === Excel Import Tests ===
 
-  it('从Excel导入追加到formLines', async () => {
+  it('导入追加到formLines', async () => {
     window.api.dialog.selectExcel.mockResolvedValue('C:\\test\\import.xlsx');
     window.api.excel.parseWorkbook.mockResolvedValue([
       ['类别', '项目名称', '规格型号', '单位', '数量', '单价', '金额', '备注'],
       ['设备安装费', '新设备', '型号A', '台', 10, 50, 500, '测试备注'],
     ]);
     render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('记录外协'));
-    fireEvent.click(screen.getByText('记录外协'));
+    await waitFor(() => screen.getByText('新增'));
+    fireEvent.click(screen.getByText('新增'));
     await waitFor(() => screen.getByText('外协录入'));
 
-    fireEvent.click(screen.getByText('从Excel导入'));
+    fireEvent.click(screen.getByText('导入'));
     await waitFor(() => {
       expect(window.api.dialog.selectExcel).toHaveBeenCalled();
       expect(window.api.excel.parseWorkbook).toHaveBeenCalledWith('C:\\test\\import.xlsx');

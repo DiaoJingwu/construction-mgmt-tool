@@ -10,7 +10,7 @@ import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
 import DeviceDetailCell from './DeviceDetailCell';
-import { IconAlert, IconInfo, IconSearch } from './Icons';
+import { IconAlert, IconInfo, IconSearch, IconClose } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -823,9 +823,9 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       <div>
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
-            {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</Button>}
-            <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
-            {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
+            {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
+            <Button onClick={handleDownloadTemplate}>下载模板</Button>
+            {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
           </div>
         </div>
         <div className="empty-state"><p>暂无发货记录</p></div>
@@ -912,7 +912,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
               回填快递单
             </Button>
           )}
-          <button className="btn btn-sm" onClick={() => handleExportRequisition(s.id)}>📋 请购单</button>
+          <button className="btn btn-sm" onClick={() => handleExportRequisition(s.id)}>请购单</button>
         </div>
       ),
     },
@@ -923,12 +923,12 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     <div ref={listRef}>
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
-          {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录发货</Button>}
+          {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
           <Button onClick={handleExportConfirmation} disabled={selectedIds.size === 0}>
-            📋 导出到货确认单
+            导出到货确认单
           </Button>
-          <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
-          {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
+          <Button onClick={handleDownloadTemplate}>下载模板</Button>
+          {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
         </div>
       </div>
 
@@ -1047,7 +1047,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                       onClick={() => handleTrackExpress(ex)}
                       title="用系统浏览器打开快递查询页"
                     >
-                      🔍 查物流
+                      查物流
                     </Button>
                   </div>
                 ))}
@@ -1098,7 +1098,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
             <Button variant="primary" onClick={handleSave} disabled={!formDate || formLines.filter(l => l.item_id && l.quantity > 0).length === 0}>
-              {editingId ? '更新' : '保存'}
+              保存
             </Button>
             </div>
         }
@@ -1168,7 +1168,14 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                         {exceed && <span style={{ color: '#c62828', marginLeft: 4 }}>超出</span>}
                       </td>
                       <td>
-                        <Button size="sm" onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}>✕</Button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          aria-label="移除该行"
+                          onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}
+                        >
+                          <IconClose size={14} />
+                        </button>
                       </td>
                     </tr>
                   );})}
@@ -1310,7 +1317,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         onClose={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}
         footer={
             <div className="form-actions">
-            <Button variant="primary" onClick={handleConfirm}>确定</Button>
+            <Button variant="primary" onClick={handleConfirm}>确认</Button>
             </div>
         }
       >

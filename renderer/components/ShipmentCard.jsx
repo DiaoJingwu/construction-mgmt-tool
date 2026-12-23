@@ -167,7 +167,7 @@ export default function ShipmentCard({ shipment, summary, items, imageAttachment
           className="btn btn-sm"
           onClick={(e) => { e.stopPropagation(); onExportRequisition?.(shipment.id); }}
         >
-          📋 请购单
+          请购单
         </button>      </div>
     </div>
   );
