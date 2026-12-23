@@ -3074,7 +3074,25 @@ tbody tr:last-child td {
   opacity: 1;
 }
 
-/* 已收藏卡片：预览区右上角实心星标标记 */
+/*
+ * 预览区左上角的收藏星标开关（可点击）：
+ *   · 未收藏：悬停卡片 / 键盘聚焦时显现空心星（与右上角勾选框同一套显现规则）；
+ *   · 已收藏：常显实心星（不悬停也看得出收藏态）。
+ */
+.file-card-star-preview {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+}
+.file-card:hover .file-card-star-preview,
+.file-card-star-preview:focus-visible,
+.file-card-star-preview.is-on {
+  opacity: 1;
+}
+
+/* 归档项目（只读）的已收藏卡片：预览区左上角实心星标标记（不可点，收藏入口下线） */
 .file-card-star-mark {
   position: absolute;
   top: var(--space-2);
@@ -3196,10 +3214,18 @@ tr:hover .file-row-star,
   background: var(--color-surface-muted);
   color: var(--color-text);
 }
+/*
+ * 菜单本体：portal 到 document.body + fixed 定位。
+ * 为什么不是 absolute：卡片有 overflow:hidden，卡片内的绝对定位菜单会被裁掉；
+ * 为什么不再用 bottom:calc(100%)：那样一律往上/往左弹，整块压在卡片自己的信息栏与
+ * 文件名上（实机反馈「不要往左上，要往右下」）。
+ * 现在由 renderer/hooks/useFloatingPosition.js 测量后写入 top / left：
+ *   · 默认向下展开，右边缘与「…」按钮右边缘对齐；
+ *   · 下方空间不足时向上翻转，但水平方向仍保持右对齐；
+ *   · 永远夹在视口内，不被裁切。
+ */
 .file-card-menu {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + var(--space-1));
+  position: fixed;
   z-index: var(--z-lightbox);
   min-width: 132px;
   padding: var(--space-1);

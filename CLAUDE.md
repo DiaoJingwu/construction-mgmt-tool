@@ -250,8 +250,10 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   不撑高行高），行内图片走 `RecordThumbnails`（点击进大图预览）。
   ⚠️ 例外只有**项目文件管理**（`ProjectFilesTab.jsx`）：工具栏右侧「列表 / 卡片」分段按钮切换，
   列表走 `DataTable`，卡片走**独立网格组件** `renderer/components/ProjectFileCards.jsx`
-  （飞书云盘式：上半块预览区＝类型图标 + 右上角勾选框，下半条信息栏＝类型小图标 + 文件名 +
-  「文件大小 · 上传时间」+ ⭐ + 「…」菜单；卡面**不放**「查看 / 删除」按钮）。
+  （飞书云盘式：上半块预览区＝类型图标 + **左上角 ⭐ 收藏开关（可点击，唯一星标，已收藏常显）** + 右上角勾选框，
+  下半条信息栏＝类型小图标 + 文件名 +「文件大小 · 上传时间」+ 「…」菜单；卡面**不放**「查看 / 删除」按钮，
+  右下不再重复放 ⭐（实机反馈去重）。「…」菜单 portal 到 body + fixed 定位，**默认向右下展开、右缘与按钮右缘对齐，
+  下方放不下向上翻转仍右对齐**，定位实现共用 `renderer/hooks/useFloatingPosition.js`）。
   **卡片视图不塞进 `DataTable`** —— 那个组件只管表格（表头 / 列宽拖拽 / 复选框 / 省略号浮层 / 行点击）。
   ⚠️ `renderer/components/RecordTable.jsx` 与三个旧详情弹窗（`ShipmentDetailModal` / `InstallationDetailModal` /
   `OutsourceDetailModal`）**已删除**，不要引用；`ShipmentCard` / `InstallationCard` / `OutsourceCard`

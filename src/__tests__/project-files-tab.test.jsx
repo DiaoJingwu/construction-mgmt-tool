@@ -312,7 +312,79 @@ describe('项目文件管理 · 卡片视图', () => {
     expect(within(card).getByRole('button', { name: '更多操作 施工合同.pdf' })).toBeInTheDocument();
   });
 
-  test('点卡片 = 打开文件', async () => {
+  test('卡面只有一处收藏星标：预览区左上角的可点击开关（信息栏不再重复放 ⭐）', async () => {
+    await renderCards();
+
+    const card = screen.getByTestId('file-card-1');
+    const stars = card.querySelectorAll('.file-card-star-preview');
+    expect(stars).toHaveLength(1);
+    // 星标在预览区内（左上角定位由 CSS 负责，这里锁定 DOM 归属）
+    expect(card.querySelector('.file-card-preview').contains(stars[0])).toBe(true);
+    // 右下动作区没有星标按钮（只有「…」）
+    expect(card.querySelectorAll('.file-card-actions .file-card-star').length).toBe(0);
+  });
+
+  test('点左上角星标（未收藏）→ 走 setFavorite 收藏，且不触发打开文件', async () => {
+    await renderCards();
+
+    const card = screen.getByTestId('file-card-1');
+    fireEvent.click(within(card).getByRole('button', { name: '收藏' }));
+
+    await waitFor(() => {
+      expect(window.api.projectFile.setFavorite).toHaveBeenCalledWith({ id: 1, favorite: true });
+    });
+    expect(window.api.shell.openPath).not.toHaveBeenCalled();
+  });
+
+  test('点左上角星标（已收藏）→ 走 setFavorite 取消收藏，且不触发打开文件', async () => {
+    await renderCards();
+
+    const card = screen.getByTestId('file-card-2');
+    fireEvent.click(within(card).getByRole('button', { name: '取消收藏' }));
+
+    await waitFor(() => {
+      expect(window.api.projectFile.setFavorite).toHaveBeenCalledWith({ id: 2, favorite: false });
+    });
+    expect(window.api.shell.openPath).not.toHaveBeenCalled();
+  });
+
+  test('已收藏卡片的星标带 is-on（常显契约）且显示实心星；未收藏的不带', async () => {
+    await renderCards();
+
+    const on = screen.getByTestId('file-card-2').querySelector('.file-card-star-preview');
+    const off = screen.getByTestId('file-card-1').querySelector('.file-card-star-preview');
+    expect(on.className).toContain('is-on');
+    expect(off.className).not.toContain('is-on');
+    // 实心 = IconStarFilled（渲染为 svg），空心 = IconStar —— 用 aria-label 区分态
+    expect(within(screen.getByTestId('file-card-2')).getByRole('button', { name: '取消收藏' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('file-card-1')).getByRole('button', { name: '收藏' })).toBeInTheDocument();
+  });
+
+  test('键盘 Enter 落在左上角星标上：不冒泡触发卡片打开', async () => {
+    await renderCards();
+
+    const card = screen.getByTestId('file-card-1');
+    const star = card.querySelector('.file-card-star-preview');
+    fireEvent.keyDown(star, { key: 'Enter' });
+    fireEvent.keyDown(star, { key: ' ' });
+
+    expect(window.api.shell.openPath).not.toHaveBeenCalled();
+  });
+
+  test('归档项目（readOnly）卡面没有可点击星标，已收藏只显示只读角标', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} readOnly />);
+    await screen.findByTestId('project-files-table');
+    fireEvent.click(screen.getByRole('button', { name: '卡片视图' }));
+    await screen.findByTestId('project-files-cards');
+
+    const favCard = screen.getByTestId('file-card-2'); // 已收藏
+    expect(within(favCard).queryByRole('button', { name: '取消收藏' })).toBeNull();
+    expect(favCard.querySelector('.file-card-star-mark')).not.toBeNull();
+    const plainCard = screen.getByTestId('file-card-1');
+    expect(plainCard.querySelector('.file-card-star-preview')).toBeNull();
+  });
+
+    test('点卡片 = 打开文件', async () => {
     await renderCards();
 
     fireEvent.click(screen.getByText('施工合同.pdf'));
