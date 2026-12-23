@@ -170,7 +170,7 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 数据库迁移
 
-`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 15**（v15 = 新增 `outsource_record_links` 外协关联记录表 + 幂等回填 `installation_id`；v14 = `acceptance_uploads` 加施工金额 / 采购金额两列；v13 = `project_files.remark` 备注列；v12 = 新增 `project_files` 表；v11 = 幂等复制 `doc_no` → `remark`）。
+`runMigrations()` 按 `db_version` 逐版本升级，用 `PRAGMA table_info` 判列是否存在。**当前版本 16**（v16 = `project_files.file_size` 文件大小列 + `project_files.is_favorite` 收藏标记列；v15 = 新增 `outsource_record_links` 外协关联记录表 + 幂等回填 `installation_id`；v14 = `acceptance_uploads` 加施工金额 / 采购金额两列；v13 = `project_files.remark` 备注列（已从界面下线，列保留）；v12 = 新增 `project_files` 表；v11 = 幂等复制 `doc_no` → `remark`）。
 逐版本清单见 [docs/architecture.md §5](docs/architecture.md)。
 
 > ⚠️ **新增表必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移。共 **18 张表**（含 `db_version`）。
@@ -243,10 +243,15 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   - **确认单上传入口唯一 = 验收上传工作台**：发货/安装/外协的**抽屉与编辑弹窗**里**没有**「上传确认单」「确认结算」按钮，
     也**没有**「客户已确认」勾选框；全部走侧栏「发货验收上传 / 安装验收上传 / 外协结算上传」（`?tab=shipment-accept` /
     `installation-accept` / `outsource-accept`）。⚠️ 抽屉里的**图片库**保留不动。
-- **记录类页面一律用通用表格 `renderer/components/DataTable.jsx`，不是卡片**：发货 / 安装 / 外协三个记录页 +
-  三个验收上传工作台接同一套 `DataTable`（`colgroup` 百分比 + `table-layout: fixed` + 吸顶表头，
+- **记录类页面一律用通用表格 `renderer/components/DataTable.jsx`；项目文件管理模块例外，提供列表 / 卡片两种展示方式**：
+  发货 / 安装 / 外协三个记录页 + 三个验收上传工作台接同一套 `DataTable`（`colgroup` 百分比 + `table-layout: fixed` + 吸顶表头，
   表头样式以合同清单为标准：浅灰底 + 细边框）。长文本走 `TruncatedText`（单行省略号截断 + 悬停浮层看全文，
   不撑高行高），行内图片走 `RecordThumbnails`（点击进大图预览）。
+  ⚠️ 例外只有**项目文件管理**（`ProjectFilesTab.jsx`）：工具栏右侧「列表 / 卡片」分段按钮切换，
+  列表走 `DataTable`，卡片走**独立网格组件** `renderer/components/ProjectFileCards.jsx`
+  （飞书云盘式：上半块预览区＝类型图标 + 右上角勾选框，下半条信息栏＝类型小图标 + 文件名 +
+  「文件大小 · 上传时间」+ ⭐ + 「…」菜单；卡面**不放**「查看 / 删除」按钮）。
+  **卡片视图不塞进 `DataTable`** —— 那个组件只管表格（表头 / 列宽拖拽 / 复选框 / 省略号浮层 / 行点击）。
   ⚠️ `renderer/components/RecordTable.jsx` 与三个旧详情弹窗（`ShipmentDetailModal` / `InstallationDetailModal` /
   `OutsourceDetailModal`）**已删除**，不要引用；`ShipmentCard` / `InstallationCard` / `OutsourceCard`
   与 `.record-card` 样式文件还在仓库里但**已无页面引用**，改这三个页面时不要再引入卡片。
@@ -255,8 +260,14 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   层级永远盖得住弹窗）。抽屉里**不放编辑 / 删除 / 上传**——写操作只在列表操作列与新增·编辑弹窗。
 - **查看入口 = 点单行**：点任意一行打开对应记录的抽屉，**操作列没有「查看」按钮**
   （发货 = 编辑 / 删除 / 回填快递单 / 📋 请购单；安装、外协 = 编辑 / 删除；验收上传单 = 编辑 / 删除）。
-- **上传入口只在新增·编辑弹窗内**：发货 / 安装 / 外协弹窗（各 2 个 `DropZone`）+ 验收上传弹窗（1 个）；
+- **上传入口通常只在新增·编辑弹窗内；项目文件管理模块例外：工具栏「上传文件」按钮 + 列表区拖拽直接上传**：
+  发货 / 安装 / 外协弹窗（各 2 个 `DropZone`）+ 验收上传弹窗（1 个）；
   文件走 `file:importFiles` 返回的 `filePath`。列表与抽屉**一律没有上传入口**。
+  ⚠️ 项目文件管理（`ProjectFilesTab.jsx`）的两条上传入口**并存**：
+  ① 工具栏「上传文件」→ 调系统文件选择器（可多选）→ **选完直接导入并入库，不弹任何窗口**
+  （不改名、不填备注）；② 列表 / 卡片区空白处拖入文件 → 直接导入并入库（悬停时列表区高亮）。
+  两条路都走仓库现成的共用实现 `renderer/hooks/useDropImport.js` + `renderer/components/DropZone.jsx`
+  （授权 / 扩展名白名单 / 一次异步导入都在那一层，**不要另写一份**）。
 - **附件在抽屉里看与取走**：列表**不显示附件列**（验收上传页原有的「查看附件」按钮也一并下线）；
   抽屉内可**单个下载**（`file:downloadAttachment`）与**勾选后打包 ZIP**（`file:downloadZip`）。
 - **导出由列表勾选直接驱动**：发货「📋 导出到货确认单」→ `word:generateConfirmation`；
@@ -264,6 +275,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   导出用的「选择记录」多选弹窗已删除，**未勾选任何行时导出按钮禁用**（不是点了没反应）。
   ⚠️ 验收上传工作台**没有批量导出接口**——那里的复选框列只做选择状态与表头全选（工具栏显示「已选 N 条」）。
 - **列表列形硬约定**：发货记录**没有数量列**、安装记录**保留数量列**；**备注列固定在操作列前一格**。
+  ⚠️ **项目文件管理模块没有备注列**（也不做「上传人」列 —— 应用没有用户体系，拿不到真值）。
 - **列宽按百分比持久化**：`renderer/hooks/useColumnWidths.js` 把**百分比**存 `localStorage`
   （key = `datatable.columns.<tableId>`，只存可拖拽列；复选框列与操作列固定不可拖）。
   快照非法（缺列 / 多列 / 值 ≤0 或 >100 / 合计与默认不符）→ **静默回落默认列宽**；

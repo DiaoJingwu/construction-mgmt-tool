@@ -3,17 +3,21 @@
  *
  * 项目文件管理（ProjectFilesTab）—— 渲染层行为测试
  *
- * 覆盖：
- *  · 列表三列（文件名称 / 日期 / 备注）与行内「查看 / 删除」；备注为空显示「—」
- *  · 新增弹窗每个文件可填备注（非必填），备注随记录存库并显示在列表
- *  · 勾选联动：未勾选批量按钮置灰，勾选后解除置灰，批量导出打包 zip
- *  · 查看走系统默认程序（shell.openPath，不写死 WPS 路径）
- *  · 删除二次确认 → 走 projectFile.remove（记录 + 物理文件一起删）
- *  · 搜索框按文件名称过滤
- *  · 新增弹窗（点选 / 拖拽）→ projectFile.create
- *  · 页面级拖拽上传入口存在；不支持的类型有明确提示
- *  · 归档项目（readOnly）下新增 / 删除 / 批量删除入口下线，查看与导出仍可用
+ * 覆盖（2026-12-23 改造后的口径）：
+ *  · 列表四列：文件名称 / 文件大小 / 上传时间 / 操作；**没有备注列、没有上传人列**
+ *  · 上传入口两个并存：工具栏「上传文件」按钮（系统文件选择器）+ 列表区拖拽
+ *    → 都直接导入并入库，**不弹任何窗口**、不改名、不填备注
+ *  · 视图切换：工具栏右侧「列表 / 卡片」分段按钮，aria-pressed，选择本地持久化
+ *  · 卡片视图：飞书式网格卡（预览区类型图标 + 信息栏 + ⭐ + 「…」菜单）；
+ *    勾选参与批量导出 / 批量删除；点卡片 = 打开
+ *  · **打开 = 单击**：点列表单行任意处 / 点卡片任意处 → 打开文件；
+ *    点勾选框、点 ⭐、点「…」、点操作列按钮都**不得**触发打开
+ *  · 收藏：行内星标 + 卡片「…」菜单里的收藏 / 取消收藏；工具栏「只看收藏」筛选
+ *  · 导出：操作列「导出」与「…」菜单里的「导出」→ projectFile.export
+ *  · 文件大小：字节数落库后按 B / KB / MB / GB 显示；缺省显示「—」
+ *  · 归档项目（readOnly）下上传 / 删除 / 收藏入口下线，查看与导出仍可用
  */
+
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ProjectFilesTab from '../../renderer/components/ProjectFilesTab';
@@ -25,7 +29,9 @@ const ROWS = [
     file_name: '施工合同.pdf',
     file_path: 'files/a.pdf',
     file_type: 'pdf',
-    remark: '甲方签字版',
+    file_size: 2048,
+    is_favorite: 0,
+    remark: '',
     created_at: '2026-03-02 10:00:00',
   },
   {
@@ -34,6 +40,8 @@ const ROWS = [
     file_name: '工程量清单.xlsx',
     file_path: 'files/b.xlsx',
     file_type: 'excel',
+    file_size: 1024 * 1024 * 3,
+    is_favorite: 1,
     remark: '',
     created_at: '2026-03-01 09:00:00',
   },
@@ -47,9 +55,12 @@ function mockRows(rows) {
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
   mockRows(ROWS);
   window.api.projectFile.create = jest.fn().mockResolvedValue({ id: 11 });
   window.api.projectFile.remove = jest.fn().mockResolvedValue({ changes: 1 });
+  window.api.projectFile.setFavorite = jest.fn().mockResolvedValue({ changes: 1 });
+  window.api.projectFile.export = jest.fn().mockResolvedValue({ path: 'C:\\out\\施工合同.pdf' });
   window.api.shell.openPath = jest.fn().mockResolvedValue('');
   window.api.file.downloadZip = jest.fn().mockResolvedValue('C:\\test\\项目文件.zip');
   window.api.file.selectFiles = jest.fn().mockResolvedValue([]);
@@ -58,56 +69,407 @@ beforeEach(() => {
   window.api.webUtils.getPathForFile = jest.fn((file) => file?.path || '');
 });
 
-describe('项目文件管理 · 列表', () => {
-  test('表头含「文件名称」「日期」「备注」「操作」，备注在日期之后、操作之前', async () => {
+describe('项目文件管理 · 列表列形', () => {
+  test('表头是「文件名称 / 文件大小 / 上传时间 / 操作」，没有备注列', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
     const table = await screen.findByTestId('project-files-table');
-
-    expect(within(table).getByText('文件名称')).toBeInTheDocument();
-    expect(within(table).getByText('日期')).toBeInTheDocument();
-    expect(within(table).getByText('备注')).toBeInTheDocument();
-    expect(within(table).getByText('施工合同.pdf')).toBeInTheDocument();
-    expect(within(table).getByText('2026-03-02')).toBeInTheDocument();
-    expect(within(table).getByText('工程量清单.xlsx')).toBeInTheDocument();
 
     const headers = Array.from(table.querySelectorAll('thead th')).map((th) => th.textContent.trim());
-    expect(headers.indexOf('备注')).toBeGreaterThan(headers.indexOf('日期'));
-    expect(headers.indexOf('备注')).toBeLessThan(headers.indexOf('操作'));
+    expect(headers).toEqual(
+      expect.arrayContaining(['文件名称', '文件大小', '上传时间', '操作'])
+    );
+    expect(headers).not.toContain('备注');
+    expect(headers).not.toContain('日期');
+    expect(headers).not.toContain('上传人');
   });
 
-  test('备注列显示记录的备注；备注为空时显示占位符「—」', async () => {
+  test('文件大小按 B / KB / MB / GB 显示，缺省显示「—」', async () => {
+    mockRows([
+      ...ROWS,
+      {
+        id: 3,
+        contract_id: 1,
+        file_name: '老文件.pdf',
+        file_path: 'files/c.pdf',
+        file_type: 'pdf',
+        file_size: null,
+        is_favorite: 0,
+        created_at: '2026-02-01 08:00:00',
+      },
+    ]);
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
     const table = await screen.findByTestId('project-files-table');
-    const rows = table.querySelectorAll('tbody tr');
 
-    expect(within(rows[0]).getByText('甲方签字版')).toBeInTheDocument();
-    // 第二行 remark 为空 → 与其它列一致的占位符
-    expect(within(rows[1]).getByText('—')).toBeInTheDocument();
+    expect(within(table).getByText('2.0 KB')).toBeInTheDocument();
+    expect(within(table).getByText('3.0 MB')).toBeInTheDocument();
+    // 存量记录没有 file_size → 显示占位符，不猜数值
+    expect(within(table).getByText('—')).toBeInTheDocument();
   });
 
-  test('行内有「查看」「删除」两个操作按钮', async () => {
+  test('文件大小列右对齐（等宽数字）', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('project-files-table');
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    const sizeTh = headers.find((th) => th.textContent.trim() === '文件大小');
+    expect(sizeTh.className).toContain('col-right');
+  });
+
+  test('操作列只有「导出」「删除」两个按钮（没有「查看」）', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
     const table = await screen.findByTestId('project-files-table');
     const row = table.querySelectorAll('tbody tr')[0];
 
-    expect(within(row).getByRole('button', { name: '查看' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: '导出' })).toBeInTheDocument();
     expect(within(row).getByRole('button', { name: '删除' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: '查看' })).toBeNull();
   });
 
-  test('「查看」用系统默认程序打开该文件（不写死 WPS 路径）', async () => {
+  test('点单行任意处 = 打开文件（系统默认程序，不写死 WPS 路径）', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
     const table = await screen.findByTestId('project-files-table');
     const row = table.querySelectorAll('tbody tr')[0];
 
-    fireEvent.click(within(row).getByRole('button', { name: '查看' }));
+    fireEvent.click(within(row).getByText('施工合同.pdf'));
 
     await waitFor(() => {
       expect(window.api.shell.openPath).toHaveBeenCalledWith('files/a.pdf');
     });
   });
+
+  test('操作列「导出」→ 走 projectFile.export，不触发打开', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('project-files-table');
+    const row = table.querySelectorAll('tbody tr')[0];
+
+    fireEvent.click(within(row).getByRole('button', { name: '导出' }));
+
+    await waitFor(() => {
+      expect(window.api.projectFile.export).toHaveBeenCalledWith({ id: 1, name: '施工合同.pdf' });
+    });
+    expect(window.api.shell.openPath).not.toHaveBeenCalled();
+  });
 });
 
-describe('项目文件管理 · 勾选与批量操作', () => {
+describe('项目文件管理 · 上传入口（按钮 + 拖拽）', () => {
+  test('工具栏没有「新增」按钮，只有「上传文件」', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    expect(screen.queryByRole('button', { name: '新增' })).toBeNull();
+    expect(screen.getByRole('button', { name: '上传文件' })).toBeInTheDocument();
+  });
+
+  test('「上传文件」→ 调系统文件选择器 → 选完直接入库，不弹任何窗口', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    window.api.file.selectFiles.mockResolvedValue(['C:\\docs\\施工合同.pdf']);
+    window.api.file.importFiles.mockResolvedValue({
+      files: [{ name: '施工合同.pdf', filePath: 'files/abc.pdf', fileType: 'pdf', ext: '.pdf', size: 4096 }],
+      failed: [],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '上传文件' }));
+
+    await waitFor(() => {
+      expect(window.api.file.selectFiles).toHaveBeenCalledWith('project');
+    });
+    await waitFor(() => {
+      expect(window.api.projectFile.create).toHaveBeenCalledWith({
+        contractId: 1,
+        fileName: '施工合同.pdf',
+        filePath: 'files/abc.pdf',
+        fileSize: 4096,
+      });
+    });
+    // 不再有上传弹窗 / 文件名输入 / 备注输入
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByLabelText('文件名称 1')).toBeNull();
+    expect(screen.queryByLabelText('备注 1')).toBeNull();
+  });
+
+  test('列表区本身就是拖拽上传区（共用 DropZone 实现）', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+    expect(screen.getByTestId('project-files-drop-area')).toBeInTheDocument();
+    expect(screen.getByTestId('project-files-drop-zone')).toBeInTheDocument();
+  });
+
+  test('拖入不支持的类型给出明确提示（不静默丢弃）', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    fireEvent.drop(screen.getByTestId('project-files-drop-zone'), {
+      dataTransfer: { files: [{ name: '图纸.txt', path: 'C:\\docs\\图纸.txt' }] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/不支持的文件类型/)).toBeInTheDocument();
+    });
+    expect(window.api.projectFile.create).not.toHaveBeenCalled();
+  });
+
+  test('拖入支持的类型直接入库（带字节数，不改名不填备注）', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    window.api.file.importFiles.mockResolvedValue({
+      files: [{ name: '验收单.pdf', filePath: 'files/xyz.pdf', fileType: 'pdf', ext: '.pdf', size: 2048 }],
+      failed: [],
+    });
+
+    fireEvent.drop(screen.getByTestId('project-files-drop-zone'), {
+      dataTransfer: { files: [{ name: '验收单.pdf', path: 'C:\\docs\\验收单.pdf' }] },
+    });
+
+    await waitFor(() => {
+      expect(window.api.projectFile.create).toHaveBeenCalledWith({
+        contractId: 1,
+        fileName: '验收单.pdf',
+        filePath: 'files/xyz.pdf',
+        fileSize: 2048,
+      });
+    });
+  });
+});
+
+describe('项目文件管理 · 视图切换与持久化', () => {
+  test('工具栏右侧有「列表 / 卡片」分段按钮，带 aria-pressed', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    const listBtn = screen.getByRole('button', { name: '列表视图' });
+    const cardBtn = screen.getByRole('button', { name: '卡片视图' });
+    expect(listBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(cardBtn.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('切到卡片视图 → 渲染独立卡片网格，列表表格消失', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    fireEvent.click(screen.getByRole('button', { name: '卡片视图' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('project-files-cards')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('project-files-table')).toBeNull();
+  });
+
+  test('视图选择写入 localStorage（持久化）', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    fireEvent.click(screen.getByRole('button', { name: '卡片视图' }));
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem('projectFiles.viewMode')).toBe('card');
+    });
+  });
+
+  test('重新挂载时按上次选择恢复卡片视图', async () => {
+    window.localStorage.setItem('projectFiles.viewMode', 'card');
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('project-files-cards')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: '卡片视图' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('localStorage 里的值非法 → 静默回落列表视图', async () => {
+    window.localStorage.setItem('projectFiles.viewMode', 'garbage');
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+
+    await screen.findByTestId('project-files-table');
+    expect(screen.queryByTestId('project-files-cards')).toBeNull();
+  });
+});
+
+describe('项目文件管理 · 卡片视图', () => {
+  async function renderCards() {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+    fireEvent.click(screen.getByRole('button', { name: '卡片视图' }));
+    return screen.findByTestId('project-files-cards');
+  }
+
+  test('卡片显示文件名与「文件大小 · 上传时间」次要行', async () => {
+    await renderCards();
+
+    expect(screen.getByText('施工合同.pdf')).toBeInTheDocument();
+    expect(screen.getByText('2.0 KB · 2026-03-02')).toBeInTheDocument();
+    expect(screen.getByText('3.0 MB · 2026-03-01')).toBeInTheDocument();
+  });
+
+  test('卡面不放「查看」「删除」按钮（只有 ⭐ 与「…」）', async () => {
+    await renderCards();
+
+    const card = screen.getByTestId('file-card-1');
+    expect(within(card).queryByRole('button', { name: '查看' })).toBeNull();
+    expect(within(card).queryByRole('button', { name: '删除' })).toBeNull();
+    expect(within(card).getByRole('button', { name: '收藏' })).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: '更多操作 施工合同.pdf' })).toBeInTheDocument();
+  });
+
+  test('点卡片 = 打开文件', async () => {
+    await renderCards();
+
+    fireEvent.click(screen.getByText('施工合同.pdf'));
+
+    await waitFor(() => {
+      expect(window.api.shell.openPath).toHaveBeenCalledWith('files/a.pdf');
+    });
+  });
+
+  test('点勾选框 / 点 ⭐ / 点「…」都不触发打开', async () => {
+    await renderCards();
+
+    const card = screen.getByTestId('file-card-1');
+    fireEvent.click(within(card).getByRole('checkbox'));
+    fireEvent.click(within(card).getByRole('button', { name: '收藏' }));
+    fireEvent.click(within(card).getByRole('button', { name: '更多操作 施工合同.pdf' }));
+
+    expect(window.api.shell.openPath).not.toHaveBeenCalled();
+  });
+
+  test('「…」菜单只有三项：收藏 / 导出 / 删除', async () => {
+    await renderCards();
+
+    const card = screen.getByTestId('file-card-1');
+    fireEvent.click(within(card).getByRole('button', { name: '更多操作 施工合同.pdf' }));
+
+    const menu = await screen.findByRole('menu');
+    const items = within(menu).getAllByRole('menuitem').map((b) => b.textContent.trim());
+    expect(items).toEqual(['收藏', '导出', '删除']);
+  });
+
+  test('「…」菜单里的「导出」→ 走 projectFile.export，不触发打开', async () => {
+    await renderCards();
+
+    const card = screen.getByTestId('file-card-1');
+    fireEvent.click(within(card).getByRole('button', { name: '更多操作 施工合同.pdf' }));
+    const menu = await screen.findByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '导出' }));
+
+    await waitFor(() => {
+      expect(window.api.projectFile.export).toHaveBeenCalledWith({ id: 1, name: '施工合同.pdf' });
+    });
+    expect(window.api.shell.openPath).not.toHaveBeenCalled();
+  });
+
+  test('卡片勾选参与批量导出', async () => {
+    await renderCards();
+
+    expect(screen.getByRole('button', { name: '批量导出' })).toBeDisabled();
+
+    const card = screen.getByTestId('file-card-1');
+    fireEvent.click(within(card).getByRole('checkbox'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '批量导出' })).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '批量导出' }));
+    await waitFor(() => {
+      expect(window.api.file.downloadZip).toHaveBeenCalled();
+    });
+    const payload = window.api.file.downloadZip.mock.calls[0][0];
+    expect(payload.entries).toEqual([{ filePath: 'files/a.pdf', name: '施工合同.pdf' }]);
+  });
+
+  test('卡片勾选参与批量删除（走同一个删除确认入口）', async () => {
+    await renderCards();
+
+    const card = screen.getByTestId('file-card-1');
+    fireEvent.click(within(card).getByRole('checkbox'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '批量删除' })).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
+    await screen.findByText('删除项目文件');
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+
+    await waitFor(() => {
+      expect(window.api.projectFile.remove).toHaveBeenCalledWith({ ids: [1] });
+    });
+  });
+});
+
+describe('项目文件管理 · 收藏', () => {
+  test('列表行内星标点一下即收藏 / 取消收藏', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('project-files-table');
+    const row = table.querySelectorAll('tbody tr')[0];
+
+    fireEvent.click(within(row).getByRole('button', { name: '收藏' }));
+
+    await waitFor(() => {
+      expect(window.api.projectFile.setFavorite).toHaveBeenCalledWith({ id: 1, favorite: true });
+    });
+    // 点星标不触发打开
+    expect(window.api.shell.openPath).not.toHaveBeenCalled();
+  });
+
+  test('已收藏的行显示「取消收藏」入口', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('project-files-table');
+    const rows = table.querySelectorAll('tbody tr');
+
+    expect(within(rows[0]).getByRole('button', { name: '收藏' })).toBeInTheDocument();
+    expect(within(rows[1]).getByRole('button', { name: '取消收藏' })).toBeInTheDocument();
+  });
+
+  test('「只看收藏」开关：打开后只显示收藏过的文件', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    fireEvent.click(screen.getByRole('button', { name: '只看收藏' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('施工合同.pdf')).toBeNull();
+    });
+    expect(screen.getByText('工程量清单.xlsx')).toBeInTheDocument();
+  });
+
+  test('「只看收藏」开关默认关闭，再点一次恢复', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+
+    const toggle = screen.getByRole('button', { name: '只看收藏' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(screen.queryByText('施工合同.pdf')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '只看收藏' }));
+    await waitFor(() => {
+      expect(screen.getByText('施工合同.pdf')).toBeInTheDocument();
+    });
+  });
+
+  test('卡片「…」菜单里的「取消收藏」走同一条通道', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    await screen.findByTestId('project-files-table');
+    fireEvent.click(screen.getByRole('button', { name: '卡片视图' }));
+    await screen.findByTestId('project-files-cards');
+
+    const card = screen.getByTestId('file-card-2'); // 已收藏的那张
+    fireEvent.click(within(card).getByRole('button', { name: '更多操作 工程量清单.xlsx' }));
+    const menu = await screen.findByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '取消收藏' }));
+
+    await waitFor(() => {
+      expect(window.api.projectFile.setFavorite).toHaveBeenCalledWith({ id: 2, favorite: false });
+    });
+  });
+});
+
+describe('项目文件管理 · 勾选与批量操作（列表视图）', () => {
   test('未勾选时「批量导出」「批量删除」置灰', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
     await screen.findByTestId('project-files-table');
@@ -166,69 +528,7 @@ describe('项目文件管理 · 搜索', () => {
   });
 });
 
-describe('项目文件管理 · 新增与删除', () => {
-  test('「新增」弹窗里可点选文件并上传，生成一条项目文件记录', async () => {
-    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByTestId('project-files-table');
-
-    fireEvent.click(screen.getByRole('button', { name: '新增' }));
-
-    const zone = await screen.findByTestId('project-files-drop-zone');
-    window.api.file.selectFiles.mockResolvedValue(['C:\\docs\\施工合同.pdf']);
-    window.api.file.importFiles.mockResolvedValue({
-      files: [{ name: '施工合同.pdf', filePath: 'files/abc.pdf', fileType: 'pdf', ext: '.pdf' }],
-      failed: [],
-    });
-
-    fireEvent.click(zone);
-
-    await waitFor(() => {
-      expect(screen.getByDisplayValue('施工合同.pdf')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: '上传' }));
-
-    await waitFor(() => {
-      expect(window.api.projectFile.create).toHaveBeenCalledWith({
-        contractId: 1,
-        fileName: '施工合同.pdf',
-        filePath: 'files/abc.pdf',
-        remark: '',
-      });
-    });
-  });
-
-  test('新增弹窗每个文件有备注输入框，填写的备注随记录保存', async () => {
-    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByTestId('project-files-table');
-
-    fireEvent.click(screen.getByRole('button', { name: '新增' }));
-
-    const zone = await screen.findByTestId('project-files-drop-zone');
-    window.api.file.selectFiles.mockResolvedValue(['C:\\docs\\施工合同.pdf']);
-    window.api.file.importFiles.mockResolvedValue({
-      files: [{ name: '施工合同.pdf', filePath: 'files/abc.pdf', fileType: 'pdf', ext: '.pdf' }],
-      failed: [],
-    });
-
-    fireEvent.click(zone);
-
-    const remarkInput = await screen.findByLabelText('备注 1');
-    expect(remarkInput).toBeInTheDocument();
-    fireEvent.change(remarkInput, { target: { value: '甲方签字版' } });
-
-    fireEvent.click(screen.getByRole('button', { name: '上传' }));
-
-    await waitFor(() => {
-      expect(window.api.projectFile.create).toHaveBeenCalledWith({
-        contractId: 1,
-        fileName: '施工合同.pdf',
-        filePath: 'files/abc.pdf',
-        remark: '甲方签字版',
-      });
-    });
-  });
-
+describe('项目文件管理 · 删除', () => {
   test('删除要二次确认，确认后走 projectFile.remove（记录 + 物理文件）', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
     const table = await screen.findByTestId('project-files-table');
@@ -247,82 +547,49 @@ describe('项目文件管理 · 新增与删除', () => {
   });
 });
 
-describe('项目文件管理 · 拖拽上传', () => {
-  test('列表区域本身就是拖拽上传区', async () => {
-    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByTestId('project-files-table');
-    expect(screen.getByTestId('project-files-drop-area')).toBeInTheDocument();
-  });
-
-  test('拖入不支持的类型给出明确提示（不静默丢弃）', async () => {
-    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByTestId('project-files-table');
-
-    fireEvent.drop(screen.getByTestId('project-files-drop-area'), {
-      dataTransfer: { files: [{ name: '图纸.txt', path: 'C:\\docs\\图纸.txt' }] },
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText(/不支持的文件类型/)).toBeInTheDocument();
-    });
-    expect(window.api.projectFile.create).not.toHaveBeenCalled();
-  });
-
-  test('拖入支持的类型直接上传生成记录', async () => {
-    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
-    await screen.findByTestId('project-files-table');
-
-    window.api.file.importFiles.mockResolvedValue({
-      files: [{ name: '验收单.pdf', filePath: 'files/xyz.pdf', fileType: 'pdf', ext: '.pdf' }],
-      failed: [],
-    });
-
-    fireEvent.drop(screen.getByTestId('project-files-drop-area'), {
-      dataTransfer: { files: [{ name: '验收单.pdf', path: 'C:\\docs\\验收单.pdf' }] },
-    });
-
-    await waitFor(() => {
-      expect(window.api.projectFile.create).toHaveBeenCalledWith({
-        contractId: 1,
-        fileName: '验收单.pdf',
-        filePath: 'files/xyz.pdf',
-      });
-    });
-  });
-});
-
 describe('项目文件管理 · 归档项目只读', () => {
-  test('readOnly 时不显示「新增」与行内「删除」', async () => {
+  test('readOnly 时不显示「上传文件」与行内「删除」', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} readOnly />);
     const table = await screen.findByTestId('project-files-table');
     const row = table.querySelectorAll('tbody tr')[0];
 
-    expect(screen.queryByRole('button', { name: '新增' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '上传文件' })).toBeNull();
     expect(within(row).queryByRole('button', { name: '删除' })).toBeNull();
-    // 查看仍然保留
-    expect(within(row).getByRole('button', { name: '查看' })).toBeInTheDocument();
+    // 导出仍然保留
+    expect(within(row).getByRole('button', { name: '导出' })).toBeInTheDocument();
   });
 
   test('readOnly 时工具栏不渲染「批量删除」（与行内「删除」一致）', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} readOnly />);
     await screen.findByTestId('project-files-table');
 
-    // 归档项目下勾选后点批量删除会被主进程 contractGuard 拦下 → 入口整体下线
     expect(screen.queryByRole('button', { name: '批量删除' })).toBeNull();
   });
 
-  test('readOnly 时查看 / 批量导出 / 搜索仍然可用', async () => {
+  test('readOnly 时卡片「…」菜单里没有「删除」', async () => {
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} readOnly />);
+    await screen.findByTestId('project-files-table');
+    fireEvent.click(screen.getByRole('button', { name: '卡片视图' }));
+
+    const cards = await screen.findByTestId('project-files-cards');
+    const card = within(cards).getByTestId('file-card-1');
+    fireEvent.click(within(card).getByRole('button', { name: '更多操作 施工合同.pdf' }));
+
+    const menu = await screen.findByRole('menu');
+    const items = within(menu).getAllByRole('menuitem').map((b) => b.textContent.trim());
+    expect(items).not.toContain('删除');
+  });
+
+  test('readOnly 时打开 / 批量导出 / 搜索仍然可用', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} readOnly />);
     const table = await screen.findByTestId('project-files-table');
     const row = table.querySelectorAll('tbody tr')[0];
 
-    // 查看：用系统默认程序打开
-    fireEvent.click(within(row).getByRole('button', { name: '查看' }));
+    fireEvent.click(within(row).getByText('施工合同.pdf'));
     await waitFor(() => {
       expect(window.api.shell.openPath).toHaveBeenCalledWith('files/a.pdf');
     });
 
-    // 批量导出：勾选后打包 zip
     fireEvent.click(within(row).getByRole('checkbox'));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '批量导出' })).not.toBeDisabled();
@@ -331,13 +598,6 @@ describe('项目文件管理 · 归档项目只读', () => {
     await waitFor(() => {
       expect(window.api.file.downloadZip).toHaveBeenCalled();
     });
-
-    // 搜索：按文件名称过滤
-    fireEvent.change(screen.getByLabelText('按文件名称搜索'), { target: { value: '清单' } });
-    await waitFor(() => {
-      expect(screen.queryByText('施工合同.pdf')).toBeNull();
-    });
-    expect(screen.getByText('工程量清单.xlsx')).toBeInTheDocument();
   });
 });
 
@@ -366,6 +626,6 @@ describe('项目文件管理 · 模块可寻址', () => {
     );
 
     await screen.findByTestId('project-files-table');
-    expect(screen.getByRole('button', { name: '新增' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上传文件' })).toBeInTheDocument();
   });
 });

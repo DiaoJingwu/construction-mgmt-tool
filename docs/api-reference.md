@@ -218,13 +218,21 @@ IPC 层（`requireNonNegativeNumber`）与 service 层（`normalizeAmount`）各
 
 ### 3.10 projectFile（项目文件）
 
-项目文件 = 用户按项目（合同）上传的 PDF / Word / Excel / PPT 文件。记录留「文件名称 + 备注 + 日期」，
-文件本体在 `data/files`（相对路径）。
+项目文件 = 用户按项目（合同）上传的 PDF / Word / Excel / PPT 文件。记录留「文件名称 + 文件大小 + 上传日期 +
+收藏标记」，文件本体在 `data/files`（相对路径）。
 
 ```js
 // 新增一条项目文件记录（文件本体已由 file:importFiles 复制进 data/files）
-window.api.projectFile.create({ contractId, fileName, filePath, remark })
+window.api.projectFile.create({ contractId, fileName, filePath, fileSize })
 // → { id }
+
+// 设置 / 取消收藏（文件级星标）
+window.api.projectFile.setFavorite({ id, favorite })   // favorite: boolean
+// → { changes }
+
+// 导出单个文件到用户选定的位置（主进程弹保存对话框，复制与校验在 service 层）
+window.api.projectFile.export({ id, name })
+// → { path } | null（用户取消）
 
 // 删除记录 + 物理文件（单个与批量共用同一入口）
 window.api.projectFile.remove({ ids })
@@ -233,7 +241,7 @@ window.api.projectFile.remove({ ids })
 
 - `filePath` 必须是 `files/<uuid>.<ext>` 形态的**相对路径**（`file:importFiles` 的产物）；
   绝对路径 / 越界路径在 service 层直接拒绝。
-- `remark`（备注）**非必填**：缺省 / 空串都存成空字符串，限长 500（与 `fileName` 一致）。
+- `fileSize`（字节）**可缺省**：缺省落 NULL，界面显示「—」；非法值（非负整数）在 service 层拒绝。
 - `file_type` **渲染层不传**：由主进程按扩展名判定（`pdf` / `word` / `excel` / `ppt`），
   不在白名单内的类型拒绝写入。
 - 归档项目（`contracts.status = '归档'`）下两个动作都被 `services/contractGuard.js` 拒绝
@@ -291,7 +299,7 @@ window.api.ai.parseWorkload(text)           // 解析外协工作量文本 → {
 | `ipc/credentials.js` | `credential:createPlatform` `credential:updatePlatform` `credential:removePlatform` `credential:removeAccount` `credential:bulkImport` |
 | `ipc/attachments.js` | `attachment:create` `attachment:remove` `attachment:removeByPath` `attachment:listBySource` |
 | `ipc/acceptanceUploads.js` | `acceptanceUpload:list` `acceptanceUpload:candidates` `acceptanceUpload:actualCostTotal` `acceptanceUpload:create` `acceptanceUpload:update` `acceptanceUpload:remove` |
-| `ipc/projectFiles.js` | `projectFile:create` `projectFile:remove` |
+| `ipc/projectFiles.js` | `projectFile:create` `projectFile:setFavorite` `projectFile:export` `projectFile:remove` |
 
 > `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim，只转发到 `./ipc`，不要往里加逻辑。
 

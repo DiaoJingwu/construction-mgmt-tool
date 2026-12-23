@@ -267,6 +267,59 @@ export function IconTruck({ size }) {
   </Svg>
 }
 
+/** 收藏：描边星标（未收藏） */
+export function IconStar({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M12 4.5l2.35 4.76 5.15.75-3.75 3.66.89 5.33L12 16.5l-4.64 2.5.89-5.33L4.5 10l5.15-.75L12 4.5z" />
+    </Svg>
+  );
+}
+
+/** 收藏：实心星标（已收藏） */
+export function IconStarFilled({ size }) {
+  return (
+    <Svg size={size}>
+      <path
+        d="M12 4.5l2.35 4.76 5.15.75-3.75 3.66.89 5.33L12 16.5l-4.64 2.5.89-5.33L4.5 10l5.15-.75L12 4.5z"
+        fill="currentColor"
+      />
+    </Svg>
+  );
+}
+
+/** 更多操作（三点） */
+export function IconMore({ size }) {
+  return (
+    <Svg size={size}>
+      <circle cx="6" cy="12" r="1.4" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+      <circle cx="18" cy="12" r="1.4" fill="currentColor" />
+    </Svg>
+  );
+}
+
+/** 视图切换：列表（横排条目） */
+export function IconListView({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M4 6.5h16M4 12h16M4 17.5h16" />
+    </Svg>
+  );
+}
+
+/** 视图切换：卡片（网格方块） */
+export function IconGridView({ size }) {
+  return (
+    <Svg size={size}>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+    </Svg>
+  );
+}
+
 /** 侧栏：报表（柱状图） */
 export function IconChart({ size }) {
   return (

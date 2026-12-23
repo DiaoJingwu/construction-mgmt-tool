@@ -163,6 +163,17 @@ function requireDateString(value, name, opts = {}) {
   return s;
 }
 
+/**
+ * 可为空的非负整数（允许 0；缺省 / null / undefined → null）。
+ * 用于文件字节数这类「非负整数且可能缺省」的字段。
+ */
+function optionalNonNegativeInt(value, name) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = requireNumber(value, name);
+  if (!Number.isInteger(n) || n < 0) fail(`${name} 必须是非负整数`);
+  return n;
+}
+
 /** 可为空的日期字符串。 */
 function optionalDateString(value, name) {
   if (value === null || value === undefined || value === '') return '';
@@ -239,6 +250,7 @@ module.exports = {
   ValidationError,
   requireInt,
   optionalInt,
+  optionalNonNegativeInt,
   requireNumber,
   requireNonNegativeNumber,
   requirePositiveNumber,

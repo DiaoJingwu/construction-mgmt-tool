@@ -116,7 +116,7 @@ contracts ──→ outsource_orders ──→ outsource_record_links ──→ 
 contracts ──→ credential_platforms ──→ credential_accounts
 contracts ──→ acceptance_uploads ──→ acceptance_upload_items ──→ shipments/installations/outsource_orders
 contracts ──→ shipment_express ──→ shipment_express_items ──→ contract_items（发货运单：快递单号 ↔ 货物明细 多对多）
-contracts ──→ project_files（项目文件：文件名称 + 备注 + 日期；文件本体在 data/files）
+contracts ──→ project_files（项目文件：文件名称 + 文件大小 + 上传日期 + 收藏标记；文件本体在 data/files）
 attachments (多态：source_type + source_id，用于 shipments/installations/outsource/credential/acceptance_upload)
 db_version (迁移版本追踪)
 ```
@@ -124,7 +124,7 @@ db_version (迁移版本追踪)
 ### 5.2 迁移
 
 新库直接吃 `init.sql` 的全量 DDL；旧库走 `database.js` 的 `runMigrations()`，
-按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：15**。
+按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：16**。
 
 > ⚠️ 新增表**必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移（`database.js` 的 `initDatabase()`），
 > 单测的内存库同理。
@@ -146,6 +146,7 @@ db_version (迁移版本追踪)
 | v13 | `project_files.remark`（项目文件备注列：`ALTER TABLE ADD COLUMN remark TEXT NOT NULL DEFAULT ''`；新库 `init.sql` 已带该列，迁移判到列存在就跳过） |
 | v14 | `acceptance_uploads.construction_amount` + `acceptance_uploads.purchase_amount`（验收上传单的施工金额 / 采购金额：`ALTER TABLE ADD COLUMN ... REAL NOT NULL DEFAULT 0`；**实际结算金额不入库**，由两者相加得出） |
 | v15 | `outsource_record_links`（外协单 ↔ 关联记录：一条外协单可关联**多条**安装记录；图片改为从关联记录自动拉取并复制成外协单自己的附件）。迁移同时**幂等回填**存量 `outsource_orders.installation_id` → 关联行 |
+| v16 | `project_files.file_size`（文件大小，字节；导入时落库，存量为 NULL）+ `project_files.is_favorite`（收藏标记 0/1） |
 
 ### 5.3 关键不变量
 

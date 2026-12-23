@@ -33,7 +33,7 @@ describe('Migration v11 — 发货单号 → 备注', () => {
     simulateV10();
     runMigrations();
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(15);
+    expect(versions[0].max_ver).toBe(16);
   });
 
   test('remark 为空且 doc_no 非空 → doc_no 被复制进 remark', () => {

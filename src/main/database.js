@@ -331,6 +331,27 @@ function runMigrations() {
                                 AND l.source_id = o.installation_id)`);
     db.run('INSERT INTO db_version (version) VALUES (15)');
   }
+
+  if (currentVersion < 16) {
+    // 项目文件加「文件大小」列：导入时把字节数落库，列表不再每次 stat 磁盘。
+    // ⚠️ project_files 表已发布（v12 建表），改列必须走 ALTER TABLE ADD COLUMN，
+    //    不能改 v12 的建表语句（老库表已存在，CREATE TABLE IF NOT EXISTS 会静默跳过）。
+    //    新库走 init.sql（已带 file_size 列）→ 这里判到列存在就跳过，保证两边一致。
+    if (!columnExists('project_files', 'file_size')) {
+      const hasTable = query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'project_files'");
+      if (hasTable.length > 0) {
+        db.run('ALTER TABLE project_files ADD COLUMN file_size INTEGER');
+      }
+    }
+    // 收藏标记（0/1）：文件级星标。与 file_size 同一批迁移。
+    if (!columnExists('project_files', 'is_favorite')) {
+      const hasTable = query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'project_files'");
+      if (hasTable.length > 0) {
+        db.run('ALTER TABLE project_files ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0');
+      }
+    }
+    db.run('INSERT INTO db_version (version) VALUES (16)');
+  }
 }
 
 function saveDb() {

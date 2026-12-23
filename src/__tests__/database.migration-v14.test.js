@@ -47,7 +47,7 @@ describe('Migration v14 — 验收上传单金额列', () => {
     simulateV13();
     runMigrations();
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(15);
+    expect(versions[0].max_ver).toBe(16);
   });
 
   test('acceptance_uploads 多出 construction_amount 与 purchase_amount 两列', () => {
@@ -94,7 +94,7 @@ describe('Migration v14 — 验收上传单金额列', () => {
     expect(cols).toContain('construction_amount');
     expect(cols).toContain('purchase_amount');
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(15);
+    expect(versions[0].max_ver).toBe(16);
   });
 
   test('实际结算金额不入库：表里没有这个列', () => {

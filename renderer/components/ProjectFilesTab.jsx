@@ -2,34 +2,55 @@
  * ProjectFilesTab —— 项目文件管理
  *
  * 一个项目（合同）下挂若干「项目文件」（PDF / Word / Excel / PPT）。
- * 记录留三样东西：**文件名称 + 备注 + 日期**（上传日期）。文件本体在 data/files。
+ * 记录留三样东西：**文件名称 + 文件大小 + 上传日期**。文件本体在 data/files。
  *
  * 功能：
- *   · 顶部工具栏（内容区左上角一处）：批量导出 / 批量删除 / 搜索框 / 新增
- *   · 列表：文件名称、日期、备注、操作（查看、删除）；行前复选框、表头全选；默认按日期倒序
- *   · 查看：用**系统默认程序**打开该文件（main 走 shell.openPath → 装了 WPS 的机器上
+ *   · 顶部工具栏：批量导出 / 批量删除 / 搜索框 / **上传文件** / **只看收藏**；
+ *     右侧是 **列表 / 卡片** 视图切换（分段按钮，用户选择本地持久化）
+ *   · **上传入口两个并存**：
+ *       ① 工具栏「上传文件」→ 调系统文件选择器（可多选）→ 选完直接导入并入库
+ *       ② 列表 / 卡片区的空白处直接拖文件进来 → 直接导入并入库（悬停时列表区高亮）
+ *     两条路都走仓库现成的共用实现 renderer/hooks/useDropImport.js +
+ *     renderer/components/DropZone.jsx（授权 / 扩展名白名单 / 一次异步导入都在那一层）
+ *   · **不弹任何上传窗口**：文件名用原始文件名，不改名、不填备注
+ *   · 列表：文件名称、文件大小、上传时间、操作（删除、导出）；行前复选框、表头全选；
+ *     文件名前有**收藏星标**（悬停显现）；**点单行任意处＝打开文件**
+ *   · 卡片：独立的网格组件 renderer/components/ProjectFileCards.jsx（飞书云盘式网格卡）
+ *   · 打开文件：用**系统默认程序**打开（main 走 shell.openPath → 装了 WPS 的机器上
  *     PDF / Word / Excel / PPT 就是 WPS 打开，路径不写死）
- *   · 删除：删物理文件 + 删记录（二次确认）
- *   · 新增：弹窗里点选或拖拽上传，文件名默认取原文件名（可改），可填备注（非必填），日期取上传日期
- *   · 页面本身也是拖拽区：直接把文件拖到列表区域即上传
+ *   · 导出：把该文件另存到用户选定的位置（复用既有 file:downloadAttachment 通道）
+ *   · 收藏：文件级星标；工具栏「只看收藏」开关，列表与卡片都生效
  *
- * ⚠️ 归档项目（readOnly）只保留查看与导出：新增 / 删除入口下线（写操作另在主进程被守卫拦）。
+ * ⚠️ 归档项目（readOnly）只保留查看与导出：上传 / 删除 / 收藏入口下线
+ *    （写操作另在主进程被守卫拦）。
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import DataTable, { TruncatedText } from './DataTable';
 import SearchInput from './SearchInput';
 import DropZone from './DropZone';
+import ProjectFileCards from './ProjectFileCards';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import useDropImport from '../hooks/useDropImport';
+import { formatFileSize } from '../utils/formatFileSize';
+import { IconStar, IconStarFilled } from './Icons';
+import {
+  VIEW_MODE_LIST,
+  VIEW_MODE_CARD,
+  readViewMode,
+  writeViewMode,
+  readFavoritesOnly,
+  writeFavoritesOnly,
+} from '../utils/viewPreference';
+import { IconListView, IconGridView } from './Icons';
 
 /** 允许上传的扩展名（PDF / Word / Excel / PPT）。 */
 const PROJECT_EXTS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'];
 
 const ACCEPT_LABEL = 'PDF / Word / Excel / PPT 文件';
 
-/** 上传日期（created_at 的日期部分）。 */
+/** 上传时间（created_at 的日期部分）。 */
 function formatDate(createdAt) {
   return String(createdAt || '').slice(0, 10) || '—';
 }
@@ -38,12 +59,13 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
   const [files, setFiles] = useState([]);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [searchText, setSearchText] = useState('');
-  const [showUploadModal, setShowUploadModal] = useState(false);
-  const [pending, setPending] = useState([]);   // 弹窗里待上传的文件（可改名）
-  const [uploadError, setUploadError] = useState('');
   const [pageError, setPageError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null); // { ids: number[], title: string }
   const [dragOver, setDragOver] = useState(false);
+  // 展示方式（列表 / 卡片）：用户选择本地持久化，沿用仓库既有 localStorage 写法
+  const [viewMode, setViewMode] = useState(() => readViewMode());
+  // 「只看收藏」筛选开关：同样本地持久化
+  const [favoritesOnly, setFavoritesOnly] = useState(() => readFavoritesOnly());
   const listRef = useRef(null);
 
   const loadData = useCallback(async () => {
@@ -58,9 +80,13 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
 
   // 搜索：按文件名称过滤（大小写不敏感）
   const keyword = searchText.trim().toLowerCase();
-  const visibleFiles = keyword
-    ? files.filter((f) => String(f.file_name || '').toLowerCase().includes(keyword))
-    : files;
+  const visibleFiles = useMemo(() => {
+    let list = keyword
+      ? files.filter((f) => String(f.file_name || '').toLowerCase().includes(keyword))
+      : files;
+    if (favoritesOnly) list = list.filter((f) => !!Number(f.is_favorite));
+    return list;
+  }, [files, keyword, favoritesOnly]);
 
   const selection = {
     checked: selectedIds,
@@ -87,13 +113,34 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
 
   const selectedFiles = files.filter((f) => selectedIds.has(f.id));
 
-  // --- 查看：用系统默认程序打开（主进程 shell.openPath） ---
-  const handleView = async (file) => {
+  // --- 打开：用系统默认程序打开（主进程 shell.openPath） ---
+  const handleOpen = async (file) => {
     try {
       const err = await window.api.shell.openPath(file.file_path);
       if (err) alert('打开失败: ' + err);
     } catch (e) {
       alert('打开失败: ' + (e.message || e));
+    }
+  };
+
+  // --- 导出：另存到用户选定的位置（主进程弹保存对话框，复制与校验在 service 层） ---
+  const handleExport = async (file) => {
+    try {
+      await window.api.projectFile.export({ id: file.id, name: file.file_name });
+    } catch (e) {
+      alert('导出失败: ' + (e.message || e));
+    }
+  };
+
+  // --- 收藏 / 取消收藏 ---
+  const handleToggleFavorite = async (file) => {
+    const next = !Number(file.is_favorite);
+    try {
+      await window.api.projectFile.setFavorite({ id: file.id, favorite: next });
+      await loadData();
+      onDataChange?.();
+    } catch (e) {
+      alert('收藏失败: ' + (e.message || e));
     }
   };
 
@@ -129,117 +176,95 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
     }
   };
 
-  // --- 新增弹窗：选文件 / 拖文件 ---
-  const openUploadModal = () => {
-    setPending([]);
-    setUploadError('');
-    setShowUploadModal(true);
-  };
-
-  const addPendingFiles = (imported) => {
-    setUploadError('');
-    setPending((prev) => [
-      ...prev,
-      ...imported.map((f) => ({ filePath: f.filePath, name: f.name || '', remark: '' })),
-    ]);
-  };
-
-  const removePending = (index) => {
-    setPending((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const renamePending = (index, name) => {
-    setPending((prev) => prev.map((p, i) => (i === index ? { ...p, name } : p)));
-  };
-
-  /** 备注：非必填，留空即空字符串 */
-  const setPendingRemark = (index, remark) => {
-    setPending((prev) => prev.map((p, i) => (i === index ? { ...p, remark } : p)));
-  };
-
-  /** 关闭弹窗且未上传：把已复制进 data/files 的物理文件清掉（不留孤儿文件）。 */
-  const closeUploadModal = async () => {
-    const orphans = pending;
-    setShowUploadModal(false);
-    setPending([]);
-    setUploadError('');
-    for (const p of orphans) {
-      try {
-        await window.api.file.deleteFile(p.filePath);
-      } catch {
-        // 文件本来就不存在 → 忽略
-      }
-    }
-  };
-
-  const handleUpload = async () => {
-    const items = pending.filter((p) => (p.name || '').trim() !== '');
-    if (items.length === 0) {
-      setUploadError('请至少填写一个文件名称');
-      return;
-    }
+  /**
+   * 导入的文件直接入库：文件名用原始文件名，不改名、不填备注、不弹窗。
+   * @param {Array<{name:string, filePath:string, size?:number}>} imported
+   */
+  const handleImported = useCallback(async (imported) => {
+    setPageError('');
     try {
-      for (const item of items) {
+      for (const f of imported) {
         await window.api.projectFile.create({
           contractId,
-          fileName: item.name.trim(),
-          filePath: item.filePath,
-          remark: (item.remark || '').trim(),
+          fileName: f.name || '',
+          filePath: f.filePath,
+          fileSize: f.size == null ? null : f.size,
         });
       }
-      setShowUploadModal(false);
-      setPending([]);
-      setUploadError('');
       await loadData();
       onDataChange?.();
     } catch (e) {
-      setUploadError('上传失败: ' + (e.message || e));
+      setPageError('上传失败: ' + (e.message || e));
     }
-  };
+  }, [contractId, loadData, onDataChange]);
 
-  // --- 页面级拖拽上传：拖到列表区域直接上传 ---
-  const pageDrop = useDropImport({
+  // --- 工具栏「上传文件」：调系统文件选择器（可多选）→ 直接导入并入库 ---
+  //     与拖拽共用 useDropImport 的实现（授权 / 白名单 / 一次异步导入都在那一层）
+  const picker = useDropImport({
     accept: PROJECT_EXTS,
     acceptLabel: ACCEPT_LABEL,
     invalidLabel: ACCEPT_LABEL,
-    onFiles: async (imported) => {
-      setPageError('');
-      try {
-        for (const f of imported) {
-          await window.api.projectFile.create({
-            contractId,
-            fileName: f.name || '',
-            filePath: f.filePath,
-          });
-        }
-        await loadData();
-        onDataChange?.();
-      } catch (e) {
-        setPageError('上传失败: ' + (e.message || e));
-      }
-    },
+    pickType: 'project',
+    onFiles: handleImported,
     onError: setPageError,
   });
+
+  const handleUploadClick = () => {
+    if (readOnly) return;
+    picker.handlePick();
+  };
+
+  const handleViewModeChange = (mode) => {
+    setViewMode(mode);
+    writeViewMode(mode);
+  };
+
+  const handleFavoritesOnlyChange = () => {
+    const next = !favoritesOnly;
+    setFavoritesOnly(next);
+    writeFavoritesOnly(next);
+  };
 
   const columns = [
     {
       key: 'file_name',
       title: '文件名称',
-      width: 55,
-      render: (f) => <TruncatedText text={f.file_name} className="cell-strong" />,
+      width: 45,
+      render: (f) => (
+        <span className="file-name-cell">
+          {/* 收藏星标：悬停显现（列表行内的收藏快捷入口，不另开一列） */}
+          {!readOnly && (
+            <button
+              type="button"
+              className={'file-row-star' + (Number(f.is_favorite) ? ' is-on' : '')}
+              aria-label={Number(f.is_favorite) ? '取消收藏' : '收藏'}
+              aria-pressed={!!Number(f.is_favorite)}
+              title={Number(f.is_favorite) ? '取消收藏' : '收藏'}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleToggleFavorite(f);
+              }}
+            >
+              {Number(f.is_favorite) ? <IconStarFilled size={14} /> : <IconStar size={14} />}
+            </button>
+          )}
+          <TruncatedText text={f.file_name} className="cell-strong" />
+        </span>
+      ),
+    },
+    {
+      // 文件大小：字节数落库（导入时），存量记录为空 → 显示「—」
+      key: 'file_size',
+      title: '文件大小',
+      width: 15,
+      align: 'right',
+      render: (f) => formatFileSize(f.file_size),
     },
     {
       key: 'created_at',
-      title: '日期',
-      width: 15,
-      render: (f) => <TruncatedText text={formatDate(f.created_at)} />,
-    },
-    {
-      // 备注列：位于「日期」之后、「操作」之前；为空时按其它列惯例显示占位符「—」
-      key: 'remark',
-      title: '备注',
+      title: '上传时间',
       width: 20,
-      render: (f) => <TruncatedText text={f.remark} />,
+      render: (f) => <TruncatedText text={formatDate(f.created_at)} />,
     },
     {
       key: 'ops',
@@ -248,7 +273,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
       resizable: false,
       render: (f) => (
         <div className="row-actions" onClick={(e) => e.stopPropagation()}>
-          <Button size="sm" onClick={() => handleView(f)}>查看</Button>
+          <Button size="sm" onClick={() => handleExport(f)}>导出</Button>
           {!readOnly && (
             <Button size="sm" variant="danger" onClick={() => setDeleteTarget({ ids: [f.id], title: f.file_name })}>
               删除
@@ -261,7 +286,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
 
   return (
     <div className="project-files-tab">
-      {/* 工具栏：所有顶部操作按钮集中在内容区左上角一处 */}
+      {/* 工具栏：所有顶部操作按钮集中在内容区左上角一处；右侧是视图切换 */}
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           <Button onClick={handleBatchExport} disabled={selectedFiles.length === 0}>
@@ -288,10 +313,45 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
             label="按文件名称搜索"
           />
           {!readOnly && (
-            <Button variant="primary" onClick={openUploadModal}>
-              新增
+            <Button variant="primary" onClick={handleUploadClick}>
+              上传文件
             </Button>
           )}
+          {/* 只看收藏：模块内筛选，列表与卡片都生效 */}
+          <Button
+            variant={favoritesOnly ? 'primary' : 'secondary'}
+            aria-pressed={favoritesOnly}
+            onClick={handleFavoritesOnlyChange}
+          >
+            只看收藏
+          </Button>
+        </div>
+        {/* 视图切换：列表 / 卡片（位置与外观对标飞书云盘右上角），选择本地持久化 */}
+        <div className="toolbar-right">
+          <div className="segmented" role="group" aria-label="展示方式">
+            <button
+              type="button"
+              className={'segmented-item segmented-item-icon' + (viewMode === VIEW_MODE_LIST ? ' active' : '')}
+              aria-pressed={viewMode === VIEW_MODE_LIST}
+              aria-label="列表视图"
+              title="列表视图"
+              onClick={() => handleViewModeChange(VIEW_MODE_LIST)}
+            >
+              <IconListView size={14} />
+              <span>列表</span>
+            </button>
+            <button
+              type="button"
+              className={'segmented-item segmented-item-icon' + (viewMode === VIEW_MODE_CARD ? ' active' : '')}
+              aria-pressed={viewMode === VIEW_MODE_CARD}
+              aria-label="卡片视图"
+              title="卡片视图"
+              onClick={() => handleViewModeChange(VIEW_MODE_CARD)}
+            >
+              <IconGridView size={14} />
+              <span>卡片</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -299,94 +359,56 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
         <div className="alert-block alert-block-danger" role="alert">{pageError}</div>
       )}
 
-      {/* 列表区域同时是拖拽上传区：文件直接拖到这里即上传 */}
+      {/* 列表 / 卡片区同时是拖拽上传区：文件直接拖到这里即上传（悬停时高亮） */}
       <div
         ref={listRef}
+        className={'project-files-region' + (dragOver ? ' is-drag-over' : '')}
         data-testid="project-files-drop-area"
-        onDrop={pageDrop.handleDrop}
-        onDragOver={(e) => { pageDrop.handleDragOver(e); setDragOver(true); }}
-        onDragLeave={(e) => { pageDrop.handleDragLeave(e); setDragOver(false); }}
       >
+        <DropZone
+          testId="project-files-drop-zone"
+          variant="region"
+          pickOnClick={false}
+          accept={PROJECT_EXTS}
+          acceptLabel={ACCEPT_LABEL}
+          invalidLabel={ACCEPT_LABEL}
+          pickType="project"
+          onFiles={handleImported}
+          onError={setPageError}
+          onDragStateChange={setDragOver}
+        >
+          {viewMode === VIEW_MODE_CARD ? (
+            <ProjectFileCards
+              files={visibleFiles}
+              selectedIds={selectedIds}
+              onToggle={selection.toggle}
+              onOpen={handleOpen}
+              onToggleFavorite={handleToggleFavorite}
+              onDelete={(f) => setDeleteTarget({ ids: [f.id], title: f.file_name })}
+              onExport={handleExport}
+              readOnly={readOnly}
+              testId="project-files-cards"
+            />
+          ) : (
+            <DataTable
+              tableId="project-files"
+              columns={columns}
+              rows={visibleFiles}
+              rowKey="id"
+              selectable
+              selection={selection}
+              onRowClick={handleOpen}
+              emptyText="暂无项目文件"
+              testId="project-files-table"
+            />
+          )}
+        </DropZone>
         {dragOver && (
           <div className="alert-block alert-block-info" role="status">
             松开鼠标即可上传文件（支持 PDF / Word / Excel / PPT）
           </div>
         )}
-        <DataTable
-          tableId="project-files"
-          columns={columns}
-          rows={visibleFiles}
-          rowKey="id"
-          selectable
-          selection={selection}
-          emptyText="暂无项目文件"
-          testId="project-files-table"
-        />
       </div>
-
-      {showUploadModal && (
-        <Modal
-          title="新增项目文件"
-          onClose={closeUploadModal}
-          footer={
-            <div className="modal-footer">
-              <Button onClick={closeUploadModal}>取消</Button>
-              <Button variant="primary" onClick={handleUpload} disabled={pending.length === 0}>
-                上传
-              </Button>
-            </div>
-          }
-        >
-          <DropZone
-            testId="project-files-drop-zone"
-            label="拖拽文件到此处，或点击选择（支持 PDF / Word / Excel / PPT）"
-            accept={PROJECT_EXTS}
-            acceptLabel={ACCEPT_LABEL}
-            invalidLabel={ACCEPT_LABEL}
-            pickType="project"
-            onFiles={addPendingFiles}
-            onError={setUploadError}
-          />
-
-          {pending.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
-              {pending.map((item, index) => (
-                <div key={item.filePath + index} className="pending-upload-fields">
-                  <div className="file-chip">
-                    <input
-                      className="form-input"
-                      value={item.name}
-                      aria-label={`文件名称 ${index + 1}`}
-                      placeholder="文件名称"
-                      onChange={(e) => renamePending(index, e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="pending-upload-remove"
-                      aria-label={`移除文件 ${item.name}`}
-                      title={`移除 ${item.name}`}
-                      onClick={() => removePending(index)}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                  <input
-                    className="form-input"
-                    value={item.remark}
-                    aria-label={`备注 ${index + 1}`}
-                    placeholder="备注（选填）"
-                    onChange={(e) => setPendingRemark(index, e.target.value)}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-
-          {uploadError && (
-            <div className="alert-block alert-block-danger" style={{ marginTop: 12 }}>{uploadError}</div>
-          )}
-        </Modal>
-      )}
 
       {deleteTarget && (
         <Modal

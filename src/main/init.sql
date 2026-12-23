@@ -190,14 +190,19 @@ CREATE TABLE IF NOT EXISTS shipment_express_items (
 );
 CREATE INDEX IF NOT EXISTS idx_shipment_express_items_item ON shipment_express_items(item_id);
 
--- 项目文件管理：按项目上传的文件（记录留「文件名称 + 备注 + 日期」，文件本体在 data/files）
+-- 项目文件管理：按项目上传的文件（记录留「文件名称 + 文件大小 + 日期」，文件本体在 data/files）
 CREATE TABLE IF NOT EXISTS project_files (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
   file_name TEXT NOT NULL,
   file_path TEXT NOT NULL,
   file_type TEXT NOT NULL,
+  -- 备注列已从界面下线（v13 建的列保留不动，历史值不再展示）
   remark TEXT NOT NULL DEFAULT '',
+  -- 文件大小（字节）：导入时落库；存量行为 NULL，界面显示「—」
+  file_size INTEGER,
+  -- 收藏标记（0/1）：文件级星标，模块内「只看收藏」筛选用
+  is_favorite INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
