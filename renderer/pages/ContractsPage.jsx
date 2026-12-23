@@ -133,7 +133,7 @@ export default function ContractsPage() {
       {contracts.length > 0 && (
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
-            <Button variant="primary" onClick={() => setShowCreateModal(true)}>新建项目</Button>
+            <Button variant="primary" onClick={() => setShowCreateModal(true)}>新增项目</Button>
             <div className="segmented" role="group" aria-label="状态筛选">
               {STATUS_FILTERS.map(f => (
                 <button
@@ -153,8 +153,8 @@ export default function ContractsPage() {
 
       {contracts.length === 0 ? (
         <EmptyState
-          title="暂无项目，点击新建"
-          actions={<Button variant="primary" onClick={() => setShowCreateModal(true)}>新建项目</Button>}
+          title="暂无项目，点击新增"
+          actions={<Button variant="primary" onClick={() => setShowCreateModal(true)}>新增项目</Button>}
         />
       ) : (
         <div className="table-wrap table-wrap-scroll" ref={contractsTableRef}>

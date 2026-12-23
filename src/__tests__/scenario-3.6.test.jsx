@@ -15,7 +15,7 @@
  *
  * 场景 3.7 导入 Excel 清单
  *   操作：准备 xlsx（12 列布局：[序号, 系统分类, 设备名称, 规格型号, 单位, 合同数量, 单价, 总价, 已发货, 已安装, 增补, 备注]），
- *         点击「导入Excel」选择文件
+ *         点击「导入」选择文件
  *   预期结果：
  *     - 清单项批量入库
  *     - 序号自动递增
@@ -197,7 +197,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
   });
   afterEach(() => cleanup());
 
-  test('3.7.1 点击「导入Excel」调用 selectExcel 并解析 xlsx', async () => {
+  test('3.7.1 点击「导入」调用 selectExcel 并解析 xlsx', async () => {
     window.api.dialog.selectExcel.mockResolvedValue('C:\\fake\\import.xlsx');
     window.api.excel.parseWorkbook.mockResolvedValue([
       ['序号', '系统分类', '设备名称', '规格型号', '单位', '合同数量', '单价', '总价', '已发货', '已安装', '增补', '备注'],
@@ -207,7 +207,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     renderContractDetail();
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('导入Excel'));
+    fireEvent.click(screen.getByText('导入'));
 
     await waitFor(() => {
       expect(window.api.dialog.selectExcel).toHaveBeenCalled();
@@ -227,7 +227,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     renderContractDetail();
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('导入Excel'));
+    fireEvent.click(screen.getByText('导入'));
 
     await waitFor(() => {
       // 应发出 2 条 INSERT INTO contract_items
@@ -278,7 +278,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     renderContractDetail();
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('导入Excel'));
+    fireEvent.click(screen.getByText('导入'));
 
     await waitFor(() => {
       const insertCalls = window.api.db.run.mock.calls.filter(
@@ -310,7 +310,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     renderContractDetail();
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('导入Excel'));
+    fireEvent.click(screen.getByText('导入'));
 
     await waitFor(() => {
       const insertCalls = window.api.db.run.mock.calls.filter(
@@ -350,7 +350,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
     renderContractDetail();
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('导入Excel'));
+    fireEvent.click(screen.getByText('导入'));
 
     // 期望合同金额被重算：100*800 + 2*500 = 80000 + 1000 = 81000
     await waitFor(() => {
@@ -405,7 +405,7 @@ describe('场景 3.7 导入 Excel 清单', () => {
       ['', '弱电', '桥架', 'BJ-1', '米', '50', '80', '4000', '', '', '是', ''],
     ]);
     // 由于 currentItems 已有 2 项，items.length 应为 2
-    fireEvent.click(screen.getByText('导入Excel'));
+    fireEvent.click(screen.getByText('导入'));
 
     await waitFor(() => {
       const insertCalls = window.api.db.run.mock.calls.filter(

@@ -90,7 +90,7 @@ function setupShipmentTabMocks(shipments = []) {
 // 场景 12.3：合同名含特殊字符
 // ──────────────────────────────────────────────────────────────────────────────
 describe('场景 12.3 - 合同名含特殊字符', () => {
-  test('12.3.1 空状态下点击「新建项目」打开弹窗并接收特殊字符', async () => {
+  test('12.3.1 空状态下点击「新增项目」打开弹窗并接收特殊字符', async () => {
     setupDashboardMocks([]);
     render(
       <MemoryRouter>
@@ -101,8 +101,8 @@ describe('场景 12.3 - 合同名含特殊字符', () => {
     // 1) 空状态可见
     expect(await screen.findByText(/暂无项目/)).toBeInTheDocument();
 
-    // 2) 点击「新建项目」按钮（空状态下唯一入口）
-    const newBtn = await screen.findByText(/^新建项目$/);
+    // 2) 点击「新增项目」按钮（空状态下唯一入口）
+    const newBtn = await screen.findByText(/^新增项目$/);
     fireEvent.click(newBtn);
 
     // 3) 弹窗出现
@@ -124,14 +124,14 @@ describe('场景 12.3 - 合同名含特殊字符', () => {
       </MemoryRouter>
     );
 
-    const newBtn = await screen.findByText(/^新建项目$/);
+    const newBtn = await screen.findByText(/^新增项目$/);
     fireEvent.click(newBtn);
 
     const input = await screen.findByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: SPECIAL_NAME } });
 
     // 点确定
-    const confirmBtn = screen.getByText(/^确定$/);
+    const confirmBtn = screen.getByText(/^确认$/);
     fireEvent.click(confirmBtn);
 
     await waitFor(() => {
@@ -332,7 +332,7 @@ describe('场景 12.5 - 单号含 `/` 与特殊分隔符', () => {
     render(<ShipmentsTab contractId={1} items={baseItems} onDataChange={() => {}} />);
 
     // 进入空状态 → 点「记录发货」
-    fireEvent.click(screen.getByText(/^记录发货$/));
+    fireEvent.click(screen.getByText(/^新增$/));
     expect(screen.getByText(/发货录入/)).toBeInTheDocument();
 
     // 找到「发货单号」输入框（placeholder = "可选"）
@@ -347,7 +347,7 @@ describe('场景 12.5 - 单号含 `/` 与特殊分隔符', () => {
 
     render(<ShipmentsTab contractId={1} items={baseItems} onDataChange={() => {}} />);
 
-    fireEvent.click(screen.getByText(/^记录发货$/));
+    fireEvent.click(screen.getByText(/^新增$/));
 
     const docNoInput = screen.getByPlaceholderText(/可选/);
     fireEvent.change(docNoInput, { target: { value: SPECIAL_DOC_NO } });
@@ -361,7 +361,7 @@ describe('场景 12.5 - 单号含 `/` 与特殊分隔符', () => {
     const cbs12 = Array.from(selectorModal12.querySelectorAll('tbody input[type="checkbox"]'));
     if (cbs12.length > 0) fireEvent.click(cbs12[0]);
     // 选择器中的"确定"：使用 getAllByRole 限定为 button
-    const confirmBtns = screen.getAllByRole('button', { name: /^确定$/ });
+    const confirmBtns = screen.getAllByRole('button', { name: /^确认$/ });
     fireEvent.click(confirmBtns[confirmBtns.length - 1]);
 
     // 等待弹窗中的「设备名称」行出现（含合同清单项）

@@ -66,7 +66,7 @@ describe('ShipmentCard', () => {
         onClick={() => {}}
       />
     );
-    expect(screen.getByText('📋 请购单')).toBeInTheDocument();
+    expect(screen.getByText('请购单')).toBeInTheDocument();
   });
 
   it('calls onExportRequisition when 请购单 button clicked', () => {
@@ -79,7 +79,7 @@ describe('ShipmentCard', () => {
         onExportRequisition={handleExport}
       />
     );
-    fireEvent.click(screen.getByText('📋 请购单'));
+    fireEvent.click(screen.getByText('请购单'));
     expect(handleExport).toHaveBeenCalledWith(1);
   });
 
@@ -93,7 +93,7 @@ describe('ShipmentCard', () => {
         onExportRequisition={() => {}}
       />
     );
-    fireEvent.click(screen.getByText('📋 请购单'));
+    fireEvent.click(screen.getByText('请购单'));
     expect(handleClick).not.toHaveBeenCalled();
   });
 });

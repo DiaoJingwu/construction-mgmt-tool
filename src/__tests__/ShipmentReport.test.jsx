@@ -54,11 +54,11 @@ describe('ShipmentReport', () => {
     expect(screen.getByText('2,600')).toBeInTheDocument();
   });
 
-  test('导出Excel button calls generateWorkbook with the report matrix', async () => {
+  test('导出 button calls generateWorkbook with the report matrix', async () => {
     render(<ShipmentReport contractId={1} items={mockItems} />);
     // Wait for the report data to load (date columns rendered) before exporting.
     await screen.findByText('2026-01-15');
-    const exportBtn = screen.getByText('导出Excel');
+    const exportBtn = screen.getByText('导出');
     fireEvent.click(exportBtn);
 
     await waitFor(() => {
@@ -92,14 +92,14 @@ describe('ShipmentReport', () => {
     expect(window.api.shell.openPath).toHaveBeenCalledWith('C:\\test\\发货报表.xlsx');
   });
 
-  test('导出Excel button reflects is_supplement marker prefix', async () => {
+  test('导出 button reflects is_supplement marker prefix', async () => {
     const outsideContractItem = {
       id: 3, sort_order: 3, category: '监控', name: '网线', spec: 'CAT6', unit: '米',
       quantity: 100, unit_price: 5, total_price: 500, remark: '', is_supplement: 1,
     };
     render(<ShipmentReport contractId={1} items={[...mockItems, outsideContractItem]} />);
     await screen.findByText('2026-01-15');
-    const exportBtn = screen.getByText('导出Excel');
+    const exportBtn = screen.getByText('导出');
     fireEvent.click(exportBtn);
 
     await waitFor(() => {

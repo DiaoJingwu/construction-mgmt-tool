@@ -126,7 +126,7 @@ describe('ShipmentsTab — 勾选导出到货确认单', () => {
     expect(within(table).queryByTestId('shipment-file-drop-zone')).toBeNull();
 
     // 打开新增弹窗 → 图片上传区在弹窗内；附件上传区第 5 轮下线
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/发货录入/);
     expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument();
     expect(screen.queryByTestId('shipment-file-drop-zone')).toBeNull();
@@ -137,7 +137,7 @@ describe('ShipmentsTab — 勾选导出到货确认单', () => {
     renderTab();
     const table = await screen.findByTestId('shipment-table');
 
-    const btns = within(table).getAllByText('📋 请购单');
+    const btns = within(table).getAllByText('请购单');
     expect(btns.length).toBe(2);
     fireEvent.click(btns[0]);
 

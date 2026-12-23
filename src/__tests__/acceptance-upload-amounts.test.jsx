@@ -88,7 +88,7 @@ describe('上传单弹窗 · 金额字段', () => {
   test('保存时只提交两个金额字段，不提交实际结算金额', async () => {
     renderEdit();
     await screen.findByLabelText('施工金额');
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => expect(window.api.acceptanceUpload.update).toHaveBeenCalled());
     const arg = window.api.acceptanceUpload.update.mock.calls[0][0];
@@ -101,7 +101,7 @@ describe('上传单弹窗 · 金额字段', () => {
   test('金额非法（负数 / 超过两位小数）时给出提示并禁用「确定」', async () => {
     renderEdit();
     const construction = await screen.findByLabelText('施工金额');
-    const confirm = screen.getByRole('button', { name: '确定' });
+    const confirm = screen.getByRole('button', { name: '保存' });
 
     fireEvent.change(construction, { target: { value: '-1' } });
     await waitFor(() =>
@@ -135,20 +135,20 @@ describe('上传单弹窗 · 金额范围收口（只在外协结算来源出现
 
   test('发货来源：三个金额框与非法值提示都不渲染，保存按钮不被金额校验挡住', async () => {
     renderEdit({ sourceType: 'shipment' });
-    const confirm = await screen.findByRole('button', { name: '确定' });
+    const confirm = await screen.findByRole('button', { name: '保存' });
     expectNoAmountInputs();
     expect(confirm).not.toBeDisabled();
   });
 
   test('安装来源：三个金额框与非法值提示都不渲染', async () => {
     renderEdit({ sourceType: 'installation' });
-    await screen.findByRole('button', { name: '确定' });
+    await screen.findByRole('button', { name: '保存' });
     expectNoAmountInputs();
   });
 
   test('发货来源：点保存提交入参不含 constructionAmount / purchaseAmount（后端缺省按 0）', async () => {
     renderEdit({ sourceType: 'shipment' });
-    fireEvent.click(await screen.findByRole('button', { name: '确定' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
     await waitFor(() => expect(window.api.acceptanceUpload.update).toHaveBeenCalled());
     const arg = window.api.acceptanceUpload.update.mock.calls[0][0];
     expect(Object.keys(arg)).not.toContain('constructionAmount');
@@ -157,7 +157,7 @@ describe('上传单弹窗 · 金额范围收口（只在外协结算来源出现
 
   test('安装来源：点保存提交入参不含 constructionAmount / purchaseAmount', async () => {
     renderEdit({ sourceType: 'installation' });
-    fireEvent.click(await screen.findByRole('button', { name: '确定' }));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
     await waitFor(() => expect(window.api.acceptanceUpload.update).toHaveBeenCalled());
     const arg = window.api.acceptanceUpload.update.mock.calls[0][0];
     expect(Object.keys(arg)).not.toContain('constructionAmount');
@@ -170,7 +170,7 @@ describe('上传单弹窗 · 金额范围收口（只在外协结算来源出现
     expect(construction).toHaveValue(100);   // number 输入框回读为数值
     expect(screen.getByLabelText('采购金额')).toHaveValue(50);
     expect(screen.getByLabelText('实际结算金额')).toHaveValue('150');
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(window.api.acceptanceUpload.update).toHaveBeenCalled());
     const arg = window.api.acceptanceUpload.update.mock.calls[0][0];
     expect(arg.constructionAmount).toBe(100);

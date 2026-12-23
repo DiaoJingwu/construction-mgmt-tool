@@ -87,7 +87,7 @@ describe('场景 C · 合同详情 Tab 可寻址', () => {
   test('?tab=shipment-accept → 落在发货验收上传工作台', async () => {
     window.api.acceptanceUpload.list.mockResolvedValue([]);
     renderDetail('?tab=shipment-accept');
-    await screen.findByRole('button', { name: /新建验收上传单/ });
+    await screen.findByRole('button', { name: /新增验收上传单/ });
     await waitFor(() => {
       expect(activeModuleLabel()).toBe('发货验收上传');
     });
@@ -96,7 +96,7 @@ describe('场景 C · 合同详情 Tab 可寻址', () => {
   test('?tab=installation-accept / outsource-accept → 落在各自的工作台', async () => {
     window.api.acceptanceUpload.list.mockResolvedValue([]);
     renderDetail('?tab=installation-accept');
-    await screen.findByRole('button', { name: /新建验收上传单/ });
+    await screen.findByRole('button', { name: /新增验收上传单/ });
     await waitFor(() => {
       expect(activeModuleLabel()).toBe('安装验收上传');
     });

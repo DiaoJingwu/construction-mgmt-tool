@@ -6,7 +6,7 @@
  * 前置条件：删除 %APPDATA%/construction-mgmt-tool/db/construction.db 后启动
  * 预期结果：
  *   - 顶部显示「智慧工地项目管理工具」
- *   - Dashboard 中央显示空状态卡片，文案「暂无项目，点击新建」
+ *   - Dashboard 中央显示空状态卡片，文案「暂无项目，点击新增」
  *   - 顶部「合同」下拉框为空或仅有占位项
  *   - 不报错，无红色错误提示
  *
@@ -41,20 +41,20 @@ describe('场景 1.1：首次打开应用（无任何合同）', () => {
     ).toBeInTheDocument();
   });
 
-  test('Dashboard 中央显示空状态卡片，文案「暂无项目，点击新建」', async () => {
+  test('Dashboard 中央显示空状态卡片，文案「暂无项目，点击新增」', async () => {
     renderApp();
     // 文案精确匹配
-    const emptyText = await screen.findByText('暂无项目，点击新建');
+    const emptyText = await screen.findByText('暂无项目，点击新增');
     expect(emptyText).toBeInTheDocument();
 
-    // 卡片上同时存在「新建项目」按钮
-    expect(screen.getByRole('button', { name: '新建项目' })).toBeInTheDocument();
+    // 卡片上同时存在「新增项目」按钮
+    expect(screen.getByRole('button', { name: '新增项目' })).toBeInTheDocument();
   });
 
   test('空状态下无「合同」下拉框（select 元素）', async () => {
     renderApp();
     // 等待 Dashboard 完成首屏渲染
-    await screen.findByText('暂无项目，点击新建');
+    await screen.findByText('暂无项目，点击新增');
 
     // 空状态时 Dashboard 不渲染顶部下拉框（参考 Dashboard.jsx 第 203-213 行）
     // 整个 app 中应当没有任何 select 元素
@@ -63,7 +63,7 @@ describe('场景 1.1：首次打开应用（无任何合同）', () => {
 
   test('空状态下不出现「数据库异常」红色错误提示', async () => {
     renderApp();
-    await screen.findByText('暂无项目，点击新建');
+    await screen.findByText('暂无项目，点击新增');
 
     // 不应出现数据库异常 / 重试按钮
     expect(screen.queryByText(/数据库异常/)).toBeNull();
@@ -81,7 +81,7 @@ describe('场景 1.1：首次打开应用（无任何合同）', () => {
     renderApp();
 
     await waitFor(() => {
-      expect(screen.getByText('暂无项目，点击新建')).toBeInTheDocument();
+      expect(screen.getByText('暂无项目，点击新增')).toBeInTheDocument();
     });
 
     // 应被调用至少一次（contracts 查询）

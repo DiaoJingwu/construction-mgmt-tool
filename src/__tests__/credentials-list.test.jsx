@@ -109,10 +109,10 @@ describe('账号管理 · 扁平列表', () => {
     buttons.forEach((b) => expect(b.getAttribute('class')).toContain('btn'));
   });
 
-  test('工具栏「新增单个」，不再叫「新增平台」', async () => {
+  test('工具栏「新增」，不再叫「新增平台」', async () => {
     render(<CredentialsTab contractId={1} />);
     await screen.findByTestId('credentials-table');
-    expect(screen.getByText('新增单个')).toBeInTheDocument();
+    expect(screen.getByText('新增')).toBeInTheDocument();
     expect(screen.queryByText('新增平台')).toBeNull();
   });
 });
@@ -122,7 +122,7 @@ describe('账号管理 · 新增 / 编辑弹窗', () => {
     render(<CredentialsTab contractId={1} />);
     await screen.findByTestId('credentials-table');
 
-    fireEvent.click(screen.getByText('新增单个'));
+    fireEvent.click(screen.getByText('新增'));
     const box = await waitModal();
     expect(modalTitle()).toBe('新增');
 
@@ -169,7 +169,7 @@ describe('账号管理 · 新增 / 编辑弹窗', () => {
     render(<CredentialsTab contractId={1} />);
     await screen.findByTestId('credentials-table');
 
-    fireEvent.click(screen.getByText('新增单个'));
+    fireEvent.click(screen.getByText('新增'));
     const box = await waitModal();
     fireEvent.change(within(box).getByLabelText('平台名称'), { target: { value: '阿里云' } });
     fireEvent.change(within(box).getByLabelText('网址'), { target: { value: 'https://aliyun.com' } });
@@ -188,7 +188,7 @@ describe('账号管理 · 新增 / 编辑弹窗', () => {
     render(<CredentialsTab contractId={1} />);
     await screen.findByTestId('credentials-table');
 
-    fireEvent.click(screen.getByText('新增单个'));
+    fireEvent.click(screen.getByText('新增'));
     const box = await waitModal();
     fireEvent.change(within(box).getByLabelText('平台名称'), { target: { value: '百度云' } });
     fireEvent.change(within(box).getByLabelText('网址'), { target: { value: 'https://cloud.baidu.com' } });
@@ -252,7 +252,7 @@ describe('账号管理 · 导出 / 导入 / 下载模板', () => {
     render(<CredentialsTab contractId={1} />);
     await screen.findByTestId('credentials-table');
 
-    fireEvent.click(screen.getByText('导出Excel'));
+    fireEvent.click(screen.getByText('导出'));
     await waitFor(() => expect(window.api.excel.generateWorkbook).toHaveBeenCalled());
 
     const payload = window.api.excel.generateWorkbook.mock.calls[0][0];
@@ -288,7 +288,7 @@ describe('账号管理 · 导出 / 导入 / 下载模板', () => {
     render(<CredentialsTab contractId={1} />);
     await screen.findByTestId('credentials-table');
 
-    fireEvent.click(screen.getByText('导入Excel'));
+    fireEvent.click(screen.getByText('导入'));
     await waitFor(() => expect(global.writeApiMock('credential.bulkImport')).toHaveBeenCalled());
 
     const payload = global.writeApiMock('credential.bulkImport').mock.calls[0][0];
@@ -348,7 +348,7 @@ describe('账号管理 · 删除与只读', () => {
     render(<CredentialsTab contractId={1} readOnly />);
     const table = await screen.findByTestId('credentials-table');
 
-    expect(screen.queryByText('新增单个')).toBeNull();
+    expect(screen.queryByText('新增')).toBeNull();
     expect(within(table).queryByText('编辑')).toBeNull();
     expect(within(table).queryByText('删除')).toBeNull();
     expect(within(table).queryByText('复制')).toBeNull();

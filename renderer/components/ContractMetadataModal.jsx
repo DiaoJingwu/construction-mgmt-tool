@@ -75,7 +75,7 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
 
   return (
     <Modal
-      title={isCreate ? '新建项目' : '编辑项目信息'}
+      title={isCreate ? '新增项目' : '编辑项目信息'}
       size="md"
       onClose={onClose}
       footer={

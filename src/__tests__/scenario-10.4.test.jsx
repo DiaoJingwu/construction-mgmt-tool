@@ -174,8 +174,8 @@ describe('场景 10.4：数据库文件被占用/删除', () => {
     // 空状态先出现
     await screen.findByText(/暂无项目/);
 
-    // 点击"新建项目"打开 modal
-    const newBtns = await screen.findAllByText(/新建项目/);
+    // 点击"新增项目"打开 modal
+    const newBtns = await screen.findAllByText(/新增项目/);
     fireEvent.click(newBtns[0]);
 
     // 填写项目名称
@@ -185,16 +185,16 @@ describe('场景 10.4：数据库文件被占用/删除', () => {
     // 点击"确定" - 触发 handleCreateContract
     // 修复后：try/catch 捕获错误，alert 友好提示，无 unhandled rejection
     // 修复前：db.run reject 引发 unhandled rejection，被 React 19 act() 同步 rethrow，测试失败
-    fireEvent.click(screen.getByText('确定'));
+    fireEvent.click(screen.getByText('确认'));
 
     // 等待 alert 被调用
     await waitFor(() => {
       expect(alertSpy).toHaveBeenCalled();
     });
 
-    // alert 信息应包含"新建项目失败"和错误详情
+    // alert 信息应包含"新增项目失败"和错误详情
     const alertMsg = alertSpy.mock.calls.map((c) => String(c[0])).join(' ');
-    expect(alertMsg).toMatch(/新建项目失败/);
+    expect(alertMsg).toMatch(/新增项目失败/);
     expect(alertMsg).toMatch(/ENOENT/);
 
     // DOM 仍存活（页面渲染正常，不白屏）

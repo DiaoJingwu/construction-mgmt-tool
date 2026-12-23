@@ -163,16 +163,16 @@ test('抽屉里的附件可点击查看：图片进大图预览，非图片用�
 
 test('新建弹窗默认上传日期为当天', async () => {
   render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
-  await waitFor(() => expect(screen.getByRole('button', { name: /新建验收上传单/ })).toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button', { name: /新建验收上传单/ }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /新增验收上传单/ })).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: /新增验收上传单/ }));
   const today = new Date().toISOString().slice(0, 10);
   await waitFor(() => expect(screen.getByDisplayValue(today)).toBeInTheDocument());
 });
 
 test('新建弹窗里能通过引用弹窗选关联记录', async () => {
   render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
-  await waitFor(() => expect(screen.getByRole('button', { name: /新建验收上传单/ })).toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button', { name: /新建验收上传单/ }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /新增验收上传单/ })).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: /新增验收上传单/ }));
 
   await waitFor(() => expect(screen.getByRole('button', { name: /选择记录/ })).toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));

@@ -65,7 +65,7 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
 
     // 1) 点「记录安装」打开弹窗
-    const recordBtns = await screen.findAllByText(/记录安装/);
+    const recordBtns = await screen.findAllByText(/^新增$/);
     fireEvent.click(recordBtns[0]);
 
     // 2) 弹窗打开
@@ -75,7 +75,7 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     fireEvent.click(screen.getByText(/从合同清单选择/));
 
     // 4) 选择器出现：通过「确定」按钮判断（选择器 modal 独有）
-    const confirmButtons = await screen.findAllByText('确定');
+    const confirmButtons = await screen.findAllByText('确认');
     expect(confirmButtons.length).toBeGreaterThan(0);
     // 选择器弹窗文案「选择合同清单项（仅显示已发货设备）」
     expect(screen.getByText(/选择合同清单项/)).toBeInTheDocument();
@@ -114,11 +114,11 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
   test('边界值：安装数量 99 < 已发货 100，也应不报警', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
 
-    fireEvent.click((await screen.findAllByText(/记录安装/))[0]);
+    fireEvent.click((await screen.findAllByText(/^新增$/))[0]);
     await screen.findByText('安装录入');
 
     fireEvent.click(screen.getByText(/从合同清单选择/));
-    const confirmButtons = await screen.findAllByText('确定');
+    const confirmButtons = await screen.findAllByText('确认');
     expect(confirmButtons.length).toBeGreaterThan(0);
     const selModals2 = document.querySelectorAll('.modal-content');
     const selModal2 = selModals2[selModals2.length - 1];
@@ -136,11 +136,11 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
   test('边界对照：安装数量 101 > 已发货 100，应显示「超出!」', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
 
-    fireEvent.click((await screen.findAllByText(/记录安装/))[0]);
+    fireEvent.click((await screen.findAllByText(/^新增$/))[0]);
     await screen.findByText('安装录入');
 
     fireEvent.click(screen.getByText(/从合同清单选择/));
-    const confirmButtons2 = await screen.findAllByText('确定');
+    const confirmButtons2 = await screen.findAllByText('确认');
     const selModals3 = document.querySelectorAll('.modal-content');
     const selModal3 = selModals3[selModals3.length - 1];
     const selCb3 = selModal3.querySelector('input[type="checkbox"]');
@@ -166,11 +166,11 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
 
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
 
-    fireEvent.click((await screen.findAllByText(/记录安装/))[0]);
+    fireEvent.click((await screen.findAllByText(/^新增$/))[0]);
     await screen.findByText('安装录入');
 
     fireEvent.click(screen.getByText(/从合同清单选择/));
-    const confirmButtons3 = await screen.findAllByText('确定');
+    const confirmButtons3 = await screen.findAllByText('确认');
     const selModals4 = document.querySelectorAll('.modal-content');
     const selModal4 = selModals4[selModals4.length - 1];
     const selCb4 = selModal4.querySelector('input[type="checkbox"]');

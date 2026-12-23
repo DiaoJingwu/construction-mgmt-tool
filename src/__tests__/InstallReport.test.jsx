@@ -47,9 +47,9 @@ describe('InstallReport', () => {
     expect(screen.getByText('总价')).toBeInTheDocument();
   });
 
-  test('导出Excel button calls generateWorkbook with the install matrix', async () => {
+  test('导出 button calls generateWorkbook with the install matrix', async () => {
     render(<InstallReport contractId={1} items={mockItems} />);
-    const exportBtn = await screen.findByText('导出Excel');
+    const exportBtn = await screen.findByText('导出');
     fireEvent.click(exportBtn);
 
     await waitFor(() => {

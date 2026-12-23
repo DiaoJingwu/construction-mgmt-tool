@@ -122,7 +122,7 @@ function getRowDeleteButtons() {
   const buttons = [];
   tbodies.forEach((tb) => {
     tb.querySelectorAll('button').forEach((btn) => {
-      if (btn.textContent.trim() === '✕') {
+      if (btn.getAttribute('aria-label') === '移除该行') {
         buttons.push(btn);
       }
     });
@@ -451,7 +451,7 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
    */
   async function openModalWithItems() {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     // 等待外层弹窗（发货录入）
     await screen.findByText(/发货录入/);
     // 点「从合同清单选择」 -> 触发 async openSelectItems
@@ -464,7 +464,7 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
     const cbs = tbody.querySelectorAll('input[type="checkbox"]');
     cbs.forEach(cb => fireEvent.click(cb));
     // 点内层「确定」
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
     // 等待内层弹窗关闭、外层弹窗保留 -> 表格渲染（外层有 2 行）
     await waitFor(() => {
       expect(document.querySelectorAll('table').length).toBeGreaterThan(0);

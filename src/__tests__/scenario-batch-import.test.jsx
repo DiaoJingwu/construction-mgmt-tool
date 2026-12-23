@@ -80,15 +80,15 @@ describe('Batch import - Shipments tab', () => {
     renderContractDetail();
     await navigateToTab('发货记录');
 
-    expect(await screen.findByText('📥 下载模板')).toBeInTheDocument();
-    expect(screen.getByText('📤 从Excel导入')).toBeInTheDocument();
+    expect(await screen.findByText('下载模板')).toBeInTheDocument();
+    expect(screen.getByText('导入')).toBeInTheDocument();
   });
 
   test('download template generates workbook with correct columns', async () => {
     renderContractDetail();
     await navigateToTab('发货记录');
 
-    fireEvent.click(await screen.findByText('📥 下载模板'));
+    fireEvent.click(await screen.findByText('下载模板'));
     await waitFor(() => {
       expect(window.api.excel.generateWorkbook).toHaveBeenCalled();
     });
@@ -123,7 +123,7 @@ describe('Batch import - Shipments tab', () => {
     renderContractDetail();
     await navigateToTab('发货记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(window.api.excel.parseWorkbook).toHaveBeenCalled();
     });
@@ -153,7 +153,7 @@ describe('Batch import - Shipments tab', () => {
     renderContractDetail();
     await navigateToTab('发货记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(screen.getByText('预览导入数据 — 发货记录')).toBeInTheDocument();
     });
@@ -175,7 +175,7 @@ describe('Batch import - Shipments tab', () => {
     renderContractDetail();
     await navigateToTab('发货记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(screen.getByText('预览导入数据 — 发货记录')).toBeInTheDocument();
     });
@@ -197,7 +197,7 @@ describe('Batch import - Shipments tab', () => {
     renderContractDetail();
     await navigateToTab('发货记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(screen.getByText('预览导入数据 — 发货记录')).toBeInTheDocument();
     });
@@ -218,7 +218,7 @@ describe('Batch import - Shipments tab', () => {
     renderContractDetail();
     await navigateToTab('发货记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('未在表头中找到日期列'));
     });
@@ -237,7 +237,7 @@ describe('Batch import - Shipments tab', () => {
     renderContractDetail();
     await navigateToTab('发货记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(screen.getByText('预览导入数据 — 发货记录')).toBeInTheDocument();
     });
@@ -273,7 +273,7 @@ describe('Batch import - Shipments tab', () => {
     renderContractDetail();
     await navigateToTab('发货记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(screen.getByText('预览导入数据 — 发货记录')).toBeInTheDocument();
     });
@@ -296,8 +296,8 @@ describe('Batch import - Installations tab', () => {
     renderContractDetail();
     await navigateToTab('安装记录');
 
-    expect(await screen.findByText('📥 下载模板')).toBeInTheDocument();
-    expect(screen.getByText('📤 从Excel导入')).toBeInTheDocument();
+    expect(await screen.findByText('下载模板')).toBeInTheDocument();
+    expect(screen.getByText('导入')).toBeInTheDocument();
   });
 
   test('confirm import calls installation.batchImport', async () => {
@@ -313,7 +313,7 @@ describe('Batch import - Installations tab', () => {
     renderContractDetail();
     await navigateToTab('安装记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(screen.getByText('预览导入数据 — 安装记录')).toBeInTheDocument();
     });
@@ -340,7 +340,7 @@ describe('Batch import - Installations tab', () => {
     renderContractDetail();
     await navigateToTab('安装记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(screen.getByText('预览导入数据 — 安装记录')).toBeInTheDocument();
     });
@@ -363,7 +363,7 @@ describe('Batch import - Installations tab', () => {
     renderContractDetail();
     await navigateToTab('安装记录');
 
-    fireEvent.click(await screen.findByText('📤 从Excel导入'));
+    fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       expect(screen.getByText('预览导入数据 — 安装记录')).toBeInTheDocument();
     });
@@ -385,7 +385,7 @@ describe('Batch import - Installations tab', () => {
     renderContractDetail();
     await navigateToTab('安装记录');
 
-    fireEvent.click(await screen.findByText('📥 下载模板'));
+    fireEvent.click(await screen.findByText('下载模板'));
     await waitFor(() => {
       expect(window.api.excel.generateWorkbook).toHaveBeenCalled();
     });

@@ -106,7 +106,7 @@ describe('场景 6.1 - 进入外协 Tab', () => {
     // 空状态下 OutsourceTab 显示「暂无外协记录」
     expect(screen.getByText(/暂无外协记录/)).toBeInTheDocument();
     // 也能看到「记录外协」按钮
-    expect(screen.getByText(/记录外协/)).toBeInTheDocument();
+    expect(screen.getByText(/^新增$/)).toBeInTheDocument();
   });
 
   test('点击「外协记录」模块时，其他模块不再处于 active', async () => {
@@ -151,7 +151,7 @@ describe('场景 6.2 - 必填校验', () => {
     // 切到外协 Tab
     fireEvent.click(screen.getByText('外协记录'));
     // 打开录入弹窗
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
 
     // 弹窗打开
     await screen.findByText(/外协录入/);
@@ -163,7 +163,7 @@ describe('场景 6.2 - 必填校验', () => {
     renderContractDetail();
     await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('外协记录'));
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/外协录入/);
 
     // 日期 input 有默认值（new Date().toISOString().slice(0, 10)），
@@ -181,7 +181,7 @@ describe('场景 6.2 - 必填校验', () => {
     renderContractDetail();
     await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('外协记录'));
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/外协录入/);
 
     // 输入外协单位
@@ -276,7 +276,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     await screen.findByText(/暂无外协记录/);
 
     // 2) 打开录入弹窗
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/外协录入/);
 
     // 3) 填日期「2026-06-18」
@@ -400,7 +400,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     await screen.findByText(/暂无外协记录/);
 
     // 打开弹窗
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
     const modalOverlay = await screen.findByText(/外协录入/);
     expect(modalOverlay).toBeInTheDocument();
 
@@ -426,7 +426,7 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
 
     fireEvent.click(screen.getByText('外协记录'));
     await screen.findByText(/暂无外协记录/);
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/外协录入/);
 
     // 点击 modal-content 不应关闭弹窗

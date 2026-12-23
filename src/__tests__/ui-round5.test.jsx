@@ -114,14 +114,14 @@ test('需求1 · 发货弹窗没有附件上传区，抽屉里也没有附件区
   await screen.findByTestId('shipment-table');
 
   // 新增弹窗：只有图片上传区
-  fireEvent.click(screen.getByText(/记录发货/));
+  fireEvent.click(screen.getByText(/^新增$/));
   await screen.findByText(/发货录入/);
   expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument();
   expect(screen.queryByTestId('shipment-file-drop-zone')).toBeNull();
   expect(screen.queryByText('附件')).toBeNull();
 
   // 抽屉：附件区整体下线，只剩图片
-  fireEvent.click(screen.getByRole('button', { name: '✕' }));
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
   const table = screen.getByTestId('shipment-table');
   fireEvent.click(table.querySelectorAll('tbody tr')[0]);
   const panel = (await screen.findByText(/发货详情/)).closest('.record-drawer-panel');
@@ -143,7 +143,7 @@ test('需求1 · 安装弹窗同样只保留图片上传区', async () => {
 
   render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
   await screen.findByTestId('installation-table');
-  fireEvent.click(screen.getByText(/记录安装/));
+  fireEvent.click(screen.getByText(/^新增$/));
   await screen.findByText(/安装录入/);
   expect(screen.getByTestId('installation-image-drop-zone')).toBeInTheDocument();
   expect(screen.queryByTestId('installation-file-drop-zone')).toBeNull();
@@ -162,7 +162,7 @@ test('需求1 · 外协弹窗的图片改为从关联记录自动拉取（不再
 
   render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
   await screen.findByTestId('outsource-table');
-  fireEvent.click(screen.getByText(/记录外协/));
+  fireEvent.click(screen.getByText(/^新增$/));
   await screen.findByText(/外协录入/);
   expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
   expect(screen.queryByTestId('outsource-file-drop-zone')).toBeNull();
@@ -181,7 +181,7 @@ test('需求2 · 拖入图片后以缩略图方块显示（不是文件名条）
   });
   render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
   await screen.findByTestId('shipment-table');
-  fireEvent.click(screen.getByText(/记录发货/));
+  fireEvent.click(screen.getByText(/^新增$/));
   await screen.findByText(/发货录入/);
 
   fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
@@ -293,7 +293,7 @@ test('需求2 · 点击缩略图本体打开大图预览', async () => {
 
   render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
   await screen.findByTestId('shipment-table');
-  fireEvent.click(screen.getByText(/记录发货/));
+  fireEvent.click(screen.getByText(/^新增$/));
   await screen.findByText(/发货录入/);
 
   fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
@@ -442,7 +442,7 @@ test('需求4 · 关联记录弹窗的「确定」按钮不带「（已选 X 条
   );
   await screen.findByText('选择要关联的记录');
   expect(screen.queryByText(/已选 \d+ 条/)).toBeNull();
-  expect(screen.getByRole('button', { name: '确定' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '确认' })).toBeInTheDocument();
 });
 
 // ---------------------------------------------------------------------------
@@ -516,7 +516,7 @@ test('需求6 · 操作列不裁剪、按钮允许换行（统一方案，全站
   expect(opsCell).toBeTruthy();
   // 窄窗口下「回填快递单」「请购单」两个按钮都在
   expect(within(opsCell).getByText('回填快递单')).toBeInTheDocument();
-  expect(within(opsCell).getByText('📋 请购单')).toBeInTheDocument();
+  expect(within(opsCell).getByText('请购单')).toBeInTheDocument();
 
   // 样式：操作列不裁剪 + 按钮换行
   expect(ruleMatching('.datatable th.col-ops').overflow).toBe('visible');

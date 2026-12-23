@@ -28,17 +28,17 @@ describe('Dashboard - empty state', () => {
 
   test('shows new project button in empty state', async () => {
     renderDashboard();
-    expect(await screen.findByText(/新建项目/)).toBeInTheDocument();
+    expect(await screen.findByText(/新增项目/)).toBeInTheDocument();
   });
 
   test('creates a new contract from the empty state', async () => {
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 2 });
     renderDashboard();
     await screen.findByText(/暂无项目/);
-    fireEvent.click(screen.getByRole('button', { name: /新建项目/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新增项目/ }));
     const input = await screen.findByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: '新项目' } });
-    fireEvent.click(screen.getByText(/确定/));
+    fireEvent.click(screen.getByText(/确认/));
 
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
@@ -84,10 +84,10 @@ describe('Dashboard - normal state', () => {
     expect(document.querySelector('.page-header')).toBeNull();
   });
 
-  test('新建入口已统一到项目管理页：总览页不再显示「新建项目」', async () => {
+  test('新建入口已统一到项目管理页：总览页不再显示「新增项目」', async () => {
     renderDashboard();
     await screen.findByText('100,000');
-    expect(screen.queryByText(/新建项目/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/新增项目/)).not.toBeInTheDocument();
   });
 });
 

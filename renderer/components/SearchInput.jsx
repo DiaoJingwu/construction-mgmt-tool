@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { IconSearch } from './Icons';
+import { IconSearch, IconClose } from './Icons';
 
 export default function SearchInput({
   value = '',
@@ -35,7 +35,7 @@ export default function SearchInput({
           aria-label="清空搜索"
           onClick={() => onChange && onChange('')}
         >
-          ✕
+          <IconClose size={12} />
         </button>
       ) : null}
     </div>

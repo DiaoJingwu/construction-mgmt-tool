@@ -131,12 +131,12 @@ describe('ShipmentsTab - with shipments', () => {
 
   test('shows record shipment button', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    expect(screen.getByText(/记录发货/)).toBeInTheDocument();
+    expect(screen.getByText(/^新增$/)).toBeInTheDocument();
   });
 
   test('record shipment button opens modal', () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     expect(screen.getByText(/发货录入/)).toBeInTheDocument();
   });
 
@@ -164,7 +164,7 @@ describe('ShipmentsTab - with shipments', () => {
     });
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     fireEvent.click(screen.getByText(/从合同清单选择/));
 
     // Manually check first item in the selector modal
@@ -173,7 +173,7 @@ describe('ShipmentsTab - with shipments', () => {
     fireEvent.click(selectorCheckboxes[1]);  // first item row (0 = header checkbox)
 
     // Click 确定 to commit selected items to formLines
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
 
     // Wait for selector modal to close
     await waitFor(() => {
@@ -353,7 +353,7 @@ describe('ShipmentsTab - selector', () => {
 
   test('打开「从合同清单选择」后所有 checkbox 默认未勾选', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     fireEvent.click(screen.getByText(/从合同清单选择/));
 
     // Modal should be visible
@@ -369,7 +369,7 @@ describe('ShipmentsTab - selector', () => {
 
   test('勾选 2 项后点击「确定」，formLines 包含这 2 项且 quantity=0', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/记录发货/));
+    fireEvent.click(screen.getByText(/^新增$/));
     fireEvent.click(screen.getByText(/从合同清单选择/));
 
     const modal = await screen.findByText('选择合同清单项');
@@ -378,7 +378,7 @@ describe('ShipmentsTab - selector', () => {
     fireEvent.click(checkboxes[1]);  // first item row (0 = header checkbox)
     fireEvent.click(checkboxes[2]);  // second item row
 
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
 
     // Modal closes; form modal now shows the table
     await waitFor(() => {
@@ -412,7 +412,7 @@ describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
     });
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
-    await screen.findByText('记录发货');
+    await screen.findByText('新增');
 
     // 重置计数（mount 阶段 loadData 已跑过一次）
     onDataChange.mockClear();
@@ -420,7 +420,7 @@ describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
     window.api.db.query.mockClear();
 
     // 模拟点击「记录发货」按钮
-    fireEvent.click(screen.getByText('记录发货'));
+    fireEvent.click(screen.getByText('新增'));
     await waitFor(() => screen.getByText('发货录入'));
 
     // 点击「从合同清单选择」
@@ -433,7 +433,7 @@ describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
     fireEvent.click(checkboxes[1]);  // first item row (0 = header checkbox)
 
     // 点击 selector modal 的「确定」
-    fireEvent.click(screen.getByRole('button', { name: '确定' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
 
     // 等待 selector modal 关闭，回到发货录入
     await waitFor(() => {

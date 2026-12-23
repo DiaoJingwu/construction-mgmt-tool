@@ -18,7 +18,7 @@ const CSS = fs.readFileSync(path.join(ROOT, 'renderer', 'styles', 'global.css'),
 
 function openModal() {
   render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(screen.getByText(/记录外协/));
+  fireEvent.click(screen.getByText(/^新增$/));
   screen.getByText(/外协录入/);
 }
 
@@ -46,12 +46,12 @@ describe('外协明细表 · 合计行与弹窗定宽', () => {
     expect(CSS).toMatch(/\.outsource-modal\s*>[^{]*\{[^}]*margin-right:\s*var\(--space-4\)/);
   });
 
-  test('工具条顺序：下载模板 / 从Excel导入 / 添加一行 / 批量删除 / 解析', () => {
+  test('工具条顺序：下载模板 / 导入 / 添加一行 / 批量删除 / 解析', () => {
     openModal();
     const labels = Array.from(
       document.querySelectorAll('.picker-subhead-actions button')
     ).map((b) => b.textContent.trim());
-    expect(labels).toEqual(['下载模板', '从Excel导入', '添加一行', '批量删除', '解析']);
+    expect(labels).toEqual(['下载模板', '导入', '添加一行', '批量删除', '解析']);
   });
 
   test('弹窗里只有【保存】是实色主按钮', () => {

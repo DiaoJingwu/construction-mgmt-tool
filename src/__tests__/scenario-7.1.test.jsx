@@ -177,10 +177,10 @@ describe('场景 7.1 ShipmentReport 交叉表渲染', () => {
     expect(cells[9].textContent).toBe('1,150');
   });
 
-  test('「导出Excel」按钮存在但目前无 onClick（已知未实现，与设计文档一致）', async () => {
+  test('「导出」按钮存在但目前无 onClick（已知未实现，与设计文档一致）', async () => {
     render(<ShipmentReport contractId={1} items={shipmentItems} />);
     await screen.findByText('已发合计');
-    const exportBtn = screen.getByRole('button', { name: '导出Excel' });
+    const exportBtn = screen.getByRole('button', { name: '导出' });
     expect(exportBtn).toBeInTheDocument();
     expect(exportBtn.tagName).toBe('BUTTON');
     // 设计文档 404 行明确标注目前无 onClick —— 这里只验证按钮存在

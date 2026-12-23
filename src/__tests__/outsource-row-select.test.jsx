@@ -12,7 +12,7 @@ import OutsourceTab from '../../renderer/components/OutsourceTab';
 
 function openModal() {
   render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(screen.getByText(/记录外协/));
+  fireEvent.click(screen.getByText(/^新增$/));
   screen.getByText(/外协录入/);
 }
 
@@ -62,7 +62,7 @@ describe('外协明细表 · 行选择与批量删除', () => {
 
   test('行尾不再有逐行删除的 ✕', () => {
     openModal();
-    // ⚠️ 不能用 screen.queryByRole('button', { name: '✕' })：弹窗头部的关闭按钮也叫 ✕。
+    // ⚠️ 不能用 screen.queryByRole('button', { name: '关闭' })：弹窗头部的关闭按钮也叫 ✕。
     //    也不能断言 grid 里没有 <button>：类别列的 astryx 下拉本身就是 button。
     //    正确做法：只在网格里找文本为 ✕ 的按钮。
     const grid = document.querySelector('.outsource-grid');

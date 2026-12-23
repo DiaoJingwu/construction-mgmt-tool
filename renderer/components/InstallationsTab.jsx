@@ -9,7 +9,7 @@ import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
 import DeviceDetailCell from './DeviceDetailCell';
-import { IconAlert, IconInfo, IconSearch } from './Icons';
+import { IconAlert, IconInfo, IconSearch, IconClose } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -755,9 +755,9 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       <div>
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
-            {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</Button>}
-            <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
-            {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
+            {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
+            <Button onClick={handleDownloadTemplate}>下载模板</Button>
+            {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
           </div>
         </div>
         <div className="empty-state"><p>暂无安装记录</p></div>
@@ -835,12 +835,12 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     <div ref={listRef}>
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
-          {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>记录安装</Button>}
+          {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
           <Button onClick={handleExportAcceptance} disabled={selectedIds.size === 0}>
-            📋 导出项目验收单
+            导出项目验收单
           </Button>
-          <Button onClick={handleDownloadTemplate}>📥 下载模板</Button>
-          {!readOnly && <Button onClick={handleImportExcel}>📤 从Excel导入</Button>}
+          <Button onClick={handleDownloadTemplate}>下载模板</Button>
+          {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
         </div>
       </div>
 
@@ -969,7 +969,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
             <Button variant="primary" onClick={handleSave} disabled={!formDate || formLines.filter(l => l.item_id && l.quantity > 0).length === 0}>
-              {editingId ? '更新' : '保存'}
+              保存
             </Button>
             </div>
         }
@@ -1039,7 +1039,14 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                             placeholder="安装位置" />
                         </td>
                         <td>
-                          <Button size="sm" onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}>✕</Button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            aria-label="移除该行"
+                            onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}
+                          >
+                            <IconClose size={14} />
+                          </button>
                         </td>
                       </tr>
                     );
@@ -1124,7 +1131,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         footer={
             <div className="form-actions">
             <Button onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>取消</Button>
-            <Button variant="primary" onClick={handleConfirmShipmentSelect} disabled={selectedCount === 0}>确定</Button>
+            <Button variant="primary" onClick={handleConfirmShipmentSelect} disabled={selectedCount === 0}>确认</Button>
             </div>
         }
       >
@@ -1218,7 +1225,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         onClose={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}
         footer={
             <div className="form-actions">
-            <Button variant="primary" onClick={handleConfirm}>确定</Button>
+            <Button variant="primary" onClick={handleConfirm}>确认</Button>
             </div>
         }
       >

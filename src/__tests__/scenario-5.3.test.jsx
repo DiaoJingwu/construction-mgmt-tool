@@ -68,7 +68,7 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
 
     // 1) Click "记录安装" button
-    const recordBtn = screen.getByText('记录安装');
+    const recordBtn = screen.getByText('新增');
     fireEvent.click(recordBtn);
 
     // Modal opens — the date input is the only type="date" input in the DOM
@@ -91,7 +91,7 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     const selModalA = selModalsA[selModalsA.length - 1];
     const selCbA = selModalA.querySelector('input[type="checkbox"]');
     if (selCbA) fireEvent.click(selCbA);
-    fireEvent.click(screen.getByText('确定'));
+    fireEvent.click(screen.getByText('确认'));
 
     // Back in main modal: find the row for item 1 (枪机) and set quantity to 10
     await waitFor(() => {
@@ -157,7 +157,7 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
 
     // Open modal
-    fireEvent.click(screen.getByText('记录安装'));
+    fireEvent.click(screen.getByText('新增'));
 
     // Modal visible — confirm "安装录入" header
     await screen.findByText('安装录入');
@@ -208,7 +208,7 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
 
     // Open the install modal
-    fireEvent.click(screen.getByText('记录安装'));
+    fireEvent.click(screen.getByText('新增'));
     await screen.findByText('安装录入');
     const dateInput = document.querySelector('input[type="date"]');
     fireEvent.change(dateInput, { target: { value: '2026-06-20' } });
@@ -223,7 +223,7 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     const selModalB = selModalsB[selModalsB.length - 1];
     const selCbB = selModalB.querySelector('input[type="checkbox"]');
     if (selCbB) fireEvent.click(selCbB);
-    fireEvent.click(screen.getByText('确定'));
+    fireEvent.click(screen.getByText('确认'));
 
     // Wait for the row in the main modal
     await waitFor(() => {

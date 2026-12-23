@@ -159,7 +159,7 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
 
     // 1) 进入"发货录入"弹窗
-    const recordBtn = screen.getByText(/^记录发货$/);
+    const recordBtn = screen.getByText(/^新增$/);
     fireEvent.click(recordBtn);
     expect(screen.getByText(/发货录入/)).toBeInTheDocument();
 
@@ -187,7 +187,7 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
     }
 
     // 4) 点击"确定"回到发货录入弹窗
-    fireEvent.click(screen.getByText(/^确定$/));
+    fireEvent.click(screen.getByText(/^确认$/));
 
     // 5) 弹窗中应渲染 5 行（item_id 11..15）
     await waitFor(() => {
@@ -256,7 +256,7 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
     const onDataChange = jest.fn();
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
 
-    fireEvent.click(screen.getByText(/^记录发货$/));
+    fireEvent.click(screen.getByText(/^新增$/));
     expect(screen.getByText(/发货录入/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByText(/从合同清单选择/));
@@ -277,7 +277,7 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
       });
     }
 
-    fireEvent.click(screen.getByText(/^确定$/));
+    fireEvent.click(screen.getByText(/^确认$/));
 
     await waitFor(() => {
       const qtyInputs = document.querySelectorAll('input[type="number"]');

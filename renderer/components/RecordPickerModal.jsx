@@ -55,7 +55,7 @@ export default function RecordPickerModal({ candidates, selected, onConfirm, onC
             onClick={() => onConfirm([...checked])}
             disabled={checked.size === 0}
           >
-            确定
+            确认
           </Button>
         </div>
       }

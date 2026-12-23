@@ -126,7 +126,7 @@ describe('Contract items tab - export Excel', () => {
   test('export button calls generateWorkbook', async () => {
     renderContractDetail();
     await screen.findByText('200万POE枪机');
-    const btn = screen.getByText('导出Excel');
+    const btn = screen.getByText('导出');
     fireEvent.click(btn);
     await waitFor(() => {
       expect(window.api.excel.generateWorkbook).toHaveBeenCalledWith(
@@ -142,7 +142,7 @@ describe('Contract items tab - export Excel', () => {
     renderContractDetail();
     await screen.findByText('200万POE枪机');
 
-    fireEvent.click(screen.getByRole('button', { name: '导出Excel' }));
+    fireEvent.click(screen.getByRole('button', { name: '导出' }));
 
     await waitFor(() => {
       expect(window.api.excel.generateWorkbook).toHaveBeenCalled();
@@ -170,7 +170,7 @@ describe('Contract items tab - import Excel', () => {
     ]);
     renderContractDetail();
     await screen.findByText('200万POE枪机');
-    const btn = screen.getByText('导入Excel');
+    const btn = screen.getByText('导入');
     fireEvent.click(btn);
     await waitFor(() => {
       expect(window.api.dialog.selectExcel).toHaveBeenCalled();
@@ -193,7 +193,7 @@ describe('Contract items tab - import Excel', () => {
     renderContractDetail();
     await screen.findByText('200万POE枪机');
 
-    fireEvent.click(screen.getByRole('button', { name: '导入Excel' }));
+    fireEvent.click(screen.getByRole('button', { name: '导入' }));
 
     await waitFor(() => {
       const inserts = window.api.db.run.mock.calls.filter(([sql]) =>

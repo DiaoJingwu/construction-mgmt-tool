@@ -137,7 +137,7 @@ describe('选择器弹窗 · 搜索条结构', () => {
 
   test('发货·选择合同清单项：工具条直接挂在弹窗下，搜索框无内联样式，带计数', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('记录发货'));
+    fireEvent.click(screen.getByText('新增'));
     fireEvent.click(await screen.findByText('从合同清单选择'));
 
     const modal = await waitFor(() => {
@@ -181,7 +181,7 @@ describe('选择器弹窗 · 搜索条结构', () => {
     });
 
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('记录安装'));
+    fireEvent.click(screen.getByText('新增'));
     fireEvent.click(await screen.findByText('从合同清单选择'));
 
     const modal = await waitFor(() => {
@@ -266,7 +266,7 @@ describe('选择器弹窗 · 计数、提示区与空态', () => {
     });
 
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('记录安装'));
+    fireEvent.click(screen.getByText('新增'));
     fireEvent.click(await screen.findByText('引用发货记录'));
 
     const modal = await waitFor(() => {
@@ -288,7 +288,7 @@ describe('选择器弹窗 · 计数、提示区与空态', () => {
     ]);
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('📤 从Excel导入'));
+    fireEvent.click(screen.getByText('导入'));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('预览导入数据');

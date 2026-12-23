@@ -36,7 +36,7 @@ describe('发货表单 · 备注字段', () => {
 
   test('表单标签是「备注」，不再有「发货单号」', async () => {
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/^记录发货$/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/发货录入/);
 
     // 断言收敛到录入弹窗内（列表表格里也有「备注」列）
@@ -50,7 +50,7 @@ describe('发货表单 · 备注字段', () => {
     createMock.mockResolvedValue({ id: 99 });
 
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/^记录发货$/));
+    fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/发货录入/);
 
     fireEvent.change(screen.getByPlaceholderText('可选'), { target: { value: '首批到货说明' } });
@@ -61,7 +61,7 @@ describe('发货表单 · 备注字段', () => {
     const picker = screen.getByText('选择合同清单项').closest('.modal-content');
     const cbs = Array.from(picker.querySelectorAll('tbody input[type="checkbox"]'));
     if (cbs.length > 0) fireEvent.click(cbs[0]);
-    const confirms = screen.getAllByRole('button', { name: /^确定$/ });
+    const confirms = screen.getAllByRole('button', { name: /^确认$/ });
     fireEvent.click(confirms[confirms.length - 1]);
 
     await waitFor(() => {

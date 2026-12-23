@@ -20,7 +20,7 @@ describe('场景 6.4 - 类别下拉固定值', () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
 
     // 1) 点击「记录外协」打开弹窗
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
 
     // 2) 弹窗标题可见
     expect(screen.getByText(/外协录入/)).toBeInTheDocument();
@@ -45,7 +45,7 @@ describe('场景 6.4 - 类别下拉固定值', () => {
   test('添加多行后, 每行的类别下拉选项仍然是三个', () => {
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
 
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
 
     // 添加两行, 共有三行明细
     fireEvent.click(screen.getByText('添加一行'));
@@ -70,7 +70,7 @@ describe('场景 6.4 - 类别下拉固定值', () => {
     const { CATEGORIES: MAIN_CATEGORIES } = require('../main/services/outsourceTextParser');
 
     render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/记录外协/));
+    fireEvent.click(screen.getByText(/^新增$/));
 
     const sel = screen.getAllByRole('combobox')[0];
     fireEvent.click(sel);
