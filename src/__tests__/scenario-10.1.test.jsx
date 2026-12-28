@@ -249,7 +249,7 @@ describe('场景 10.2：必填字段汇总', () => {
 describe('场景 10.3：删除受限清单项', () => {
   beforeEach(setupContractWithShippedItem);
 
-  test('10.3.1 已有发货的清单项点删除：弹出 alert 阻止删除，db.run 未执行 DELETE', async () => {
+  test('10.3.1 已有发货的清单项点删除：内联提示条阻止删除，db.run 未执行 DELETE', async () => {
     renderContractDetail();
     expect(await screen.findByText('200万POE枪机')).toBeInTheDocument();
     // 找删除按钮
@@ -257,8 +257,11 @@ describe('场景 10.3：删除受限清单项', () => {
     fireEvent.click(deleteBtn);
     // 应当弹出 alert 而非 confirm
     await waitFor(() => {
-      expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/发货记录/));
+      const err = screen.getByRole('alert');
+      expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+      expect(err.textContent).toContain('该设备已有发货记录，不能删除');
     });
+    expect(window.alert).not.toHaveBeenCalled();
     // db.run 不应收到 DELETE FROM contract_items
     const deleteCalls = window.api.db.run.mock.calls.filter(
       (call) => typeof call[0] === 'string' && call[0].includes('DELETE FROM contract_items')
@@ -270,7 +273,7 @@ describe('场景 10.3：删除受限清单项', () => {
     renderContractDetail();
     await screen.findByText('200万POE枪机');
     fireEvent.click(screen.getByText('删除'));
-    await waitFor(() => expect(window.alert).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     // 列表仍可见，未被刷新清空
     expect(screen.getByText('200万POE枪机')).toBeInTheDocument();
   });

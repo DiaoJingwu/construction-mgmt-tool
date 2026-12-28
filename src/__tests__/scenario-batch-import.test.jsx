@@ -220,8 +220,11 @@ describe('Batch import - Shipments tab', () => {
 
     fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
-      expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('未在表头中找到日期列'));
+      const err = screen.getByRole('alert');
+      expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+      expect(err.textContent).toContain('未在表头中找到日期列');
     });
+    expect(window.alert).not.toHaveBeenCalled();
   });
 
   test('confirm import calls shipment.batchImport and refreshes', async () => {
@@ -259,8 +262,12 @@ describe('Batch import - Shipments tab', () => {
 
     // Should show success message
     await waitFor(() => {
-      expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('成功导入 2 条发货记录'));
+      const ok = document.querySelector('.alert-block.alert-block-info[role="status"]');
+      expect(ok).not.toBeNull();
+      expect(ok).toHaveClass('alert-block-dismissible');
+      expect(ok.textContent).toContain('成功导入 2 条发货记录');
     });
+    expect(window.alert).not.toHaveBeenCalled();
   });
 
   test('cancel preview does not call batchImport', async () => {

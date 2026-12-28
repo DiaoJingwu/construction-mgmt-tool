@@ -247,8 +247,12 @@ describe('InstallationsTab — 导出项目验收单', () => {
     fireEvent.click(screen.getByRole('button', { name: /导出项目验收单/ }));
 
     await waitFor(() => {
-      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('导出项目验收单失败'));
+      const err = screen.getByRole('alert');
+      expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+      expect(err.textContent).toContain('导出项目验收单失败');
+      expect(err.textContent).toContain('测试错误');
     });
+    expect(alertSpy).not.toHaveBeenCalled();
     alertSpy.mockRestore();
   });
 

@@ -177,9 +177,16 @@ describe('场景 3.8 导出 Excel 清单', () => {
     expect(parsedRows[2][10]).toBe('普通');
     expect(parsedRows[3][10]).toBe('普通');
 
-    // 9. 成功后弹出 alert，告知已导出
-    expect(window.alert).toHaveBeenCalled();
-    const alertMsg = window.alert.mock.calls[0][0];
-    expect(alertMsg).toMatch(/已导出/);
+    // 9. 成功后出现 info 内联提示条（.alert-block-info[role=status]），告知已导出；
+    //    不再调用阻塞式 alert。（按类名+role 精确定位，绕开 astryx 内部同名 role=status 节点）
+    let ok;
+    await waitFor(() => {
+      ok = document.querySelector('.alert-block.alert-block-info[role="status"]');
+      expect(ok).not.toBeNull();
+    });
+    expect(ok).toHaveClass('alert-block-dismissible');
+    expect(ok.textContent).toMatch(/已导出/);
+    expect(ok.textContent).toContain(writtenPath);
+    expect(window.alert).not.toHaveBeenCalled();
   });
 });

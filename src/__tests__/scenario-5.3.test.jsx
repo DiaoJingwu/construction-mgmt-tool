@@ -256,10 +256,14 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     expect(saveBtn).not.toBeDisabled();
     fireEvent.click(saveBtn);
 
-    // Save is blocked by overflow validation: alert is called (async), no INSERT happens
+    // Save is blocked by overflow validation: 弹窗顶部内联提示条出现 (async), no INSERT happens
     await waitFor(() => {
-      expect(window.alert).toHaveBeenCalled();
+      const err = screen.getByRole('alert');
+      expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+      expect(err.textContent).toMatch(/以下设备安装量超出已发货量/);
+      expect(err.closest('.modal-alert-slot')).not.toBeNull();
     });
+    expect(window.alert).not.toHaveBeenCalled();
     const insertItems = window.api.db.run.mock.calls.filter(
       (call) => call[0] && call[0].includes('INSERT INTO installation_items')
     );

@@ -118,9 +118,10 @@ describe('Scenario: 图片上传与删除', () => {
     const txtFile = { name: 'doc.txt', type: 'text/plain', path: '/p.txt' };
     fireEvent.drop(dropZone, { dataTransfer: { files: [txtFile] } });
 
-    expect(window.alert).toHaveBeenCalledWith(
-      expect.stringMatching(/请拖入有效的图片文件/)
-    );
+    const err = await screen.findByRole('alert');
+    expect(err).toHaveClass('alert-block', 'alert-block-danger');
+    expect(err.textContent).toMatch(/请拖入有效的图片文件/);
+    expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.db.run).not.toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO attachments'),
       expect.anything()
@@ -153,10 +154,12 @@ describe('Scenario: 图片上传与删除', () => {
     fireEvent.drop(dropZone, { dataTransfer: { files } });
 
     await waitFor(() => {
-      expect(window.alert).toHaveBeenCalledWith(
-        expect.stringMatching(/上传 img2.png 失败/)
-      );
+      const err = screen.getByRole('alert');
+      expect(err).toHaveClass('alert-block', 'alert-block-danger');
+      expect(err.textContent).toMatch(/上传 img2.png 失败/);
+      expect(err.textContent).toMatch(/磁盘满/);
     });
+    expect(window.alert).not.toHaveBeenCalled();
     // 成功导入的两个文件进待上传队列，保存后各有一次 INSERT（img1, img3）
     await waitFor(() => expect(screen.getByAltText('img1.png')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /^(保存|更新)$/ }));

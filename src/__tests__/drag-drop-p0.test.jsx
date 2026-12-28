@@ -115,8 +115,12 @@ describe('2 · 四个拖拽区行为一致', () => {
     fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
-    expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
-    expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/不支持的文件类型/));
+    const err = await screen.findByRole('alert');
+    expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+    expect(err.textContent).toMatch(/请拖入有效的图片文件/);
+    expect(err.textContent).toMatch(/不支持的文件类型：a\.txt/);
+    expect(err.querySelector('.alert-block-close')).toHaveAttribute('aria-label', '关闭提示');
+    expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.file.importFiles).not.toHaveBeenCalled();
   });
 
@@ -143,7 +147,10 @@ describe('2 · 四个拖拽区行为一致', () => {
     fireEvent.drop(screen.getByTestId('installation-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
-    expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
+    const err = await screen.findByRole('alert');
+    expect(err).toHaveClass('alert-block-danger');
+    expect(err.textContent).toMatch(/请拖入有效的图片文件/);
+    expect(window.alert).not.toHaveBeenCalled();
     unmount();
 
     // ⚠️ 外协弹窗已下线图片上传控件（v15：图片改为从关联记录自动拉取），

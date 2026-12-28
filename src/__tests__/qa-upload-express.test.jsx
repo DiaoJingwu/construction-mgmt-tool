@@ -107,7 +107,10 @@ describe('D · 图片拖拽上传', () => {
     fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
-    expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/请拖入有效的图片文件/));
+    const err = await screen.findByRole('alert');
+    expect(err).toHaveClass('alert-block', 'alert-block-danger');
+    expect(err.textContent).toMatch(/请拖入有效的图片文件/);
+    expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.attachment.create).not.toHaveBeenCalled();
   });
 
@@ -131,8 +134,12 @@ describe('D · 图片拖拽上传', () => {
       },
     });
     await waitFor(() => {
-      expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/上传 2\.png 失败/));
+      const err = screen.getByRole('alert');
+      expect(err).toHaveClass('alert-block', 'alert-block-danger');
+      expect(err.textContent).toMatch(/上传 2\.png 失败/);
+      expect(err.textContent).toMatch(/磁盘空间不足/);
     });
+    expect(window.alert).not.toHaveBeenCalled();
     // 成功导入的 2 个文件进待上传队列，保存后各建一条附件记录
     await waitFor(() => expect(screen.getByAltText('1.png')).toBeInTheDocument());
     await saveRecord();
