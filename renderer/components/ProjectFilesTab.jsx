@@ -34,6 +34,7 @@ import Modal from './ui/Modal';
 import Button from './ui/Button';
 import useDropImport from '../hooks/useDropImport';
 import { formatFileSize } from '../utils/formatFileSize';
+import { formatDate } from '../utils/formatDate';
 import { IconStar, IconStarFilled } from './Icons';
 import {
   VIEW_MODE_LIST,
@@ -50,11 +51,6 @@ import InlineNotice, { useNotice } from './InlineNotice';
 const PROJECT_EXTS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'];
 
 const ACCEPT_LABEL = 'PDF / Word / Excel / PPT 文件';
-
-/** 上传时间（created_at 的日期部分）。 */
-function formatDate(createdAt) {
-  return String(createdAt || '').slice(0, 10) || '—';
-}
 
 export default function ProjectFilesTab({ contractId, onDataChange, readOnly = false }) {
   const [files, setFiles] = useState([]);

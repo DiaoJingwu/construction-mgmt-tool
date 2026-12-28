@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import DataTable, { TruncatedText } from './DataTable';
 import RecordDrawer from './RecordDrawer';
 import DropZone from './DropZone';
@@ -17,65 +17,8 @@ import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
 import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
 
-/** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
-const FLASH_DURATION = 1800;
-
-/** 明细摘要：最多列 3 项，超出用「...等 N 项」收尾（单元格内还会再截断一次）。 */
-function formatDeviceLine(items, maxShow = 3) {
-  if (!items || items.length === 0) return '暂无明细';
-  const shown = items.slice(0, maxShow);
-  const text = shown.map(it => `${it.name} ×${it.quantity}`).join('、');
-  if (items.length > maxShow) {
-    return `${text} ...等${items.length}项`;
-  }
-  return text;
-}
-
-/**
- * 待定位的记录 id —— 放在模块级而不是组件 state。
- *
- * 保存成功后父组件会重新加载数据，而 ContractDetail 的 loading 分支会把整页
- * （含本组件）卸载再重挂；组件 state 会跟着一起丢，"刚保存的那条"就定位不到了。
- * 模块级变量能跨这次重挂把定位目标带过去。
- */
-let pendingFlashId = null;
-
-/** 找到目标元素最近的纵向滚动容器（AppShell 的 .workspace）。 */
-function findScrollContainer(el) {
-  let node = el.parentElement;
-  while (node && node !== document.body) {
-    const style = window.getComputedStyle(node);
-    const overflowY = style.overflowY || style.overflow || '';
-    if (/(auto|scroll|overlay)/.test(overflowY)) return node;
-    node = node.parentElement;
-  }
-  return null;
-}
-
-/**
- * 把目标记录滚到滚动容器的可视区中部。
- *
- * ⚠️ 不用 el.scrollIntoView({ behavior: 'smooth' })：Electron 窗口未激活时
- * 平滑滚动动画不会执行（实测 scrollTop 纹丝不动），定位会失效。
- * 这里直接算出目标 scrollTop 再赋值 —— 行为确定，且目标落在视口中部，
- * 不会被吸顶工具栏压住；没有动画也天然符合「减动效」设置。
- */
-function scrollRecordIntoView(el) {
-  const container = findScrollContainer(el);
-  if (!container) {
-    // 找不到滚动容器（异常兜底）→ 退回浏览器原生行为
-    if (typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ block: 'center', inline: 'nearest' });
-    }
-    return;
-  }
-  const cRect = container.getBoundingClientRect();
-  const eRect = el.getBoundingClientRect();
-  const offset = eRect.top - cRect.top;
-  const target = container.scrollTop + offset - (container.clientHeight - eRect.height) / 2;
-  const max = Math.max(0, container.scrollHeight - container.clientHeight);
-  container.scrollTop = Math.max(0, Math.min(target, max));
-}
+import { useRecordFlash } from '../hooks/useRecordFlash';
+import { formatDeviceLine } from '../utils/formatDeviceLine';
 export default function ShipmentsTab({ contractId, items, onDataChange, readOnly = false }) {
   const [shipments, setShipments] = useState([]);
   const [shipmentItems, setShipmentItems] = useState({});
@@ -117,11 +60,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   // 项目联系电话（查快递取其后四位）
   const [contactPhone, setContactPhone] = useState('');
 
-  // 保存后需要滚动定位并短暂高亮的发货单 id
-  // 初值取模块级备份 —— 重挂后仍知道要定位哪一条
-  const [flashShipmentId, setFlashShipmentId] = useState(pendingFlashId);
-  // 发货记录列表容器（保存后定位用）
-  const listRef = useRef(null);
+  // 保存后需要滚动定位并短暂高亮的发货单 id + 列表容器（三页共用实现，见 hooks/useRecordFlash.js）
+  const { listRef, flashId: flashShipmentId, queueFlash, flashNow } = useRecordFlash('shipment', shipments);
 
   // Image viewer state
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
@@ -274,22 +214,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   useEffect(() => { loadData(); }, [contractId]);
 
-  // 保存后把目标发货单滚动进视野并短暂高亮 —— 用户不必再手动滑回去找。
-  // 滚动容器是 AppShell 的 .workspace（由 scrollRecordIntoView 定位）。
-  useEffect(() => {
-    if (!flashShipmentId) return;
-    const root = listRef.current;
-    const el = root ? root.querySelector(`[data-record-id="${flashShipmentId}"]`) : null;
-    // 列表还没渲染出来（刚重挂 / 数据还在路上）→ 什么都不做，
-    // 等 shipments 变化后这个 effect 会再跑一次。
-    if (!el) return;
-    scrollRecordIntoView(el);
-    // 已定位过，模块级备份可以撤了（避免下次进来又闪一次）
-    pendingFlashId = null;
-    const timer = setTimeout(() => setFlashShipmentId(null), FLASH_DURATION);
-    return () => clearTimeout(timer);
-  }, [shipments, flashShipmentId]);
-
   const handleSave = async () => {
     if (!formDate) return;
     const validLines = formLines.filter(l => l.item_id && l.quantity > 0);
@@ -365,7 +289,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     }
 
     // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
-    pendingFlashId = targetShipmentId;
+    queueFlash(targetShipmentId);
 
     setShowModal(false);
     resetForm();
@@ -376,7 +300,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
     }
     // 等列表刷新完再定位（否则新卡片还没渲染，滚不到）
-    setFlashShipmentId(targetShipmentId);
+    flashNow(targetShipmentId);
   };
 
   const resetForm = () => {

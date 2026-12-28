@@ -36,6 +36,7 @@ import { createPortal } from 'react-dom';
 import Checkbox from './ui/Checkbox';
 import { IconFileText, IconNote, IconPackage, IconToolbox, IconStar, IconStarFilled, IconMore } from './Icons';
 import { formatFileSize } from '../utils/formatFileSize';
+import { formatDate } from '../utils/formatDate';
 import useFloatingPosition from '../hooks/useFloatingPosition';
 
 /** 文件类型 → 图标 + 色块类名（PDF / Word / Excel / PPT）。 */
@@ -49,11 +50,6 @@ const TYPE_META = {
 /** 取类型元信息；未知类型给一个通用文件图标。 */
 function typeMeta(fileType) {
   return TYPE_META[fileType] || { Icon: IconFileText, cls: 'file-type-other', label: '文件' };
-}
-
-/** 上传时间（created_at 的日期部分）。 */
-function formatDate(createdAt) {
-  return String(createdAt || '').slice(0, 10) || '—';
 }
 
 /**
