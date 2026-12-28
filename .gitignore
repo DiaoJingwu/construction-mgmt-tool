@@ -33,5 +33,5 @@ coverage/
 # Dev data
 data/
 
-# Publish script (contains GH_TOKEN)
+# Publish script (local helper; no plaintext token - reads it at runtime via git credential fill)
 scripts/publish.sh

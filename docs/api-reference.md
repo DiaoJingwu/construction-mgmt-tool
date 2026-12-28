@@ -280,7 +280,7 @@ window.api.ai.parseWorkload(text)           // 解析外协工作量文本 → {
 > 越界（`../`）直接抛错。`file.saveFile` 与 `excel.parseWorkbook` 走「会话内授权路径集合」，
 > **不要**拿 data 目录边界去卡它们。
 
-## 5. IPC 通道注册表（64 个）
+## 5. IPC 通道注册表（66 个）
 
 全部走 `ipcMain.handle`（invoke / await），**没有裸事件通道**。注册入口 `src/main/ipc/index.js`。
 
@@ -389,10 +389,10 @@ const templatePath = requireTemplatePath('到货确认单模板.docx'); // 找�
 
 ## 6. 入参校验工具
 
-`src/main/ipc/validate.js` 导出 **19 项**（18 个校验工具 + `ValidationError`），
+`src/main/ipc/validate.js` 导出 **20 项**（19 个校验工具 + `ValidationError`），
 每个 `ipcMain.handle` 都要在主进程过一遍：
 
-`ValidationError` · `requireInt` · `optionalInt` · `requireNumber` · `requireNonNegativeNumber` ·
+`ValidationError` · `requireInt` · `optionalInt` · `optionalNonNegativeInt` · `requireNumber` · `requireNonNegativeNumber` ·
 `requirePositiveNumber` · `requireString` ·
 `optionalString` · `requireEnum` · `requireArray` · `requireIntArray` · `requireObject` ·
 `requireAllowedKeys` · `requireDateString` · `optionalDateString` · `requireExternalExcelPath` ·

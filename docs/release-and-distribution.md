@@ -34,8 +34,8 @@ npm run dist:signed   # 签名版安装包 → release-signed/
 > 工作树的 `node_modules` 应是指向主仓库的**目录联接**（junction），
 > 否则 `scenario-12.x` 会因找不到 `node_modules/sql.js/dist/sql-wasm.wasm` 而失败。
 
-- 当前版本：**1.4.3**（`package.json` → `version`；git tag 同步）。
-- 安装包约 **117 MB**（x64，NSIS；v1.4.3 实测 123,036,064 字节）。
+- 当前版本：**1.4.8**（`package.json` → `version`；git tag 同步，v1.4.8 已打）。
+- 安装包约 **117 MB**（x64，NSIS；v1.4.8 实测 123,089,638 字节）。
 - `electron` 与 `electron-builder` 在 **devDependencies**（electron-builder 26.x 的要求，运行期不需要它们）。
   ⚠️ **`electron-updater` 必须留在 `dependencies`** —— 它运行期要用，且是 webpack `externals` 条目
   （有动态 require 且会读自己的 package.json，不能被打进 bundle）。
@@ -118,7 +118,7 @@ electron-builder 会把 `Setup <version>.exe`、它的 `.blockmap` 和 `latest.y
 （自动更新器轮询的文件）一起传到该 release。
 
 > `scripts/publish.sh` 是本地便利脚本（走国内镜像），**已 gitignore**，不随仓库分发。
-> 它当前把 `GH_TOKEN` 硬编码在脚本里 —— 见本文 §7 的安全提示。
+> 它运行时经 `git credential fill` 从 Windows 凭据管理器取 GitHub token（见本文 §7），**脚本内不存任何明文 token**。
 
 ### 4.1 R8：更新源必须可匿名下载
 
@@ -154,7 +154,8 @@ electron-builder 会把 `Setup <version>.exe`、它的 `.blockmap` 和 `latest.y
 
 ## 7. 安全提示
 
-- **`scripts/publish.sh` 里有一个明文 GitHub PAT**（该文件已 gitignore，**没有**进仓库历史）。
-  建议：① 到 GitHub 设置里**吊销并重建**该 token；② 改用环境变量注入，不再写死在脚本里。
+- `scripts/publish.sh` **不含任何明文 token**（2026-12-28 起改为运行时经 `git credential fill` 从 Windows 凭据管理器取，
+  取不到直接中文报错并 `exit 1`）。旧版脚本曾硬编码一个 PAT——该文件始终 gitignored、**没有**进仓库历史，
+  且那个旧 PAT 已失效（2026-12-11 实测 Bad credentials），现改用凭据管理器里的 OAuth 凭据。
 - 仓库公开前已核验：git 历史里没有数据库、附件、凭据，Word / Excel 模板是空表单，文档无 PII。
 - 发版时**绝不能**把证书、token 写进 `package.json`、`.env` 或提交进 git。
