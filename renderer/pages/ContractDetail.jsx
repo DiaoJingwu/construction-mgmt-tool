@@ -200,7 +200,7 @@ export default function ContractDetail() {
     return () => clearTimeout(timer);
   }, [items, flashItemId]);
 
-  /** 渲染内联提示条（清单主视图 / 清单项弹窗 / 批量删除弹窗共用一套 InlineNotice）。 */
+  /** 渲染内联提示条（清单主视图 / 清单项弹窗 / 批量标记弹窗 / 批量删除弹窗共用一套 InlineNotice）。 */
   const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
 
   const recalcContractAmount = async () => {
@@ -851,15 +851,20 @@ export default function ContractDetail() {
         ? Math.max(...existingSupplements.map(i => i.sort_order || 0)) + 1
         : 1;
 
-      // 外转补标记 + sort_order 落库，主进程一个事务
-      await window.api.contractItems.bulkMarkSupplement({ ids, contractId, startSortOrder });
+      try {
+        // 外转补标记 + sort_order 落库，主进程一个事务
+        await window.api.contractItems.bulkMarkSupplement({ ids, contractId, startSortOrder });
 
-      // 外→补后合同金额会变化（合同外→增补），必须重算合同金额。
-      await recalcContractAmount();
+        // 外→补后合同金额会变化（合同外→增补），必须重算合同金额。
+        await recalcContractAmount();
 
-      setShowBatchMarkerModal(false);
-      setBatchMarkerSelected({});
-      loadData();
+        setShowBatchMarkerModal(false);
+        setBatchMarkerSelected({});
+        loadData();
+      } catch (e) {
+        // 失败不再静默：原因进弹窗顶部固定提示框（本弹窗是手写 overlay，挂载点照清单项弹窗的做法放 .modal-header 内）
+        setNotice({ type: 'danger', text: '批量标记失败: ' + (e.message || e) });
+      }
     };
 
     return (
@@ -870,6 +875,7 @@ export default function ContractDetail() {
             <button className="modal-close" onClick={() => setShowBatchMarkerModal(false)} aria-label="关闭">
               <IconClose size={16} />
             </button>
+            <ModalNotice notice={notice} onClose={() => setNotice(null)} />
           </div>
           <div className="modal-body">
           <table className="mini-table">

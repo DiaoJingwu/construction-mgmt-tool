@@ -226,3 +226,111 @@ describe('Contract items tab - empty state', () => {
     expect(await screen.findByText(/暂无清单项/)).toBeInTheDocument();
   });
 });
+
+describe('Contract items tab - 批量标记弹窗（外→补）失败/成功反馈', () => {
+  // 一套含「合同外」项的清单 —— 工具栏才会出现「批量更改标记」按钮
+  const markerItems = [
+    { id: 1, contract_id: 1, sort_order: 1, category: '监控', name: '普通摄像机', spec: 'DS-2CD', unit: '台', quantity: 2, unit_price: 300, total_price: 600, is_supplement: 0, remark: '' },
+    { id: 2, contract_id: 1, sort_order: 1, category: '线缆', name: '合同外光缆', spec: 'GYTA-12B1', unit: '米', quantity: 500, unit_price: 8, total_price: 4000, is_supplement: 1, remark: '' },
+    { id: 3, contract_id: 1, sort_order: 2, category: '线缆', name: '合同外接头盒', spec: 'NS-12', unit: '个', quantity: 4, unit_price: 120, total_price: 480, is_supplement: 1, remark: '' },
+  ];
+
+  beforeEach(() => {
+    window.api.db.query.mockReset();
+    window.api.db.run.mockReset();
+    window.api.db.query.mockImplementation((sql) => {
+      if (sql.includes('SELECT * FROM contracts')) return [mockContract];
+      if (sql.includes('SELECT * FROM contract_items')) return markerItems;
+      return [];
+    });
+    window.api.contractItems.bulkMarkSupplement.mockReset();
+    window.api.contract.recalcAmount.mockReset();
+    window.api.contract.recalcAmount.mockResolvedValue({ amount: 600 });
+    window.alert = jest.fn();
+  });
+
+  async function openBatchMarkerWithSelection() {
+    renderContractDetail();
+    await screen.findByText('普通摄像机');
+    fireEvent.click(screen.getByRole('button', { name: '批量更改标记' }));
+    await screen.findByText('批量更改标记 — 合同外 → 增补');
+    const title = screen.getByText('批量更改标记 — 合同外 → 增补');
+    const overlay = title.closest('.modal-overlay');
+    const boxes = overlay.querySelectorAll('tbody input[type="checkbox"]');
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[1]);
+    return { overlay, title };
+  }
+
+  test('保存失败：弹窗顶部 .modal-alert-slot 出现 danger 提示，文案带失败原因；alert 不调用；弹窗保持打开', async () => {
+    const { overlay } = await openBatchMarkerWithSelection();
+    window.api.contractItems.bulkMarkSupplement.mockRejectedValueOnce(
+      new Error('项目已归档，不可修改')
+    );
+
+    const confirmBtn = Array.from(overlay.querySelectorAll('button')).find(b => b.textContent === '确认');
+    fireEvent.click(confirmBtn);
+
+    // 弹窗打开期间提示不再被隐藏：主视图提示条虽被 !showBatchMarkerModal 门控，
+    // 但弹窗内部挂载点必须渲染出这一条，且全文档只有这一处 alert
+    const err = await screen.findByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(err.textContent).toContain('批量标记失败: ');
+    expect(err.textContent).toContain('项目已归档，不可修改'); // 失败原因不丢
+    // 位置钉死：弹窗顶部固定提示框 .modal-alert-slot，挂在弹窗 .modal-header 内（非主视图、非表单中部）
+    const slot = err.closest('.modal-alert-slot');
+    expect(slot).not.toBeNull();
+    expect(slot.parentElement).toHaveClass('modal-header');
+    expect(err.closest('.modal-overlay')).toBe(overlay);
+    // 形态与全站一致：danger + 可手动关闭
+    expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+    // 阻塞式 alert 一次都不调
+    expect(window.alert).not.toHaveBeenCalled();
+    // 失败后弹窗保持打开、勾选保留，可直接重试
+    expect(screen.getByText('批量更改标记 — 合同外 → 增补')).toBeInTheDocument();
+    expect(overlay.querySelectorAll('tbody input[type="checkbox"]')[0]).toBeChecked();
+    // 点「关闭提示」即收起
+    fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('重算合同金额失败同样给出带原因的 danger 提示', async () => {
+    const { overlay } = await openBatchMarkerWithSelection();
+    window.api.contractItems.bulkMarkSupplement.mockResolvedValue({ changes: 2 });
+    window.api.contract.recalcAmount.mockRejectedValueOnce(new Error('模拟重算失败'));
+
+    const confirmBtn = Array.from(overlay.querySelectorAll('button')).find(b => b.textContent === '确认');
+    fireEvent.click(confirmBtn);
+
+    const err = await screen.findByRole('alert');
+    expect(err.textContent).toContain('批量标记失败: 模拟重算失败');
+    expect(err.closest('.modal-alert-slot')).not.toBeNull();
+    expect(window.alert).not.toHaveBeenCalled();
+    // 标记已落库但金额未重算 —— 不静默关掉弹窗假装成功
+    expect(screen.getByText('批量更改标记 — 合同外 → 增补')).toBeInTheDocument();
+  });
+
+  test('成功路径：弹窗关闭并刷新列表，不额外新增提示（既有可见反馈已足够）', async () => {
+    const { overlay } = await openBatchMarkerWithSelection();
+    window.api.contractItems.bulkMarkSupplement.mockResolvedValue({ changes: 2 });
+    const queryCallsBefore = window.api.db.query.mock.calls.length;
+
+    const confirmBtn = Array.from(overlay.querySelectorAll('button')).find(b => b.textContent === '确认');
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByText('批量更改标记 — 合同外 → 增补')).toBeNull();
+    });
+    expect(window.api.contractItems.bulkMarkSupplement).toHaveBeenCalledWith(
+      expect.objectContaining({ contractId: 1, ids: [2, 3] })
+    );
+    // 成功 = 弹窗关闭 + loadData 重查列表（可见反馈），不叠加 info 提示条
+    await waitFor(() => {
+      expect(window.api.db.query.mock.calls.length).toBeGreaterThan(queryCallsBefore);
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    // 只查共用提示条形态（astryx 组件自带 aria-live=status 区域，不能按 role 一刀切）
+    expect(document.querySelector('.alert-block-info')).toBeNull();
+    expect(window.alert).not.toHaveBeenCalled();
+  });
+});
