@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import Modal from './ui/Modal';
+import { ModalNotice } from './InlineNotice';
 import Checkbox from './ui/Checkbox';
 
 /**
@@ -140,6 +141,7 @@ export default function ShipmentExpressModal({
       title={isEdit ? '编辑运单' : '添加运单'}
       size="md"
       onClose={onClose}
+      topNotice={<ModalNotice notice={error ? { type: 'danger', text: error } : null} onClose={() => setError(null)} />}
       footer={
         <div className="form-actions">
           <button className="btn" onClick={onClose}>取消</button>
@@ -238,11 +240,6 @@ export default function ShipmentExpressModal({
         </div>
       )}
 
-      {error && (
-        <div className="alert-block alert-block-danger" role="alert" style={{ marginTop: 12 }}>
-          {error}
-        </div>
-      )}
     </Modal>
   );
 }

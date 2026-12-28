@@ -13,6 +13,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { IconUpload } from './Icons';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
+import InlineNotice, { useNotice } from './InlineNotice';
 
 /** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
 const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word' };
@@ -75,6 +76,8 @@ export default function AttachmentCell({
   onPreview,
 }) {
   const [busy, setBusy] = useState(false);
+  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/InlineNotice.jsx
+  const [notice, setNotice] = useNotice();
 
   const handleUpload = async (e) => {
     if (e) e.stopPropagation();
@@ -83,7 +86,7 @@ export default function AttachmentCell({
     try {
       paths = await window.api.file.selectFiles('document');
     } catch (err) {
-      alert('选择文件失败: ' + (err.message || err));
+      setNotice({ type: 'danger', text: '选择文件失败: ' + (err.message || err) });
       return;
     }
     if (!paths || paths.length === 0) return;
@@ -110,7 +113,7 @@ export default function AttachmentCell({
             original_name: name,
           });
         } catch (err) {
-          alert(`上传 ${name} 失败: ${err.message || err}`);
+          setNotice({ type: 'danger', text: `上传 ${name} 失败: ${err.message || err}` });
         }
       }
     } finally {
@@ -174,6 +177,7 @@ export default function AttachmentCell({
           <span className="icon icon-sm"><IconUpload /></span>
         </button>
       )}
+      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
     </div>
   );
 }

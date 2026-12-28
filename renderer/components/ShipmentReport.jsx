@@ -2,6 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import Button from './ui/Button';
 import { getItemDisplayName } from '../utils/marker';
 import SearchInput from './SearchInput';
+import InlineNotice, { useNotice } from './InlineNotice';
 
 function formatCurrency(n) {
   return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -24,6 +25,9 @@ export default function ShipmentReport({ contractId, items }) {
   const [exporting, setExporting] = useState(false);
   const [filter, setFilter] = useState('');
   const [seqColWidth, setSeqColWidth] = useState(SEQ_COL_WIDTH);
+  // 非阻塞内联提示条（替代 window.alert）—— 见 components/InlineNotice.jsx
+  const [notice, setNotice] = useNotice();
+  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
   const wrapRef = useRef(null);
 
   useEffect(() => {
@@ -175,7 +179,7 @@ export default function ShipmentReport({ contractId, items }) {
       });
       if (result) await window.api.shell.openPath(result);
     } catch (e) {
-      alert('导出发货报表失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导出发货报表失败: ' + (e.message || e) });
     } finally {
       setExporting(false);
     }
@@ -198,6 +202,7 @@ export default function ShipmentReport({ contractId, items }) {
           />
         </div>
       </div>
+      {renderNotice()}
       <div className="matrix-wrap" ref={wrapRef}>
         <table className="matrix-table">
           <thead>

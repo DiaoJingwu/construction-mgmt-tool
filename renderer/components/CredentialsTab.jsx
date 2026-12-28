@@ -4,6 +4,7 @@ import Button from './ui/Button';
 import EmptyState from './ui/EmptyState';
 import Modal from './ui/Modal';
 import ConfirmDialog from './ui/ConfirmDialog';
+import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
 import SearchInput from './SearchInput';
 import DataTable, { TruncatedText } from './DataTable';
 
@@ -38,6 +39,11 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
 
   // 删除确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  // 弹窗内内联错误（重输即清）；主视图非阻塞提示条（替代会冻结 <dialog> 焦点的 window.alert）
+  const [formError, setFormError] = useState(null);
+  const [notice, setNotice] = useNotice();
+  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
 
   const loadData = useCallback(async () => {
     const platformRows = await window.api.db.query(
@@ -111,6 +117,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
   const resetForm = () => {
     setForm(EMPTY_FORM);
     setEditingAccount(null);
+    setFormError(null);
   };
 
   const openAddModal = () => {
@@ -120,6 +127,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
 
   /** 编辑：以该行为准，五个字段全部回填 */
   const openEditModal = (row) => {
+    setFormError(null);
     setEditingAccount({ account_id: row.id, platform_id: row.platformId, account: row.account });
     setForm({
       platformName: row.platformName,
@@ -154,7 +162,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     if (target) {
       const existing = accountsOf(target.id);
       if (existing.some((a) => a.account === account)) {
-        alert('该平台下已存在同名账号，请换一个账号名。');
+        setFormError('该平台下已存在同名账号，请换一个账号名。');
         return false;
       }
       await window.api.credential.updatePlatform({
@@ -192,7 +200,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     if (!platformChanged) {
       // 只改这一行（账号 / 密码 / 备注），平台不动
       if (siblings.some((a) => a.account === account)) {
-        alert('该平台下已存在同名账号，请换一个账号名。');
+        setFormError('该平台下已存在同名账号，请换一个账号名。');
         return false;
       }
       await window.api.credential.updatePlatform({
@@ -226,7 +234,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     if (dest) {
       const destAccounts = accountsOf(dest.id);
       if (destAccounts.some((a) => a.account === account)) {
-        alert('目标平台下已存在同名账号，请换一个账号名。');
+        setFormError('目标平台下已存在同名账号，请换一个账号名。');
         return false;
       }
       await window.api.credential.updatePlatform({
@@ -255,8 +263,8 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     const password = form.password;
     const remark = form.remark.trim();
 
-    if (!platformName) { alert('请填写平台名称。'); return; }
-    if (!account) { alert('请填写账号。'); return; }
+    if (!platformName) { setFormError('请填写平台名称。'); return; }
+    if (!account) { setFormError('请填写账号。'); return; }
 
     try {
       const payload = { platformName, url, account, password, remark };
@@ -267,7 +275,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
       await loadData();
       onDataChange?.();
     } catch (e) {
-      alert('保存失败：' + (e && e.message ? e.message : e));
+      setFormError('保存失败：' + (e && e.message ? e.message : e));
     }
   };
 
@@ -280,7 +288,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
       await loadData();
       onDataChange?.();
     } catch (e) {
-      alert('删除失败：' + (e && e.message ? e.message : e));
+      setNotice({ type: 'danger', text: '删除失败：' + (e && e.message ? e.message : e) });
     }
   };
 
@@ -334,7 +342,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     if (!filePath) return;
     const data = await window.api.excel.parseWorkbook(filePath);
     if (!data || data.length < 2) {
-      alert('文件格式不正确或无数据。');
+      setNotice({ type: 'danger', text: '文件格式不正确或无数据。' });
       return;
     }
 
@@ -346,7 +354,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     const remarkIdx = findColumn(header, ['备注', '账号备注'], ['账号备注', '备注']);
 
     if (platformIdx === -1 || accountIdx === -1) {
-      alert('文件格式不正确：缺少"平台"或"账号"列。');
+      setNotice({ type: 'danger', text: '文件格式不正确：缺少"平台"或"账号"列。' });
       return;
     }
 
@@ -378,7 +386,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     }
 
     if (groups.length === 0) {
-      alert('没有解析到有效数据。');
+      setNotice({ type: 'danger', text: '没有解析到有效数据。' });
       return;
     }
 
@@ -391,7 +399,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
     const accountCount = groups.reduce((sum, g) => sum + g.accounts.length, 0);
     let msg = '成功导入 ' + accountCount + ' 个账号（' + groups.length + ' 个平台）';
     if (skippedCount > 0) msg += '，跳过 ' + skippedCount + ' 行无效数据';
-    alert(msg);
+    setNotice({ type: 'info', text: msg });
   };
 
   // --- 列表列定义（与其他模块一致：备注列在操作列前一格，操作列固定不可拖）---
@@ -459,6 +467,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
         title={editingAccount ? '编辑' : '新增'}
         size="md"
         onClose={() => { setShowModal(false); resetForm(); }}
+        topNotice={<ModalNotice notice={formError ? { type: 'danger', text: formError } : null} onClose={() => setFormError(null)} />}
         footer={
           <div className="form-actions">
             <Button onClick={() => { setShowModal(false); resetForm(); }}>取消</Button>
@@ -484,7 +493,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
             aria-label="平台名称"
             className="form-input"
             value={form.platformName}
-            onChange={(e) => setForm({ ...form, platformName: e.target.value })}
+            onChange={(e) => { setForm({ ...form, platformName: e.target.value }); setFormError(null); }}
             placeholder="如：阿里云、GitHub"
           />
         </div>
@@ -495,7 +504,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
             aria-label="网址"
             className="form-input"
             value={form.url}
-            onChange={(e) => setForm({ ...form, url: e.target.value })}
+            onChange={(e) => { setForm({ ...form, url: e.target.value }); setFormError(null); }}
             placeholder="如：https://aliyun.com"
           />
         </div>
@@ -506,7 +515,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
             aria-label="账号"
             className="form-input"
             value={form.account}
-            onChange={(e) => setForm({ ...form, account: e.target.value })}
+            onChange={(e) => { setForm({ ...form, account: e.target.value }); setFormError(null); }}
             placeholder="如：admin"
           />
         </div>
@@ -517,7 +526,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
             aria-label="密码"
             className="form-input"
             value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            onChange={(e) => { setForm({ ...form, password: e.target.value }); setFormError(null); }}
             placeholder="登录密码"
           />
         </div>
@@ -528,7 +537,7 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
             aria-label="备注"
             className="form-input"
             value={form.remark}
-            onChange={(e) => setForm({ ...form, remark: e.target.value })}
+            onChange={(e) => { setForm({ ...form, remark: e.target.value }); setFormError(null); }}
             placeholder="如：主账号"
           />
         </div>
@@ -555,6 +564,8 @@ export default function CredentialsTab({ contractId, onDataChange, readOnly = fa
           <Button label="导出" onClick={handleExport}>导出</Button>
         </div>
       </div>
+
+      {!showModal && renderNotice()}
 
       {/* 账号列表：一张扁平表，一行一个账号 */}
       {filteredRows.length === 0 ? (

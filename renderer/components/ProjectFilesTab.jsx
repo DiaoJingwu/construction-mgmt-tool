@@ -44,6 +44,7 @@ import {
   writeFavoritesOnly,
 } from '../utils/viewPreference';
 import { IconListView, IconGridView } from './Icons';
+import InlineNotice, { useNotice } from './InlineNotice';
 
 /** 允许上传的扩展名（PDF / Word / Excel / PPT）。 */
 const PROJECT_EXTS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'];
@@ -61,6 +62,9 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
   const [searchText, setSearchText] = useState('');
   const [pageError, setPageError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null); // { ids: number[], title: string }
+  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/InlineNotice.jsx
+  const [notice, setNotice] = useNotice();
+  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
   const [dragOver, setDragOver] = useState(false);
   // 展示方式（列表 / 卡片）：用户选择本地持久化，沿用仓库既有 localStorage 写法
   const [viewMode, setViewMode] = useState(() => readViewMode());
@@ -117,9 +121,9 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
   const handleOpen = async (file) => {
     try {
       const err = await window.api.shell.openPath(file.file_path);
-      if (err) alert('打开失败: ' + err);
+      if (err) setNotice({ type: 'danger', text: '打开失败: ' + err });
     } catch (e) {
-      alert('打开失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '打开失败: ' + (e.message || e) });
     }
   };
 
@@ -128,7 +132,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
     try {
       await window.api.projectFile.export({ id: file.id, name: file.file_name });
     } catch (e) {
-      alert('导出失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导出失败: ' + (e.message || e) });
     }
   };
 
@@ -140,7 +144,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
       await loadData();
       onDataChange?.();
     } catch (e) {
-      alert('收藏失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '收藏失败: ' + (e.message || e) });
     }
   };
 
@@ -159,7 +163,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
       await loadData();
       onDataChange?.();
     } catch (e) {
-      alert('删除失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '删除失败: ' + (e.message || e) });
     }
   };
 
@@ -172,7 +176,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
         defaultName: '项目文件.zip',
       });
     } catch (e) {
-      alert('批量导出失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '批量导出失败: ' + (e.message || e) });
     }
   };
 
@@ -354,6 +358,8 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
           </div>
         </div>
       </div>
+
+      {!deleteTarget && renderNotice()}
 
       {pageError && (
         <div className="alert-block alert-block-danger" role="alert">{pageError}</div>

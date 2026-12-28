@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Modal from '../components/ui/Modal';
+import { ModalNotice } from '../components/InlineNotice';
 import TextField from '../components/ui/TextField';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
@@ -236,7 +237,7 @@ export default function Dashboard() {
   function renderNewModal() {
     if (!showNewModal) return null;
     return (
-      <Modal title="新增项目" size="md" onClose={closeNewModal}>
+      <Modal title="新增项目" size="md" onClose={closeNewModal} topNotice={<ModalNotice notice={createError ? { type: 'danger', text: createError } : null} onClose={() => setCreateError(null)} />}>
         {/* Enter 直接提交：keydown 从输入框冒泡到这层容器 */}
         <div onKeyDown={e => { if (e.key === 'Enter') handleCreateContract(); }}>
           <TextField
@@ -251,11 +252,6 @@ export default function Dashboard() {
             autoFocus
           />
         </div>
-        {createError && (
-          <div className="alert-block alert-block-danger" role="alert" style={{ marginTop: 12 }}>
-            {createError}
-          </div>
-        )}
         <div className="form-actions">
           <Button onClick={closeNewModal}>取消</Button>
           <Button variant="primary" onClick={handleCreateContract} disabled={!newName.trim()}>确认</Button>

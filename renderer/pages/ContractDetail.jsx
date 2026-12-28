@@ -17,6 +17,7 @@ import Modal from '../components/ui/Modal';
 import SelectorControl from '../components/ui/Selector';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { IconClose } from '../components/Icons';
+import InlineNotice, { useNotice, ModalNotice } from '../components/InlineNotice';
 
 /** 清单项「标记类型」下拉的选项（值与 is_supplement 三态一一对应）。 */
 const MARKER_TYPE_OPTIONS = [
@@ -87,6 +88,10 @@ export default function ContractDetail() {
   // 二次确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
   // kind: 'item'（删除清单项） | 'marker'（更改标记）
   const [confirmTarget, setConfirmTarget] = useState(null);
+
+  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
+  // danger 手动关闭；info 5 秒自动收起 —— 形态与实现见 components/InlineNotice.jsx
+  const [notice, setNotice] = useNotice();
 
   // 清单表格容器（吸顶工具栏 + 定位高亮用）
   const itemTableRef = useRef(null);
@@ -195,6 +200,9 @@ export default function ContractDetail() {
     return () => clearTimeout(timer);
   }, [items, flashItemId]);
 
+  /** 渲染内联提示条（清单主视图 / 清单项弹窗 / 批量删除弹窗共用一套 InlineNotice）。 */
+  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
+
   const recalcContractAmount = async () => {
     // 合同金额 = 普通 + 增补项之和（is_supplement != 1，排除合同外）。
     // 重算逻辑在主进程（services/contracts.recalcAmount），渲染层只发一次请求。
@@ -205,11 +213,11 @@ export default function ContractDetail() {
     const f = itemForm;
     // Bug B 修复：负数输入校验（防御层 3 — 保存时拦截）
     if (!Number.isFinite(f.quantity) || f.quantity < 0) {
-      alert('数量不能为负数');
+      setNotice({ type: 'danger', text: '数量不能为负数' });
       return;
     }
     if (!Number.isFinite(f.unit_price) || f.unit_price < 0) {
-      alert('单价不能为负数');
+      setNotice({ type: 'danger', text: '单价不能为负数' });
       return;
     }
     // total_price 由主进程按 quantity × unit_price 计算，渲染层不再自行落库
@@ -306,7 +314,7 @@ export default function ContractDetail() {
   /** 点「删除」→ 已发货的直接拦下；否则弹应用内确认弹窗。 */
   const requestDeleteItem = (item) => {
     if (shippedMap[item.id]) {
-      alert('该设备已有发货记录，不能删除');
+      setNotice({ type: 'danger', text: '该设备已有发货记录，不能删除' });
       return;
     }
     setConfirmTarget({ kind: 'item', item });
@@ -318,7 +326,7 @@ export default function ContractDetail() {
       .map(id => parseInt(id));
 
     if (deletableIds.length === 0) {
-      alert('所选设备均已有发货记录，无法删除');
+      setNotice({ type: 'danger', text: '所选设备均已有发货记录，无法删除' });
       return;
     }
 
@@ -369,9 +377,9 @@ export default function ContractDetail() {
         ] }],
         defaultName: `${contract.name}_合同清单.xlsx`,
       });
-      if (savedPath) alert('已导出: ' + savedPath);
+      if (savedPath) setNotice({ type: 'info', text: '已导出: ' + savedPath });
     } catch (e) {
-      alert('导出失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导出失败: ' + (e.message || e) });
     }
   };
 
@@ -383,7 +391,7 @@ export default function ContractDetail() {
       const rows = await window.api.excel.parseWorkbook(filePath);
 
       if (rows.length < 2) {
-        alert('Excel文件为空或格式不正确');
+        setNotice({ type: 'danger', text: 'Excel文件为空或格式不正确' });
         return;
       }
 
@@ -412,7 +420,7 @@ export default function ContractDetail() {
       }
 
       if (toInsert.length === 0) {
-        alert('没有找到有效数据');
+        setNotice({ type: 'danger', text: '没有找到有效数据' });
         return;
       }
 
@@ -435,9 +443,9 @@ export default function ContractDetail() {
 
       await recalcContractAmount();
       loadData();
-      alert(`成功导入 ${toInsert.length} 项设备`);
+      setNotice({ type: 'info', text: `成功导入 ${toInsert.length} 项设备` });
     } catch (e) {
-      alert('导入失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导入失败: ' + (e.message || e) });
     }
   };
 
@@ -591,6 +599,9 @@ export default function ContractDetail() {
           </div>
         </div>
 
+        {/* 弹窗未打开时，在工具栏下方展示内联提示条（弹窗内另有挂载点） */}
+        {!showItemModal && !showBatchMarkerModal && !showBatchDeleteModal && renderNotice()}
+
         {!hasItems ? (
           <EmptyState title="暂无清单项，点击导入或手动添加" />
         ) : (
@@ -737,6 +748,7 @@ export default function ContractDetail() {
             <button className="modal-close" onClick={() => setShowItemModal(false)} aria-label="关闭">
               <IconClose size={16} />
             </button>
+            <ModalNotice notice={notice} onClose={() => setNotice(null)} />
           </div>
           <div className="modal-body">
           <div className="form-row">
@@ -915,6 +927,7 @@ export default function ContractDetail() {
         title="批量删除清单项"
         size="md"
         onClose={() => setShowBatchDeleteModal(false)}
+        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
           <div className="modal-footer">
             <Button onClick={() => setShowBatchDeleteModal(false)}>取消</Button>

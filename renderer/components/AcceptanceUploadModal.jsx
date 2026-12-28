@@ -5,6 +5,7 @@ import Button from './ui/Button';
 import TextField from './ui/TextField';
 import Checkbox from './ui/Checkbox';
 import DropZone, { DOCUMENT_EXTS } from './DropZone';
+import { ModalNotice } from './InlineNotice';
 import { formatCurrency } from '../utils/recordAmounts';
 
 /** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
@@ -225,6 +226,11 @@ export default function AcceptanceUploadModal({
         title={isEdit ? '编辑验收上传单' : '新增验收上传单'}
         size="md"
         onClose={onClose}
+        topNotice={
+          error
+            ? <ModalNotice notice={{ type: 'danger', text: error }} onClose={() => setError(null)} />
+            : !amountsValid && <ModalNotice notice={{ type: 'danger', text: '金额必须是不小于 0 的数字，最多两位小数' }} dismissible={false} />
+        }
         footer={
           <div className="form-actions">
             <Button onClick={onClose}>取消</Button>
@@ -295,11 +301,6 @@ export default function AcceptanceUploadModal({
                 </div>
               </div>
 
-              {!amountsValid && (
-                <div className="alert-block alert-block-danger" style={{ marginTop: 8 }}>
-                  金额必须是不小于 0 的数字，最多两位小数
-                </div>
-              )}
             </>
           )}
 
@@ -391,9 +392,6 @@ export default function AcceptanceUploadModal({
             )}
           </section>
 
-          {error && (
-            <div className="alert-block alert-block-danger" style={{ marginTop: 12 }}>{error}</div>
-          )}
       </Modal>
 
       {showPicker && (

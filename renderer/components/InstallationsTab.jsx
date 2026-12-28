@@ -14,6 +14,7 @@ import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
+import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
@@ -114,6 +115,10 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   // kind: 'record' | 'attachment'
   const [deleteTarget, setDeleteTarget] = useState(null);
 
+  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
+  // danger 手动关闭；info 5 秒自动收起 —— 形态与实现见 components/InlineNotice.jsx
+  const [notice, setNotice] = useNotice();
+
   // DataTable 用的勾选状态：列表勾选直接驱动批量导出
   const selection = {
     checked: selectedIds,
@@ -152,6 +157,9 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   const [flashRecordId, setFlashRecordId] = useState(pendingFlashId);
   // 安装记录列表容器（保存后定位用）
   const listRef = useRef(null);
+
+  /** 渲染内联提示条（主视图 / 空态 / 录入弹窗 / 导入预览弹窗共用一套 InlineNotice）。 */
+  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
 
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
@@ -281,7 +289,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       const msg = overflowItems.map(it =>
         `${it.name}：已发货 ${it.shipped}，已安装 ${it.installed}，本次 ${it.adding}，超出 ${it.overflow}`
       ).join('\n');
-      alert(`以下设备安装量超出已发货量，请修改数量后重试：\n\n${msg}`);
+      setNotice({ type: 'danger', text: `以下设备安装量超出已发货量，请修改数量后重试：\n\n${msg}` });
       return; // BLOCK save
     }
 
@@ -320,7 +328,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     try {
       await Promise.all([loadData(), onDataChange?.()]);
     } catch (e) {
-      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
     }
     // 等列表刷新完再定位（否则新卡片还没渲染，滚不到）
     setFlashRecordId(targetRecordId);
@@ -405,7 +413,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     try {
       await Promise.all([loadData(), onDataChange?.()]);
     } catch (e) {
-      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
     }
   };
 
@@ -453,7 +461,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       });
       if (result) await window.api.shell.openPath(result);
     } catch (e) {
-      alert('导出项目验收单失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导出项目验收单失败: ' + (e.message || e) });
     }
   };
 
@@ -497,7 +505,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
     const rows = await window.api.excel.parseWorkbook(filePath);
     if (!rows || rows.length < 2) {
-      alert('Excel文件为空或格式不正确');
+      setNotice({ type: 'danger', text: 'Excel文件为空或格式不正确' });
       return;
     }
 
@@ -528,7 +536,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     }
 
     if (dateCols.length === 0) {
-      alert('未在表头中找到日期列，请确认模板格式（日期列标题需为 YYYY-MM-DD 或 YYYY/MM/DD 格式）');
+      setNotice({ type: 'danger', text: '未在表头中找到日期列，请确认模板格式（日期列标题需为 YYYY-MM-DD 或 YYYY/MM/DD 格式）' });
       return;
     }
 
@@ -601,7 +609,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
     const filteredDateItems = dateItems.filter(di => di.items.length > 0);
     if (filteredDateItems.length === 0) {
-      alert('未找到任何有效的安装数据（所有日期列的数量均为空或0）');
+      setNotice({ type: 'danger', text: '未找到任何有效的安装数据（所有日期列的数量均为空或0）' });
       return;
     }
 
@@ -620,14 +628,14 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       const result = await window.api.installation.batchImport({ contractId, imports });
       setShowImportPreview(false);
       setImportPreview(null);
-      alert(`成功导入 ${result.count} 条安装记录`);
+      setNotice({ type: 'info', text: `成功导入 ${result.count} 条安装记录` });
       try {
         await Promise.all([loadData(), onDataChange?.()]);
       } catch (e) {
-        alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+        setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
       }
     } catch (e) {
-      alert('导入失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导入失败: ' + (e.message || e) });
     }
   };
 
@@ -650,7 +658,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           originalName: file.name,
         });
       } catch (e) {
-        alert('上传 ' + file.name + ' 失败: ' + (e.message || e));
+        setNotice({ type: 'danger', text: '上传 ' + file.name + ' 失败: ' + (e.message || e) });
       }
     }
   };
@@ -760,6 +768,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
           </div>
         </div>
+        {renderNotice()}
         <div className="empty-state"><p>暂无安装记录</p></div>
       </div>
     );
@@ -844,6 +853,8 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         </div>
       </div>
 
+      {/* 抽屉 / 弹窗未打开时，在主视图工具栏下方展示内联提示条（弹窗内另有挂载点） */}
+      {!drawerRecord && !showModal && !showImportPreview && renderNotice()}
 
       {/* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 每行一条记录 */}
       <DataTable
@@ -965,6 +976,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         size="lg"
         title={editingId ? '编辑安装' : '安装录入'}
         onClose={() => setShowModal(false)}
+        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
@@ -1072,7 +1084,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
               invalidLabel="图片文件"
               pickType="image"
               onFiles={(files) => setPendingImages((prev) => [...prev, ...files])}
-              onError={(msg) => alert(msg)}
+              onError={(msg) => setNotice({ type: 'danger', text: msg })}
             />
             {/* 拖进来的图片直接以缩略图方块显示：右上角小叉一点即移除（无二次确认），
                 点缩略图本体放大预览 */}
@@ -1296,6 +1308,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         size="md"
         title="预览导入数据 — 安装记录"
         onClose={() => setShowImportPreview(false)}
+        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowImportPreview(false)}>取消</Button>

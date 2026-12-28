@@ -8,6 +8,7 @@ import Button from './ui/Button';
 import { formatCurrency as formatPlainAmount } from '../utils/recordAmounts';
 import EmptyState from './ui/EmptyState';
 import ConfirmDialog from './ui/ConfirmDialog';
+import InlineNotice, { useNotice } from './InlineNotice';
 
 /**
  * AcceptanceWorkbench — 验收上传工作台
@@ -149,6 +150,9 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
 
   // 删除确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
   const [deleteTarget, setDeleteTarget] = useState(null);
+  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/InlineNotice.jsx
+  const [notice, setNotice] = useNotice();
+  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
   // 大图预览（抽屉里点附件名看图片）
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
 
@@ -197,7 +201,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       return;
     }
     Promise.resolve(window.api.shell.openPath(attachment.file_path)).catch((e) => {
-      alert('打开附件失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '打开附件失败: ' + (e.message || e) });
     });
   };
 
@@ -238,7 +242,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       await loadData();
       try { await onDataChange?.(); } catch { /* 统计刷新失败不阻断 */ }
     } catch (e) {
-      alert('删除失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '删除失败: ' + (e.message || e) });
     }
   };
 
@@ -259,7 +263,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       const out = await window.api.file.downloadZip({ entries, defaultName: '验收单附件.zip' });
       if (out) attachmentSelection.clear();
     } catch (e) {
-      alert('批量下载失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '批量下载失败: ' + (e.message || e) });
     }
   };
 
@@ -312,6 +316,8 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       {error && (
         <div className="alert-block alert-block-danger" style={{ marginBottom: 12 }}>{error}</div>
       )}
+
+      {!drawerUpload && renderNotice()}
 
       {loading ? (
         <div className="card loading-state">加载中...</div>
@@ -383,6 +389,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
                 批量下载 ({attachmentSelection.count})
               </Button>
             </div>
+            {renderNotice()}
             <AttachmentCell
               attachments={drawerAttachments}
               sourceType="acceptance_upload"

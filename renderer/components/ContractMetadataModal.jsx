@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Modal from './ui/Modal';
 import TextField from './ui/TextField';
 import Button from './ui/Button';
+import { ModalNotice } from './InlineNotice';
 
 /**
  * ContractMetadataModal — 合同元数据弹窗（新建 / 编辑共用）
@@ -82,6 +83,7 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
       title={isCreate ? '新增项目' : '编辑项目信息'}
       size="md"
       onClose={onClose}
+      topNotice={<ModalNotice notice={error ? { type: 'danger', text: error } : null} onClose={() => setError(null)} />}
       footer={
         <div className="form-actions">
           <Button onClick={onClose}>取消</Button>
@@ -102,11 +104,6 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
           />
         </div>
       ))}
-      {error && (
-        <div className="alert-block alert-block-danger" role="alert" style={{ marginTop: 12 }}>
-          {error}
-        </div>
-      )}
     </Modal>
   );
 }

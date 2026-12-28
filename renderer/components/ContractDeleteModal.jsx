@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
+import { ModalNotice } from './InlineNotice';
 
 /**
  * ContractDeleteModal — 删除项目二次确认弹窗（合同详情页 / 项目管理页共用）
@@ -15,9 +16,12 @@ import Button from './ui/Button';
 export default function ContractDeleteModal({ contract, onClose, onDeleted }) {
   const [confirmInput, setConfirmInput] = useState('');
   const [deleting, setDeleting] = useState(false);
+  // 弹窗内内联错误（重输即清，替代会冻结 <dialog> 焦点的 window.alert）
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     setConfirmInput('');
+    setError(null);
   }, [contract]);
 
   if (!contract) return null;
@@ -31,7 +35,7 @@ export default function ContractDeleteModal({ contract, onClose, onDeleted }) {
       await window.api.contract.remove({ id: contract.id });
       if (onDeleted) onDeleted(contract);
     } catch (e) {
-      alert('删除失败: ' + (e.message || e));
+      setError('删除失败: ' + (e.message || e));
     } finally {
       setDeleting(false);
     }
@@ -44,6 +48,7 @@ export default function ContractDeleteModal({ contract, onClose, onDeleted }) {
       title="⚠️ 删除项目"
       size="sm"
       onClose={handleClose}
+      topNotice={<ModalNotice notice={error ? { type: 'danger', text: error } : null} onClose={() => setError(null)} />}
       footer={
         <div className="modal-footer">
           <Button onClick={handleClose}>取消</Button>
@@ -70,7 +75,7 @@ export default function ContractDeleteModal({ contract, onClose, onDeleted }) {
         className="confirm-input"
         placeholder={`请输入「${contract.name}」`}
         value={confirmInput}
-        onChange={e => setConfirmInput(e.target.value)}
+        onChange={e => { setConfirmInput(e.target.value); setError(null); }}
         onKeyDown={e => { if (e.key === 'Enter' && confirmed) handleConfirmDelete(); }}
         autoFocus
       />

@@ -9,6 +9,7 @@ import Button from './ui/Button';
 import SelectorControl from './ui/Selector';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
+import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
 import { IconClose } from './Icons';
 import { lineTotal, parseRowsToLines } from '../utils/outsourceLines';
 
@@ -120,6 +121,10 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   // kind: 'record' | 'attachment'
   const [deleteTarget, setDeleteTarget] = useState(null);
 
+  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
+  // danger 手动关闭；info 5 秒自动收起 —— 形态与实现见 components/InlineNotice.jsx
+  const [notice, setNotice] = useNotice();
+
   // DataTable 用的勾选状态：列表勾选直接驱动批量导出
   const selection = {
     checked: selectedIds,
@@ -156,6 +161,9 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const [flashOrderId, setFlashOrderId] = useState(pendingFlashId);
   // 外协记录列表容器（保存后定位用）
   const listRef = useRef(null);
+
+  /** 渲染内联提示条（主视图 / 空态 / 录入弹窗共用一套 InlineNotice）。 */
+  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
 
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
@@ -416,7 +424,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     }
     // 关联记录的图片由主进程自动复制过来；个别失败时提示一下
     if (sync && sync.failed && sync.failed.length > 0) {
-      alert('有 ' + sync.failed.length + ' 张图片没能复制过来: ' + sync.failed.join('、'));
+      setNotice({ type: 'danger', text: '有 ' + sync.failed.length + ' 张图片没能复制过来: ' + sync.failed.join('、') });
     }
 
     // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
@@ -428,7 +436,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     try {
       await Promise.all([loadData(), onDataChange?.()]);
     } catch (e) {
-      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
     }
     // 等列表刷新完再定位（否则新卡片还没渲染，滚不到）
     setFlashOrderId(targetOrderId);
@@ -692,9 +700,9 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           formulae: `"${CATEGORIES.join(',')}`,
         }],
       });
-      if (savedPath) alert('模板已下载: ' + savedPath);
+      if (savedPath) setNotice({ type: 'info', text: '模板已下载: ' + savedPath });
     } catch (e) {
-      alert('下载模板失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '下载模板失败: ' + (e.message || e) });
     }
   };
 
@@ -707,7 +715,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       const rows = await window.api.excel.parseWorkbook(filePath);
 
       if (rows.length < 2) {
-        alert('Excel文件为空或格式不正确');
+        setNotice({ type: 'danger', text: 'Excel文件为空或格式不正确' });
         return;
       }
 
@@ -729,14 +737,14 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
       }
 
       if (toInsert.length === 0) {
-        alert('没有找到有效数据');
+        setNotice({ type: 'danger', text: '没有找到有效数据' });
         return;
       }
 
       setFormLines(prev => [...prev, ...toInsert]);
-      alert(`成功导入 ${toInsert.length} 行数据`);
+      setNotice({ type: 'info', text: `成功导入 ${toInsert.length} 行数据` });
     } catch (e) {
-      alert('导入失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导入失败: ' + (e.message || e) });
     }
   };
 
@@ -750,7 +758,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
         orderIds,
       });
     } catch (e) {
-      alert('导出外协明细失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导出外协明细失败: ' + (e.message || e) });
     }
   };
 
@@ -802,7 +810,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
     try {
       await Promise.all([loadData(), onDataChange?.()]);
     } catch (e) {
-      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
     }
   };
 
@@ -819,6 +827,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
           </div>
         </div>
+        {renderNotice()}
         <div className="empty-state"><p>暂无外协记录</p></div>
       </div>
     );
@@ -920,6 +929,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 </div>
       </div>
 
+      {/* 抽屉 / 弹窗未打开时，在主视图工具栏下方展示内联提示条（弹窗内另有挂载点） */}
+      {!drawerOrder && !showModal && !showLinkPicker && renderNotice()}
 
       {/* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 每行一条记录 */}
       <DataTable
@@ -1059,6 +1070,7 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           contentClassName="outsource-modal"
         title={editingId ? '编辑外协' : '外协录入'}
         onClose={() => setShowModal(false)}
+        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
