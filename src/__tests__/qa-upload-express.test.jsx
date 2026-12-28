@@ -233,19 +233,25 @@ describe('F · 快递单回写', () => {
     await waitFor(() => screen.getByText('关联货物（可多选）'));
   };
 
-  test('F01 单号为空 → 阻止提交并提示', async () => {
+  test('F01 单号为空 → 阻止提交并在弹窗内提示（不调 window.alert）', async () => {
     await openExpressModal();
     fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
-    expect(window.alert).toHaveBeenCalledWith('请输入快递单号');
+    const err = screen.getByRole('alert');
+    expect(err).toHaveClass('alert-block-danger');
+    expect(err).toHaveTextContent('请输入快递单号');
+    expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.express.create).not.toHaveBeenCalled();
   });
 
-  test('F02 未勾选任何关联货物 → 阻止提交并提示', async () => {
+  test('F02 未勾选任何关联货物 → 阻止提交并在弹窗内提示（不调 window.alert）', async () => {
     await openExpressModal();
     fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF123' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
-    expect(window.alert).toHaveBeenCalledWith('请至少勾选一项关联货物');
+    const err = screen.getByRole('alert');
+    expect(err).toHaveClass('alert-block-danger');
+    expect(err).toHaveTextContent('请至少勾选一项关联货物');
+    expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.express.create).not.toHaveBeenCalled();
   });
 
@@ -263,7 +269,7 @@ describe('F · 快递单回写', () => {
     expect(call.items).toEqual([{ item_id: 1, quantity: 2 }]);
   });
 
-  test('F04 重复回写同一单号（后端返回 merged）→ 提示已合并', async () => {
+  test('F04 重复回写同一单号（后端返回 merged）→ 显示非阻塞合并提示（不调 window.alert）', async () => {
     setupShipments();
     window.api.express.create.mockResolvedValue({ id: 11, merged: true });
     render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
@@ -274,11 +280,14 @@ describe('F · 快递单回写', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => {
-      expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/已合并到原运单/));
+      const notice = screen.getByText(/已合并到原运单/).closest('[role="status"]');
+      expect(notice).toBeTruthy();
+      expect(notice).toHaveClass('alert-block-info');
     });
+    expect(window.alert).not.toHaveBeenCalled();
   });
 
-  test('F05 回写失败（后端抛错）→ 弹出可定位警告，弹窗不关闭', async () => {
+  test('F05 回写失败（后端抛错）→ 弹窗内显示错误，弹窗不关闭（不调 window.alert）', async () => {
     setupShipments();
     window.api.express.create.mockRejectedValue(new Error('运单数量校验未通过：塔式起重机：本单号数量 99 超过本次发货量 2'));
     render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
@@ -289,12 +298,15 @@ describe('F · 快递单回写', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => {
-      expect(window.alert).toHaveBeenCalledWith(expect.stringMatching(/保存失败.*超过本次发货量/));
+      const err = screen.getByRole('alert');
+      expect(err).toHaveClass('alert-block-danger');
+      expect(err).toHaveTextContent(/保存失败.*超过本次发货量/);
     });
+    expect(window.alert).not.toHaveBeenCalled();
     expect(screen.getByText('关联货物（可多选）')).toBeInTheDocument();
   });
 
-  test('F06 运单弹窗单独渲染：空单号/未勾选 → 不调用 onSave', () => {
+  test('F06 运单弹窗单独渲染：空单号/未勾选 → 弹窗内提示且不调用 onSave', () => {
     const onSave = jest.fn();
     render(
       <ShipmentExpressModal
@@ -306,7 +318,10 @@ describe('F · 快递单回写', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
-    expect(window.alert).toHaveBeenCalledWith('请输入快递单号');
+    const err = screen.getByRole('alert');
+    expect(err).toHaveClass('alert-block-danger');
+    expect(err).toHaveTextContent('请输入快递单号');
+    expect(window.alert).not.toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();
   });
 });

@@ -167,7 +167,7 @@ describe('场景 10.4：数据库文件被占用/删除', () => {
       );
     });
 
-    // spy on window.alert to capture friendly message
+    // spy on window.alert：原生 <dialog> 内禁止调用 window.alert()（会引发 Windows Electron 焦点卡死）
     const alertSpy = jest.spyOn(window, 'alert').mockImplementation(() => {});
 
     renderDashboard();
@@ -182,20 +182,16 @@ describe('场景 10.4：数据库文件被占用/删除', () => {
     const input = await screen.findByPlaceholderText(/项目名称/);
     fireEvent.change(input, { target: { value: '被拒绝的合同' } });
 
-    // 点击"确定" - 触发 handleCreateContract
-    // 修复后：try/catch 捕获错误，alert 友好提示，无 unhandled rejection
-    // 修复前：db.run reject 引发 unhandled rejection，被 React 19 act() 同步 rethrow，测试失败
+    // 点击"确认" - 触发 handleCreateContract
+    // 修复后：try/catch 捕获错误，以弹窗内联提示条（.alert-block-danger）展示友好错误，不调用 window.alert，无 unhandled rejection
     fireEvent.click(screen.getByText('确认'));
 
-    // 等待 alert 被调用
-    await waitFor(() => {
-      expect(alertSpy).toHaveBeenCalled();
-    });
-
-    // alert 信息应包含"新增项目失败"和错误详情
-    const alertMsg = alertSpy.mock.calls.map((c) => String(c[0])).join(' ');
-    expect(alertMsg).toMatch(/新增项目失败/);
-    expect(alertMsg).toMatch(/ENOENT/);
+    // 等待内联错误提示条出现，包含"新增项目失败"和错误详情
+    const alertBlock = await screen.findByRole('alert');
+    expect(alertBlock).toHaveClass('alert-block-danger');
+    expect(alertBlock.textContent).toMatch(/新增项目失败/);
+    expect(alertBlock.textContent).toMatch(/ENOENT/);
+    expect(alertSpy).not.toHaveBeenCalled();
 
     // DOM 仍存活（页面渲染正常，不白屏）
     expect(document.body.firstChild).toBeTruthy();
