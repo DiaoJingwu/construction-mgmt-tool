@@ -10,11 +10,12 @@ import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
 import DeviceDetailCell from './DeviceDetailCell';
-import { IconAlert, IconClose, IconInfo, IconSearch, IconTrash } from './Icons';
+import { IconAlert, IconInfo, IconSearch, IconTrash } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
+import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
@@ -110,8 +111,9 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   // 运单（快递单号）弹窗状态：null=关闭；{express} 为编辑态，{} 为新增态
   const [expressModal, setExpressModal] = useState(null);
-  // 运单相关非阻塞提示（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string } | null
-  const [expressNotice, setExpressNotice] = useState(null);
+  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
+  // danger 手动关闭；info 5 秒自动收起 —— 形态与实现见 components/InlineNotice.jsx
+  const [notice, setNotice] = useNotice();
   // 项目联系电话（查快递取其后四位）
   const [contactPhone, setContactPhone] = useState('');
 
@@ -272,13 +274,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   useEffect(() => { loadData(); }, [contractId]);
 
-  // info 类运单提示 5 秒后自动收起；danger 类保留至用户关闭或下次操作
-  useEffect(() => {
-    if (!expressNotice || expressNotice.type !== 'info') return;
-    const timer = setTimeout(() => setExpressNotice(null), 5000);
-    return () => clearTimeout(timer);
-  }, [expressNotice]);
-
   // 保存后把目标发货单滚动进视野并短暂高亮 —— 用户不必再手动滑回去找。
   // 滚动容器是 AppShell 的 .workspace（由 scrollRecordIntoView 定位）。
   useEffect(() => {
@@ -341,7 +336,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       const msg = overflowItems.map(it =>
         `${it.name}：合同量 ${it.contractQty}，已发 ${it.shipped}，本次 ${it.adding}，超出 ${it.overflow}`
       ).join('\n');
-      alert(`以下设备发货量超出合同量，请修改数量后重试：\n\n${msg}`);
+      setNotice({ type: 'danger', text: `以下设备发货量超出合同量，请修改数量后重试：\n\n${msg}` });
       return; // BLOCK save
     }
 
@@ -378,7 +373,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     try {
       await Promise.all([loadData(), onDataChange?.()]);
     } catch (e) {
-      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
     }
     // 等列表刷新完再定位（否则新卡片还没渲染，滚不到）
     setFlashShipmentId(targetShipmentId);
@@ -455,7 +450,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     try {
       await Promise.all([loadData(), onDataChange?.()]);
     } catch (e) {
-      alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
     }
   };
 
@@ -512,7 +507,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           originalName: file.name,
         });
       } catch (e) {
-        alert('上传 ' + file.name + ' 失败: ' + (e.message || e));
+        setNotice({ type: 'danger', text: '上传 ' + file.name + ' 失败: ' + (e.message || e) });
       }
     }
   };
@@ -547,7 +542,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       const result = await window.api.excel.generateRequisition({ contractId, shipmentId });
       if (result) await window.api.shell.openPath(result);
     } catch (e) {
-      alert('导出请购单失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导出请购单失败: ' + (e.message || e) });
     }
   };
 
@@ -558,7 +553,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       const result = await window.api.word.generateConfirmation({ contractId, shipmentIds });
       if (result) await window.api.shell.openPath(result);
     } catch (e) {
-      alert('导出到货确认单失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导出到货确认单失败: ' + (e.message || e) });
     }
   };
 
@@ -586,7 +581,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   };
 
   const handleSaveExpress = async (payload) => {
-    setExpressNotice(null);
+    setNotice(null);
     const editing = expressModal && expressModal.express;
     if (editing) {
       await window.api.express.update({
@@ -606,7 +601,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         items: payload.items,
       });
       if (result && result.merged) {
-        setExpressNotice({ type: 'info', text: '该运单号已存在，已合并到原运单。' });
+        setNotice({ type: 'info', text: '该运单号已存在，已合并到原运单。' });
       }
     }
     setExpressModal(null);
@@ -615,12 +610,12 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   /** 删除运单（真正的删除动作）：二次确认由应用内确认弹窗完成。 */
   const handleRemoveExpress = async (ex) => {
-    setExpressNotice(null);
+    setNotice(null);
     try {
       await window.api.express.remove({ id: ex.id });
       await loadData();
     } catch (e) {
-      setExpressNotice({ type: 'danger', text: '删除运单失败: ' + (e.message || e) });
+      setNotice({ type: 'danger', text: '删除运单失败: ' + (e.message || e) });
     }
   };
 
@@ -630,41 +625,22 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   };
 
   const handleTrackExpress = async (ex) => {
-    setExpressNotice(null);
+    setNotice(null);
     try {
       const res = await window.api.express.openTracking({ id: ex.id });
       if (res && res.phoneTail) {
-        setExpressNotice({
+        setNotice({
           type: 'info',
           text: `已打开快递查询页，手机号后四位 ${res.phoneTail} 已复制到剪贴板，请在查询页粘贴。`,
         });
       }
     } catch (e) {
-      setExpressNotice({ type: 'danger', text: '打开快递查询页失败: ' + (e.message || e) });
+      setNotice({ type: 'danger', text: '打开快递查询页失败: ' + (e.message || e) });
     }
   };
 
-  /** 渲染运单非阻塞提示条（主视图 / 详情抽屉 / 编辑弹窗共用）。 */
-  const renderExpressNotice = () => {
-    if (!expressNotice) return null;
-    const isDanger = expressNotice.type === 'danger';
-    return (
-      <div
-        className={`alert-block alert-block-dismissible ${isDanger ? 'alert-block-danger' : 'alert-block-info'}`}
-        role={isDanger ? 'alert' : 'status'}
-      >
-        <span className="alert-block-text">{expressNotice.text}</span>
-        <button
-          type="button"
-          className="alert-block-close"
-          aria-label="关闭提示"
-          onClick={() => setExpressNotice(null)}
-        >
-          <IconClose size={14} />
-        </button>
-      </div>
-    );
-  };
+  /** 渲染内联提示条（主视图 / 空态 / 详情抽屉 / 编辑弹窗 / 导入预览弹窗共用一套 InlineNotice）。 */
+  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
 
   // --- Batch import functions ---
 
@@ -716,7 +692,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
     const rows = await window.api.excel.parseWorkbook(filePath);
     if (!rows || rows.length < 2) {
-      alert('Excel文件为空或格式不正确');
+      setNotice({ type: 'danger', text: 'Excel文件为空或格式不正确' });
       return;
     }
 
@@ -748,7 +724,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     }
 
     if (dateCols.length === 0) {
-      alert('未在表头中找到日期列，请确认模板格式（日期列标题需为 YYYY-MM-DD 或 YYYY/MM/DD 格式）');
+      setNotice({ type: 'danger', text: '未在表头中找到日期列，请确认模板格式（日期列标题需为 YYYY-MM-DD 或 YYYY/MM/DD 格式）' });
       return;
     }
 
@@ -823,7 +799,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     const filteredDateItems = dateItems.filter(di => di.items.length > 0);
 
     if (filteredDateItems.length === 0) {
-      alert('未找到任何有效的发货数据（所有日期列的数量均为空或0）');
+      setNotice({ type: 'danger', text: '未找到任何有效的发货数据（所有日期列的数量均为空或0）' });
       return;
     }
 
@@ -844,14 +820,14 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
       const result = await window.api.shipment.batchImport({ contractId, imports });
       setShowImportPreview(false);
       setImportPreview(null);
-      alert(`成功导入 ${result.count} 条发货记录`);
+      setNotice({ type: 'info', text: `成功导入 ${result.count} 条发货记录` });
       try {
         await Promise.all([loadData(), onDataChange?.()]);
       } catch (e) {
-        alert('刷新数据失败，请手动刷新页面: ' + (e.message || e));
+        setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
       }
     } catch (e) {
-      alert('导入失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '导入失败: ' + (e.message || e) });
     }
   };
 
@@ -865,6 +841,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
             {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
           </div>
         </div>
+        {renderNotice()}
         <div className="empty-state"><p>暂无发货记录</p></div>
       </div>
     );
@@ -969,8 +946,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         </div>
       </div>
 
-      {/* 当抽屉或含运单区的编辑弹窗未打开时，在主视图工具栏下方展示运单非阻塞提示 */}
-      {!drawerShipment && !(showModal && editingId && (expressMap[editingId] || []).length > 0) && renderExpressNotice()}
+      {/* 抽屉 / 弹窗未打开时，在主视图工具栏下方展示内联提示条（弹窗内另有挂载点） */}
+      {!drawerShipment && !showModal && !showImportPreview && renderNotice()}
 
 
       {/* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 每行一条记录 */}
@@ -1071,7 +1048,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
           <section className="record-drawer-section">
             <h4 className="record-drawer-section-title">快递与物流 ({drawerExpresses.length} 个运单)</h4>
-            {renderExpressNotice()}
+            {renderNotice()}
             {drawerExpresses.length > 0 ? (
               <div className="express-row-list">
                 {drawerExpresses.map((ex) => (
@@ -1135,6 +1112,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         size="lg"
         title={editingId ? '编辑发货' : '发货录入'}
         onClose={() => setShowModal(false)}
+        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
@@ -1241,7 +1219,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
               invalidLabel="图片文件"
               pickType="image"
               onFiles={(files) => setPendingImages((prev) => [...prev, ...files])}
-              onError={(msg) => alert(msg)}
+              onError={(msg) => setNotice({ type: 'danger', text: msg })}
             />
             {/* 拖进来的图片直接以缩略图方块显示：右上角小叉一点即移除（无二次确认），
                 点缩略图本体放大预览 */}
@@ -1275,7 +1253,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           {editingId && (expressMap[editingId] || []).length > 0 && (
             <div className="form-group">
               <label>运单（快递单号）</label>
-              {renderExpressNotice()}
               {/* 运单行：复用抽屉同一套 express-row 结构（单号 | 公司 | 货物 | 操作），
                   一张运单一行、三个按钮横排，不再竖排 */}
               <div className="express-row-list">
@@ -1431,6 +1408,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         size="md"
         title="预览导入数据 — 发货记录"
         onClose={() => setShowImportPreview(false)}
+        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowImportPreview(false)}>取消</Button>
