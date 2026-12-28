@@ -444,17 +444,6 @@ body {
   border-color: var(--color-primary-active);
 }
 
-.btn-success {
-  background: var(--color-success-solid);
-  border-color: var(--color-success-solid);
-  color: var(--color-on-success-solid);
-}
-.btn-success:hover {
-  background: var(--color-success);
-  border-color: var(--color-success);
-  color: var(--color-on-success-solid);
-}
-
 .btn-danger {
   background: var(--color-danger-solid);
   border-color: var(--color-danger-solid);
@@ -1002,27 +991,6 @@ tbody tr:last-child td {
   margin-top: var(--space-1);
 }
 
-.select-control {
-  min-height: 32px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  font-size: var(--text-md);
-  color: var(--color-text);
-  cursor: pointer;
-  outline: none;
-  transition: border-color var(--duration-fast) var(--ease),
-    box-shadow var(--duration-fast) var(--ease);
-}
-.select-control:hover {
-  border-color: var(--color-primary);
-}
-.select-control:focus-visible {
-  border-color: var(--color-primary);
-  box-shadow: var(--focus-ring-shadow);
-}
-
 /* ==========================================================================
    标签 / 徽标
    ========================================================================== */
@@ -1058,43 +1026,10 @@ tbody tr:last-child td {
   background: var(--color-info-soft);
   color: var(--color-info-text);
 }
-.tag-red {
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-}
 
 /* ==========================================================================
    筛选标记（上传视图：仅待确认 / 仅未结算）
    ========================================================================== */
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--color-warning-soft);
-  color: var(--color-warning-text);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-.filter-chip-clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: inherit;
-  font-size: var(--text-xs);
-  line-height: 1;
-  cursor: pointer;
-}
-.filter-chip-clear:hover {
-  background: rgba(0, 0, 0, 0.08);
-}
 
 /* ==========================================================================
    工具栏
@@ -1482,11 +1417,6 @@ tbody tr:last-child td {
   flex-wrap: wrap;
 }
 
-/* 树表 */
-.credential-table-wrap {
-  padding: 0 var(--space-4) var(--space-4);
-  overflow-x: auto;
-}
 .credential-table {
   width: 100%;
   border-collapse: collapse;
@@ -1521,25 +1451,6 @@ tbody tr:last-child td {
   border-bottom: 1px solid var(--color-border);
   font-weight: 500;
 }
-.expand-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  color: var(--color-text-muted);
-  margin-right: var(--space-1);
-  transition: transform var(--duration-base) var(--ease), color var(--duration-base) var(--ease);
-}
-.expand-icon.expanded {
-  color: var(--color-primary);
-  transform: rotate(90deg);
-}
-.platform-name {
-  color: var(--color-primary);
-  font-weight: 600;
-  font-size: var(--text-md);
-}
 .tag-accounts {
   display: inline-flex;
   align-items: center;
@@ -1565,179 +1476,6 @@ tbody tr:last-child td {
 .credential-url:hover {
   text-decoration: underline;
   color: var(--color-primary-hover);
-}
-
-/* 账号行 */
-.account-row td {
-  padding-left: 36px;
-}
-.account-row:hover {
-  background: var(--color-surface-muted);
-}
-.indent-line {
-  display: inline-block;
-  width: 2px;
-  height: 12px;
-  background: var(--color-border-strong);
-  margin-right: var(--space-2);
-  border-radius: 1px;
-  vertical-align: middle;
-}
-
-/* 密码 */
-.pwd-cell {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.pwd-mask {
-  color: var(--color-text-muted);
-  letter-spacing: 2px;
-  font-size: var(--text-md);
-  user-select: none;
-}
-.copy-btn {
-  opacity: 0;
-  background: none;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  padding: 1px var(--space-2);
-  font-size: var(--text-sm);
-  cursor: pointer;
-  color: var(--color-text-secondary);
-  transition: opacity var(--duration-fast) var(--ease),
-    border-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease),
-    background-color var(--duration-fast) var(--ease);
-  line-height: 1.6;
-}
-.account-row:hover .copy-btn,
-.copy-btn:focus-visible {
-  opacity: 1;
-}
-.copy-btn:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-}
-
-/* 备注 */
-.remark-cell {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  max-width: 200px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: inline-block;
-}
-
-/* 附件角标 */
-.att-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: var(--color-primary);
-  font-size: var(--text-xs);
-  cursor: pointer;
-}
-.att-count {
-  background: var(--color-primary-soft);
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 表格操作按钮 */
-.table-actions {
-  display: flex;
-  gap: var(--space-1);
-}
-.table-actions .action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  background: none;
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: var(--text-md);
-  padding: 0;
-  color: var(--color-text-muted);
-  transition: background-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease);
-}
-.table-actions .action-btn:hover {
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
-.table-actions .action-btn.danger:hover {
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-}
-
-/* 账号弹窗 */
-.credential-modal {
-  max-width: 720px;
-  width: 95%;
-}
-.credential-account-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.credential-account-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.credential-account-fields {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-2);
-  flex: 1;
-}
-.credential-account-fields .form-input {
-  width: 100%;
-}
-.credential-account-remove {
-  flex-shrink: 0;
-  padding: 0 var(--space-2);
-  font-size: var(--text-base);
-  color: var(--color-text-muted);
-  border-color: var(--color-border);
-}
-.credential-account-remove:hover {
-  color: var(--color-danger);
-  border-color: var(--color-danger);
-  background: var(--color-danger-soft);
-}
-
-/* 附件标签 */
-.attachment-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 1px var(--space-2);
-  font-size: var(--text-sm);
-}
-.attachment-remove {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-  padding: 0 2px;
-  line-height: 1;
-}
-.attachment-remove:hover {
-  color: var(--color-danger);
 }
 
 /* ==========================================================================
@@ -1854,20 +1592,8 @@ tbody tr:last-child td {
 /* ==========================================================================
    工具类
    ========================================================================== */
-.toolbar-spacer {
-  flex: 1;
-}
-.cell-placeholder {
-  color: var(--color-text-disabled);
-}
 .required-mark {
   color: var(--color-danger);
-}
-.attachment-list {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  align-items: center;
 }
 .attachment-name {
   cursor: pointer;
@@ -1878,30 +1604,9 @@ tbody tr:last-child td {
   display: inline-block;
   vertical-align: middle;
 }
-.form-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-2);
-}
-.form-label-plain {
-  margin: 0;
-}
 
-.text-right {
-  text-align: right;
-}
-.text-center {
-  text-align: center;
-}
 .mt-8 {
   margin-top: var(--space-2);
-}
-.mb-8 {
-  margin-bottom: var(--space-2);
-}
-.ml-8 {
-  margin-left: var(--space-2);
 }
 .flex {
   display: flex;
@@ -1979,46 +1684,6 @@ tbody tr:last-child td {
   gap: var(--space-2);
   margin-bottom: var(--space-2);
 }
-.gallery-item {
-  position: relative;
-  z-index: 1;
-  width: 80px;
-  height: 80px;
-}
-/* 悬停时抬到相邻缩略图之上，避免 × 按钮被下一格的图片盖住 */
-.gallery-item:hover {
-  z-index: 2;
-}
-.gallery-item .attachment-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.gallery-remove {
-  position: absolute;
-  z-index: 3;
-  top: -8px;
-  right: -8px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--color-danger-solid);
-  color: var(--color-on-danger-solid);
-  border: none;
-  cursor: pointer;
-  font-size: var(--text-md);
-  line-height: 1;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color var(--duration-fast) var(--ease);
-}
-.gallery-remove:hover {
-  background: var(--color-danger-hover);
-}
 
 .drop-zone {
   border: 2px dashed var(--color-border-strong);
@@ -2045,32 +1710,6 @@ tbody tr:last-child td {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
   color: var(--color-primary);
-}
-
-.modal-footer-split {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.remark-bar {
-  font-size: var(--text-base);
-  color: var(--color-text-secondary);
-  margin-bottom: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface-muted);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border);
-}
-
-.linked-panel {
-  margin-bottom: var(--space-4);
-  padding: var(--space-3);
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
 }
 
 /* ==========================================================================
@@ -2158,12 +1797,6 @@ tbody tr:last-child td {
 }
 .matrix-table tfoot td {
   background: transparent;
-}
-/* 报表工具条：状态提示文字（导出范围等） */
-.matrix-export-scope {
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-  white-space: nowrap;
 }
 .matrix-empty-row {
   padding: var(--space-5);
@@ -2315,15 +1948,6 @@ tbody tr:last-child td {
   cursor: default;
 }
 
-
-.page-title-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-3);
-  margin: var(--space-2) 0 var(--space-4);
-  flex-wrap: wrap;
-}
 .page-title {
   font-size: var(--text-xl);
   font-weight: 700;
@@ -2637,7 +2261,6 @@ tbody tr:last-child td {
   box-shadow: var(--focus-ring-shadow-danger);
 }
 
-
 /* ==========================================================================
    发货运单（快递单号）
    ========================================================================== */
@@ -2682,13 +2305,6 @@ tbody tr:last-child td {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-/* 图标按钮（编辑 / 删除运单） */
-.btn-icon-only {
-  padding: 0;
-  width: 26px;
-  min-width: 26px;
 }
 
 /* 卡片上的运单摘要行 */
@@ -2783,9 +2399,6 @@ tbody tr:last-child td {
   .stat-cards {
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   }
-  .credential-account-fields {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* ============================================================
@@ -2847,7 +2460,6 @@ tbody tr:last-child td {
   font-size: 13px;
 }
 
-
 /* ==========================================================================
    记录列表与详情抽屉改版（通用表格 / 抽屉 / 搜索框）
    --------------------------------------------------------------------------
@@ -2888,7 +2500,6 @@ tbody tr:last-child td {
   align-items: center;
   gap: var(--space-1);
 }
-
 
 /* ==========================================================================
    项目文件管理：卡片视图（飞书云盘式网格卡）+ 收藏星标 + 更多菜单
@@ -3418,30 +3029,6 @@ tr:hover .file-row-star,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 待上传项的删除按钮（小叉叉）：只从表单状态移除，不动已复制进 data 的文件 */
-.pending-upload-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-text-muted);
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
-}
-.pending-upload-remove:hover {
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-}
-.pending-upload-remove:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 1px;
-}
 
 /* ---------------------------------------------------------------------------
    通用表格 · 操作列（窄窗口下按钮换行，不被裁掉）
@@ -3529,7 +3116,6 @@ tr:hover .file-row-star,
   outline: 2px solid var(--color-ring);
   outline-offset: 1px;
 }
-
 
 /* ==========================================================================
    验收上传单弹窗：金额字段 / 内部滚动区 / 关联记录行
