@@ -12,6 +12,7 @@ import ConfirmDialog from './ui/ConfirmDialog';
 import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
 import { IconClose } from './Icons';
 import { lineTotal, parseRowsToLines } from '../utils/outsourceLines';
+import { formatCurrency } from '../utils/recordAmounts';
 
 
 /** 保存后目标记录的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
@@ -61,10 +62,6 @@ function scrollRecordIntoView(el) {
   const target = container.scrollTop + offset - (container.clientHeight - eRect.height) / 2;
   const max = Math.max(0, container.scrollHeight - container.clientHeight);
   container.scrollTop = Math.max(0, Math.min(target, max));
-}
-
-function formatCurrency(n) {
-  return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
 /**

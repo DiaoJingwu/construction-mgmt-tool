@@ -7,6 +7,7 @@ import { useContractScope, ARCHIVED_STATUS } from '../context/ContractContext';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import EmptyState from '../components/ui/EmptyState';
+import { formatCurrency } from '../utils/recordAmounts';
 
 /** 新建项目后目标行的高亮时长（毫秒）。 */
 const FLASH_DURATION = 1800;
@@ -21,10 +22,6 @@ function scrollBehavior() {
     // jsdom / 老环境没有 matchMedia —— 退回即时滚动
   }
   return 'smooth';
-}
-
-function formatCurrency(n) {
-  return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
 /** 状态筛选（全部 / 进行中 / 归档）。 */

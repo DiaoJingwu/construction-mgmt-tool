@@ -36,36 +36,10 @@ export function IconSearch({ size }) {
   );
 }
 
-export function IconPlus({ size }) {
-  return (
-    <Svg size={size}>
-      <path d="M12 5v14M5 12h14" />
-    </Svg>
-  );
-}
-
 export function IconClose({ size }) {
   return (
     <Svg size={size}>
       <path d="M6 6l12 12M18 6L6 18" />
-    </Svg>
-  );
-}
-
-export function IconEye({ size }) {
-  return (
-    <Svg size={size}>
-      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
-      <circle cx="12" cy="12" r="3" />
-    </Svg>
-  );
-}
-
-export function IconPencil({ size }) {
-  return (
-    <Svg size={size}>
-      <path d="M4 20h4l10-10a2.5 2.5 0 0 0-3.5-3.5L4.5 16.5 4 20z" />
-      <path d="M14.5 6.5l3 3" />
     </Svg>
   );
 }
@@ -76,33 +50,6 @@ export function IconTrash({ size }) {
       <path d="M4 7h16M10 11v6M14 11v6" />
       <path d="M6 7l1 12a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 19l1-12" />
       <path d="M9 7V4.5h6V7" />
-    </Svg>
-  );
-}
-
-export function IconCopy({ size }) {
-  return (
-    <Svg size={size}>
-      <rect x="9" y="9" width="11" height="11" rx="2" />
-      <path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5" />
-    </Svg>
-  );
-}
-
-export function IconPaperclip({ size }) {
-  return (
-    <Svg size={size}>
-      <path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3l7.5-7.5" />
-    </Svg>
-  );
-}
-
-export function IconDownload({ size }) {
-  return (
-    <Svg size={size}>
-      <path d="M12 4v10" />
-      <path d="M8 10.5l4 4 4-4" />
-      <path d="M4 19h16" />
     </Svg>
   );
 }
@@ -215,23 +162,6 @@ export function IconNote({ size }) {
     <Svg size={size}>
       <path d="M5 4h14v16H5z" />
       <path d="M8.5 9h7M8.5 13h7M8.5 17h4" />
-    </Svg>
-  );
-}
-
-export function IconCheck({ size }) {
-  return (
-    <Svg size={size}>
-      <path d="M5 12.5l4.5 4.5L19 7" />
-    </Svg>
-  );
-}
-
-export function IconClock({ size }) {
-  return (
-    <Svg size={size}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7v5.2l3.2 2" />
     </Svg>
   );
 }

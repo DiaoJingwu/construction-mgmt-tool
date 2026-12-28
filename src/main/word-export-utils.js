@@ -479,7 +479,7 @@ function getMaxDrawingId(docXml) {
 }
 
 // ---------------------------------------------------------------------------
-// XML escaping (duplicated here to avoid circular dependency with ipc-handlers)
+// XML escaping
 // ---------------------------------------------------------------------------
 
 function escapeXml(str) {
@@ -493,7 +493,6 @@ function escapeXml(str) {
 
 /**
  * Get display name for a contract item, applying 外:/补: prefix based on is_supplement marker.
- * Duplicated from ipc-handlers.js to avoid circular dependency.
  */
 function getItemDisplayName(item) {
   if (item.is_supplement === 1) return '外:' + item.name;
@@ -830,4 +829,4 @@ function formatDateShort(dateStr) {
 
 // ---------------------------------------------------------------------------
 
-module.exports = { buildImageAppendix, buildItemListTableXml, getImageDimensions, emuFromPixel, calcDisplaySize, calcCellImageSize, getMaxRId, getMaxDrawingId };
+module.exports = { buildImageAppendix, buildItemListTableXml, getImageDimensions, emuFromPixel, calcDisplaySize, calcCellImageSize, getMaxRId, getMaxDrawingId, escapeXml };

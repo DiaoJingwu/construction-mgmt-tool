@@ -18,6 +18,7 @@ import SelectorControl from '../components/ui/Selector';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { IconClose } from '../components/Icons';
 import InlineNotice, { useNotice, ModalNotice } from '../components/InlineNotice';
+import { formatCurrency } from '../utils/recordAmounts';
 
 /** 清单项「标记类型」下拉的选项（值与 is_supplement 三态一一对应）。 */
 const MARKER_TYPE_OPTIONS = [
@@ -53,10 +54,6 @@ function scrollBehavior() {
     // jsdom / 老环境没有 matchMedia —— 退回即时滚动
   }
   return 'smooth';
-}
-
-function formatCurrency(n) {
-  return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
 export default function ContractDetail() {

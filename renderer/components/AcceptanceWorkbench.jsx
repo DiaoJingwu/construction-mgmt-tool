@@ -143,7 +143,6 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
   const [drawerUploadId, setDrawerUploadId] = useState(null);
   // 列表勾选（只做选择状态与全选；本页没有批量导出接口）
   const [selectedIds, setSelectedIds] = useState(() => new Set());
-  const [error, setError] = useState(null);
   // 外协总实际发生成本：该项目全部外协结算上传单据的「施工金额 + 采购金额」总额
   // （实际结算金额是派生值，不入库；这里由主进程按现存单据实时求和）
   const [actualCostTotal, setActualCostTotal] = useState(0);
@@ -209,7 +208,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
 
   const loadData = useCallback(async () => {
     try {
-      setError(null);
+      setNotice(null);
       const rows = await window.api.acceptanceUpload.list({ contractId, sourceType });
       setUploads(rows || []);
       // 外协来源才需要「外协总实际发生成本」（发货 / 安装验收上传不参与）
@@ -220,7 +219,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
         setActualCostTotal(0);
       }
     } catch (e) {
-      setError(e.message || String(e));
+      setNotice({ type: 'danger', text: e.message || String(e) });
     } finally {
       setLoading(false);
     }
@@ -312,10 +311,6 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           )}
         </div>
       </div>
-
-      {error && (
-        <div className="alert-block alert-block-danger" style={{ marginBottom: 12 }}>{error}</div>
-      )}
 
       {!drawerUpload && renderNotice()}
 

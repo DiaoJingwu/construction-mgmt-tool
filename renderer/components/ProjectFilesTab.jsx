@@ -60,11 +60,11 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
   const [files, setFiles] = useState([]);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [searchText, setSearchText] = useState('');
-  const [pageError, setPageError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null); // { ids: number[], title: string }
   // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/InlineNotice.jsx
   const [notice, setNotice] = useNotice();
   const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
+  const showDanger = useCallback((msg) => setNotice({ type: 'danger', text: msg }), [setNotice]);
   const [dragOver, setDragOver] = useState(false);
   // 展示方式（列表 / 卡片）：用户选择本地持久化，沿用仓库既有 localStorage 写法
   const [viewMode, setViewMode] = useState(() => readViewMode());
@@ -185,7 +185,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
    * @param {Array<{name:string, filePath:string, size?:number}>} imported
    */
   const handleImported = useCallback(async (imported) => {
-    setPageError('');
+    setNotice(null);
     try {
       for (const f of imported) {
         await window.api.projectFile.create({
@@ -198,7 +198,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
       await loadData();
       onDataChange?.();
     } catch (e) {
-      setPageError('上传失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '上传失败: ' + (e.message || e) });
     }
   }, [contractId, loadData, onDataChange]);
 
@@ -210,7 +210,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
     invalidLabel: ACCEPT_LABEL,
     pickType: 'project',
     onFiles: handleImported,
-    onError: setPageError,
+    onError: showDanger,
   });
 
   const handleUploadClick = () => {
@@ -361,10 +361,6 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
 
       {!deleteTarget && renderNotice()}
 
-      {pageError && (
-        <div className="alert-block alert-block-danger" role="alert">{pageError}</div>
-      )}
-
       {/* 列表 / 卡片区同时是拖拽上传区：文件直接拖到这里即上传（悬停时高亮） */}
       <div
         ref={listRef}
@@ -380,7 +376,7 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
           invalidLabel={ACCEPT_LABEL}
           pickType="project"
           onFiles={handleImported}
-          onError={setPageError}
+          onError={showDanger}
           onDragStateChange={setDragOver}
         >
           {viewMode === VIEW_MODE_CARD ? (

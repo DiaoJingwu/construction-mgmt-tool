@@ -6,12 +6,9 @@ import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import { useSearchParams } from 'react-router-dom';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
+import { formatCurrency } from '../utils/recordAmounts';
 import { IconAlert } from '../components/Icons';
 import { useContractScope } from '../context/ContractContext';
-
-function formatCurrency(n) {
-  return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-}
 
 export default function Dashboard() {
   const [searchParams] = useSearchParams();

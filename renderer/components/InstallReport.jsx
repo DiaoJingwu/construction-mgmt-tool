@@ -3,10 +3,7 @@ import Button from './ui/Button';
 import { getItemDisplayName } from '../utils/marker';
 import SearchInput from './SearchInput';
 import InlineNotice, { useNotice } from './InlineNotice';
-
-function formatCurrency(n) {
-  return Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-}
+import { formatCurrency } from '../utils/recordAmounts';
 
 // 冻结列（序号 / 设备名称）的声明宽度。
 // 实际渲染宽度由 DOM 实测后回填，用于「设备名称」列的 sticky 偏移，

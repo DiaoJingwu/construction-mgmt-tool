@@ -8,7 +8,7 @@
 const { ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
 const { query } = require('../database');
-const { buildImageAppendix } = require('../word-export-utils');
+const { buildImageAppendix, escapeXml } = require('../word-export-utils');
 const { authorizePath } = require('./files');
 const { requireInt, requireIntArray, sanitizeFileName } = require('./validate');
 const { requireTemplatePath } = require('../templatePath');
@@ -17,15 +17,6 @@ function getItemDisplayName(item) {
   if (item.is_supplement === 1) return '外:' + item.name;
   if (item.is_supplement === 2) return '补:' + item.name;
   return item.name;
-}
-
-function escapeXml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
 }
 
 // 模板定位统一走 templatePath.js（按候选路径试存在性，不靠数目录层级）。
