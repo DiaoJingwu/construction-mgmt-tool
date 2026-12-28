@@ -204,7 +204,7 @@ describe('场景 10.4：数据库文件被占用/删除', () => {
     alertSpy.mockRestore();
   });
 
-  test('10.4-D：ipc-handlers 是无状态桥接，不做文件锁自检（DB Browser 同时打开不冲突）', async () => {
+  test('10.4-D：db:query 桥接是无状态透传，不做文件锁自检（DB Browser 同时打开不冲突）', async () => {
     // 验证 ipc-handlers.js 的 db:query handler 直接透传到 database.js，
     // 不依赖文件锁，因此 DB Browser for SQLite 等外部进程并发打开不冲突。
     // 通过 mock 来模拟此场景：连续 3 次 query 都成功。
