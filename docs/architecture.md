@@ -45,7 +45,7 @@
 │      ├ components/RecordDrawer.jsx（右侧只读抽屉）      │
 │      ├ components/SearchInput.jsx（共用搜索框）         │
 │      ├ hooks/useColumnWidths.js（列宽持久化）            │
-│  styles/global.css → 全部 UI 样式（设计令牌 + 语义类）    │
+│  styles/global.css → 业务 UI 样式（设计令牌 + 语义类）    │
 └──────────────────────────────────────────────────────┘
 ```
 
@@ -159,7 +159,7 @@ db_version (迁移版本追踪)
   `src/main/services/contractGuard.js` 拒绝（抛「项目已归档，不可修改」）；
   **唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
   归档判定：**仅 `'归档'` 视为归档**，其余取值一律视为进行中 → 存量数据零改动。
-  （归档判定本身不需要迁移；`db_version` 现为 15，v10 引入发货运单、v11 是发货「备注」改名、v12 新增 `project_files` 表、v13 加 `project_files.remark`，v14 加验收上传单的施工 / 采购金额两列，v15 加 `outsource_record_links` 外协关联记录表。）
+  （归档判定本身不需要迁移；`db_version` 现为 16，v10 引入发货运单、v11 是发货「备注」改名、v12 新增 `project_files` 表、v13 加 `project_files.remark`，v14 加验收上传单的施工 / 采购金额两列，v15 加 `outsource_record_links` 外协关联记录表，v16 加 `project_files.file_size` / `project_files.is_favorite`。）
   闸门放在 **service 层**（唯一持有写 SQL 的地方），渲染层隐藏按钮只是体验层；
   `update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。
   详见 [CLAUDE.md 业务不变量](../CLAUDE.md#业务不变量改数据逻辑前必看)。
@@ -249,7 +249,7 @@ db_version (迁移版本追踪)
 ## 6.2 记录类页面：通用表格 + 右侧只读抽屉
 
 2026-12-12 起的界面改版把「发货 / 安装 / 外协」三个记录页与三个「验收上传」工作台统一到同一套表格
-与同一套详情载体。四个新组件各只干一件事：
+与同一套详情载体。新增的共用组件 / hooks 各只干一件事：
 
 | 组件 | 文件 | 职责 |
 |---|---|---|
@@ -257,6 +257,7 @@ db_version (迁移版本追踪)
 | `RecordDrawer` | `renderer/components/RecordDrawer.jsx` | 右侧只读抽屉：宽 560px、半透明蒙版、单栏纵向滚动、底部一个「关闭」；点蒙版或 Esc 退出。原生 `<dialog>` + `showModal()`，走 top layer，层级盖得住任何弹窗 |
 | `SearchInput` | `renderer/components/SearchInput.jsx` | 共用搜索框：框内左侧放大镜 + 有内容时出现的清空按钮，宽 300px |
 | `useColumnWidths` | `renderer/hooks/useColumnWidths.js` | 列宽拖拽计算与持久化：只存**百分比**到 `localStorage`（key = `datatable.columns.<tableId>`）；固定列（复选框列 / 操作列）不参与拖拽也不进存储；快照非法时静默回落默认 |
+| `useRecordFlash` | `renderer/hooks/useRecordFlash.js` | 保存后滚动定位 + 新/改行高亮闪烁：发货 / 安装 / 外协三页原先三份近拷贝，2026-12-28 冗余清理时收敛于此（行为时序不变） |
 
 交互规则（代码里就是这样，不要另起一套）：
 

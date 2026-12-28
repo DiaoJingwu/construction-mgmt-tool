@@ -49,11 +49,13 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 
 ### 进程模型与路由
 
-主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**63 个 channel**）·
+主进程 `src/main/`：`main.js` · `preload.js` · `paths.js` · `database.js` · `init.sql` · `updater.js` · `ipc/`（**66 个 channel**）·
 `services/`（10 业务域 + `db.js` 接缝 + `contractGuard.js`）。渲染进程 `renderer/`：`index.js` → `App.jsx`(HashRouter) →
 `AppShell`(顶栏 + 侧栏 + 工作区) → `pages/(Dashboard, ContractDetail, ContractsPage)` + `context/ContractContext.jsx` +
 `components/ui/`（astryx 封装）+ `components/DataTable.jsx`（通用表格）+ `components/RecordDrawer.jsx`（右侧只读抽屉）+
-`components/SearchInput.jsx`（共用搜索框）+ `hooks/useColumnWidths.js`（列宽持久化）+ `styles/global.css`（唯一样式来源）。
+`components/SearchInput.jsx`（共用搜索框）+ `hooks/`（列宽持久化 `useColumnWidths`、保存后滚动定位 + 高亮 `useRecordFlash`、拖拽导入 `useDropImport`）
++ `utils/`（金额 `recordAmounts.formatCurrency`、日期 `formatDate`、设备行文本 `formatDeviceLine`、图片 LRU `imageCache`）
++ `styles/`（业务视觉样式只写 `global.css`；`layers` / `base-layer` / `astryx-theme` 只管层序与令牌桥接）。
 
 | Path | Component | 说明 |
 |---|---|---|
@@ -185,7 +187,7 @@ window.api.<域>.create / update / remove / …   // 写：10 个业务域
 window.api.file / dialog / excel / word / shell / webUtils   // 文件、导出、系统
 ```
 
-完整接口清单 + **63 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
+完整接口清单 + **66 个 IPC channel 注册表** + 校验工具清单 → **[docs/api-reference.md](docs/api-reference.md)**；改 preload 或新增
 handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导出 **3 个 config**：`mainConfig` / `preloadConfig` /
 `rendererConfig`（web → `dist/renderer/`）。`sql.js` 与 `electron-updater` 是 `externals`，不打进 bundle。
 
@@ -199,9 +201,9 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - `db.run` 落点带 **R1 守卫**（调用栈出现 `renderer/` 且无 `src/main/services/` 就抛错——渲染层直连写库当场炸）；mock 可复位：`global.resetWriteMocks()`、`global.writeApiMock('contract.create')`。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：136 套件 / 1305 用例全绿**（2026-12-18，外协记录图片自动拉取：弹窗去掉图片上传控件、图片从关联记录
-  自动拉取并合并去重 + v15 `outsource_record_links` 关联表迁移；
-  工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`，约 90 s）
+- **当前基线：150 套件 / 1481 用例全绿**（2026-12-28，冗余清理终态：死卡片三件套 / ipc-handlers 兼容 shim / 8 个零引用图标 /
+  44 个死样式类已删，重复实现已收敛进共用 hooks 与 utils；主目录 `npm test -- --runInBand` 实测约 132 s，
+  工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`）
   ⚠️ **工作树里跑 jest 时，忽略模式里不要再加 `\.worktrees`** —— jest 按**绝对路径**匹配忽略模式，
   命中的是工作树自己 → 所有用例都被排除 → `No tests found`。仓库 `jest.config.js` 已经把
   「嵌套工作树」锚定到 rootDir，在工作树里跑不用额外处理。
@@ -213,7 +215,8 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 
 ### UI 层约定
 
-- **样式唯一来源是 `renderer/styles/global.css`**：颜色/间距/圆角/阴影/动效走 `:root` 的 CSS 变量（`--color-primary`、
+- **业务视觉样式只写 `renderer/styles/global.css`**（`layers.css` / `base-layer.css` / `astryx-theme.css` 只负责 `@layer` 层序、基线降层与令牌桥接，不放业务类）：
+  颜色/间距/圆角/阴影/动效走 `:root` 的 CSS 变量（`--color-primary`、
   `--space-2`、`--radius-md`、`--duration-base`…）。**新增样式不要写新的裸 hex**，先找语义令牌；确实没有再在 `:root` 加一个。
   风格定位：Data-Dense Dashboard，主色 `#1e40af` + 琥珀 `#d97706`。常用语义类：`.card` `.toolbar` `.stat-card`
   `.modal-content` `.modal-body` `.table-wrap` `.matrix-wrap` `.detail-table` `.num` `.col-right` `.col-check`。
@@ -331,7 +334,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 
 ### 打包与分发（踩坑警示）
 
-- `npm run dist` → `release/智慧工地项目管理工具 Setup <version>.exe`（NSIS, x64, ~117 MB / 123,036,064 字节）。`electron` / `electron-builder` 在
+- `npm run dist` → `release/智慧工地项目管理工具 Setup <version>.exe`（NSIS, x64, ~117 MB / 123,089,638 字节，v1.4.8 实测）。`electron` / `electron-builder` 在
   **devDependencies**；**`electron-updater` 必须留在 dependencies**（运行期要用，且是 webpack `externals`，有动态 require 且会读
   自己的 package.json）。NSIS：`oneClick:false`、`perMachine:false`、`allowToChangeInstallationDirectory:true`，默认装到
   `D:\智慧工地项目管理工具`（D 盘不存在则回退用户目录）。
@@ -401,7 +404,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   「Allow users to download release assets without a GitHub account」。
 
 **R9 · 新增或修改 IPC handler 必须配测试**
-- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 63 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
+- 现状：`src/__tests__/ipc-handlers-registry.test.js` 断言 66 个 channel 全部注册、没有 `db:run`，并对每个域给出「非法入参被拒」
   用例；`ipc-files-handlers.test.js` 覆盖文件 / 链接 handler 的正常与拒绝路径。
 - 红线：新增 / 修改 `ipcMain.handle` 时同步补测试（正常路径 + 入参非法被拒路径）。任何入参校验类改动必须有一条「拒绝」用例。
 
