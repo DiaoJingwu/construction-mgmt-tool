@@ -18,7 +18,7 @@ import Button from './ui/Button';
  * mode='edit'  ：只 contract.update。
  */
 const FIELDS = [
-  { key: 'name', label: '项目名称', placeholder: '项目名称', type: 'input' },
+  { key: 'name', label: '项目名称', placeholder: '项目名称', type: 'input', required: true },
   { key: 'contract_no', label: '合同编号', placeholder: '合同编号', type: 'input' },
   { key: 'client_name', label: '甲方单位名称', placeholder: '甲方单位名称', type: 'input' },
   { key: 'signing_org', label: '签约单位', placeholder: '签约单位', type: 'input' },
@@ -39,18 +39,21 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
   const isCreate = mode === 'create';
   const [form, setForm] = useState(() => initialForm(contract));
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     setForm(initialForm(contract));
+    setError(null);
   }, [contract]);
 
   const handleSave = async () => {
     if (saving) return;
     if (!form.name.trim()) {
-      alert('请输入项目名称');
+      setError('请输入项目名称');
       return;
     }
     setSaving(true);
+    setError(null);
     try {
       if (isCreate) {
         const created = await window.api.contract.create({ name: form.name.trim() });
@@ -63,7 +66,7 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
       }
       onClose();
     } catch (e) {
-      alert('保存失败: ' + (e.message || e));
+      setError('保存失败: ' + (e.message || e));
     } finally {
       setSaving(false);
     }
@@ -71,6 +74,7 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
 
   const handleFieldChange = (key) => (e) => {
     setForm(prev => ({ ...prev, [key]: e.target.value }));
+    setError(null);
   };
 
   return (
@@ -90,6 +94,7 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
           <TextField
             label={f.label}
             placeholder={f.placeholder}
+            required={!!f.required}
             multiline={f.type === 'textarea'}
             rows={2}
             value={form[f.key]}
@@ -97,6 +102,11 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
           />
         </div>
       ))}
+      {error && (
+        <div className="alert-block alert-block-danger" role="alert" style={{ marginTop: 12 }}>
+          {error}
+        </div>
+      )}
     </Modal>
   );
 }

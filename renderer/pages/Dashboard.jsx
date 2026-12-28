@@ -27,6 +27,7 @@ export default function Dashboard() {
   const [error, setError] = useState(null);
   const [showNewModal, setShowNewModal] = useState(false);
   const [newName, setNewName] = useState('');
+  const [createError, setCreateError] = useState(null);
 
   // 合同行与统计数据同链加载：一次渲染出全部数字（不会出现先 0 后真值的闪烁）
   const loadData = useCallback(async () => {
@@ -83,17 +84,27 @@ export default function Dashboard() {
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  const closeNewModal = () => {
+    setShowNewModal(false);
+    setCreateError(null);
+  };
+
   const handleCreateContract = async () => {
-    if (!newName.trim()) return;
+    if (!newName.trim()) {
+      setCreateError('请输入项目名称');
+      return;
+    }
+    setCreateError(null);
     try {
       const result = await window.api.contract.create({ name: newName.trim() });
       setShowNewModal(false);
       setNewName('');
+      setCreateError(null);
       await reloadContracts();
       setSelectedId(result.id);
       loadData();
     } catch (e) {
-      alert('新增项目失败: ' + (e.message || e));
+      setCreateError('新增项目失败: ' + (e.message || e));
     }
   };
 
@@ -225,19 +236,28 @@ export default function Dashboard() {
   function renderNewModal() {
     if (!showNewModal) return null;
     return (
-      <Modal title="新增项目" size="md" onClose={() => setShowNewModal(false)}>
+      <Modal title="新增项目" size="md" onClose={closeNewModal}>
         {/* Enter 直接提交：keydown 从输入框冒泡到这层容器 */}
         <div onKeyDown={e => { if (e.key === 'Enter') handleCreateContract(); }}>
           <TextField
             label="请输入项目名称"
             placeholder="项目名称"
+            required
             value={newName}
-            onChange={e => setNewName(e.target.value)}
+            onChange={e => {
+              setNewName(e.target.value);
+              if (createError) setCreateError(null);
+            }}
             autoFocus
           />
         </div>
+        {createError && (
+          <div className="alert-block alert-block-danger" role="alert" style={{ marginTop: 12 }}>
+            {createError}
+          </div>
+        )}
         <div className="form-actions">
-          <Button onClick={() => setShowNewModal(false)}>取消</Button>
+          <Button onClick={closeNewModal}>取消</Button>
           <Button variant="primary" onClick={handleCreateContract} disabled={!newName.trim()}>确认</Button>
         </div>
       </Modal>

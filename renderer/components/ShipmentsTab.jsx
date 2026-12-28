@@ -10,7 +10,7 @@ import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
 import DeviceDetailCell from './DeviceDetailCell';
-import { IconAlert, IconInfo, IconSearch, IconTrash } from './Icons';
+import { IconAlert, IconClose, IconInfo, IconSearch, IconTrash } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -110,6 +110,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   // 运单（快递单号）弹窗状态：null=关闭；{express} 为编辑态，{} 为新增态
   const [expressModal, setExpressModal] = useState(null);
+  // 运单相关非阻塞提示（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string } | null
+  const [expressNotice, setExpressNotice] = useState(null);
   // 项目联系电话（查快递取其后四位）
   const [contactPhone, setContactPhone] = useState('');
 
@@ -269,6 +271,13 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   };
 
   useEffect(() => { loadData(); }, [contractId]);
+
+  // info 类运单提示 5 秒后自动收起；danger 类保留至用户关闭或下次操作
+  useEffect(() => {
+    if (!expressNotice || expressNotice.type !== 'info') return;
+    const timer = setTimeout(() => setExpressNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [expressNotice]);
 
   // 保存后把目标发货单滚动进视野并短暂高亮 —— 用户不必再手动滑回去找。
   // 滚动容器是 AppShell 的 .workspace（由 scrollRecordIntoView 定位）。
@@ -577,6 +586,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   };
 
   const handleSaveExpress = async (payload) => {
+    setExpressNotice(null);
     const editing = expressModal && expressModal.express;
     if (editing) {
       await window.api.express.update({
@@ -596,7 +606,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         items: payload.items,
       });
       if (result && result.merged) {
-        alert('该运单号已存在，已合并到原运单。');
+        setExpressNotice({ type: 'info', text: '该运单号已存在，已合并到原运单。' });
       }
     }
     setExpressModal(null);
@@ -605,11 +615,12 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   /** 删除运单（真正的删除动作）：二次确认由应用内确认弹窗完成。 */
   const handleRemoveExpress = async (ex) => {
+    setExpressNotice(null);
     try {
       await window.api.express.remove({ id: ex.id });
       await loadData();
     } catch (e) {
-      alert('删除运单失败: ' + (e.message || e));
+      setExpressNotice({ type: 'danger', text: '删除运单失败: ' + (e.message || e) });
     }
   };
 
@@ -619,14 +630,40 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
   };
 
   const handleTrackExpress = async (ex) => {
+    setExpressNotice(null);
     try {
       const res = await window.api.express.openTracking({ id: ex.id });
       if (res && res.phoneTail) {
-        alert(`已打开快递查询页，手机号后四位 ${res.phoneTail} 已复制到剪贴板，请在查询页粘贴。`);
+        setExpressNotice({
+          type: 'info',
+          text: `已打开快递查询页，手机号后四位 ${res.phoneTail} 已复制到剪贴板，请在查询页粘贴。`,
+        });
       }
     } catch (e) {
-      alert('打开快递查询页失败: ' + (e.message || e));
+      setExpressNotice({ type: 'danger', text: '打开快递查询页失败: ' + (e.message || e) });
     }
+  };
+
+  /** 渲染运单非阻塞提示条（主视图 / 详情抽屉 / 编辑弹窗共用）。 */
+  const renderExpressNotice = () => {
+    if (!expressNotice) return null;
+    const isDanger = expressNotice.type === 'danger';
+    return (
+      <div
+        className={`alert-block alert-block-dismissible ${isDanger ? 'alert-block-danger' : 'alert-block-info'}`}
+        role={isDanger ? 'alert' : 'status'}
+      >
+        <span className="alert-block-text">{expressNotice.text}</span>
+        <button
+          type="button"
+          className="alert-block-close"
+          aria-label="关闭提示"
+          onClick={() => setExpressNotice(null)}
+        >
+          <IconClose size={14} />
+        </button>
+      </div>
+    );
   };
 
   // --- Batch import functions ---
@@ -932,6 +969,9 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         </div>
       </div>
 
+      {/* 当抽屉或含运单区的编辑弹窗未打开时，在主视图工具栏下方展示运单非阻塞提示 */}
+      {!drawerShipment && !(showModal && editingId && (expressMap[editingId] || []).length > 0) && renderExpressNotice()}
+
 
       {/* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 每行一条记录 */}
       <DataTable
@@ -1031,6 +1071,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
           <section className="record-drawer-section">
             <h4 className="record-drawer-section-title">快递与物流 ({drawerExpresses.length} 个运单)</h4>
+            {renderExpressNotice()}
             {drawerExpresses.length > 0 ? (
               <div className="express-row-list">
                 {drawerExpresses.map((ex) => (
@@ -1234,6 +1275,7 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
           {editingId && (expressMap[editingId] || []).length > 0 && (
             <div className="form-group">
               <label>运单（快递单号）</label>
+              {renderExpressNotice()}
               {/* 运单行：复用抽屉同一套 express-row 结构（单号 | 公司 | 货物 | 操作），
                   一张运单一行、三个按钮横排，不再竖排 */}
               <div className="express-row-list">
