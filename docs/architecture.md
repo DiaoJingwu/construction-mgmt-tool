@@ -277,8 +277,8 @@ db_version (迁移版本追踪)
 
 被这一轮删掉的旧组件：`renderer/components/RecordTable.jsx`、`ShipmentDetailModal.jsx`、
 `InstallationDetailModal.jsx`、`OutsourceDetailModal.jsx`、`AttachmentViewerModal.jsx`。
-`ShipmentCard.jsx` / `InstallationCard.jsx` / `OutsourceCard.jsx` 与 `.record-card` 样式文件还在仓库里，
-但**已无页面引用**。
+`ShipmentCard.jsx` / `InstallationCard.jsx` / `OutsourceCard.jsx` 与 `.record-card*` / `.card-thumbs` /
+`.thumb-*` 样式段已于 2026-12-28 冗余清理时删除。
 
 ## 6.3 拖拽上传链路（无同步 IPC）
 
@@ -324,5 +324,4 @@ db_version (迁移版本追踪)
 |---|---|---|
 | `src/main/ipc/excel.js`、`word.js` | 单文件偏大 | 继续加导出逻辑前按「生成器」维度拆 |
 | 无 Electron 层 E2E（Playwright / Spectron） | 迁移、`saveDb`、updater、NSIS 安装无自动化覆盖 | 改动这几段时靠人工兜底 |
-| 旧的卡片组件与样式残留 | `ShipmentCard.jsx` / `InstallationCard.jsx` / `OutsourceCard.jsx` 与 `.record-card` 样式段还在仓库里，但已无页面引用 | 清理后删文件与样式段；在此之前不要让任何页面再 import 它们 |
 | astryx 改造停在批次 6 | 批次 5「视觉接管」已撤销；全局样式未降层，astryx 组件封装与令牌桥接仍在用 | 详见 [ui/astryx-token-mapping.md](ui/astryx-token-mapping.md) 的「接入状态」 |

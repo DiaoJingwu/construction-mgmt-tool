@@ -469,7 +469,7 @@ describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
   });
 });
 
-describe('ShipmentCard integration', () => {
+describe('发货列表 · 设备摘要与点击行打开抽屉', () => {
   it('shows device name and quantity on card', async () => {
     window.api.db.query.mockImplementation(async (sql) => {
       if (sql.startsWith('SELECT * FROM shipments')) {

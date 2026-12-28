@@ -1148,11 +1148,9 @@ tbody tr:last-child td {
   box-shadow: inset 3px 0 0 0 var(--color-primary);
 }
 
-/* ---- 保存后的定位高亮（卡片型记录）----
-   发货 / 安装 / 外协的记录是卡片（.card record-card）而不是表格行，
-   .row-flash > td 那套「改单元格底色」不适用。
-   高亮打在卡片的外层包裹元素上：不覆盖卡片自身的白底与边框，
-   改用外圈描边 + 浅色光晕，一眼能定位到刚保存的那条记录。 */
+/* ---- 保存后的定位高亮（旧卡片形态）----
+   记录现为表格行，定位高亮走 .row-flash > td；
+   .record-flash 卡片改版后已无 JSX 挂载，规则按 tab-sticky-toolbar.test.jsx 的断言保留。 */
 .record-flash {
   border-radius: var(--radius-md);
   box-shadow:
@@ -2172,146 +2170,6 @@ tbody tr:last-child td {
 }
 .cell-info {
   color: var(--color-info-text-strong);
-}
-
-/* ==========================================================================
-   记录卡片（发货 / 安装 / 外协）
-   ========================================================================== */
-.record-card {
-  cursor: pointer;
-  margin-bottom: var(--space-2);
-  transition: border-color var(--duration-base) var(--ease),
-    box-shadow var(--duration-base) var(--ease),
-    transform var(--duration-base) var(--ease);
-}
-.record-card:hover {
-  border-color: var(--color-primary-border);
-  box-shadow: var(--shadow-md);
-}
-.record-card:focus-visible {
-  outline: 2px solid var(--color-ring);
-  outline-offset: 2px;
-}
-
-.record-card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-.record-card-main {
-  flex: 1;
-  min-width: 0;
-}
-.record-card-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-weight: 600;
-  color: var(--color-text);
-  margin-bottom: var(--space-1);
-}
-.record-card-title .icon {
-  color: var(--color-primary);
-}
-.record-card-date {
-  font-variant-numeric: tabular-nums;
-}
-.record-card-ref {
-  color: var(--color-text-muted);
-  font-weight: 400;
-}
-.record-card-sub {
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-}
-.record-card-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-  margin-top: 2px;
-}
-.record-card-meta.is-ellipsis {
-  display: block;
-  max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-thumbs {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-divider);
-}
-/* 缩略图下方已有分隔线，footer 不再重复画一条 */
-.card-thumbs + .record-card-footer {
-  border-top: none;
-  padding-top: var(--space-1);
-}
-.thumb {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: var(--color-surface-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: box-shadow var(--duration-fast) var(--ease);
-}
-.thumb:hover {
-  box-shadow: 0 0 0 2px var(--color-primary-border);
-}
-.thumb:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-ring);
-  outline-offset: var(--focus-ring-offset);
-}
-.thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.thumb-fallback {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-text-disabled);
-}
-.thumb-skeleton {
-  width: 100%;
-  height: 100%;
-  background: var(--color-border);
-}
-.thumb-more {
-  width: 56px;
-  height: 56px;
-  border-radius: var(--radius-sm);
-  background: var(--color-overlay-badge);
-  color: var(--color-on-primary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.thumb-more:hover {
-  background: var(--color-overlay-badge-hover);
-}
-
-.record-card-footer {
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-divider);
 }
 
 /* 悬停浮层：显示被截断的完整内容 */

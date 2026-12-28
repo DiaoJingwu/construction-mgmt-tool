@@ -7,12 +7,11 @@
  *  - 表单 label 是「备注」，不再出现「发货单号」
  *  - 提交时写 header.remark（payload 里不再有 docNo）
  *  - 编辑态预填读 shipment.remark
- *  - 卡片 / 抽屉标题展示 remark
+ *  - 抽屉标题与摘要展示 remark
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
-import ShipmentCard from '../../renderer/components/ShipmentCard';
 
 const mockItems = [
   { id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', quantity: 10, unit_price: 325, total_price: 3250 },
@@ -95,17 +94,6 @@ describe('发货表单 · 备注字段', () => {
 });
 
 describe('发货展示 · 统一读 remark', () => {
-  test('卡片显示 remark', () => {
-    render(
-      <ShipmentCard
-        shipment={{ id: 1, record_date: '2026-06-20', remark: '首批到货说明', customer_confirmed: 0 }}
-        summary={{ itemCount: 1, totalQty: 1 }}
-        onClick={() => {}}
-      />
-    );
-    expect(screen.getByText('首批到货说明')).toBeInTheDocument();
-  });
-
   test('抽屉标题固定为「发货详情」，remark 仍在摘要信息里', async () => {
     mockShipmentQueries([
       { id: 1, contract_id: 1, record_date: '2026-06-20', remark: '首批到货说明', customer_confirmed: 0, created_at: '' },

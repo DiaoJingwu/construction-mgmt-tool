@@ -266,7 +266,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   **卡片视图不塞进 `DataTable`** —— 那个组件只管表格（表头 / 列宽拖拽 / 复选框 / 省略号浮层 / 行点击）。
   ⚠️ `renderer/components/RecordTable.jsx` 与三个旧详情弹窗（`ShipmentDetailModal` / `InstallationDetailModal` /
   `OutsourceDetailModal`）**已删除**，不要引用；`ShipmentCard` / `InstallationCard` / `OutsourceCard`
-  与 `.record-card` 样式文件还在仓库里但**已无页面引用**，改这三个页面时不要再引入卡片。
+  与 `.record-card*` / `.card-thumbs` / `.thumb-*` 样式段亦已删（2026-12-28 冗余清理），改这三个页面时不要再引入卡片。
 - **详情载体 = 右侧只读抽屉 `renderer/components/RecordDrawer.jsx`**：宽 560px、半透明蒙版覆盖列表、
   内容单栏纵向滚动、底部一个「关闭」；**点蒙版或按 Esc 退出**（原生 `<dialog>` + `showModal()`，走 top layer，
   层级永远盖得住弹窗）。抽屉里**不放编辑 / 删除 / 上传**——写操作只在列表操作列与新增·编辑弹窗。
