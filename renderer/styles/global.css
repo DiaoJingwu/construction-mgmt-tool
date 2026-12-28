@@ -3190,7 +3190,7 @@ tbody tr:last-child td {
   white-space: nowrap;
 }
 
-/* 信息栏右侧动作区：⭐ 收藏快捷图标 + 「…」更多操作 */
+/* 卡面右下动作区：只留「…」更多操作（收藏开关在预览区左上角） */
 .file-card-actions {
   position: absolute;
   right: var(--space-2);

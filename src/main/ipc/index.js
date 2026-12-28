@@ -40,6 +40,4 @@ function registerIpcHandlers() {
 
 module.exports = {
   registerIpcHandlers,
-  // 兼容旧引用（ipc-handlers.test.js 用 escapeXml）
-  escapeXml: require('./word').escapeXml,
 };

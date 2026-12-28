@@ -257,7 +257,7 @@ export default function ProjectFileCards({
               )}
             </div>
 
-            {/* 下半条信息栏：左＝类型小图标 + 文件名 + 次要行；右＝⭐ + 「…」 */}
+            {/* 下半条信息栏：左＝类型小图标 + 文件名 + 次要行；右下动作区只留「…」 */}
             <div className="file-card-info">
               <span className={'file-card-type-sm ' + meta.cls} title={meta.label}>
                 <TypeIcon size={14} />

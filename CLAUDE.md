@@ -46,7 +46,6 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
   credentials / attachments / acceptanceUploads / express / projectFiles）的具名函数全在 `src/main/services/`。
 - **读**：渲染层只发 `window.api.db.query`，主进程强制只读白名单。
 - **事务**：多表写（发货/安装/外协/凭据）在 services 层**同一个 `transaction()`** 内完成，失败整单回滚。
-- `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim（只转发到 `./ipc`），不要往里加逻辑。
 
 ### 进程模型与路由
 

@@ -301,8 +301,6 @@ window.api.ai.parseWorkload(text)           // 解析外协工作量文本 → {
 | `ipc/acceptanceUploads.js` | `acceptanceUpload:list` `acceptanceUpload:candidates` `acceptanceUpload:actualCostTotal` `acceptanceUpload:create` `acceptanceUpload:update` `acceptanceUpload:remove` |
 | `ipc/projectFiles.js` | `projectFile:create` `projectFile:setFavorite` `projectFile:export` `projectFile:remove` |
 
-> `src/main/ipc-handlers.js` 是**已废弃**的兼容 shim，只转发到 `./ipc`，不要往里加逻辑。
-
 ### 5.1 发货运单域（`ipc/express.js`）
 
 | channel | 入参 | 说明 |

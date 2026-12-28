@@ -1,4 +1,4 @@
-const { escapeXml } = require('../main/ipc-handlers');
+const { escapeXml } = require('../main/ipc/word');
 
 describe('escapeXml', () => {
   test('escapes ampersand', () => {
