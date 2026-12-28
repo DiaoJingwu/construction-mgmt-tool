@@ -38,14 +38,32 @@ export default function ShipmentExpressModal({
   const [carrier, setCarrier] = useState(express?.carrier || '');
   const [remark, setRemark] = useState(express?.remark || '');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  // 编辑态已有运单关联的 item_id 集合（用于兜底保留已关联行）
+  const linkedItemIds = useMemo(
+    () => new Set((express?.items || []).map(link => link.item_id)),
+    [express]
+  );
+
+  // 单行剩余可填数量 = max(本次发货 - 其他运单已占用, 0)
+  const getRemain = (it) => {
+    const shipped = Number(it.quantity) || 0;
+    const used = Number(usedQty[it.item_id]) || 0;
+    return Math.max(shipped - used, 0);
+  };
+
+  // 只展示仍有剩余可填量的货物，以及编辑态下当前运单已关联的货物
+  const visibleItems = useMemo(
+    () => items.filter(it => getRemain(it) > 0 || linkedItemIds.has(it.item_id)),
+    [items, usedQty, linkedItemIds]
+  );
 
   // 勾选状态与本单号数量：{ [item_id]: { checked, quantity } }
   const [rows, setRows] = useState(() => {
     const map = {};
     for (const it of items) {
-      const shipped = Number(it.quantity) || 0;
-      const used = Number(usedQty[it.item_id]) || 0;
-      const remain = Math.max(shipped - used, 0);
+      const remain = getRemain(it);
       map[it.item_id] = { checked: false, quantity: remain };
     }
     // 编辑态：已有运单的关联行默认勾选
@@ -59,30 +77,49 @@ export default function ShipmentExpressModal({
     return map;
   });
 
-  const entries = useMemo(
-    () => Object.entries(rows)
-      .filter(([, v]) => v.checked)
-      .map(([item_id, v]) => ({ item_id: Number(item_id), quantity: Number(v.quantity) || 0 })),
-    [rows]
+  // 仅从可见行汇总已勾选条目（隐藏行绝不会参与提交）
+  const selectedVisible = useMemo(
+    () => visibleItems
+      .map(it => ({ item: it, row: rows[it.item_id] || { checked: false, quantity: 0 } }))
+      .filter(({ row }) => row.checked),
+    [visibleItems, rows]
   );
 
   const toggleRow = (itemId, checked) => {
+    setError(null);
     setRows(prev => ({ ...prev, [itemId]: { ...prev[itemId], checked } }));
   };
 
   const setQty = (itemId, quantity) => {
+    setError(null);
     setRows(prev => ({ ...prev, [itemId]: { ...prev[itemId], quantity } }));
   };
 
   const handleSave = async () => {
     if (!expressNo.trim()) {
-      alert('请输入快递单号');
+      setError('请输入快递单号');
       return;
     }
-    if (entries.length === 0) {
-      alert('请至少勾选一项关联货物');
+    if (selectedVisible.length === 0) {
+      setError('请至少勾选一项关联货物');
       return;
     }
+    const entries = [];
+    for (const { item, row } of selectedVisible) {
+      const raw = row.quantity;
+      const qty = raw === '' || raw === null || raw === undefined ? NaN : Number(raw);
+      const remain = getRemain(item);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        setError(`「${item.name}」本单号数量必须大于 0`);
+        return;
+      }
+      if (qty > remain) {
+        setError(`「${item.name}」本单号数量不能超过剩余可填数量（${remain}）`);
+        return;
+      }
+      entries.push({ item_id: Number(item.item_id), quantity: qty });
+    }
+    setError(null);
     setSaving(true);
     try {
       await onSave({
@@ -92,7 +129,7 @@ export default function ShipmentExpressModal({
         items: entries,
       });
     } catch (e) {
-      alert('保存失败: ' + (e.message || e));
+      setError('保存失败: ' + (e.message || e));
     } finally {
       setSaving(false);
     }
@@ -101,21 +138,27 @@ export default function ShipmentExpressModal({
   return (
     <Modal
       title={isEdit ? '编辑运单' : '添加运单'}
-      size="narrow"
+      size="md"
       onClose={onClose}
       footer={
         <div className="form-actions">
           <button className="btn" onClick={onClose}>取消</button>
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving}>保存</button>
+          <button
+            className="btn btn-primary"
+            onClick={handleSave}
+            disabled={saving || items.length === 0 || visibleItems.length === 0}
+          >
+            保存
+          </button>
         </div>
       }
     >
       {/* 单列布局：单号与快递公司各占一行；快递公司改为手填（不再有自动识别选项） */}
       <div className="form-group">
-        <label>快递单号 *</label>
+        <label>快递单号 <span className="required-mark" aria-hidden="true">*</span></label>
         <input
           value={expressNo}
-          onChange={e => setExpressNo(e.target.value)}
+          onChange={e => { setExpressNo(e.target.value); setError(null); }}
           placeholder="快递单号"
         />
         <div className="form-hint">一个单号可关联多条货物；同一单号重复录入会自动合并。</div>
@@ -134,6 +177,10 @@ export default function ShipmentExpressModal({
         <label>关联货物（可多选）</label>
         {items.length === 0 ? (
           <div className="empty-state"><p>本次发货没有明细，无法关联运单</p></div>
+        ) : visibleItems.length === 0 ? (
+          <div className="empty-state">
+            <p>本次发货的货物已全部回填快递单，如需调整请在「编辑」中修改已有运单</p>
+          </div>
         ) : (
           <div className="table-wrap">
             <table className="detail-table express-picker-table">
@@ -142,13 +189,15 @@ export default function ShipmentExpressModal({
                   <th className="col-check" style={{ width: 34 }}></th>
                   <th style={{ textAlign: 'left' }}>设备</th>
                   <th>规格</th>
-                  <th style={{ textAlign: 'right' }}>本次发货</th>
-                  <th style={{ textAlign: 'right' }}>本单号数量</th>
+                  <th className="col-right" style={{ width: 72 }}>本次发货</th>
+                  <th className="col-right" style={{ width: 72 }}>剩余可填</th>
+                  <th className="col-right" style={{ width: 92 }}>本单号数量</th>
                 </tr>
               </thead>
               <tbody>
-                {items.map(it => {
+                {visibleItems.map(it => {
                   const r = rows[it.item_id] || { checked: false, quantity: 0 };
+                  const remain = getRemain(it);
                   return (
                     <tr key={it.item_id}>
                       <td className="col-check">
@@ -161,6 +210,7 @@ export default function ShipmentExpressModal({
                       <td className="cell-ellipsis" title={it.name}>{it.name}</td>
                       <td className="cell-muted cell-ellipsis" title={it.spec || ''}>{it.spec}</td>
                       <td className="col-right num">{it.quantity}</td>
+                      <td className="col-right num">{remain}</td>
                       <td className="col-right">
                         <input
                           type="number"
@@ -168,6 +218,7 @@ export default function ShipmentExpressModal({
                           value={r.quantity}
                           disabled={!r.checked}
                           min={0}
+                          max={remain}
                           onChange={e => setQty(it.item_id, e.target.value)}
                         />
                       </td>
@@ -184,6 +235,12 @@ export default function ShipmentExpressModal({
       {phoneTail && (
         <div className="express-hint-box">
           查快递需要的手机号后四位取自项目基础信息「联系电话」 → <strong>{phoneTail}</strong>
+        </div>
+      )}
+
+      {error && (
+        <div className="alert-block alert-block-danger" role="alert" style={{ marginTop: 12 }}>
+          {error}
         </div>
       )}
     </Modal>
