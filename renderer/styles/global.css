@@ -1783,6 +1783,11 @@ tbody tr:last-child td {
   flex: 1;
   min-width: 0;
 }
+
+/* 可关闭提示条保留文案中的换行（超量/失败明细逐行列出，等效原 alert 的 \n 分行）。 */
+.alert-block-dismissible .alert-block-text {
+  white-space: pre-line;
+}
 .alert-block-close {
   display: inline-flex;
   align-items: center;
@@ -1799,6 +1804,25 @@ tbody tr:last-child td {
 }
 .alert-block-close:hover {
   background: var(--color-surface-muted);
+}
+
+/* 弹窗顶部固定提示框：由 ui/Modal 的 topNotice 渲染在 .modal-header 内部。
+   .modal-header 是 sticky（含定位上下文），子元绝对定位 top:100% 即贴标题栏下沿：
+   出现/收起不占文档流 → 弹窗外框尺寸恒定；贴顶常驻，不随正文滚动漂移。 */
+.modal-alert-slot {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: var(--space-5);
+  right: var(--space-5);
+}
+.modal-alert-slot .alert-block {
+  margin-bottom: 0;
+  box-shadow: var(--shadow-md);
+}
+/* 外协录入弹窗正文基线是 16px，提示框左右对齐它 */
+.modal-content.outsource-modal .modal-alert-slot {
+  left: var(--space-4);
+  right: var(--space-4);
 }
 
 /* ==========================================================================
