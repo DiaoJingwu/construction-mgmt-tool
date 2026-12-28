@@ -235,7 +235,16 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   同理，**图片预览 `ImageViewer` 必须是原生 `<dialog>`**（自己 `showModal()` 进 top layer）：
   普通 `position: fixed` 浮层会被 top layer 的弹窗盖住，表现为「在弹窗里点图片，大图预览看不见」。
   **记录详情抽屉 `RecordDrawer` 同样用原生 `<dialog>`**（抽屉里要开大图预览，普通浮层会被 top layer 盖住）。
-- **原生 `<dialog>` 内禁止调 `window.alert()`**：在 Windows Electron 下，原生 `<dialog>.showModal()` 处于 top layer 且将文档其余部分置为 `inert`；在弹窗或抽屉内调用同步阻塞的 `window.alert()` 关闭后会导致窗口焦点/鼠标命中丢失，表现为整个应用卡死点不动。弹窗内校验与操作反馈一律使用非阻塞内联提示条（`.alert-block.alert-block-danger` / `.alert-block-info`）。
+- **原生 `<dialog>` 内禁止调 `window.alert()`**：在 Windows Electron 下，原生 `<dialog>.showModal()` 处于 top layer 且将文档其余部分置为 `inert`；在弹窗或抽屉内调用同步阻塞的 `window.alert()` 关闭后会导致窗口焦点/鼠标命中丢失，表现为整个应用卡死点不动。弹窗内校验与操作反馈一律使用非阻塞内联提示条。
+  - **统一入口 `renderer/components/InlineNotice.jsx`**（全站唯一提示条实现，不要再各写一份）：`useNotice()` 管状态
+    （`{ type: 'info' | 'danger', text }`）；**danger 手动关闭、info 5 秒自动收起**（`NOTICE_AUTO_DISMISS_MS`）；
+    关闭钮一律 `IconClose` + `aria-label="关闭提示"`，danger→`role="alert"` / info→`role="status"`。
+  - **主视图 / 抽屉**：工具栏下方挂 `<InlineNotice/>`（弹窗打开时让位给弹窗内挂载点，避免同一条提示渲染两次）。
+  - **弹窗内一律走顶部固定提示框**：`ui/Modal` 的 `topNotice` 属性 + `<ModalNotice/>`，渲染在 `.modal-alert-slot`
+    （绝对定位贴标题栏下沿，**出现/收起不改变弹窗外框尺寸**——对齐「弹窗尺寸固定」口径）；校验失败、保存失败、
+    超量、操作反馈统统进这里，不得塞在表单中间、字段旁边、明细表下方或底部操作条附近。常显的派生校验提示
+    （如验收单金额格式）传 `dismissible={false}`（无关闭钮，复用 `.alert-block-danger` 既有形态）。
+    手写 `div.modal-overlay` 的老弹窗（清单项弹窗）把 `<ModalNotice/>` 放进其 `.modal-header` 内。
 - **按钮入口收敛**：同一功能全站**只保留一个主入口**；每页/每区域**最多一个 `btn-primary`**；次要操作保持描边按钮。
   - **导航入口唯一 = 左侧导航栏**：顶栏只有品牌名 + 项目切换器，侧栏放全部模块入口；页面内**没有页眉条**（`.page-header` 已删）、
     **没有页内 Tab 条**（`.tab-bar` 已删），合同详情页模块切换一律走左侧导航（`?tab=`，非法值回落「合同清单」）。
