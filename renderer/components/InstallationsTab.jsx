@@ -960,14 +960,17 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                         <td style={{ textAlign: 'right' }}>{line.shipped}</td>
                         <td style={{ textAlign: 'right' }}>{line.installed}</td>
                         <td>
-                          <input type="number" style={{ width: 70, textAlign: 'right' }}
-                            value={line.quantity || ''}
-                            onChange={e => {
-                              const qty = Number(e.target.value);
-                              setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
-                            }}
-                            min={0} />
-                          {exceed && <span style={{ color: '#c62828', marginLeft: 4 }}>超出!</span>}
+                          {/* 同 ShipmentsTab：输入 + 「超出!」锁进单行容器，避免标记出现撑高行（global.css .qty-inline） */}
+                          <div className="qty-inline">
+                            <input type="number" style={{ width: 70, textAlign: 'right' }}
+                              value={line.quantity || ''}
+                              onChange={e => {
+                                const qty = Number(e.target.value);
+                                setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
+                              }}
+                              min={0} />
+                            {exceed && <span style={{ color: '#c62828', marginLeft: 4 }}>超出!</span>}
+                          </div>
                         </td>
                         <td>
                           <input type="text" style={{ width: 80 }}

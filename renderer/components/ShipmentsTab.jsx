@@ -1101,14 +1101,18 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
                       <td style={{ textAlign: 'right' }}>{line.contract_qty}</td>
                       <td style={{ textAlign: 'right' }}>{line.shipped}</td>
                       <td>
-                        <input type="number" style={{ width: 70, textAlign: 'right' }}
-                          value={line.quantity || ''}
-                          onChange={e => {
-                            const qty = Number(e.target.value);
-                            setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
-                          }}
-                          min={0} />
-                        {exceed && <span style={{ color: '#c62828', marginLeft: 4 }}>超出</span>}
+                        {/* 数量输入 + 「超出」标记锁进单行容器：裸 inline 时标记出现会把行撑高、
+                            输入框随之上下跳动 —— 见 global.css .qty-inline */}
+                        <div className="qty-inline">
+                          <input type="number" style={{ width: 70, textAlign: 'right' }}
+                            value={line.quantity || ''}
+                            onChange={e => {
+                              const qty = Number(e.target.value);
+                              setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
+                            }}
+                            min={0} />
+                          {exceed && <span style={{ color: '#c62828', marginLeft: 4 }}>超出</span>}
+                        </div>
                       </td>
                       <td>
                         <button

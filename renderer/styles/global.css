@@ -767,6 +767,23 @@ tbody tr:last-child td {
 .modal-picker-notice > *:last-child {
   margin-bottom: 0;
 }
+/* 明细表「本次数量」单元格（发货录入 / 安装录入弹窗共用）：输入框与红色「超出」标记
+   锁进同一单行容器。裸 inline 时「超出」放不下会被折到第二行（行盒 35px、两行文本），
+   整行比邻行高出一截、输入框与删除按钮中心错开约 8.6px —— 即用户反馈的「上下有出入」。
+   inline-flex + nowrap：容器恒为一行控件高，标记在不在行高都一致，控件互相垂直居中；
+   flex-shrink:0 防止窄列把输入框/标记压缩换行。 */
+.modal-picker-list .qty-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  vertical-align: middle;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.modal-picker-list .qty-inline > input,
+.modal-picker-list .qty-inline > span {
+  flex-shrink: 0;
+}
 /* 行内按钮组（引用发货记录 / 从合同清单选择 / 添加一行）*/
 .picker-inline-actions {
   display: flex;
