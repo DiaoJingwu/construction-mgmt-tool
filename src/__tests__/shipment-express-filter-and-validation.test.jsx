@@ -9,7 +9,7 @@
  *     默认本单号数量等于剩余可填；
  *  3. 编辑态保留当前运单已关联行（即使已填满 100%），同时隐藏已被其他运单填满的行；
  *  4. 全部货物均已填满时展示明确空态提示，并禁用「保存」按钮；明细为空时保留原空态；
- *  5. 全部表单校验错误与后端保存失败均走弹窗内 `.alert-block-danger`，绝不调 `window.alert`，
+ *  5. 全部表单校验错误与后端保存失败均走顶部悬浮 Toast（`.toast-danger`，3 秒统一淡出），绝不调 `window.alert`，
  *     修改输入后错误清除，重新填写合法值可顺利提交；
  *  6. `merged: true`、`查物流`（抽屉与编辑发货弹窗内）、`删除运单` 失败均走非阻塞提示条
  *     （支持手动关闭与 info 自动关闭），绝不调 `window.alert`；
@@ -228,7 +228,7 @@ describe('ShipmentExpressModal · 内联校验与错误恢复（无 window.alert
     // 1) 空单号
     fireEvent.click(saveBtn);
     expect(screen.getByRole('alert')).toHaveTextContent('请输入快递单号');
-    expect(screen.getByRole('alert')).toHaveClass('alert-block-danger');
+    expect(screen.getByRole('alert')).toHaveClass('toast', 'toast-danger');
     expect(onSave).not.toHaveBeenCalled();
 
     // 输入单号 → 错误清除
@@ -279,7 +279,7 @@ describe('ShipmentExpressModal · 内联校验与错误恢复（无 window.alert
     expect(window.alert).not.toHaveBeenCalled();
   });
 
-  test('后端保存失败 → 展示内联错误、保持弹窗开启、可重试成功', async () => {
+  test('后端保存失败 → 悬浮 Toast 展示错误、保持弹窗开启、可重试成功', async () => {
     const onSave = jest.fn()
       .mockRejectedValueOnce(new Error('数据库连接繁忙'))
       .mockResolvedValueOnce(undefined);
@@ -300,7 +300,7 @@ describe('ShipmentExpressModal · 内联校验与错误恢复（无 window.alert
 
     await waitFor(() => {
       const err = screen.getByRole('alert');
-      expect(err).toHaveClass('alert-block-danger');
+      expect(err).toHaveClass('toast', 'toast-danger');
       expect(err).toHaveTextContent('保存失败: 数据库连接繁忙');
     });
     expect(window.alert).not.toHaveBeenCalled();
@@ -346,7 +346,7 @@ describe('ShipmentsTab · 运单非阻塞提示（合并 / 查物流 / 删除失
     jest.useRealTimers();
   });
 
-  test('合并运单（merged: true）→ 主视图工具栏下方显示 info 提示，可手动关闭，不调 alert', async () => {
+  test('合并运单（merged: true）→ 顶部悬浮 info Toast，可手动提前关闭，不调 alert', async () => {
     setup();
     window.api.express.create.mockResolvedValue({ id: 11, merged: true });
 
@@ -362,16 +362,16 @@ describe('ShipmentsTab · 运单非阻塞提示（合并 / 查物流 / 删除失
     await waitFor(() => {
       const notice = screen.getByText('该运单号已存在，已合并到原运单。').closest('[role="status"]');
       expect(notice).toBeTruthy();
-      expect(notice).toHaveClass('alert-block-info');
+      expect(notice).toHaveClass('toast', 'toast-info');
     });
     expect(window.alert).not.toHaveBeenCalled();
 
-    // 点击关闭按钮收起提示
+    // 点击关闭按钮提前收起（淡出动画走完即移除）
     fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
-    expect(screen.queryByText('该运单号已存在，已合并到原运单。')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('该运单号已存在，已合并到原运单。')).toBeNull());
   });
 
-  test('抽屉内点「查物流」→ 在抽屉快递区块展示 info 提示，并在 5 秒后自动收起，不调 alert', async () => {
+  test('抽屉内点「查物流」→ 顶部悬浮 info Toast，统一 3 秒自动淡出，不调 alert', async () => {
     jest.useFakeTimers();
     setup({
       expressRows: [
@@ -388,18 +388,19 @@ describe('ShipmentsTab · 运单非阻塞提示（合并 / 查物流 / 删除失
     fireEvent.click(within(drawer).getByRole('button', { name: '查物流' }));
 
     await waitFor(() => {
-      const notice = within(drawer).getByText(/手机号后四位 5678 已复制到剪贴板/).closest('[role="status"]');
-      expect(notice).toBeTruthy();
-      expect(notice).toHaveClass('alert-block-info');
+      const notice = document.querySelector('.toast-info');
+      expect(notice).not.toBeNull();
+      expect(notice.textContent).toMatch(/手机号后四位 5678 已复制到剪贴板/);
     });
     expect(window.alert).not.toHaveBeenCalled();
 
-    // 5 秒后自动消失
-    act(() => { jest.advanceTimersByTime(5000); });
-    expect(within(drawer).queryByText(/手机号后四位 5678 已复制到剪贴板/)).toBeNull();
+    // 3 秒到期 + 淡出走完 → 自动消失（两段推进：淡出定时器在到期回调之后才挂）
+    act(() => { jest.advanceTimersByTime(3000); });
+    act(() => { jest.advanceTimersByTime(200); });
+    expect(document.querySelector('.toast')).toBeNull();
   });
 
-  test('抽屉内「查物流」失败 → 在抽屉内展示 danger 提示，不自动消失，不调 alert', async () => {
+  test('抽屉内「查物流」失败 → 顶部悬浮 danger Toast（同样 3 秒淡出），不调 alert', async () => {
     jest.useFakeTimers();
     setup({
       expressRows: [
@@ -416,21 +417,19 @@ describe('ShipmentsTab · 运单非阻塞提示（合并 / 查物流 / 删除失
     fireEvent.click(within(drawer).getByRole('button', { name: '查物流' }));
 
     await waitFor(() => {
-      const err = within(drawer).getByRole('alert');
-      expect(err).toHaveClass('alert-block-danger');
-      expect(err).toHaveTextContent('打开快递查询页失败: 无法启动默认浏览器');
+      const err = document.querySelector('.toast-danger');
+      expect(err).not.toBeNull();
+      expect(err.textContent).toContain('打开快递查询页失败: 无法启动默认浏览器');
     });
     expect(window.alert).not.toHaveBeenCalled();
 
-    // danger 提示超过 5 秒仍保留，直到用户手动关闭
-    act(() => { jest.advanceTimersByTime(6000); });
-    expect(within(drawer).getByRole('alert')).toBeInTheDocument();
-
-    fireEvent.click(within(drawer).getByRole('button', { name: '关闭提示' }));
-    expect(within(drawer).queryByRole('alert')).toBeNull();
+    // danger 不再常驻：统一 3 秒自动淡出（两段推进：淡出定时器在到期回调之后才挂）
+    act(() => { jest.advanceTimersByTime(3000); });
+    act(() => { jest.advanceTimersByTime(200); });
+    expect(document.querySelector('.toast')).toBeNull();
   });
 
-  test('编辑发货弹窗内「删除运单」失败 → 在弹窗运单区展示 danger 提示，不调 alert', async () => {
+  test('编辑发货弹窗内「删除运单」失败 → 顶部悬浮 danger Toast，不调 alert', async () => {
     setup({
       expressRows: [
         { id: 10, shipment_id: 1, express_no: 'SF123456', carrier: '顺丰', remark: '', item_id: 1, express_qty: 2, name: '塔式起重机', spec: 'QTZ80' },
@@ -450,14 +449,14 @@ describe('ShipmentsTab · 运单非阻塞提示（合并 / 查物流 / 删除失
     fireEvent.click(await screen.findByRole('button', { name: '确认删除' }));
 
     await waitFor(() => {
-      const err = within(modal).getByRole('alert');
-      expect(err).toHaveClass('alert-block-danger');
-      expect(err).toHaveTextContent('删除运单失败: 运单已被锁定');
+      const err = document.querySelector('.toast-danger');
+      expect(err).not.toBeNull();
+      expect(err.textContent).toContain('删除运单失败: 运单已被锁定');
     });
     expect(window.alert).not.toHaveBeenCalled();
   });
 
-  test('编辑发货弹窗内点「查物流」→ 在弹窗运单区展示 info 提示，不调 alert', async () => {
+  test('编辑发货弹窗内点「查物流」→ 顶部悬浮 info Toast，不调 alert', async () => {
     setup({
       expressRows: [
         { id: 10, shipment_id: 1, express_no: 'SF123456', carrier: '顺丰', remark: '', item_id: 1, express_qty: 2, name: '塔式起重机', spec: 'QTZ80' },
@@ -473,9 +472,9 @@ describe('ShipmentsTab · 运单非阻塞提示（合并 / 查物流 / 删除失
     fireEvent.click(within(expressActions).getByRole('button', { name: '查物流' }));
 
     await waitFor(() => {
-      const notice = within(modal).getByText(/手机号后四位 5678 已复制到剪贴板/).closest('[role="status"]');
-      expect(notice).toBeTruthy();
-      expect(notice).toHaveClass('alert-block-info');
+      const notice = document.querySelector('.toast-info');
+      expect(notice).not.toBeNull();
+      expect(notice.textContent).toMatch(/手机号后四位 5678 已复制到剪贴板/);
     });
     expect(window.alert).not.toHaveBeenCalled();
   });

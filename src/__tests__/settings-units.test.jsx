@@ -116,15 +116,19 @@ describe('单位库页 · 删除走应用内确认', () => {
 });
 
 describe('单位库页 · 新增单位弹窗', () => {
-  test('名称必填：空名保存 → 顶部提示框，不调接口', async () => {
+  test('名称必填：空名保存 → 顶部悬浮 Toast，不调接口', async () => {
     render(<SettingsUnitsPage />);
     await screen.findByTestId('outsource-units-table');
     fireEvent.click(screen.getByRole('button', { name: '新增单位' }));
     // 工具栏按钮与弹窗标题同名，容器按 contentClassName 定位
     const box = await waitFor(() => document.querySelector('.modal-content.unit-form-modal'));
     fireEvent.click(within(box).getByRole('button', { name: '保存' }));
-    expect(await within(box).findByText('请输入单位名称')).toBeInTheDocument();
-    expect(box.querySelector('.modal-alert-slot')).toBeTruthy();
+    // 操作反馈改为全局悬浮 Toast：在弹窗内容盒之外，旧顶部框 .modal-alert-slot 已删
+    const err = await screen.findByRole('alert');
+    expect(err).toHaveClass('toast', 'toast-danger');
+    expect(err.textContent).toContain('请输入单位名称');
+    expect(err.closest('.modal-content')).toBeNull();
+    expect(document.querySelector('.modal-alert-slot')).toBeNull();
     expect(window.api.outsourceUnit.create).not.toHaveBeenCalled();
   });
 

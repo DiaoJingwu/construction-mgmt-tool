@@ -119,7 +119,7 @@ describe('Scenario: 图片上传与删除', () => {
     fireEvent.drop(dropZone, { dataTransfer: { files: [txtFile] } });
 
     const err = await screen.findByRole('alert');
-    expect(err).toHaveClass('alert-block', 'alert-block-danger');
+    expect(err).toHaveClass('toast', 'toast-danger');
     expect(err.textContent).toMatch(/请拖入有效的图片文件/);
     expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.db.run).not.toHaveBeenCalledWith(
@@ -155,7 +155,7 @@ describe('Scenario: 图片上传与删除', () => {
 
     await waitFor(() => {
       const err = screen.getByRole('alert');
-      expect(err).toHaveClass('alert-block', 'alert-block-danger');
+      expect(err).toHaveClass('toast', 'toast-danger');
       expect(err.textContent).toMatch(/上传 img2.png 失败/);
       expect(err.textContent).toMatch(/磁盘满/);
     });

@@ -108,7 +108,7 @@ describe('D · 图片拖拽上传', () => {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
     const err = await screen.findByRole('alert');
-    expect(err).toHaveClass('alert-block', 'alert-block-danger');
+    expect(err).toHaveClass('toast', 'toast-danger');
     expect(err.textContent).toMatch(/请拖入有效的图片文件/);
     expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.attachment.create).not.toHaveBeenCalled();
@@ -135,7 +135,7 @@ describe('D · 图片拖拽上传', () => {
     });
     await waitFor(() => {
       const err = screen.getByRole('alert');
-      expect(err).toHaveClass('alert-block', 'alert-block-danger');
+      expect(err).toHaveClass('toast', 'toast-danger');
       expect(err.textContent).toMatch(/上传 2\.png 失败/);
       expect(err.textContent).toMatch(/磁盘空间不足/);
     });
@@ -240,23 +240,23 @@ describe('F · 快递单回写', () => {
     await waitFor(() => screen.getByText('关联货物（可多选）'));
   };
 
-  test('F01 单号为空 → 阻止提交并在弹窗内提示（不调 window.alert）', async () => {
+  test('F01 单号为空 → 阻止提交并弹顶部悬浮 Toast（不调 window.alert）', async () => {
     await openExpressModal();
     fireEvent.click(screen.getByRole('checkbox', { name: '选择该行' }));
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     const err = screen.getByRole('alert');
-    expect(err).toHaveClass('alert-block-danger');
+    expect(err).toHaveClass('toast', 'toast-danger');
     expect(err).toHaveTextContent('请输入快递单号');
     expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.express.create).not.toHaveBeenCalled();
   });
 
-  test('F02 未勾选任何关联货物 → 阻止提交并在弹窗内提示（不调 window.alert）', async () => {
+  test('F02 未勾选任何关联货物 → 阻止提交并弹顶部悬浮 Toast（不调 window.alert）', async () => {
     await openExpressModal();
     fireEvent.change(screen.getByPlaceholderText('快递单号'), { target: { value: 'SF123' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     const err = screen.getByRole('alert');
-    expect(err).toHaveClass('alert-block-danger');
+    expect(err).toHaveClass('toast', 'toast-danger');
     expect(err).toHaveTextContent('请至少勾选一项关联货物');
     expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.express.create).not.toHaveBeenCalled();
@@ -289,12 +289,12 @@ describe('F · 快递单回写', () => {
     await waitFor(() => {
       const notice = screen.getByText(/已合并到原运单/).closest('[role="status"]');
       expect(notice).toBeTruthy();
-      expect(notice).toHaveClass('alert-block-info');
+      expect(notice).toHaveClass('toast', 'toast-info');
     });
     expect(window.alert).not.toHaveBeenCalled();
   });
 
-  test('F05 回写失败（后端抛错）→ 弹窗内显示错误，弹窗不关闭（不调 window.alert）', async () => {
+  test('F05 回写失败（后端抛错）→ 悬浮 Toast 显示错误，弹窗不关闭（不调 window.alert）', async () => {
     setupShipments();
     window.api.express.create.mockRejectedValue(new Error('运单数量校验未通过：塔式起重机：本单号数量 99 超过本次发货量 2'));
     render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
@@ -306,14 +306,14 @@ describe('F · 快递单回写', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => {
       const err = screen.getByRole('alert');
-      expect(err).toHaveClass('alert-block-danger');
+      expect(err).toHaveClass('toast', 'toast-danger');
       expect(err).toHaveTextContent(/保存失败.*超过本次发货量/);
     });
     expect(window.alert).not.toHaveBeenCalled();
     expect(screen.getByText('关联货物（可多选）')).toBeInTheDocument();
   });
 
-  test('F06 运单弹窗单独渲染：空单号/未勾选 → 弹窗内提示且不调用 onSave', () => {
+  test('F06 运单弹窗单独渲染：空单号/未勾选 → 悬浮 Toast 提示且不调用 onSave', () => {
     const onSave = jest.fn();
     render(
       <ShipmentExpressModal
@@ -326,7 +326,7 @@ describe('F · 快递单回写', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     const err = screen.getByRole('alert');
-    expect(err).toHaveClass('alert-block-danger');
+    expect(err).toHaveClass('toast', 'toast-danger');
     expect(err).toHaveTextContent('请输入快递单号');
     expect(window.alert).not.toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();

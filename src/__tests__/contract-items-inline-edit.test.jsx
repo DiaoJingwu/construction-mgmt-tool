@@ -167,7 +167,7 @@ describe('需求⑦ 批量删除（工具栏唯一删除入口）', () => {
       expect.objectContaining({ ids: [102, 103], contractId: 1 })
     ));
     await waitFor(() => expect(window.api.contract.recalcAmount).toHaveBeenCalled());
-    const info = await waitFor(() => document.querySelector('.alert-block-info'));
+    const info = await waitFor(() => document.querySelector('.toast-info'));
     expect(info.textContent).toContain('已删除 2 项，合同金额已重新计算');
   });
 });

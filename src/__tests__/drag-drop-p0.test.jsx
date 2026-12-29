@@ -116,10 +116,10 @@ describe('2 · 四个拖拽区行为一致', () => {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
     const err = await screen.findByRole('alert');
-    expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+    expect(err).toHaveClass('toast', 'toast-danger');
     expect(err.textContent).toMatch(/请拖入有效的图片文件/);
     expect(err.textContent).toMatch(/不支持的文件类型：a\.txt/);
-    expect(err.querySelector('.alert-block-close')).toHaveAttribute('aria-label', '关闭提示');
+    expect(err.querySelector('.toast-close')).toHaveAttribute('aria-label', '关闭提示');
     expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.file.importFiles).not.toHaveBeenCalled();
   });
@@ -148,7 +148,7 @@ describe('2 · 四个拖拽区行为一致', () => {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
     const err = await screen.findByRole('alert');
-    expect(err).toHaveClass('alert-block-danger');
+    expect(err).toHaveClass('toast', 'toast-danger');
     expect(err.textContent).toMatch(/请拖入有效的图片文件/);
     expect(window.alert).not.toHaveBeenCalled();
     unmount();

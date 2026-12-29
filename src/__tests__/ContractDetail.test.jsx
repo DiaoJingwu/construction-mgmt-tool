@@ -263,7 +263,7 @@ describe('Contract items tab - 批量标记弹窗（外→补）失败/成功反
     return { overlay, title };
   }
 
-  test('保存失败：弹窗顶部 .modal-alert-slot 出现 danger 提示，文案带失败原因；alert 不调用；弹窗保持打开', async () => {
+  test('保存失败：顶部悬浮 danger Toast 出现，文案带失败原因；alert 不调用；弹窗保持打开', async () => {
     const { overlay } = await openBatchMarkerWithSelection();
     window.api.contractItems.bulkMarkSupplement.mockRejectedValueOnce(
       new Error('项目已归档，不可修改')
@@ -278,21 +278,20 @@ describe('Contract items tab - 批量标记弹窗（外→补）失败/成功反
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(err.textContent).toContain('批量标记失败: ');
     expect(err.textContent).toContain('项目已归档，不可修改'); // 失败原因不丢
-    // 位置钉死：弹窗顶部固定提示框 .modal-alert-slot，挂在弹窗 .modal-header 内（非主视图、非表单中部）
-    const slot = err.closest('.modal-alert-slot');
-    expect(slot).not.toBeNull();
-    expect(slot.parentElement).toHaveClass('modal-header');
-    expect(err.closest('.modal-overlay')).toBe(overlay);
+    // 位置钉死：全局悬浮 Toast 渲染在弹窗之外（旧 .modal-alert-slot 顶部框形态已整体删除）
+    expect(err).toHaveClass('toast');
+    expect(err.closest('.modal-overlay')).toBeNull();
+    expect(err.closest('.modal-alert-slot')).toBeNull();
     // 形态与全站一致：danger + 可手动关闭
-    expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+    expect(err).toHaveClass('toast', 'toast-danger');
     // 阻塞式 alert 一次都不调
     expect(window.alert).not.toHaveBeenCalled();
     // 失败后弹窗保持打开、勾选保留，可直接重试
     expect(screen.getByText('批量更改标记 — 合同外 → 增补')).toBeInTheDocument();
     expect(overlay.querySelectorAll('tbody input[type="checkbox"]')[0]).toBeChecked();
-    // 点「关闭提示」即收起
+    // 点「关闭提示」提前收起（淡出动画走完即移除）
     fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
-    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   test('重算合同金额失败同样给出带原因的 danger 提示', async () => {
@@ -305,7 +304,7 @@ describe('Contract items tab - 批量标记弹窗（外→补）失败/成功反
 
     const err = await screen.findByRole('alert');
     expect(err.textContent).toContain('批量标记失败: 模拟重算失败');
-    expect(err.closest('.modal-alert-slot')).not.toBeNull();
+    expect(err).toHaveClass('toast', 'toast-danger');
     expect(window.alert).not.toHaveBeenCalled();
     // 标记已落库但金额未重算 —— 不静默关掉弹窗假装成功
     expect(screen.getByText('批量更改标记 — 合同外 → 增补')).toBeInTheDocument();
@@ -330,8 +329,8 @@ describe('Contract items tab - 批量标记弹窗（外→补）失败/成功反
       expect(window.api.db.query.mock.calls.length).toBeGreaterThan(queryCallsBefore);
     });
     expect(screen.queryByRole('alert')).toBeNull();
-    // 只查共用提示条形态（astryx 组件自带 aria-live=status 区域，不能按 role 一刀切）
-    expect(document.querySelector('.alert-block-info')).toBeNull();
+    // 只查悬浮 Toast 形态（astryx 组件自带 aria-live=status 区域，不能按 role 一刀切）
+    expect(document.querySelector('.toast-info')).toBeNull();
     expect(window.alert).not.toHaveBeenCalled();
   });
 });

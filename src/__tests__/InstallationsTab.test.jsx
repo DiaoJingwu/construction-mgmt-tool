@@ -248,7 +248,7 @@ describe('InstallationsTab — 导出项目验收单', () => {
 
     await waitFor(() => {
       const err = screen.getByRole('alert');
-      expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+      expect(err).toHaveClass('toast', 'toast-danger');
       expect(err.textContent).toContain('导出项目验收单失败');
       expect(err.textContent).toContain('测试错误');
     });

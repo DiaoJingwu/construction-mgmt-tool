@@ -183,12 +183,12 @@ describe('场景 10.4：数据库文件被占用/删除', () => {
     fireEvent.change(input, { target: { value: '被拒绝的合同' } });
 
     // 点击"确认" - 触发 handleCreateContract
-    // 修复后：try/catch 捕获错误，以弹窗内联提示条（.alert-block-danger）展示友好错误，不调用 window.alert，无 unhandled rejection
+    // 修复后：try/catch 捕获错误，以顶部悬浮 Toast（.toast-danger）展示友好错误，不调用 window.alert，无 unhandled rejection
     fireEvent.click(screen.getByText('确认'));
 
-    // 等待内联错误提示条出现，包含"新增项目失败"和错误详情
+    // 等待悬浮 danger Toast 出现，包含"新增项目失败"和错误详情
     const alertBlock = await screen.findByRole('alert');
-    expect(alertBlock).toHaveClass('alert-block-danger');
+    expect(alertBlock).toHaveClass('toast', 'toast-danger');
     expect(alertBlock.textContent).toMatch(/新增项目失败/);
     expect(alertBlock.textContent).toMatch(/ENOENT/);
     expect(alertSpy).not.toHaveBeenCalled();

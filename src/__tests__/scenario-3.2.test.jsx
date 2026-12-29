@@ -137,9 +137,9 @@ describe('场景 3.2b - 名称非空 + 数量 0 + 单价 0 → 保存成功', ()
     expect(params[7]).toBe(0);
     expect(params[8]).toBe(0);
 
-    // 保存后编辑行收起，主视图出现 info 提示（5s 自动收起形态，不阻塞）
+    // 保存后编辑行收起，顶部出现悬浮 info Toast（3 秒自动淡出，不阻塞）
     await waitFor(() => expect(document.querySelector('tr.editing')).toBeNull());
-    expect(document.querySelector('.alert-block-info')).toBeTruthy();
+    expect(document.querySelector('.toast-info')).toBeTruthy();
   });
 
   test('「取消」按钮可退出行内录入（无残留编辑行）', async () => {

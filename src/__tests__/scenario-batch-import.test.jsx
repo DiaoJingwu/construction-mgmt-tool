@@ -221,7 +221,7 @@ describe('Batch import - Shipments tab', () => {
     fireEvent.click(await screen.findByText('导入'));
     await waitFor(() => {
       const err = screen.getByRole('alert');
-      expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
+      expect(err).toHaveClass('toast', 'toast-danger');
       expect(err.textContent).toContain('未在表头中找到日期列');
     });
     expect(window.alert).not.toHaveBeenCalled();
@@ -262,9 +262,9 @@ describe('Batch import - Shipments tab', () => {
 
     // Should show success message
     await waitFor(() => {
-      const ok = document.querySelector('.alert-block.alert-block-info[role="status"]');
+      const ok = document.querySelector('.toast.toast-info[role="status"]');
       expect(ok).not.toBeNull();
-      expect(ok).toHaveClass('alert-block-dismissible');
+      expect(ok).toHaveClass('toast-info');
       expect(ok.textContent).toContain('成功导入 2 条发货记录');
     });
     expect(window.alert).not.toHaveBeenCalled();

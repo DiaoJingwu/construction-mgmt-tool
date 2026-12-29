@@ -11,12 +11,12 @@
  *     - required=true 且 hideLabel=true 时不渲染 .required-mark / 英文 Required，但保留 aria-required="true"
  *  2. ContractMetadataModal（mode="create" & mode="edit"）：
  *     - 仅「项目名称」渲染 .required-mark（共 1 处）并带 aria-required="true"，其余 8 个选填字段无星号
- *     - 空项目名称提交 → 弹窗内联 .alert-block-danger（role="alert"）提示「请输入项目名称」，不调用 window.alert；
+ *     - 空项目名称提交 → 顶部悬浮 Toast .toast-danger（role="alert"）提示「请输入项目名称」，不调用 window.alert；
  *       输入内容后错误清除，再次提交可成功保存
- *     - 后端保存异常 → 弹窗内联 .alert-block-danger 提示「保存失败: ...」，不调用 window.alert，弹窗保持打开
+ *     - 后端保存异常 → 顶部悬浮 Toast .toast-danger 提示「保存失败: ...」，不调用 window.alert，弹窗保持打开
  *  3. Dashboard 空状态快速新建弹窗：
  *     - 「请输入项目名称」渲染 .required-mark（*）且不渲染英文 Required，底层 input 带 aria-required="true"
- *     - 后端创建失败时显示内联 .alert-block-danger（不调用 window.alert），修改输入后错误清除
+ *     - 后端创建失败时显示顶部悬浮 Toast（.toast-danger，不调用 window.alert），修改输入后错误清除
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -155,7 +155,7 @@ describe('ContractMetadataModal 必填标识与内联校验', () => {
     expect(modal.textContent).not.toMatch(/Required/i);
   });
 
-  test('空项目名称提交：显示内联 .alert-block-danger，不调用 window.alert，输入后清除并可重试成功', async () => {
+  test('空项目名称提交：显示顶部悬浮 Toast（.toast-danger），不调用 window.alert，输入后清除并可重试成功', async () => {
     const onClose = jest.fn();
     const onSaved = jest.fn();
 
@@ -172,7 +172,7 @@ describe('ContractMetadataModal 必填标识与内联校验', () => {
     fireEvent.click(screen.getByText('保存'));
 
     const alertEl = await screen.findByRole('alert');
-    expect(alertEl).toHaveClass('alert-block', 'alert-block-danger');
+    expect(alertEl).toHaveClass('toast', 'toast-danger');
     expect(alertEl.textContent).toBe('请输入项目名称');
     expect(alertSpy).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
@@ -192,7 +192,7 @@ describe('ContractMetadataModal 必填标识与内联校验', () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
-  test('后端保存失败：显示内联 .alert-block-danger（保存失败: ...），不调用 window.alert，弹窗保持打开', async () => {
+  test('后端保存失败：显示悬浮 Toast（保存失败: ...），不调用 window.alert，弹窗保持打开', async () => {
     const onClose = jest.fn();
     const onSaved = jest.fn();
     window.api.db.run.mockImplementation(() => {
@@ -211,7 +211,7 @@ describe('ContractMetadataModal 必填标识与内联校验', () => {
     fireEvent.click(screen.getByText('保存'));
 
     const alertEl = await screen.findByRole('alert');
-    expect(alertEl).toHaveClass('alert-block', 'alert-block-danger');
+    expect(alertEl).toHaveClass('toast', 'toast-danger');
     expect(alertEl.textContent).toContain('保存失败: 磁盘已满');
     expect(alertSpy).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
@@ -256,7 +256,7 @@ describe('Dashboard 空状态快速新建弹窗 必填标识与内联错误', ()
     expect(modal.textContent).not.toMatch(/Required/i);
   });
 
-  test('空状态快速新建失败：显示内联 .alert-block-danger，不调用 window.alert，修改输入后清除', async () => {
+  test('空状态快速新建失败：显示悬浮 Toast（.toast-danger），不调用 window.alert，修改输入后清除', async () => {
     window.api.db.run.mockImplementation(() => Promise.reject(new Error('写入失败')));
 
     render(
@@ -273,7 +273,7 @@ describe('Dashboard 空状态快速新建弹窗 必填标识与内联错误', ()
     fireEvent.click(screen.getByRole('button', { name: '确认' }));
 
     const alertEl = await screen.findByRole('alert');
-    expect(alertEl).toHaveClass('alert-block', 'alert-block-danger');
+    expect(alertEl).toHaveClass('toast', 'toast-danger');
     expect(alertEl.textContent).toContain('新增项目失败: 写入失败');
     expect(alertSpy).not.toHaveBeenCalled();
 
