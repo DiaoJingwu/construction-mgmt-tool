@@ -53,7 +53,7 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 `services/`（11 业务域 + `db.js` 接缝 + `contractGuard.js`）。渲染进程 `renderer/`：`index.js` → `App.jsx`(HashRouter) →
 `AppShell`(顶栏 + 侧栏 + 工作区) → `pages/(Dashboard, ContractDetail, ContractsPage)` + `context/ContractContext.jsx` +
 `components/ui/`（astryx 封装）+ `components/DataTable.jsx`（通用表格）+ `components/RecordDrawer.jsx`（右侧只读抽屉）+
-`components/SearchInput.jsx`（共用搜索框）+ `hooks/`（列宽持久化 `useColumnWidths`、保存后滚动定位 + 高亮 `useRecordFlash`、拖拽导入 `useDropImport`）
+`components/SearchInput.jsx`（共用搜索框）+ `components/Toast.jsx`（全局悬浮提醒，见 UI 层约定）+ `hooks/`（列宽持久化 `useColumnWidths`、保存后滚动定位 + 高亮 `useRecordFlash`、拖拽导入 `useDropImport`）
 + `utils/`（金额 `recordAmounts.formatCurrency`、日期 `formatDate`、设备行文本 `formatDeviceLine`、图片 LRU `imageCache`）
 + `styles/`（业务视觉样式只写 `global.css`；`layers` / `base-layer` / `astryx-theme` 只管层序与令牌桥接）。
 
@@ -224,19 +224,24 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   （`jest-service-backend.js`），所以「渲染层发了什么业务调用 → service 发了什么 SQL」整条链都被覆盖。SQL 落点在
   `src/main/services/db.js` 这个接缝注入替身，**不用 `jest.mock('../database')`**（会污染真库用例）。
 - `db.run` 落点带 **R1 守卫**（调用栈出现 `renderer/` 且无 `src/main/services/` 就抛错——渲染层直连写库当场炸）；mock 可复位：`global.resetWriteMocks()`、`global.writeApiMock('contract.create')`。
+- **Toast 基座**：组件用例大多直接 render 页面 / 弹窗，jest-setup 已另挂一个 `<ToastHost/>` 根供断言（模块级单例认领，
+  即使再渲染完整 App 也只一份生效）；跨用例残留靠「发起方卸载释放」兼容 RTL 自动 cleanup，勿在测试里裸调
+  `showToast` 后不加 act 包裹。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：150 套件 / 1481 用例全绿**（2026-12-28，冗余清理终态：死卡片三件套 / ipc-handlers 兼容 shim / 8 个零引用图标 /
-  44 个死样式类已删，重复实现已收敛进共用 hooks 与 utils；主目录 `npm test -- --runInBand` 实测约 132 s，
-  工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`）
+- **当前基线：157 套件 / 1545 用例全绿**（2026-12-29，六项需求①–⑦合入 + Toast 改造完成后实测约 172 s；
+  工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`；
+  ⚠️ 已知 flaky 名单 6 个：ipc-excel-export / scenario-11.3 / scenario-6.1 / project-files-tab /
+  outsource-auto-images.tab / record-list-view——全量闸门仅「纯超时 + 串行复跑能过 + 不在本轮改动路径」可放行）
   ⚠️ **工作树里跑 jest 时，忽略模式里不要再加 `\.worktrees`** —— jest 按**绝对路径**匹配忽略模式，
   命中的是工作树自己 → 所有用例都被排除 → `No tests found`。仓库 `jest.config.js` 已经把
   「嵌套工作树」锚定到 rootDir，在工作树里跑不用额外处理。
 
 ### 状态管理
 
-无 Redux / 状态库。各组件自己 `useState` / `useCallback`，父子通信靠 `onDataChange` 回调触发父级重载；**跨组件共享的只有「合同上下文」**
-（`renderer/context/ContractContext.jsx`：合同列表、当前项目 id 与 URL `?contractId=` 双向同步、列表刷新）。
+无 Redux / 状态库。各组件自己 `useState` / `useCallback`，父子通信靠 `onDataChange` 回调触发父级重载；**跨组件共享的只有两处**：
+「合同上下文」（`renderer/context/ContractContext.jsx`：合同列表、当前项目 id 与 URL `?contractId=` 双向同步、列表刷新）
+与「操作反馈 Toast」（`renderer/components/Toast.jsx` 模块级单例 store，不是 Context，任意页面 / 弹窗直接触发）。
 
 ### UI 层约定
 
@@ -262,22 +267,34 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   同理，**图片预览 `ImageViewer` 必须是原生 `<dialog>`**（自己 `showModal()` 进 top layer）：
   普通 `position: fixed` 浮层会被 top layer 的弹窗盖住，表现为「在弹窗里点图片，大图预览看不见」。
   **记录详情抽屉 `RecordDrawer` 同样用原生 `<dialog>`**（抽屉里要开大图预览，普通浮层会被 top layer 盖住）。
-- **原生 `<dialog>` 内禁止调 `window.alert()`**：在 Windows Electron 下，原生 `<dialog>.showModal()` 处于 top layer 且将文档其余部分置为 `inert`；在弹窗或抽屉内调用同步阻塞的 `window.alert()` 关闭后会导致窗口焦点/鼠标命中丢失，表现为整个应用卡死点不动。弹窗内校验与操作反馈一律使用非阻塞内联提示条。
-  - **统一入口 `renderer/components/InlineNotice.jsx`**（全站唯一提示条实现，不要再各写一份）：`useNotice()` 管状态
-    （`{ type: 'info' | 'danger', text }`）；**danger 手动关闭、info 5 秒自动收起**（`NOTICE_AUTO_DISMISS_MS`）；
-    关闭钮一律 `IconClose` + `aria-label="关闭提示"`，danger→`role="alert"` / info→`role="status"`。
-  - **主视图 / 抽屉**：工具栏下方挂 `<InlineNotice/>`（弹窗打开时让位给弹窗内挂载点，避免同一条提示渲染两次）。
-  - **弹窗内一律走顶部固定提示框**：`ui/Modal` 的 `topNotice` 属性 + `<ModalNotice/>`，渲染在 `.modal-alert-slot`
-    （绝对定位贴标题栏下沿，**出现/收起不改变弹窗外框尺寸**——对齐「弹窗尺寸固定」口径）；校验失败、保存失败、
-    超量、操作反馈统统进这里，不得塞在表单中间、字段旁边、明细表下方或底部操作条附近。常显的派生校验提示
-    （如验收单金额格式）传 `dismissible={false}`（无关闭钮，复用 `.alert-block-danger` 既有形态）。
-    手写 `div.modal-overlay` 的老弹窗（清单项弹窗）把 `<ModalNotice/>` 放进其 `.modal-header` 内。
-  - **豁免：导入预览的常驻派生校验块不走统一提示组件**——发货 / 安装「预览导入数据」picker 弹窗
+- **原生 `<dialog>` 内禁止调 `window.alert()`**：在 Windows Electron 下，原生 `<dialog>.showModal()` 处于 top layer 且将文档其余部分置为 `inert`；在弹窗或抽屉内调用同步阻塞的 `window.alert()` 关闭后会导致窗口焦点/鼠标命中丢失，表现为整个应用卡死点不动。弹窗内校验与操作反馈一律使用非阻塞悬浮 Toast。
+  - **统一入口 `renderer/components/Toast.jsx`**（全站唯一操作反馈形态，旧 `InlineNotice.jsx` / `ModalNotice` /
+    `ui/Modal topNotice` / `.modal-alert-slot` 已整体删除，不要再各写一套）：模块级单例 store + `<ToastHost/>`
+    （App 根挂一次，单例认领防双渲染；jest-setup 为组件用例另挂宿主）。`useNotice()` 返回形态与旧 hook 兼容
+    （`[notice, setNotice]`，notice 恒 null，UI 一律由宿主渲染）；非组件模块可直接 `showToast({ type, text })`。
+  - **形态口径（2026-12-29 用户定稿，ADR-0007，取代旧「弹窗内提示放顶部固定框」）**：**顶部居中悬浮 Toast**——
+    非模态、无遮罩、不锁页面；图标（`IconAlert`/`IconInfo`，复用 Icons.jsx 不新增）+ 一句话文案 + 关闭钮
+    （`IconClose` + `aria-label="关闭提示"`）；danger→`role="alert"` / info→`role="status"`；类名 `.toast` /
+    `.toast-danger` / `.toast-info` / `.toast-leaving`。**统一 3 秒自动淡出（含 danger，不再常驻）**，淡出时长
+    `TOAST_FADE_MS` 与 CSS `toast-out` 同值；3 秒内可点关闭提前收起；消失后不保留、不刷新页面、不改变页面状态。
+    **同时只 1 条**：新提醒替换旧提醒并重新计时；同类（type+text 全等）在当前条展示期内重复触发只弹一次、不叠加。
+    **路由 / 模块切换（hashchange）立即清除**；发起方组件卸载 → 自己那条一并释放（弹窗关了不留残条）；自动关闭
+    定时器由 ToastHost 独管、effect 卸载清理。**层级**：浮层容器由 ToastHost 命令式挂进「最后打开且仍打开」的
+    `<dialog>`（top layer 跟随——普通 fixed + 高 z-index 会被原生弹窗盖住，同 ImageViewer 教训），无 dialog 时回
+    body；`--z-toast: 3000` 只管文档内堆叠。术语「悬浮提醒 / Toast」区别于模态「弹窗」（尺寸固定、只能 ✕ 关、
+    有遮罩），属 UI 机制不入 GLOSSARY。
+  - **豁免一：导入预览的常驻派生校验块不走 Toast**——发货 / 安装「预览导入数据」picker 弹窗
     `.modal-picker-notice` 常驻提示区中，带标题 + 多行明细的派生校验块（超量明细 `.alert-block-danger`、
     名称不匹配 `.alert-block-info`、摘要行）属于**导入预览的常驻校验内容，等价于预览摘要的一部分，
-    不是操作反馈提示条**，维持手写 `.alert-block` 形态，**不要求改走 InlineNotice / ModalNotice**
-    （统一提示组件只接单行文本，承载不了标题 + 多行结构；顶部浮层槽位会遮挡摘要，且与瞬时反馈互相顶掉）。
-    其位置已合规：标题栏之下、列表之上、不随列表滚动。
+    不是操作反馈提示**，维持手写 `.alert-block` 形态（用户拍板的长期豁免，理由已进 ADR-0007：Toast 只接
+    单行文案且 3 秒会消失，承载不了持续对照的校验摘要）。其位置已合规：标题栏之下、列表之上、不随列表滚动。
+  - **豁免二：常显派生校验提示不走 Toast**——验收上传弹窗「金额格式非法」提示（保存按钮 disabled 的唯一解释）
+    同理是常驻校验内容而非瞬时反馈，直接写 `.alert-block alert-block-danger` 在金额输入区下方，不经提示组件。
+- **选择器类弹窗统一 `.modal-picker` 三段式（`ui/Modal` 的 `variant="picker"`）**：头部与底部操作条（`.form-actions`）
+  是 `.modal-content` 直接子元素常驻可见可点，**唯一滚动容器是 `.modal-picker-list`**（纵向记录 + 横向宽表），表头 sticky；
+  因此 picker 形态**不套 `.modal-body`**（套了会与 `.modal-content:not(:has(> .modal-body))` 的整体滚动分支打架）；
+  global.css 中 `.modal-picker` 新规则必须排在 `.modal-content:not(:has(> .modal-body))` 之后，否则静默回退成整体滚动
+  （契约由 `modal-picker-scroll` 用例钉住）。操作反馈不再挂弹窗内部，一律走全局悬浮 Toast（见上条）。
 - **按钮入口收敛**：同一功能全站**只保留一个主入口**；每页/每区域**最多一个 `btn-primary`**；次要操作保持描边按钮。
   - **导航入口唯一 = 左侧导航栏**：顶栏只有品牌名 + 项目切换器，侧栏放全部模块入口；页面内**没有页眉条**（`.page-header` 已删）、
     **没有页内 Tab 条**（`.tab-bar` 已删），合同详情页模块切换一律走左侧导航（`?tab=`，非法值回落「合同清单」）。
@@ -299,7 +316,16 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
     `installation-accept` / `outsource-accept`）。⚠️ 抽屉里的**图片库**保留不动。
 - **记录类页面一律用通用表格 `renderer/components/DataTable.jsx`；项目文件管理模块例外，提供列表 / 卡片两种展示方式**：
   发货 / 安装 / 外协三个记录页 + 三个验收上传工作台接同一套 `DataTable`（`colgroup` 百分比 + `table-layout: fixed` + 吸顶表头，
-  表头样式以合同清单为标准：浅灰底 + 细边框）。长文本走 `TruncatedText`（单行省略号截断 + 悬停浮层看全文，
+  表头样式以合同清单为标准：浅灰底 + 细边框）。
+  **吸顶口径**：各模块主视图工具条用 `.toolbar-sticky`（粘顶，z-index 20）；合同清单表体容器用 `.table-wrap-scroll`
+  （限高内滚 + thead 吸顶，z 低于工具条）；保存后滚动定位（`useRecordFlash`）在 Electron 窗口未激活时平滑滚动
+  可能不执行 → 直接设容器 scrollTop 定位。
+- **合同清单行内录入（需求⑦，2026-12-29 定稿）**：清单项的新增 / 编辑一律是**表格行内编辑行**，没有清单项录入弹窗
+  （表尾追加可编辑行 / 行级「编辑」切行内形态，整行填完点「保存」才落库，Enter 不提交；同时只允许一行处于编辑态，
+  已有编辑行时再点新增 / 编辑弹悬浮 Toast 拦止）；校验失败 = 当前格红内描边（行高不跳）+ 悬浮 Toast，
+  原因不静默；已发货行合同数量不可改到小于已发量。顶部「全部 / 未完成」为**导航类分段控件**（需求⑥：图标+文字保留，
+  不适用「动作按钮只留文字」条；未完成 = 已发<合同量 或 已装<合同量，列与表头与「全部」完全相同仅过滤行；
+  选择记忆 localStorage，非法值回落「全部」）。长文本走 `TruncatedText`（单行省略号截断 + 悬停浮层看全文，
   不撑高行高），行内图片走 `RecordThumbnails`（点击进大图预览）。
   ⚠️ 例外只有**项目文件管理**（`ProjectFilesTab.jsx`）：工具栏右侧「列表 / 卡片」分段按钮切换，
   列表走 `DataTable`，卡片走**独立网格组件** `renderer/components/ProjectFileCards.jsx`
