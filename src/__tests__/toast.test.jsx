@@ -21,6 +21,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom';
 import ToastHost, {
   useNotice,
   showToast,
@@ -28,6 +29,7 @@ import ToastHost, {
   TOAST_AUTO_DISMISS_MS,
   TOAST_FADE_MS,
 } from '../../renderer/components/Toast';
+import ToastRouteClear from '../../renderer/components/ToastRouteClear';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 
 const toastEl = () => document.querySelector('.toast');
@@ -155,6 +157,27 @@ describe('Toast · 路由清除与发起方生命周期', () => {
     expect(toastEl()).toBeTruthy();
     act(() => { window.dispatchEvent(new Event('hashchange')); });
     expect(toastEl()).toBeNull();
+  });
+
+  test('Router navigate（pushState 导航，不触发 hashchange）→ 位置观察器立即清除', () => {
+    function Go({ to }) {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate(to)}>go</button>;
+    }
+    render(
+      <MemoryRouter initialEntries={['/a']}>
+        <ToastRouteClear />
+        <Go to="/b" />
+        <Routes>
+          <Route path="/a" element={<span>页面A</span>} />
+          <Route path="/b" element={<span>页面B</span>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    fireToast({ type: 'info', text: '路由前提醒' });
+    expect(toastEl()).toBeTruthy();
+    fireEvent.click(screen.getByText('go'));
+    expect(toastEl()).toBeNull(); // 不淡出、立即清除
   });
 
   test('发起方组件卸载 → 自己那条一并释放（弹窗关了不留残条）', () => {

@@ -229,7 +229,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   `showToast` 后不加 act 包裹。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：157 套件 / 1545 用例全绿**（2026-12-29，六项需求①–⑦合入 + Toast 改造完成后实测约 172 s；
+- **当前基线：157 套件 / 1546 用例全绿**（2026-12-29，六项需求①–⑦合入 + Toast 改造完成后实测约 172 s；
   工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`；
   ⚠️ 已知 flaky 名单 6 个：ipc-excel-export / scenario-11.3 / scenario-6.1 / project-files-tab /
   outsource-auto-images.tab / record-list-view——全量闸门仅「纯超时 + 串行复跑能过 + 不在本轮改动路径」可放行）
