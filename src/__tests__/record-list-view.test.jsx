@@ -92,7 +92,7 @@ describe('记录列表 · 表格化', () => {
     window.api.file.selectFiles.mockReset();
     window.api.file.importFiles.mockClear();
     window.api.file.downloadAttachment.mockClear();
-    window.api.file.downloadZip.mockClear();
+    window.api.file.downloadToDirectory.mockClear();
     global.resetWriteMocks();
   });
 
@@ -249,7 +249,7 @@ describe('记录列表 · 表格化', () => {
     expect(within(panel).queryByText(/附件打包/)).toBeNull();
     expect(document.querySelector('.record-attachments')).toBeNull();
     // 不产生任何打包下载调用
-    expect(window.api.file.downloadZip).not.toHaveBeenCalled();
+    expect(window.api.file.downloadToDirectory).not.toHaveBeenCalled();
   });
 
 describe('记录详情 · 只读抽屉（取代旧详情弹窗）', () => {
@@ -259,7 +259,7 @@ describe('记录详情 · 只读抽屉（取代旧详情弹窗）', () => {
     window.api.file.selectFiles.mockReset();
     window.api.file.importFiles.mockClear();
     window.api.file.downloadAttachment.mockClear();
-    window.api.file.downloadZip.mockClear();
+    window.api.file.downloadToDirectory.mockClear();
     global.resetWriteMocks();
   });
 
@@ -312,7 +312,7 @@ describe('记录详情 · 只读抽屉（续：旧详情弹窗覆盖的行为迁
     window.api.file.selectFiles.mockReset();
     window.api.file.importFiles.mockClear();
     window.api.file.downloadAttachment.mockClear();
-    window.api.file.downloadZip.mockClear();
+    window.api.file.downloadToDirectory.mockClear();
     global.resetWriteMocks();
   });
 

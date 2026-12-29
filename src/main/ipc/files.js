@@ -15,11 +15,6 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-/**
- * adm-zip —— 打包多选附件成 zip（依赖里已有，不新增第三方库）。
- * webpack 里按 externals 处理，避免把 node 端的 fs/zlib 打进 bundle。
- */
-const AdmZip = require('adm-zip');
 const {
   getFilesDir,
   resolveAttachmentPathSafe,
@@ -204,12 +199,15 @@ function registerFileHandlers() {
     return result.filePath;
   });
 
-  // 多选附件打包成 zip 一次下载。
-  // 附件路径逐个走 resolveAttachmentPathSafe（R3），名字去重避免同名互相覆盖。
-  ipcMain.handle('file:downloadZip', async (_event, { entries, defaultName }) => {
-    const list = requireArray(entries, 'entries', { maxLen: 200, nonEmpty: true });
+  // 多选文件批量下载：每次弹**系统目录选择框**，把原文件直落进所选文件夹。
+  // 2026-12-29 定稿：彻底去掉 zip 打包（不再产出压缩包，也不再全量进内存，
+  // 因此不设总大小上限）；目标目录已有同名文件时自动加 (1)(2) 后缀，
+  // 不覆盖、不报错（Windows 文件系统大小写不敏感 → 比对统一小写）。
+  // 附件路径逐个走 requireAttachmentPath + resolveAttachmentPathSafe（R3），
+  // 校验在弹目录选择框**之前**同步完成（R2）。
+  ipcMain.handle('file:downloadToDirectory', async (_event, { entries }) => {
+    const list = requireArray(entries, 'entries', { maxLen: 500, nonEmpty: true });
     const items = [];
-    let totalSize = 0;
     list.forEach((entry, i) => {
       requireObject(entry, `entries[${i}]`);
       const p = requireAttachmentPath(entry.filePath, `entries[${i}].filePath`);
@@ -217,50 +215,38 @@ function registerFileHandlers() {
       if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
         throw new Error(`附件不存在: ${entry.filePath}`);
       }
-      totalSize += fs.statSync(abs).size;
       items.push({
         abs,
         name: sanitizeFileName(entry.name || path.basename(abs), `entries[${i}].name`, `附件${i + 1}`),
       });
     });
-    if (totalSize > 512 * 1024 * 1024) {
-      throw new Error('附件总大小超过 512MB，请分批打包下载');
-    }
 
-    const zip = new AdmZip();
-    const used = new Set();
-    const named = [];
-    items.forEach((item) => {
+    const result = await dialog.showOpenDialog({
+      title: '选择下载位置',
+      buttonLabel: '下载到这里',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePaths || !result.filePaths[0]) return null;
+    const dir = result.filePaths[0];
+
+    // 目录现有文件名 + 本批次已写名 → 占用集合，同名自动加 (1)(2)
+    const used = new Set((await fsp.readdir(dir)).map((n) => n.toLowerCase()));
+    const saved = [];
+    for (const item of items) {
+      const ext = path.extname(item.name);
+      const base = ext ? item.name.slice(0, item.name.length - ext.length) : item.name;
       let name = item.name;
       let seq = 1;
       while (used.has(name.toLowerCase())) {
-        const ext = path.extname(name);
-        const base = ext ? name.slice(0, name.length - ext.length) : name;
         name = `${base}(${seq++})${ext}`;
       }
       used.add(name.toLowerCase());
-      named.push({ abs: item.abs, name });
-    });
-
-    // ⚠️ 用 addLocalFileAsync 从磁盘路径**直接**加文件：不再把每个附件整读进内存
-    //    （旧的 fs.readFileSync + zip.addFile 会一次性吃掉全部附件体积）。
-    for (const item of named) {
-      await new Promise((resolve, reject) => {
-        zip.addLocalFileAsync({ localPath: item.abs, zipName: item.name }, (err) => {
-          if (err) reject(err);
-          else resolve();
-        });
-      });
+      const dest = path.join(dir, name);
+      await fsp.copyFile(item.abs, dest); // 异步复制，不把文件整读进内存
+      authorizePath(dest);
+      saved.push({ name, path: dest });
     }
-
-    const result = await dialog.showSaveDialog({
-      defaultPath: sanitizeFileName(defaultName || '附件打包.zip', 'defaultName', '附件打包.zip'),
-      filters: [{ name: 'ZIP 压缩包', extensions: ['zip'] }],
-    });
-    if (result.canceled || !result.filePath) return null;
-    await fsp.writeFile(result.filePath, zip.toBuffer());
-    authorizePath(result.filePath);
-    return result.filePath;
+    return { dir, saved };
   });
   ipcMain.handle('dialog:selectExcel', async () => {
     const result = await dialog.showOpenDialog({

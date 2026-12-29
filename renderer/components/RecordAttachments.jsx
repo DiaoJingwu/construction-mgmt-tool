@@ -5,7 +5,7 @@
  * 传入 onPreview 时，点文件名：图片走大图预览，非图片（PDF / Word）走系统默认程序
  * 打开（shell.openPath，路径仍受 data 目录边界约束）。**勾选框不触发预览**。
  * ⚠️ 单个附件的下载按钮已下线 —— 下载统一走抽屉里的「批量下载」：
- *   file:downloadZip —— 勾选的附件打包成 zip 一次下载
+ *   file:downloadToDirectory —— 勾选的附件弹目录选择框后原文件直落（不打包 zip）
  * 选择状态由 useAttachmentSelection() 持有 —— 跨行多选时状态必须活在列表页这一层。
  */
 

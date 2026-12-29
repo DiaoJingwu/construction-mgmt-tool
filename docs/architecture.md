@@ -267,7 +267,8 @@ db_version (迁移版本追踪)
 - **新增与编辑仍用居中弹窗**（`ui/Modal`）；**图片与附件的拖拽上传入口只在这个弹窗里**
   （发货 / 安装 / 外协弹窗各 2 个 `DropZone`，验收上传弹窗 1 个），文件走 `file:importFiles` 返回的 `filePath`。
 - **附件在抽屉里看与取走**：列表**不显示附件列**（验收上传页原有的「查看附件」按钮也下线了）；
-  抽屉里可单个下载（`file:downloadAttachment`）与勾选后打包 ZIP（`file:downloadZip`）。
+  抽屉里可单个下载（`file:downloadAttachment`）与勾选后批量下载（`file:downloadToDirectory`——
+  每次弹系统目录选择框，原文件直落所选文件夹，同名自动加 (1)(2)，**不再有 zip 打包**）。
 - **导出由列表勾选直接驱动**：发货「📋 导出到货确认单」→ `word:generateConfirmation`；
   安装「📋 导出项目验收单」→ `word:generateAcceptance`；外协「导出外协明细表」→ `excel:generateOutsourceDetail`。
   导出用的「选择记录」多选弹窗已删除；**未勾选任何行时导出按钮禁用**。
@@ -305,7 +306,7 @@ db_version (迁移版本追踪)
   主进程 `main.js` 的 `will-navigate` 是第二道防线。
 - **内存**：预览走 `renderer/utils/imageCache.js`（LRU，条目数 + 体积双上限）+
   `renderer/hooks/useImageDataUrl.js`；`file:readFile` 用 `fs.promises`；
-  `file:downloadZip` 用 `adm-zip` 的 `addLocalFileAsync` **直接从磁盘路径加文件**，不再整读进内存。
+  `file:downloadToDirectory` 用 `fs.promises.copyFile` **把原文件直落用户所选目录**（2026-12-29 去 zip），不再整读进内存，也不设总大小上限。
 - **安全模型不变**：preload 只接受**真实 File 对象**并现场解析路径（渲染层无法凭空指定磁盘路径）；
   主进程叠扩展名白名单 + uuid 文件名 + data 目录落点；`source='dialog'` 未授权路径**整个请求拒绝**；
   导入成功的文件登记进主进程「本会话导入登记表」，验收上传单的 `files` / `addFiles` 只能引用登记表里的文件。

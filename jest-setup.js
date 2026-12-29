@@ -172,9 +172,9 @@ window.api = {
     // 需要能渲染出 <img alt="文件名">，否则测试里查不到缩略图。
     readFile: jest.fn().mockResolvedValue({ data: 'AAAA', ext: '.png' }),
     deleteFile: jest.fn(),
-    // 附件另存为 / 多选附件打包 zip
+    // 附件另存为 / 多选文件批量下载（选目录，原文件直落）
     downloadAttachment: jest.fn().mockResolvedValue('C:\\test\\附件.pdf'),
-    downloadZip: jest.fn().mockResolvedValue('C:\\test\\附件打包.zip'),
+    downloadToDirectory: jest.fn().mockResolvedValue({ dir: 'C:\\test', saved: [{ name: '附件.pdf', path: 'C:\\test\\附件.pdf' }] }),
   },
   dialog: {
     selectExcel: jest.fn(),

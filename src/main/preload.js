@@ -49,9 +49,9 @@ contextBridge.exposeInMainWorld('api', {
     importFiles: (entries) => ipcRenderer.invoke('file:importFiles', normalizeImportEntries(entries)),
     readFile: (path) => ipcRenderer.invoke('file:readFile', path),
     deleteFile: (path) => ipcRenderer.invoke('file:deleteFile', path),
-    // 附件另存为 / 多选附件打包下载
+    // 附件另存为 / 多选文件批量下载（弹目录选择框，原文件直落，无 zip）
     downloadAttachment: (opts) => ipcRenderer.invoke('file:downloadAttachment', opts),
-    downloadZip: (opts) => ipcRenderer.invoke('file:downloadZip', opts),
+    downloadToDirectory: (opts) => ipcRenderer.invoke('file:downloadToDirectory', opts),
   },
 
   dialog: {

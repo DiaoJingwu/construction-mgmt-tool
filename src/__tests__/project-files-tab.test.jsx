@@ -63,7 +63,7 @@ beforeEach(() => {
   window.api.projectFile.setFavorite = jest.fn().mockResolvedValue({ changes: 1 });
   window.api.projectFile.export = jest.fn().mockResolvedValue({ path: 'C:\\out\\施工合同.pdf' });
   window.api.shell.openPath = jest.fn().mockResolvedValue('');
-  window.api.file.downloadZip = jest.fn().mockResolvedValue('C:\\test\\项目文件.zip');
+  window.api.file.downloadToDirectory = jest.fn().mockResolvedValue({ dir: 'C:\\test', saved: [{ name: '施工合同.pdf', path: 'C:\\test\\施工合同.pdf' }] });
   window.api.file.selectFiles = jest.fn().mockResolvedValue([]);
   window.api.file.importFiles = jest.fn().mockResolvedValue({ files: [], failed: [] });
   window.api.file.deleteFile = jest.fn().mockResolvedValue(true);
@@ -479,9 +479,9 @@ describe('项目文件管理 · 卡片视图', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '批量导出' }));
     await waitFor(() => {
-      expect(window.api.file.downloadZip).toHaveBeenCalled();
+      expect(window.api.file.downloadToDirectory).toHaveBeenCalled();
     });
-    const payload = window.api.file.downloadZip.mock.calls[0][0];
+    const payload = window.api.file.downloadToDirectory.mock.calls[0][0];
     expect(payload.entries).toEqual([{ filePath: 'files/a.pdf', name: '施工合同.pdf' }]);
   });
 
@@ -600,9 +600,9 @@ describe('项目文件管理 · 勾选与批量操作（列表视图）', () => 
     fireEvent.click(screen.getByRole('button', { name: '批量导出' }));
 
     await waitFor(() => {
-      expect(window.api.file.downloadZip).toHaveBeenCalled();
+      expect(window.api.file.downloadToDirectory).toHaveBeenCalled();
     });
-    const payload = window.api.file.downloadZip.mock.calls[0][0];
+    const payload = window.api.file.downloadToDirectory.mock.calls[0][0];
     expect(payload.entries).toEqual([{ filePath: 'files/a.pdf', name: '施工合同.pdf' }]);
   });
 
@@ -703,7 +703,7 @@ describe('项目文件管理 · 归档项目只读', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '批量导出' }));
     await waitFor(() => {
-      expect(window.api.file.downloadZip).toHaveBeenCalled();
+      expect(window.api.file.downloadToDirectory).toHaveBeenCalled();
     });
   });
 });

@@ -117,12 +117,11 @@ test('抽屉附件区（紧凑列表行）：标题不带计数、点行预览�
   fireEvent.click(within(panel).getByRole('button', { name: '查看 到货确认单.pdf' }));
   await waitFor(() => expect(window.api.shell.openPath).toHaveBeenCalledWith('files/a.pdf'));
 
-  // 勾选后「批量下载」把勾选的附件打成 zip 一次下载
+  // 勾选后「批量下载」→ 弹目录选择框，勾选附件原文件直落（不再有 zip 参数）
   fireEvent.click(within(panel).getByRole('button', { name: /批量下载/ }));
   await waitFor(() => {
-    expect(window.api.file.downloadZip).toHaveBeenCalledWith({
+    expect(window.api.file.downloadToDirectory).toHaveBeenCalledWith({
       entries: expect.arrayContaining([expect.objectContaining({ filePath: 'files/a.pdf' })]),
-      defaultName: '验收单附件.zip',
     });
   });
 });

@@ -160,8 +160,10 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 - **四个拖拽区共用一套实现**：发货 / 安装 / 外协的**新增·编辑弹窗** + 验收上传弹窗都用
   `renderer/hooks/useDropImport.js` + `renderer/components/DropZone.jsx`（类型白名单 / 批量 / 不支持类型的
   可见提示规则统一）；新增拖拽区**照抄这套**，不要再各写一份。
-- **预览与打包下载不再把整文件同步读进内存**：`file:readFile` 走 `fs.promises`；`file:downloadZip` 用
-  `adm-zip` 的 `addLocalFileAsync` 直接从磁盘路径加文件（旧的 `fs.readFileSync` + `addFile` 会一次吃掉全部附件体积）。
+- **预览与批量下载不再把整文件同步读进内存**：`file:readFile` 走 `fs.promises`；批量下载 `file:downloadToDirectory`
+  每次弹系统目录选择框，用 `fs.promises.copyFile` 把**原文件直落**所选文件夹——2026-12-29 起 **zip 打包通道
+  （`file:downloadZip`）已彻底下线**（不留第二个按钮、不记上次目录），同名自动加 (1)(2) 不覆盖不报错，
+  512MB 总量上限随内存打包一起取消。adm-zip 依赖仍被 Word 导出（`ipc/word.js`）使用，不是死依赖。
 - **图片 base64 缓存有上限**：渲染层看图必须经 `window.api.file.readFile` 取 base64，
   统一走 `renderer/utils/imageCache.js`（LRU，条目数 + 总体积双上限，超出淘汰）——
   不要把 base64 永久留在组件 state 里（旧 `ImageViewer` 就是这么把内存吃穿的）。
@@ -298,7 +300,8 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   两条路都走仓库现成的共用实现 `renderer/hooks/useDropImport.js` + `renderer/components/DropZone.jsx`
   （授权 / 扩展名白名单 / 一次异步导入都在那一层，**不要另写一份**）。
 - **附件在抽屉里看与取走**：列表**不显示附件列**（验收上传页原有的「查看附件」按钮也一并下线）；
-  抽屉内可**单个下载**（`file:downloadAttachment`）与**勾选后打包 ZIP**（`file:downloadZip`）。
+  抽屉内可**单个下载**（`file:downloadAttachment`）与**勾选后批量下载**（`file:downloadToDirectory`，
+  弹目录选择框原文件直落，**无 zip**）。
 - **导出由列表勾选直接驱动**：发货「导出到货确认单」→ `word:generateConfirmation`；
   安装「导出项目验收单」→ `word:generateAcceptance`；外协「导出外协明细表」→ `excel:generateOutsourceDetail`。
   导出用的「选择记录」多选弹窗已删除，**未勾选任何行时导出按钮禁用**（不是点了没反应）。

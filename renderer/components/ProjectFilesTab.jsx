@@ -19,7 +19,9 @@
  *   · 打开文件：**图片走应用内统一查看器**（ImageViewer：滚轮缩放 / 拖动平移 /
  *     旋转 / 上下张翻看）；PDF / Word / Excel / PPT 仍用**系统默认程序**打开
  *     （main 走 shell.openPath → 装了 WPS 的机器上就是 WPS 打开，路径不写死）
- *   · 导出：把该文件另存到用户选定的位置（复用既有 file:downloadAttachment 通道）
+ *   · 导出：单个 = 另存到用户选定的位置（file:downloadAttachment 通道）；
+ *     批量导出 = 每次弹系统目录选择框，勾选的文件**原文件直落**进所选文件夹
+ *     （file:downloadToDirectory，同名自动加 (1)(2)，不覆盖不报错；**不再有 zip 打包**）
  *   · 收藏：文件级星标；工具栏「只看收藏」开关，列表与卡片都生效
  *
  * ⚠️ 归档项目（readOnly）只保留查看与导出：上传 / 删除 / 收藏入口下线
@@ -180,14 +182,16 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
     }
   };
 
-  // --- 批量导出：勾选的文件打包成 zip 下载 ---
+  // --- 批量导出：每次弹系统目录选择框，勾选的文件原样落进所选文件夹（不打包 zip） ---
   const handleBatchExport = async () => {
     if (selectedFiles.length === 0) return;
     try {
-      await window.api.file.downloadZip({
+      const out = await window.api.file.downloadToDirectory({
         entries: selectedFiles.map((f) => ({ filePath: f.file_path, name: f.file_name })),
-        defaultName: '项目文件.zip',
       });
+      if (out) {
+        setNotice({ type: 'info', text: `已导出 ${(out.saved || []).length} 个文件到所选文件夹` });
+      }
     } catch (e) {
       setNotice({ type: 'danger', text: '批量导出失败: ' + (e.message || e) });
     }
