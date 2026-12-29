@@ -179,7 +179,7 @@ describe('2 · 四个拖拽区行为一致', () => {
     await waitFor(() => {
       expect(screen.getByText(/不支持的文件类型/)).toBeInTheDocument();
     });
-    expect(screen.getByText(/只支持 PDF \/ Word \/ 图片/)).toBeInTheDocument();
+    expect(screen.getByText(/只支持 PDF \/ Word \/ Excel \/ 图片/)).toBeInTheDocument();
     expect(window.api.file.importFiles).not.toHaveBeenCalled();
   });
 

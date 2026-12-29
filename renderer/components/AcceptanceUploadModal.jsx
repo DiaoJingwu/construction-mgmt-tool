@@ -382,7 +382,7 @@ export default function AcceptanceUploadModal({
                   testId="acc-drop-zone"
                   label="拖拽文件到此处，或点击选择"
                   accept={DOCUMENT_EXTS}
-                  acceptLabel="PDF / Word / 图片"
+                  acceptLabel="PDF / Word / Excel / 图片"
                   invalidLabel="文件"
                   pickType="document"
                   onFiles={addImported}

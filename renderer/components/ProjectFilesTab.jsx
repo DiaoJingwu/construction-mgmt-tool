@@ -16,9 +16,12 @@
  *   · 列表：文件名称、文件大小、上传时间、操作（删除、导出）；行前复选框、表头全选；
  *     文件名前有**收藏星标**（悬停显现）；**点单行任意处＝打开文件**
  *   · 卡片：独立的网格组件 renderer/components/ProjectFileCards.jsx（飞书云盘式网格卡）
- *   · 打开文件：用**系统默认程序**打开（main 走 shell.openPath → 装了 WPS 的机器上
- *     PDF / Word / Excel / PPT 就是 WPS 打开，路径不写死）
- *   · 导出：把该文件另存到用户选定的位置（复用既有 file:downloadAttachment 通道）
+ *   · 打开文件：**图片走应用内统一查看器**（ImageViewer：滚轮缩放 / 拖动平移 /
+ *     旋转 / 上下张翻看）；PDF / Word / Excel / PPT 仍用**系统默认程序**打开
+ *     （main 走 shell.openPath → 装了 WPS 的机器上就是 WPS 打开，路径不写死）
+ *   · 导出：单个 = 另存到用户选定的位置（file:downloadAttachment 通道）；
+ *     批量导出 = 每次弹系统目录选择框，勾选的文件**原文件直落**进所选文件夹
+ *     （file:downloadToDirectory，同名自动加 (1)(2)，不覆盖不报错；**不再有 zip 打包**）
  *   · 收藏：文件级星标；工具栏「只看收藏」开关，列表与卡片都生效
  *
  * ⚠️ 归档项目（readOnly）只保留查看与导出：上传 / 删除 / 收藏入口下线
@@ -30,9 +33,10 @@ import DataTable, { TruncatedText } from './DataTable';
 import SearchInput from './SearchInput';
 import DropZone from './DropZone';
 import ProjectFileCards from './ProjectFileCards';
+import ImageViewer from './ImageViewer';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
-import useDropImport from '../hooks/useDropImport';
+import useDropImport, { IMAGE_EXTS, extOf } from '../hooks/useDropImport';
 import { formatFileSize } from '../utils/formatFileSize';
 import { formatDate } from '../utils/formatDate';
 import { IconStar, IconStarFilled } from './Icons';
@@ -48,6 +52,7 @@ import { IconListView, IconGridView } from './Icons';
 import InlineNotice, { useNotice } from './InlineNotice';
 
 /** 允许上传的扩展名（PDF / Word / Excel / PPT）。 */
+const IMAGE_EXT_SET = new Set(IMAGE_EXTS);
 const PROJECT_EXTS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx'];
 
 const ACCEPT_LABEL = 'PDF / Word / Excel / PPT 文件';
@@ -62,6 +67,8 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
   const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
   const showDanger = useCallback((msg) => setNotice({ type: 'danger', text: msg }), [setNotice]);
   const [dragOver, setDragOver] = useState(false);
+  // 大图查看器（图片行的「打开」= 应用内统一查看器）
+  const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
   // 展示方式（列表 / 卡片）：用户选择本地持久化，沿用仓库既有 localStorage 写法
   const [viewMode, setViewMode] = useState(() => readViewMode());
   // 「只看收藏」筛选开关：同样本地持久化
@@ -113,8 +120,20 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
 
   const selectedFiles = files.filter((f) => selectedIds.has(f.id));
 
-  // --- 打开：用系统默认程序打开（主进程 shell.openPath） ---
+  // --- 打开：图片走应用内统一查看器，其余（PDF / Office）走系统默认程序 ---
+  const isImageFile = (file) => IMAGE_EXT_SET.has(extOf(file?.file_name || file?.file_path));
   const handleOpen = async (file) => {
+    if (isImageFile(file)) {
+      // 同一批可看 = 当前视图里的全部图片文件，从点的那张开始翻
+      const batch = visibleFiles.filter(isImageFile);
+      const startIndex = Math.max(0, batch.findIndex((f) => f.id === file.id));
+      setImageViewer({
+        visible: true,
+        images: batch.map((f) => ({ path: f.file_path, name: f.file_name })),
+        startIndex,
+      });
+      return;
+    }
     try {
       const err = await window.api.shell.openPath(file.file_path);
       if (err) setNotice({ type: 'danger', text: '打开失败: ' + err });
@@ -163,14 +182,16 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
     }
   };
 
-  // --- 批量导出：勾选的文件打包成 zip 下载 ---
+  // --- 批量导出：每次弹系统目录选择框，勾选的文件原样落进所选文件夹（不打包 zip） ---
   const handleBatchExport = async () => {
     if (selectedFiles.length === 0) return;
     try {
-      await window.api.file.downloadZip({
+      const out = await window.api.file.downloadToDirectory({
         entries: selectedFiles.map((f) => ({ filePath: f.file_path, name: f.file_name })),
-        defaultName: '项目文件.zip',
       });
+      if (out) {
+        setNotice({ type: 'info', text: `已导出 ${(out.saved || []).length} 个文件到所选文件夹` });
+      }
     } catch (e) {
       setNotice({ type: 'danger', text: '批量导出失败: ' + (e.message || e) });
     }
@@ -407,6 +428,15 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
           </div>
         )}
       </div>
+
+      {imageViewer.visible && (
+        <ImageViewer
+          images={imageViewer.images}
+          startIndex={imageViewer.startIndex}
+          visible={imageViewer.visible}
+          onClose={() => setImageViewer((prev) => ({ ...prev, visible: false }))}
+        />
+      )}
 
       {deleteTarget && (
         <Modal

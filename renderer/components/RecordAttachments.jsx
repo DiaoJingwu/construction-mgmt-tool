@@ -5,7 +5,7 @@
  * 传入 onPreview 时，点文件名：图片走大图预览，非图片（PDF / Word）走系统默认程序
  * 打开（shell.openPath，路径仍受 data 目录边界约束）。**勾选框不触发预览**。
  * ⚠️ 单个附件的下载按钮已下线 —— 下载统一走抽屉里的「批量下载」：
- *   file:downloadZip —— 勾选的附件打包成 zip 一次下载
+ *   file:downloadToDirectory —— 勾选的附件弹目录选择框后原文件直落（不打包 zip）
  * 选择状态由 useAttachmentSelection() 持有 —— 跨行多选时状态必须活在列表页这一层。
  */
 
@@ -16,13 +16,15 @@ import Checkbox from './ui/Checkbox';
 import InlineNotice, { useNotice } from './InlineNotice';
 
 /** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
-const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word' };
+const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word', excel: 'Excel' };
 
-/** 按扩展名猜附件类型（与 attachments.file_type 枚举一致）。 */
+/** 按扩展名猜附件类型（与 attachments.file_type 枚举一致；
+ *  2026-12-29 起 xls / xlsx 归 excel，不再一律误归 word）。 */
 function guessFileType(name) {
   const ext = (name || '').split('.').pop().toLowerCase();
   if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) return 'image';
   if (ext === 'pdf') return 'pdf';
+  if (ext === 'xls' || ext === 'xlsx') return 'excel';
   return 'word';
 }
 

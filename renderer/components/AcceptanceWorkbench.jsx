@@ -22,7 +22,7 @@ import InlineNotice, { useNotice } from './InlineNotice';
  *
  * 列表用通用表格（DataTable）：左侧复选框列 + 表头全选、列宽可拖拽、吸顶表头。
  * 点单行打开右侧只读抽屉（RecordDrawer），展示单条单据的全部内容
- * （基本信息 + 附件，附件可单个下载 / 勾选打包 zip）。
+ * （基本信息 + 附件，附件可勾选批量下载到所选文件夹——原文件直落，不打包 zip）。
  * 列表里不显示附件列，也不再有「查看附件」按钮 —— 抽屉取代了它。
  *
  * ⚠️ 本页**没有批量导出接口**（导出入口在发货 / 安装 / 外协记录页），
@@ -254,13 +254,17 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
   // 附件变化后刷新列表（抽屉只读，这里只是兜底刷新）
   const handleAttachmentChanged = () => { loadData(); };
 
-  // 多选附件打包成 zip 一次下载
-  const handleDownloadZip = async () => {
+  // 批量下载：每次弹系统目录选择框，勾选的附件原文件直落进所选文件夹（不打包 zip）
+  const handleBatchDownload = async () => {
     const entries = attachmentSelection.entries;
     if (entries.length === 0) return;
     try {
-      const out = await window.api.file.downloadZip({ entries, defaultName: '验收单附件.zip' });
-      if (out) attachmentSelection.clear();
+      const out = await window.api.file.downloadToDirectory({ entries });
+      if (out) {
+        const count = (out.saved || []).length;
+        attachmentSelection.clear();
+        setNotice({ type: 'info', text: `已下载 ${count} 个文件到所选文件夹` });
+      }
     } catch (e) {
       setNotice({ type: 'danger', text: '批量下载失败: ' + (e.message || e) });
     }
@@ -380,7 +384,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           <section className="record-drawer-section">
             <div className="record-drawer-section-head">
               <h4 className="record-drawer-section-title">附件</h4>
-              <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleDownloadZip}>
+              <Button size="sm" disabled={attachmentSelection.count === 0} onClick={handleBatchDownload}>
                 批量下载 ({attachmentSelection.count})
               </Button>
             </div>

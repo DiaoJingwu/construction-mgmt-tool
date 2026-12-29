@@ -11,6 +11,7 @@
  *  · 卡片视图：飞书式网格卡（预览区类型图标 + 左上角收藏星标 + 信息栏 + 「…」菜单）；
  *    勾选参与批量导出 / 批量删除；点卡片 = 打开
  *  · **打开 = 单击**：点列表单行任意处 / 点卡片任意处 → 打开文件；
+ *    图片走应用内统一查看器（ImageViewer），PDF / Word / Excel / PPT 走系统默认程序；
  *    点勾选框、点 ⭐、点「…」、点操作列按钮都**不得**触发打开
  *  · 收藏：行内星标 + 卡片「…」菜单里的收藏 / 取消收藏；工具栏「只看收藏」筛选
  *  · 导出：操作列「导出」与「…」菜单里的「导出」→ projectFile.export
@@ -62,7 +63,7 @@ beforeEach(() => {
   window.api.projectFile.setFavorite = jest.fn().mockResolvedValue({ changes: 1 });
   window.api.projectFile.export = jest.fn().mockResolvedValue({ path: 'C:\\out\\施工合同.pdf' });
   window.api.shell.openPath = jest.fn().mockResolvedValue('');
-  window.api.file.downloadZip = jest.fn().mockResolvedValue('C:\\test\\项目文件.zip');
+  window.api.file.downloadToDirectory = jest.fn().mockResolvedValue({ dir: 'C:\\test', saved: [{ name: '施工合同.pdf', path: 'C:\\test\\施工合同.pdf' }] });
   window.api.file.selectFiles = jest.fn().mockResolvedValue([]);
   window.api.file.importFiles = jest.fn().mockResolvedValue({ files: [], failed: [] });
   window.api.file.deleteFile = jest.fn().mockResolvedValue(true);
@@ -124,7 +125,7 @@ describe('项目文件管理 · 列表列形', () => {
     expect(within(row).queryByRole('button', { name: '查看' })).toBeNull();
   });
 
-  test('点单行任意处 = 打开文件（系统默认程序，不写死 WPS 路径）', async () => {
+  test('点单行任意处 = 打开 PDF（系统默认程序 shell.openPath，不写死 WPS 路径）', async () => {
     render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
     const table = await screen.findByTestId('project-files-table');
     const row = table.querySelectorAll('tbody tr')[0];
@@ -134,6 +135,40 @@ describe('项目文件管理 · 列表列形', () => {
     await waitFor(() => {
       expect(window.api.shell.openPath).toHaveBeenCalledWith('files/a.pdf');
     });
+    // PDF 不得走应用内查看器
+    expect(document.querySelector('.image-viewer-overlay')).toBeNull();
+  });
+
+  test('图片文件点单行 = 应用内统一查看器（不再交给系统默认程序）', async () => {
+    mockRows([
+      ...ROWS,
+      {
+        id: 3,
+        contract_id: 1,
+        file_name: '现场照片.jpg',
+        file_path: 'files/d.jpg',
+        file_type: 'image',
+        file_size: 4096,
+        is_favorite: 0,
+        created_at: '2026-03-03 10:00:00',
+      },
+    ]);
+    render(<ProjectFilesTab contractId={1} onDataChange={() => {}} />);
+    const table = await screen.findByTestId('project-files-table');
+    const row = table.querySelectorAll('tbody tr')[2];
+
+    fireEvent.click(within(row).getByText('现场照片.jpg'));
+
+    const viewer = await waitFor(() => {
+      const el = document.querySelector('.image-viewer-overlay');
+      expect(el).toBeTruthy();
+      return el;
+    });
+    expect(viewer.tagName).toBe('DIALOG');
+    expect(window.api.shell.openPath).not.toHaveBeenCalled();
+    // 查看器带统一工具条（缩小 / 放大 / 旋转 / 复位 + 缩放比例）
+    expect(within(viewer).getByRole('button', { name: '旋转' })).toBeInTheDocument();
+    expect(within(viewer).getByText('100%')).toBeInTheDocument();
   });
 
   test('操作列「导出」→ 走 projectFile.export，不触发打开', async () => {
@@ -444,9 +479,9 @@ describe('项目文件管理 · 卡片视图', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '批量导出' }));
     await waitFor(() => {
-      expect(window.api.file.downloadZip).toHaveBeenCalled();
+      expect(window.api.file.downloadToDirectory).toHaveBeenCalled();
     });
-    const payload = window.api.file.downloadZip.mock.calls[0][0];
+    const payload = window.api.file.downloadToDirectory.mock.calls[0][0];
     expect(payload.entries).toEqual([{ filePath: 'files/a.pdf', name: '施工合同.pdf' }]);
   });
 
@@ -565,9 +600,9 @@ describe('项目文件管理 · 勾选与批量操作（列表视图）', () => 
     fireEvent.click(screen.getByRole('button', { name: '批量导出' }));
 
     await waitFor(() => {
-      expect(window.api.file.downloadZip).toHaveBeenCalled();
+      expect(window.api.file.downloadToDirectory).toHaveBeenCalled();
     });
-    const payload = window.api.file.downloadZip.mock.calls[0][0];
+    const payload = window.api.file.downloadToDirectory.mock.calls[0][0];
     expect(payload.entries).toEqual([{ filePath: 'files/a.pdf', name: '施工合同.pdf' }]);
   });
 
@@ -668,7 +703,7 @@ describe('项目文件管理 · 归档项目只读', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '批量导出' }));
     await waitFor(() => {
-      expect(window.api.file.downloadZip).toHaveBeenCalled();
+      expect(window.api.file.downloadToDirectory).toHaveBeenCalled();
     });
   });
 });

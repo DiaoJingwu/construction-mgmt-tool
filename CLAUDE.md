@@ -107,7 +107,10 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 - **发货 / 安装 / 外协只保留图片**：这三个模块的「附件」区（新增/编辑弹窗的附件上传区 + 详情抽屉的附件区）
   已整体下线，界面只保留图片（弹窗内图片以缩略图方块显示，右上角小叉一点即移除，点缩略图放大预览）。
   ⚠️ **只改界面，不动数据库**：`attachments` 表里的历史附件数据保留不动（不删表、不写迁移）。
-  确认单文件统一在验收上传工作台管理（`?tab=shipment-accept` / `installation-accept` / `outsource-accept`），
+  确认单文件统一在验收上传工作台管理（`?tab=shipment-accept` / `installation-accept` / `outsource-accept`）。
+  **确认单附件白名单 = PDF / Word / Excel / 图片**（2026-12-29 放开 Excel：`SELECT_FILE_FILTERS.document`、
+  `DOCUMENT_EXTS`、`acceptanceUploadFiles.EXT_TO_FILE_TYPE` 三处同步；`attachments.FILE_TYPES` 枚举扩为
+  `image/pdf/word/excel`，`file_type` 是无约束 TEXT 列**不需要迁移**；发货/安装/外协弹窗维持只收图片）。
   编辑时是「复选框 + 标题行红色『批量删除』」，批量删除走既有通道（`file:deleteFile` 删物理文件 +
   `attachment:remove` 删附件行），不做「只是前端消失」。
   ⚠️ **上传单弹窗里文件行末尾没有「×」移除按钮，标题行也没有「N 个文件」计数**（实机反馈下线）——
@@ -160,11 +163,21 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 - **四个拖拽区共用一套实现**：发货 / 安装 / 外协的**新增·编辑弹窗** + 验收上传弹窗都用
   `renderer/hooks/useDropImport.js` + `renderer/components/DropZone.jsx`（类型白名单 / 批量 / 不支持类型的
   可见提示规则统一）；新增拖拽区**照抄这套**，不要再各写一份。
-- **预览与打包下载不再把整文件同步读进内存**：`file:readFile` 走 `fs.promises`；`file:downloadZip` 用
-  `adm-zip` 的 `addLocalFileAsync` 直接从磁盘路径加文件（旧的 `fs.readFileSync` + `addFile` 会一次吃掉全部附件体积）。
+- **预览与批量下载不再把整文件同步读进内存**：`file:readFile` 走 `fs.promises`；批量下载 `file:downloadToDirectory`
+  每次弹系统目录选择框，用 `fs.promises.copyFile` 把**原文件直落**所选文件夹——2026-12-29 起 **zip 打包通道
+  （`file:downloadZip`）已彻底下线**（不留第二个按钮、不记上次目录），同名自动加 (1)(2) 不覆盖不报错，
+  512MB 总量上限随内存打包一起取消。adm-zip 依赖仍被 Word 导出（`ipc/word.js`）使用，不是死依赖。
 - **图片 base64 缓存有上限**：渲染层看图必须经 `window.api.file.readFile` 取 base64，
   统一走 `renderer/utils/imageCache.js`（LRU，条目数 + 总体积双上限，超出淘汰）——
   不要把 base64 永久留在组件 state 里（旧 `ImageViewer` 就是这么把内存吃穿的）。
+- **全 app 图片入口统一走一个查看器 `renderer/components/ImageViewer.jsx`**：发货 / 安装 / 外协列表与抽屉、
+  三个弹窗内缩略图、验收上传工作台附件区、**项目文件管理（列表与卡片，按扩展名判定图片）**点图片一律进它，
+  **不许再造第二个预览浮层**。交互（2026-12-29 定稿）：滚轮缩放（0.2x~8x，非被动监听）、按住拖动平移（鼠标事件）、
+  「旋转」90° 步进、双击复位、缩放比例常显、同一批图上一张/下一张（按钮 + ←/→ 键），换图后变换复位；
+  变换是手写 CSS transform（translate→scale→rotate），**不新增第三方依赖**。关闭手势只认
+  「未发生拖动（位移 ≥4px 即算拖动）且点在图片以外的背景自身」；点图片 / 工具条不关闭，Esc 与 ✕ 始终可关。
+  项目文件里 PDF / Word / Excel / PPT 仍走系统默认程序（`shell.openPath`），**不引 pdf.js**。
+  回归用例：`src/__tests__/image-viewer.test.jsx` + `project-files-tab.test.jsx`（图片行进查看器、PDF 行走 openPath）。
 - **document 级拖放兜底**：`renderer/components/DragDropGuard.jsx` 在 document 上 `preventDefault`
   dragover/drop，挡掉「拖到空白处 → Chromium 导航到被拖文件」的默认行为（会表现为界面卡死 / 白屏）；
   主进程 `main.js` 的 `will-navigate` 是第二道防线，两道都留着。
@@ -226,7 +239,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - **弹窗关闭规则**：`.modal-overlay` **不得挂 `onClick`**——点蒙版/空白区域一律不关闭，避免误触丢失未保存的表单数据；唯一关闭
   入口是弹窗头部的关闭图标（`.modal-close`，`Icons.jsx` 的 `IconClose`），`.modal-content` 上的 `stopPropagation` 保留作兜底——同一弹窗只允许一个关闭入口。
   ⚠️ 记录详情**不再是弹窗**，而是右侧只读抽屉 `RecordDrawer`（点蒙版 / Esc / 底部「关闭」三个入口都合法）。
-  ⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭。
+  ⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭（但**拖动图片后落点的点击不算**——见下条统一查看器口径）。
 - **弹窗底部操作条**：底部按钮**不得贴弹窗边缘**（会被圆角裁切）。两种 DOM 形态各一条 CSS 规则，**不要写裸 `.form-actions`
   规则**（会把内边距打回 0）：**满幅通栏**（`.modal-content` 直接子元素 `.modal-footer` / `.form-actions`）左右 `--space-5`、
   底部 `--space-4`；**正文内嵌**（`.modal-body` 内部 `.form-actions`）由 `.modal-body` 内边距提供，不重复加宽。契约由
@@ -290,7 +303,8 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   两条路都走仓库现成的共用实现 `renderer/hooks/useDropImport.js` + `renderer/components/DropZone.jsx`
   （授权 / 扩展名白名单 / 一次异步导入都在那一层，**不要另写一份**）。
 - **附件在抽屉里看与取走**：列表**不显示附件列**（验收上传页原有的「查看附件」按钮也一并下线）；
-  抽屉内可**单个下载**（`file:downloadAttachment`）与**勾选后打包 ZIP**（`file:downloadZip`）。
+  抽屉内可**单个下载**（`file:downloadAttachment`）与**勾选后批量下载**（`file:downloadToDirectory`，
+  弹目录选择框原文件直落，**无 zip**）。
 - **导出由列表勾选直接驱动**：发货「导出到货确认单」→ `word:generateConfirmation`；
   安装「导出项目验收单」→ `word:generateAcceptance`；外协「导出外协明细表」→ `excel:generateOutsourceDetail`。
   导出用的「选择记录」多选弹窗已删除，**未勾选任何行时导出按钮禁用**（不是点了没反应）。

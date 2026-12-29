@@ -35,7 +35,7 @@ const EXPECTED_CHANNELS = [
   'db:query',
   // 文件 / 对话框
   'file:selectFiles', 'file:saveFile', 'file:readFile', 'file:deleteFile',
-  'file:downloadAttachment', 'file:downloadZip', 'file:importFiles',
+  'file:downloadAttachment', 'file:downloadToDirectory', 'file:importFiles',
   'dialog:selectExcel', 'dialog:saveFile',
   // Excel / Word 导出
   'excel:generateWorkbook', 'excel:parseWorkbook',

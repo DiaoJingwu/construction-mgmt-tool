@@ -252,7 +252,8 @@ window.api.projectFile.remove({ ids })
 ## 4. 文件 / 对话框 / 导出 / 系统
 
 ```js
-window.api.file.selectFiles(type)            // 'image' | 'pdf' | 'document' | 'all' → 文件路径数组
+window.api.file.selectFiles(type)            // 'image' | 'pdf' | 'document'（PDF/Word/Excel/图片，2026-12-29 放开 Excel）
+                                             // | 'project'（PDF/Word/Excel/PPT）| 'all' → 文件路径数组
 window.api.file.saveFile(src)                // 复制到 <installDir>/data/files/<uuid>.<ext>
                                              // → 返回**相对路径** "files/<uuid>.<ext>"（可直接入库）
 window.api.file.importFiles(entries)         // 一次性导入外部文件（拖拽 / 对话框选中）
@@ -261,7 +262,7 @@ window.api.file.importFiles(entries)         // 一次性导入外部文件（�
 window.api.file.readFile(path)               // 接受相对或绝对路径 → { data: base64, ext }
 window.api.file.deleteFile(path)             // 接受相对或绝对路径
 window.api.file.downloadAttachment(opts)     // { filePath, defaultName } → 另存为路径（取消则 null）
-window.api.file.downloadZip(opts)           // { entries: [{filePath, name}], defaultName } → zip 路径（取消则 null）
+window.api.file.downloadToDirectory(opts)  // { entries: [{filePath, name}] } → { dir, saved: [{name, path}] }（取消则 null；每次弹目录选择框，原文件直落，无 zip）
 window.api.dialog.selectExcel()              // → 文件路径或 null
 window.api.dialog.saveFile(opts)             // { data: base64, defaultName, filters } → 保存路径
 window.api.excel.generateWorkbook(opts)      // { sheets, defaultName } → 保存路径
@@ -287,7 +288,7 @@ window.api.ai.parseWorkload(text)           // 解析外协工作量文本 → {
 | 文件 | 通道 |
 |---|---|
 | `ipc/db.js` | `db:query` |
-| `ipc/files.js` | `file:selectFiles` `file:saveFile` `file:importFiles` `file:readFile` `file:deleteFile` `file:downloadAttachment` `file:downloadZip` `dialog:selectExcel` `dialog:saveFile` `shell:openPath` `shell:openExternal` |
+| `ipc/files.js` | `file:selectFiles` `file:saveFile` `file:importFiles` `file:readFile` `file:deleteFile` `file:downloadAttachment` `file:downloadToDirectory` `dialog:selectExcel` `dialog:saveFile` `shell:openPath` `shell:openExternal` |
 | `ipc/excel.js` | `excel:parseWorkbook` `excel:generateWorkbook` `excel:generateRequisition` `excel:generateOutsourceDetail` |
 | `ipc/word.js` | `word:generateConfirmation` `word:generateAcceptance` |
 | `ipc/contracts.js` | `contract:list` `contract:create` `contract:remove` `contract:recalcAmount` `contract:update` `contract:setStatus` `contractItem:create` `contractItem:update` `contractItem:remove` `contractItem:bulkDelete` `contractItem:bulkMarkSupplement` `contractItem:reorder` `contractItem:bulkImport` |
@@ -321,15 +322,13 @@ window.api.ai.parseWorkload(text)           // 解析外协工作量文本 → {
 | channel | 入参 | 说明 |
 |---|---|---|
 | `file:downloadAttachment` | `filePath` `defaultName` | 单个附件**另存为**：复制一份到用户选定位置，data 里的原件不动 |
-| `file:downloadZip` | `entries[{filePath, name}]` `defaultName` | 多个附件**打包成 zip** 一次下载；同名条目自动加序号，不互相覆盖 |
+| `file:downloadToDirectory` | `entries[{filePath, name}]` | 多个附件**批量下载**：每次弹系统目录选择框，原文件直落所选文件夹（2026-12-29 起**不再有 zip 打包通道**）；同名自动加 (1)(2)，不覆盖不报错；无总大小上限 |
 
 > 两条通道都只碰文件系统、不写数据库，因此放在 `ipc/files.js`（附件落库在 `services/attachments.js`）。
 > 每个 `filePath` 都过 `paths.resolveAttachmentPathSafe()`（R3，越界抛错），`name` 过 `sanitizeFileName()`（去路径分隔符）。
-> zip 打包用依赖里已有的 `adm-zip`（webpack 里按 externals 处理，不打进 bundle），
-> 单次最多 200 个附件、合计 512MB，超限直接拒绝。
-> 用户取消「另存为」时返回 `null`，不写文件。
-> zip 打包用 `adm-zip` 的 **`addLocalFileAsync`**（从磁盘路径直接加文件），
-> **不再**用 `fs.readFileSync` 把所有附件整读进内存。
+> 2026-12-29 起批量下载改「选目录 + 原文件直落」：`file:downloadZip` 通道与 zip 打包**已下线**，
+> 512MB 总量上限同步取消（`fs.promises.copyFile` 从磁盘到磁盘，不再进内存），单次最多 500 条。
+> 用户取消「另存为」/ 目录选择时返回 `null`，不写文件。
 
 ### 5.3 拖拽 / 外部文件导入链路（`ipc/files.js`）
 

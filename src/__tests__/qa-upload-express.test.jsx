@@ -379,7 +379,7 @@ describe('G · 验收记录上传', () => {
     await waitFor(() => {
       expect(screen.getByText(/不支持的文件类型/)).toBeInTheDocument();
     });
-    expect(screen.getByText(/只支持 PDF \/ Word \/ 图片/)).toBeInTheDocument();
+    expect(screen.getByText(/只支持 PDF \/ Word \/ Excel \/ 图片/)).toBeInTheDocument();
   });
 
   test('G04 拖入空（无有效路径）→ 提示请拖入有效的文件', async () => {

@@ -1,8 +1,9 @@
 /**
- * 附件下载通道测试（file:downloadAttachment / file:downloadZip）
+ * 附件下载通道测试（file:downloadAttachment / file:downloadToDirectory）
  *
  * 覆盖：
- *  - 正常路径：单个附件复制到用户选定位置；多选附件打成 zip 且条目名/内容正确
+ *  - 正常路径：单个附件复制到用户选定位置；多选附件选目录后**原文件直落**（无 zip，
+ *    同名自动加 (1)(2) 不覆盖）
  *  - 拒绝路径：路径越出 data 目录（R3）、entries 为空、入参不是对象（R2）
  *
  * 这些通道只碰文件系统，不写数据库，因此直接 mock electron 的 dialog / ipcMain。
@@ -11,7 +12,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const AdmZip = require('adm-zip');
 
 const mockHandlers = new Map();
 
@@ -110,58 +110,72 @@ describe('附件下载通道', () => {
     ).rejects.toThrow(/附件不存在/);
   });
 
-  test('file:downloadZip 打出包含全部条目的 zip', async () => {
+  test('file:downloadToDirectory 把勾选文件原样落进所选目录（无 zip 产物）', async () => {
     fs.writeFileSync(path.join(mockFilesDir, 'b.txt'), 'B');
     fs.writeFileSync(path.join(mockFilesDir, 'c.txt'), 'C');
-    const dest = path.join(mockTmpRoot, '附件打包.zip');
-    dialog.showSaveDialog.mockResolvedValue({ canceled: false, filePath: dest });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmt-dldir-'));
+    dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [dir] });
 
-    const out = await invoke('file:downloadZip', {
+    const out = await invoke('file:downloadToDirectory', {
       entries: [
         { filePath: 'files/b.txt', name: 'b.txt' },
         { filePath: 'files/c.txt', name: 'c.txt' },
       ],
-      defaultName: '附件打包.zip',
     });
 
-    expect(out).toBe(dest);
-    const zip = new AdmZip(dest);
-    expect(zip.getEntries().map(e => e.entryName).sort()).toEqual(['b.txt', 'c.txt']);
-    expect(zip.readAsText('b.txt')).toBe('B');
+    expect(out.dir).toBe(dir);
+    expect(out.saved.map((s) => s.name)).toEqual(['b.txt', 'c.txt']);
+    expect(fs.readFileSync(path.join(dir, 'b.txt'), 'utf8')).toBe('B');
+    expect(fs.readFileSync(path.join(dir, 'c.txt'), 'utf8')).toBe('C');
+    // 原件不动
+    expect(fs.existsSync(path.join(mockFilesDir, 'b.txt'))).toBe(true);
   });
 
-  test('file:downloadZip 同名条目自动去重，不互相覆盖', async () => {
+  test('file:downloadToDirectory 同名自动加 (1)(2)，不覆盖不报错', async () => {
     fs.writeFileSync(path.join(mockFilesDir, 'd1.txt'), 'one');
     fs.writeFileSync(path.join(mockFilesDir, 'd2.txt'), 'two');
-    const dest = path.join(mockTmpRoot, 'dup.zip');
-    dialog.showSaveDialog.mockResolvedValue({ canceled: false, filePath: dest });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cmt-dldir-'));
+    fs.writeFileSync(path.join(dir, '报告.txt'), '目录已有');
+    dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [dir] });
 
-    await invoke('file:downloadZip', {
+    const out = await invoke('file:downloadToDirectory', {
       entries: [
         { filePath: 'files/d1.txt', name: '报告.txt' },
         { filePath: 'files/d2.txt', name: '报告.txt' },
       ],
     });
 
-    const zip = new AdmZip(dest);
-    const names = zip.getEntries().map(e => e.entryName).sort();
-    expect(names).toEqual(['报告(1).txt', '报告.txt']);
-    expect(zip.readAsText('报告.txt')).toBe('one');
-    expect(zip.readAsText('报告(1).txt')).toBe('two');
+    expect(out.saved.map((s) => s.name)).toEqual(['报告(1).txt', '报告(2).txt']);
+    expect(fs.readFileSync(path.join(dir, '报告.txt'), 'utf8')).toBe('目录已有');
+    expect(fs.readFileSync(path.join(dir, '报告(1).txt'), 'utf8')).toBe('one');
+    expect(fs.readFileSync(path.join(dir, '报告(2).txt'), 'utf8')).toBe('two');
   });
 
-  test('file:downloadZip entries 为空 → 抛错（R2）', async () => {
-    await expect(invoke('file:downloadZip', { entries: [] })).rejects.toThrow(/不能为空数组/);
+  test('file:downloadToDirectory entries 为空 → 抛错（R2，选目录前同步校验）', async () => {
+    await expect(invoke('file:downloadToDirectory', { entries: [] })).rejects.toThrow(/不能为空数组/);
   });
 
-  test('file:downloadZip 条目不是对象 → 抛错（R2）', async () => {
-    await expect(invoke('file:downloadZip', { entries: ['files/a.txt'] })).rejects.toThrow(/必须是对象/);
+  test('file:downloadToDirectory 条目不是对象 → 抛错（R2）', async () => {
+    await expect(invoke('file:downloadToDirectory', { entries: ['files/a.txt'] })).rejects.toThrow(/必须是对象/);
   });
 
-  test('file:downloadZip 路径越出 data 目录 → 抛错（R3）', async () => {
+  test('file:downloadToDirectory 路径越出 data 目录 → 抛错（R3）', async () => {
     await expect(
-      invoke('file:downloadZip', { entries: [{ filePath: '../x.txt', name: 'x.txt' }] })
+      invoke('file:downloadToDirectory', { entries: [{ filePath: '../x.txt', name: 'x.txt' }] })
     ).rejects.toThrow(/非法文件路径/);
+  });
+
+  test('file:downloadToDirectory 用户取消选目录 → 返回 null，不落任何文件', async () => {
+    // 默认 mock 即 canceled
+    const out = await invoke('file:downloadToDirectory', {
+      entries: [{ filePath: 'files/b.txt', name: 'b.txt' }],
+    });
+    expect(out).toBeNull();
+  });
+
+  test('批量下载不再有 512MB 总量上限（原文件直写，不再全量进内存）', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'main', 'ipc', 'files.js'), 'utf8');
+    expect(src).not.toMatch(/512 \* 1024 \* 1024/);
   });
 
   test('用户取消保存 → 返回 null，不写文件', async () => {

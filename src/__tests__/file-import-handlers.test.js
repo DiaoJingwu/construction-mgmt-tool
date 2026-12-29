@@ -4,14 +4,13 @@
  * 覆盖任务要求的四条：
  *  1. preload 拖拽路径**不再有同步 IPC**（sendSync 全量消失）
  *  2. 拖拽保存走**异步**通道 file:importFiles，且被拒路径仍然被拒
- *  3. zip 打包走**从磁盘添加文件**（addLocalFileAsync），不把附件整读进内存
+ *  3. 批量下载走**选目录后原文件直落磁盘**（fs.promises.copyFile），不 zip、不把附件整读进内存
  *  4. 主进程里不再有 file:authorizeDropped 这类同步授权通道
  */
 
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const AdmZip = require('adm-zip');
 
 const TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'import-files-'));
 const mockHandlers = new Map();
@@ -131,45 +130,40 @@ describe('file:importFiles（拖拽 / 选中的文件一次性异步导入）', 
   });
 });
 
-describe('file:downloadZip（从磁盘添加文件，不整读进内存）', () => {
-  test('走 addLocalFileAsync，且不把附件整读进内存', async () => {
+describe('file:downloadToDirectory（原文件直落磁盘，不 zip、不整读进内存）', () => {
+  test('选目录后逐个原样复制，同名自动加 (1)，全程不用同步读文件', async () => {
     const dataFiles = getFilesDir();
     fs.mkdirSync(dataFiles, { recursive: true });
     fs.writeFileSync(path.join(dataFiles, 'a.pdf'), 'pdf-body');
     fs.writeFileSync(path.join(dataFiles, 'b.pdf'), 'pdf-body-2');
 
-    const readSyncSpy = jest.spyOn(fs, 'readFileSync');
-    const readAsyncSpy = jest.spyOn(fs, 'readFile');
-    const outPath = path.join(TMP_ROOT, 'out.zip');
-    mockSaveDialog.mockResolvedValue({ canceled: false, filePath: outPath });
+    const target = path.join(TMP_ROOT, 'dl-target');
+    fs.mkdirSync(target, { recursive: true });
 
-    const out = await invoke('file:downloadZip', {
+    const readSyncSpy = jest.spyOn(fs, 'readFileSync');
+    mockOpenDialog.mockResolvedValue({ canceled: false, filePaths: [target] });
+
+    const out = await invoke('file:downloadToDirectory', {
       entries: [
         { filePath: 'files/a.pdf', name: 'a.pdf' },
         { filePath: 'files/b.pdf', name: 'a.pdf' },
       ],
-      defaultName: '附件打包.zip',
     });
 
-    // ⚠️ 关键：不再用 fs.readFileSync 把附件整读进内存（改走 adm-zip 的异步磁盘读取）
+    // ⚠️ 关键：没有 zip、也不再同步读文件整进内存（fs.promises.copyFile 直写磁盘）
     expect(readSyncSpy).not.toHaveBeenCalled();
-    expect(readAsyncSpy).toHaveBeenCalled();
-    expect(fs.existsSync(out)).toBe(true);
-    expect(fs.statSync(out).size).toBeGreaterThan(0);
-
-    // zip 内容确实来自磁盘上的附件；同名条目自动加序号，不互相覆盖
-    const entries = new AdmZip(out).getEntries().map((e) => e.entryName);
-    expect(entries).toEqual(['a.pdf', 'a(1).pdf']);
+    expect(out.saved.map((s) => s.name)).toEqual(['a.pdf', 'a(1).pdf']);
+    expect(fs.readFileSync(path.join(target, 'a.pdf'), 'utf8')).toBe('pdf-body');
+    expect(fs.readFileSync(path.join(target, 'a(1).pdf'), 'utf8')).toBe('pdf-body-2');
 
     readSyncSpy.mockRestore();
-    readAsyncSpy.mockRestore();
   });
 
-  test('越界路径 → 拒绝（R3 边界不变）', async () => {
-    await expect(invoke('file:downloadZip', {
+  test('越界路径 → 拒绝（R3 边界不变，且发生在弹目录选择框之前）', async () => {
+    await expect(invoke('file:downloadToDirectory', {
       entries: [{ filePath: '../../secret.txt', name: 'x.txt' }],
-      defaultName: 'x.zip',
     })).rejects.toThrow(/数据目录/);
+    expect(mockOpenDialog).not.toHaveBeenCalled();
   });
 });
 

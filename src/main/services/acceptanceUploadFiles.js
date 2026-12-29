@@ -19,11 +19,14 @@ function paths() {
   return require('../paths');
 }
 
-/** 扩展名 → attachments.file_type（与 attachments.file_type 的三个枚举值对齐）。 */
+/** 扩展名 → attachments.file_type（与 attachments.file_type 的枚举值对齐）。
+ *  2026-12-29 起验收上传单放开 Excel（xls / xlsx → excel）。 */
 const EXT_TO_FILE_TYPE = {
   '.pdf': 'pdf',
   '.doc': 'word',
   '.docx': 'word',
+  '.xls': 'excel',
+  '.xlsx': 'excel',
   '.jpg': 'image',
   '.jpeg': 'image',
   '.png': 'image',
@@ -47,7 +50,7 @@ function fileTypeOf(srcPath) {
  */
 async function copyIntoDataDir(srcPath) {
   const fileType = fileTypeOf(srcPath);
-  if (!fileType) throw new Error('只支持 PDF / Word / 图片文件');
+  if (!fileType) throw new Error('只支持 PDF / Word / Excel / 图片文件');
   if (!path.isAbsolute(srcPath)) throw new Error('src 必须是绝对路径');
   let stat;
   try {
