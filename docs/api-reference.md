@@ -247,6 +247,36 @@ window.api.projectFile.remove({ ids })
 - 归档项目（`contracts.status = '归档'`）下两个动作都被 `services/contractGuard.js` 拒绝
   （渲染层同时隐藏「新增 / 删除 / 批量删除」入口）。
 
+### 3.11 outsourceUnit（外协单位库 · v17，全局）
+
+单位库为**全 app 共享**数据——不分项目不分合同（全库第一个不挂 `contract_id` 的业务表），
+因此这五个通道**没有 `contractId` 入参，也不受归档闸门约束**。外协记录按
+`unit_id` + 四列快照引用：名称快照 = `outsource_orders.outsourcer`（下游统计 / 导出继续读它），
+另加 `unit_contact` / `unit_phone`；**单位库以后改动不回写历史单**。
+历史自由文本单位名由 **v17 迁移**一次性 TRIM 去重导入（无需用户确认，老记录原文不改写）。
+
+```js
+// 全量列表（含停用行）；referenced = 是否被外协记录以 unit_id 引用（驱动删除按钮显隐，不展示计数）
+window.api.outsourceUnit.list()
+// → [{ id, name, contact, phone, is_active, referenced, created_at }]
+
+// 新增单位（名称必填、全局唯一；重名抛「单位名称已存在」；字段去首尾空格）
+window.api.outsourceUnit.create({ name, contact, phone })   // → { id }
+
+// 编辑单位（只改单位库自身，不回写任何历史单据的快照）
+window.api.outsourceUnit.update({ id, name, contact, phone }) // → { changes }
+
+// 删除：仅未被 unit_id 引用时可删（历史自由文本单不算引用——文本快照自存）；被引用抛「已被引用…改用停用」
+window.api.outsourceUnit.remove({ id })                      // → { changes }
+
+// 停用 / 启用：停用 = 新记录 picker 里直接隐藏；历史单据按快照原样显示；与删除解耦，恒可用
+window.api.outsourceUnit.setStatus({ id, isActive })         // isActive: 0 | 1 → { changes }
+```
+
+外协单头部 `outsource:create` / `outsource:update` 的 header 同步新增
+`unitId` / `unitContact` / `unitPhone` 三个可选字段（`outsourcer` 仍必填 = 单位名称快照，
+渲染层改为单位 lookup：放大镜调 picker 只能库选禁手输）。
+
 ---
 
 ## 4. 文件 / 对话框 / 导出 / 系统
@@ -280,7 +310,7 @@ window.api.ai.parseWorkload(text)           // 解析外协工作量文本 → {
 > 越界（`../`）直接抛错。`file.saveFile` 与 `excel.parseWorkbook` 走「会话内授权路径集合」，
 > **不要**拿 data 目录边界去卡它们。
 
-## 5. IPC 通道注册表（66 个）
+## 5. IPC 通道注册表（71 个）
 
 全部走 `ipcMain.handle`（invoke / await），**没有裸事件通道**。注册入口 `src/main/ipc/index.js`。
 
@@ -295,6 +325,7 @@ window.api.ai.parseWorkload(text)           // 解析外协工作量文本 → {
 | `ipc/express.js` | `express:create` `express:update` `express:remove` `express:openTracking` |
 | `ipc/installations.js` | `installation:create` `installation:update` `installation:remove` `installation:batchImport` |
 | `ipc/outsource.js` | `outsource:create` `outsource:update` `outsource:remove` |
+| `ipc/outsourceUnits.js` | `outsourceUnit:list` `outsourceUnit:create` `outsourceUnit:update` `outsourceUnit:remove` `outsourceUnit:setStatus` |
 | `ipc/ai.js` | `ai:parseWorkload` |
 | `ipc/credentials.js` | `credential:createPlatform` `credential:updatePlatform` `credential:removePlatform` `credential:removeAccount` `credential:bulkImport` |
 | `ipc/attachments.js` | `attachment:create` `attachment:remove` `attachment:removeByPath` `attachment:listBySource` |
