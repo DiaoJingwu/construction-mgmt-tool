@@ -234,9 +234,14 @@ describe('场景 10.2：必填字段汇总', () => {
     // 重新填日期，仍 disabled（单位空）
     fireEvent.change(dateInput, { target: { value: '2026-06-22' } });
     expect(saveBtn).toBeDisabled();
-    // 填写单位后
-    const unitInput = screen.getByPlaceholderText(/单位名称/);
-    fireEvent.change(unitInput, { target: { value: '某工程公司' } });
+    // 选中单位后（v17 lookup+picker，只能库选禁手输）
+    window.api.outsourceUnit.list.mockResolvedValue([
+      { id: 9, name: '某工程公司', contact: '', phone: '', is_active: 1, referenced: false },
+    ]);
+    fireEvent.click(document.querySelector('.unit-trigger'));
+    await screen.findByText('选择外协单位');
+    fireEvent.click(document.querySelector('.unit-picker-modal tbody tr'));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
     // 默认明细行的项目名称为空且数量为0 → 仍应 disabled
     expect(saveBtn).toBeDisabled();
   });
@@ -246,8 +251,14 @@ describe('场景 10.2：必填字段汇总', () => {
     await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('外协记录'));
     fireEvent.click(await screen.findByText(/^新增$/));
-    const unitInput = await screen.getByPlaceholderText(/单位名称/);
-    fireEvent.change(unitInput, { target: { value: '某工程公司' } });
+    // v17：单位只能 picker 库选（禁手输）——选了单位明细仍空 → 保存仍 disabled
+    window.api.outsourceUnit.list.mockResolvedValue([
+      { id: 9, name: '某工程公司', contact: '', phone: '', is_active: 1, referenced: false },
+    ]);
+    fireEvent.click(document.querySelector('.unit-trigger'));
+    await screen.findByText('选择外协单位');
+    fireEvent.click(document.querySelector('.unit-picker-modal tbody tr'));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
     const saveBtn = screen.getByRole('button', { name: '保存' });
     expect(saveBtn).toBeDisabled();
   });
