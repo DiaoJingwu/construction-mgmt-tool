@@ -1,30 +1,17 @@
 /**
  * @jest-environment jsdom
  *
- * 场景 3.3 + 3.4：新增/编辑清单项 - 正常流程
+ * 场景 3.3 + 3.4：新增/编辑清单项（行内录入）- 正常流程与联动
  *
- * 场景 3.3 描述：
- *  - 操作：
- *      1. 类别填「暖通」
- *      2. 设备名称「风机盘管」
- *      3. 规格「FP-204」
- *      4. 单位「台」
- *      5. 数量「100」
- *      6. 单价「800」
- *  - 预期结果：
- *      - 总价自动计算 = 100×800 = 80000（输入框 disabled）
- *      - 点保存后清单新增一行
- *      - 表格底部合计行的「总数量=100，总金额=80000」
- *      - Dashboard 合同金额同步更新为 80000
- *  - 成功判据：总价自动算；合同金额联动正确
+ * 场景 3.3：
+ *  - 操作：点「新增清单项」→ 表尾编辑行逐格填：类别「暖通」/ 名称「风机盘管」/
+ *          规格「FP-204」/ 单位「台」/ 数量「100」/ 单价「800」→ 行尾【保存】
+ *  - 预期：总价灰底只读自动联动 = 80,000；保存后清单出现新行；
+ *          tfoot 总数量=100；合同金额重算 80000；Dashboard 同步
  *
- * 场景 3.4 描述：
- *  - 操作：对刚加的项点编辑，把数量改为 50
- *  - 预期结果：
- *      - 总价变 50×800 = 40000
- *      - 合计行总数量 = 50，总金额 = 40000
- *      - Dashboard 合同金额 = 40000
- *  - 成功判据：修改后所有联动更新
+ * 场景 3.4：
+ *  - 操作：对刚加的项点行内「编辑」，把数量改为 50 → 保存
+ *  - 预期：总价联动 40,000；合计行/合同金额/Dashboard 全部随动
  */
 import React from 'react';
 import ModuleNav from '../../jest-module-nav';
@@ -63,13 +50,6 @@ const mockContract = { id: 1, name: '暖通项目测试', contract_amount: 0, st
 const mockItemAfterAdd = {
   id: 5, contract_id: 1, sort_order: 1, category: '暖通', name: '风机盘管',
   spec: 'FP-204', unit: '台', quantity: 100, unit_price: 800, total_price: 80000,
-  is_supplement: 0, remark: '',
-};
-
-// 编辑后：数量改为 50
-const mockItemAfterEdit = {
-  id: 5, contract_id: 1, sort_order: 1, category: '暖通', name: '风机盘管',
-  spec: 'FP-204', unit: '台', quantity: 50, unit_price: 800, total_price: 40000,
   is_supplement: 0, remark: '',
 };
 
@@ -145,67 +125,55 @@ function resetState() {
   currentItems = [];
 }
 
-function fillAddItemForm(modalContent, { category, name, spec, unit, quantity, unitPrice }) {
-  const categoryInput = modalContent.querySelector('input[placeholder*="如：监控"]');
-  const unitInput = modalContent.querySelector('input[placeholder*="如：台"]');
-  const nameInput = modalContent.querySelector('input[placeholder*="请输入设备名称"]');
-  const specInput = modalContent.querySelector('input[placeholder*="DS-2CD2T47"]');
-  fireEvent.change(categoryInput, { target: { value: category } });
-  fireEvent.change(unitInput, { target: { value: unit } });
-  fireEvent.change(nameInput, { target: { value: name } });
-  fireEvent.change(specInput, { target: { value: spec } });
-  const numberInputs = modalContent.querySelectorAll('input[type="number"]');
-  fireEvent.change(numberInputs[0], { target: { value: String(quantity) } });
-  fireEvent.change(numberInputs[1], { target: { value: String(unitPrice) } });
+function gridInput(field) {
+  return document.querySelector(`tr.editing [data-cell-input="${field}"]`);
 }
 
-describe('场景 3.3 - 新增清单项 - 正常流程', () => {
+/** 行内编辑行的总价只读格 */
+function gridTotalCell() {
+  return document.querySelector('tr.editing .ro-total');
+}
+
+async function startNewRow() {
+  fireEvent.click(await screen.findByRole('button', { name: '新增清单项' }));
+  await waitFor(() => expect(gridInput('name')).toBeTruthy());
+}
+
+async function fillAddItemRow({ category, name, spec, unit, quantity, unitPrice }) {
+  fireEvent.change(gridInput('category'), { target: { value: category } });
+  fireEvent.change(gridInput('name'), { target: { value: name } });
+  fireEvent.change(gridInput('spec'), { target: { value: spec } });
+  fireEvent.change(gridInput('unit'), { target: { value: unit } });
+  fireEvent.change(gridInput('quantity'), { target: { value: String(quantity) } });
+  fireEvent.change(gridInput('unit_price'), { target: { value: String(unitPrice) } });
+}
+
+describe('场景 3.3 - 新增清单项（行内录入）- 正常流程', () => {
   beforeEach(() => {
     resetState();
     setupDynamicMock();
   });
 
-  test('总价输入框根据数量×单价自动计算并 disabled', async () => {
+  test('总价格灰底只读，随数量×单价自动联动 = 80,000', async () => {
     renderContractDetail();
-    await screen.findByText('新增清单项');
+    await startNewRow();
 
-    // 打开新增弹窗
-    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
-    const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
+    // 总价是只读 div（不是输入框）
+    expect(gridTotalCell()).toBeTruthy();
+    expect(gridTotalCell().querySelector('input')).toBeNull();
 
-    // 填名称 - 保存按钮变为可点击
-    fireEvent.change(nameInput, { target: { value: '风机盘管' } });
+    fireEvent.change(gridInput('quantity'), { target: { value: '100' } });
+    fireEvent.change(gridInput('unit_price'), { target: { value: '800' } });
 
-    // 找数量、单价输入（modal-content 内的 form-row）
-    const modalContent = document.querySelector('.modal-content');
-    const numberInputs = modalContent.querySelectorAll('input[type="number"]');
-    // 数量、单价、总价（按渲染顺序）
-    expect(numberInputs.length).toBe(3);
-
-    // 输入数量 = 100
-    fireEvent.change(numberInputs[0], { target: { value: '100' } });
-    // 输入单价 = 800
-    fireEvent.change(numberInputs[1], { target: { value: '800' } });
-
-    // 总价输入框 (第三个) 应自动计算 = 100 * 800 = 80000
-    const totalInput = numberInputs[2];
     await waitFor(() => {
-      expect(totalInput.value).toBe('80000');
+      expect(gridTotalCell().textContent).toBe('80,000');
     });
-
-    // 总价输入框应 disabled
-    expect(totalInput).toBeDisabled();
   });
 
   test('保存后清单新增一行（数量=100，金额=80000）', async () => {
     renderContractDetail();
-    await screen.findByText('新增清单项');
-
-    // 打开新增弹窗
-    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
-
-    const modalContent = document.querySelector('.modal-content');
-    fillAddItemForm(modalContent, {
+    await startNewRow();
+    await fillAddItemRow({
       category: '暖通', name: '风机盘管', spec: 'FP-204',
       unit: '台', quantity: 100, unitPrice: 800,
     });
@@ -213,26 +181,21 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
     // 保存
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    // 等数据加载回来 + 弹窗关闭
+    // 等数据加载回来 + 编辑行收起
     await waitFor(() => {
-      expect(document.querySelector('.modal-content')).toBeNull();
+      expect(document.querySelector('tr.editing')).toBeNull();
     });
     expect(await screen.findByText('风机盘管')).toBeInTheDocument();
-
-    // 验证：清单中有「风机盘管」行
-    expect(screen.getByText('风机盘管')).toBeInTheDocument();
     expect(screen.getByText('暖通')).toBeInTheDocument();
     expect(screen.getByText('FP-204')).toBeInTheDocument();
 
-    // 验证：合计行 总数量 = 100（注意：tfoot 把所有 td 拼起来）
+    // 验证：合计行 总数量 = 100
     const tfoot = document.querySelector('tfoot');
     expect(tfoot).not.toBeNull();
     const tds = tfoot.querySelectorAll('td');
-    // td[0] = "合计", td[1] = 数量, td[2] = 空, td[3] = 总金额, td[4] = 已发货, td[5] = 已安装, td[6] = 空
-    expect(tds[1].textContent).toBe('100');  // 总数量
-    // 已知问题：tfoot 总金额因 race condition 显示为 0（详见测试报告）
+    expect(tds[1].textContent).toBe('100');
 
-    // 验证：数据库被调用了 INSERT
+    // 验证：INSERT 参数完整
     const insertCalls = window.api.db.run.mock.calls.filter(([sql]) =>
       sql.includes('INSERT INTO contract_items')
     );
@@ -246,19 +209,13 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
 
   test('保存后 contract_amount 联动更新为 80000（mock 状态）', async () => {
     renderContractDetail();
-    await screen.findByText('新增清单项');
-
-    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
-
-    const modalContent = document.querySelector('.modal-content');
-    fillAddItemForm(modalContent, {
+    await startNewRow();
+    await fillAddItemRow({
       category: '暖通', name: '风机盘管', spec: 'FP-204',
       unit: '台', quantity: 100, unitPrice: 800,
     });
-
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    // 等待 UPDATE contracts SET contract_amount 调用
     await waitFor(() => {
       const updateCalls = window.api.db.run.mock.calls.filter(([sql]) =>
         sql.includes('UPDATE contracts SET contract_amount')
@@ -266,7 +223,6 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
       expect(updateCalls.length).toBeGreaterThan(0);
     });
 
-    // 验证：db.run 收到了 UPDATE contracts SET contract_amount = 80000
     const updateCalls = window.api.db.run.mock.calls.filter(([sql]) =>
       sql.includes('UPDATE contracts SET contract_amount')
     );
@@ -276,21 +232,16 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
   test('保存后 tfoot 合计行 总金额立即显示 80,000（修复 race condition）', async () => {
     // Bug C：保存清单项后，tfoot 总金额应立即显示 80000，而非旧值 0
     renderContractDetail();
-    await screen.findByText('新增清单项');
-
-    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
-
-    const modalContent = document.querySelector('.modal-content');
-    fillAddItemForm(modalContent, {
+    await startNewRow();
+    await fillAddItemRow({
       category: '暖通', name: '风机盘管', spec: 'FP-204',
       unit: '台', quantity: 100, unitPrice: 800,
     });
-
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    // 弹窗关闭后，tfoot 合计行 总金额 立即 = 80,000（不再显示旧值 0）
+    // 编辑行收起后，tfoot 合计行 总金额 立即 = 80,000（不再显示旧值 0）
     await waitFor(() => {
-      expect(document.querySelector('.modal-content')).toBeNull();
+      expect(document.querySelector('tr.editing')).toBeNull();
     });
     const tfoot = document.querySelector('tfoot');
     expect(tfoot).not.toBeNull();
@@ -300,45 +251,29 @@ describe('场景 3.3 - 新增清单项 - 正常流程', () => {
   });
 
   test('Dashboard 合同金额同步更新为 80,000', async () => {
-    // 步骤 1: 在合同详情页添加清单项
     const detail = renderContractDetail();
-    await screen.findByText('新增清单项');
-
-    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
-
-    const modalContent = document.querySelector('.modal-content');
-    fillAddItemForm(modalContent, {
+    await startNewRow();
+    await fillAddItemRow({
       category: '暖通', name: '风机盘管', spec: 'FP-204',
       unit: '台', quantity: 100, unitPrice: 800,
     });
-
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    // 等待数据库更新完成
     await waitFor(() => {
       expect(currentContract.contract_amount).toBe(80000);
     });
-
-    // 验证 mock 的 contract 状态 - contract_amount = 80000
-    expect(currentContract.contract_amount).toBe(80000);
     expect(currentItems.length).toBe(1);
     expect(currentItems[0].total_price).toBe(80000);
 
-    // 卸载详情页
     detail.unmount();
-
-    // 重新渲染 Dashboard
     renderDashboard();
     await screen.findByText('合同金额');
-
-    // 合同金额 stat-card 的值
     const allText = document.body.textContent;
-    // Dashboard 合同金额 stat 显示：80,000（zh-CN 格式带千分位）
     expect(allText).toContain('80,000');
   });
 });
 
-describe('场景 3.4 - 编辑清单项 - 修改数量后联动更新', () => {
+describe('场景 3.4 - 编辑清单项（行内录入）- 修改数量后联动更新', () => {
   beforeEach(() => {
     // 编辑前状态：合同金额=80000，清单项quantity=100,total_price=80000
     resetState();
@@ -347,58 +282,37 @@ describe('场景 3.4 - 编辑清单项 - 修改数量后联动更新', () => {
     setupDynamicMock();
   });
 
-  test('编辑清单项把数量改为 50，总价变 40000', async () => {
-    renderContractDetail();
-    await screen.findByText('风机盘管');
-
-    // 找到该行的「编辑」按钮
-    const editBtn = screen.getByRole('button', { name: '编辑' });
-    fireEvent.click(editBtn);
-
-    // 弹窗标题应为「编辑清单项」
-    await waitFor(() => {
-      expect(screen.getByText('编辑清单项')).toBeInTheDocument();
-    });
-
-    // 数量输入框应预填 100
-    const modalContent = document.querySelector('.modal-content');
-    const numberInputs = modalContent.querySelectorAll('input[type="number"]');
-    expect(numberInputs[0].value).toBe('100');
-    expect(numberInputs[1].value).toBe('800');
-    expect(numberInputs[2].value).toBe('80000'); // 总价
-
-    // 总价 disabled
-    expect(numberInputs[2]).toBeDisabled();
-
-    // 把数量改为 50
-    fireEvent.change(numberInputs[0], { target: { value: '50' } });
-
-    // 总价应自动重算 = 50 * 800 = 40000
-    await waitFor(() => {
-      expect(numberInputs[2].value).toBe('40000');
-    });
-  });
-
-  test('保存编辑后，合计行总数量=50（金额因 race condition 详见报告）', async () => {
+  test('点行内「编辑」切进行内形态并预填原值', async () => {
     renderContractDetail();
     await screen.findByText('风机盘管');
 
     fireEvent.click(screen.getByRole('button', { name: '编辑' }));
 
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    expect(gridInput('name').value).toBe('风机盘管');
+    expect(gridInput('quantity').value).toBe('100');
+    expect(gridInput('unit_price').value).toBe('800');
+    // 总价联动保持 80,000
+    expect(gridTotalCell().textContent).toBe('80,000');
+
+    // 数量改 50 → 总价自动重算 40,000
+    fireEvent.change(gridInput('quantity'), { target: { value: '50' } });
     await waitFor(() => {
-      expect(screen.getByText('编辑清单项')).toBeInTheDocument();
+      expect(gridTotalCell().textContent).toBe('40,000');
     });
+  });
 
-    const modalContent = document.querySelector('.modal-content');
-    const numberInputs = modalContent.querySelectorAll('input[type="number"]');
-    fireEvent.change(numberInputs[0], { target: { value: '50' } });
+  test('保存编辑后，合计行总数量=50', async () => {
+    renderContractDetail();
+    await screen.findByText('风机盘管');
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    await waitFor(() => expect(gridInput('quantity')).toBeTruthy());
+    fireEvent.change(gridInput('quantity'), { target: { value: '50' } });
 
-    // 保存
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    // 等待弹窗关闭 + 数据更新
     await waitFor(() => {
-      expect(document.querySelector('.modal-content')).toBeNull();
+      expect(document.querySelector('tr.editing')).toBeNull();
     });
     await waitFor(() => {
       expect(currentItems[0].quantity).toBe(50);
@@ -413,7 +327,7 @@ describe('场景 3.4 - 编辑清单项 - 修改数量后联动更新', () => {
     // 验证：合同金额更新为 40000（mock 状态）
     expect(currentContract.contract_amount).toBe(40000);
 
-    // 验证：db.run 收到了 UPDATE contract_items 调用，参数 quantity=50, total_price=40000
+    // 验证：UPDATE contract_items 参数 quantity=50, total_price=40000
     const updateItemCalls = window.api.db.run.mock.calls.filter(([sql]) =>
       sql.includes('UPDATE contract_items SET')
     );
@@ -423,69 +337,47 @@ describe('场景 3.4 - 编辑清单项 - 修改数量后联动更新', () => {
     expect(params[4]).toBe(50);        // quantity
     expect(params[6]).toBe(40000);     // total_price
 
-    // 验证：db.run 收到了 UPDATE contracts SET contract_amount = 40000
+    // 验证：UPDATE contracts SET contract_amount = 40000
     const updateContractCalls = window.api.db.run.mock.calls.filter(([sql]) =>
       sql.includes('UPDATE contracts SET contract_amount')
     );
     expect(updateContractCalls.length).toBeGreaterThan(0);
-    const lastContractCall = updateContractCalls[updateContractCalls.length - 1];
-    expect(lastContractCall[1][0]).toBe(40000);
+    expect(updateContractCalls[updateContractCalls.length - 1][1][0]).toBe(40000);
   });
 
   test('保存编辑后 tfoot 合计行 总金额立即显示 40,000（修复 race condition）', async () => {
-    // Bug C：编辑清单项后，tfoot 总金额应立即显示 40000，而非旧值 80000
     renderContractDetail();
     await screen.findByText('风机盘管');
-
     fireEvent.click(screen.getByRole('button', { name: '编辑' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('编辑清单项')).toBeInTheDocument();
-    });
-
-    const modalContent = document.querySelector('.modal-content');
-    const numberInputs = modalContent.querySelectorAll('input[type="number"]');
-    fireEvent.change(numberInputs[0], { target: { value: '50' } });
+    await waitFor(() => expect(gridInput('quantity')).toBeTruthy());
+    fireEvent.change(gridInput('quantity'), { target: { value: '50' } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => {
-      expect(document.querySelector('.modal-content')).toBeNull();
+      expect(document.querySelector('tr.editing')).toBeNull();
     });
     const tfoot = document.querySelector('tfoot');
     expect(tfoot).not.toBeNull();
     const tds = tfoot.querySelectorAll('td');
-    // td[3] = 总金额（来自 contract.contract_amount，zh-CN 千分位格式）
     expect(tds[3].textContent).toBe('40,000');
   });
 
   test('Dashboard 合同金额同步更新为 40,000', async () => {
     const detail = renderContractDetail();
     await screen.findByText('风机盘管');
-
     fireEvent.click(screen.getByRole('button', { name: '编辑' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('编辑清单项')).toBeInTheDocument();
-    });
-
-    const modalContent = document.querySelector('.modal-content');
-    const numberInputs = modalContent.querySelectorAll('input[type="number"]');
-    fireEvent.change(numberInputs[0], { target: { value: '50' } });
+    await waitFor(() => expect(gridInput('quantity')).toBeTruthy());
+    fireEvent.change(gridInput('quantity'), { target: { value: '50' } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    // 等待数据库更新完成
     await waitFor(() => {
       expect(currentContract.contract_amount).toBe(40000);
     });
 
-    // 卸载并渲染 Dashboard
     detail.unmount();
     renderDashboard();
     await screen.findByText('合同金额');
-
-    // Dashboard 合同金额显示 40,000
-    const allText = document.body.textContent;
-    expect(allText).toContain('40,000');
+    expect(document.body.textContent).toContain('40,000');
   });
 });

@@ -110,9 +110,11 @@ function renderDetail() {
   );
 }
 
+// ⑦：新增/编辑清单项不再走弹窗，表尾/表内行内编辑行逐格输入，行尾「保存」落库
 async function saveNewItem(name) {
   fireEvent.click(await screen.findByRole('button', { name: '新增清单项' }));
-  fireEvent.change(await screen.findByPlaceholderText('请输入设备名称'), {
+  await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+  fireEvent.change(document.querySelector('tr.editing [data-cell-input="name"]'), {
     target: { value: name },
   });
   fireEvent.click(screen.getByText('保存'));
@@ -251,8 +253,9 @@ describe('吸顶工具栏 · 保存后定位', () => {
 
     const row = await screen.findByText('既有设备A').then(el => el.closest('tr'));
     fireEvent.click(within(row).getByRole('button', { name: '编辑' }));
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
 
-    fireEvent.change(await screen.findByPlaceholderText('请输入设备名称'), {
+    fireEvent.change(document.querySelector('tr.editing [data-cell-input="name"]'), {
       target: { value: '既有设备A-改' },
     });
     fireEvent.click(screen.getByText('保存'));

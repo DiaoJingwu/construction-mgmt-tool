@@ -56,16 +56,22 @@ function setupDefaultMocks() {
   window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 100 });
 }
 
-/** 打开新增清单项弹窗，定位到 数量/单价 两个 number input */
+/** ⑦：点「新增清单项」开行内编辑行，定位到 数量/单价 两个 number input */
 async function openItemModal() {
   const addButtons = await screen.findAllByText(/新增清单项/);
   fireEvent.click(addButtons[0]);
-  await screen.findByPlaceholderText(/请输入设备名称/);
-  const numberInputs = document.querySelectorAll('input[type="number"]');
-  // 数量 / 单价 / 总价(禁用) -> 前两个
-  const quantityInput = numberInputs[0];
-  const unitPriceInput = numberInputs[1];
+  await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+  const quantityInput = document.querySelector('tr.editing [data-cell-input="quantity"]');
+  const unitPriceInput = document.querySelector('tr.editing [data-cell-input="unit_price"]');
   return { quantityInput, unitPriceInput };
+}
+
+/** 行内编辑只读总价格 → 数值（灰底 .ro-total，千分位文本） */
+function gridTotalNumber() {
+  const el = document.querySelector('tr.editing .ro-total');
+  expect(el).toBeTruthy();
+  expect(el.querySelector('input')).toBeNull(); // 只读联动，不是输入框
+  return Number(el.textContent.replace(/,/g, ''));
 }
 
 describe('场景 12.6 - 极大数值 99999999 × 99999999', () => {
@@ -76,7 +82,7 @@ describe('场景 12.6 - 极大数值 99999999 × 99999999', () => {
     const { quantityInput, unitPriceInput } = await openItemModal();
 
     // 填入设备名称（必填）
-    const nameInput = screen.getByPlaceholderText(/请输入设备名称/);
+    const nameInput = document.querySelector('tr.editing [data-cell-input="name"]');
     fireEvent.change(nameInput, { target: { value: '极大数值设备' } });
 
     // 输入数量 99999999
@@ -84,9 +90,8 @@ describe('场景 12.6 - 极大数值 99999999 × 99999999', () => {
     // 输入单价 99999999
     fireEvent.change(unitPriceInput, { target: { value: '99999999' } });
 
-    // 总价 disabled 字段：JS 计算结果（form 内是 quantity × unit_price）
-    const totalInput = document.querySelectorAll('input[type="number"]')[2];
-    const formTotal = Number(totalInput.value);
+    // 总价只读联动格：JS 计算结果（quantity × unit_price）
+    const formTotal = gridTotalNumber();
     // 真实 JS 算术结果：99999999 * 99999999 = 9999999800000000（精度极限截断）
     expect(formTotal).toBe(9999999800000000);
     expect(Number.isFinite(formTotal)).toBe(true);
@@ -135,7 +140,7 @@ describe('场景 12.7 - 极小数量 0.0000001', () => {
     renderContractDetail();
     const { quantityInput, unitPriceInput } = await openItemModal();
 
-    const nameInput = screen.getByPlaceholderText(/请输入设备名称/);
+    const nameInput = document.querySelector('tr.editing [data-cell-input="name"]');
     fireEvent.change(nameInput, { target: { value: '极小数量设备' } });
 
     // 数量 0.0000001
@@ -143,13 +148,10 @@ describe('场景 12.7 - 极小数量 0.0000001', () => {
     // 单价 1
     fireEvent.change(unitPriceInput, { target: { value: '1' } });
 
-    // 总价字段：0.0000001 × 1 = 0.0000001
-    const totalInput = document.querySelectorAll('input[type="number"]')[2];
-    const formTotal = Number(totalInput.value);
-    expect(formTotal).toBeCloseTo(0.0000001, 10);
-    expect(formTotal).toBe(0.0000001);
-    expect(Number.isFinite(formTotal)).toBe(true);
-    expect(Number.isNaN(formTotal)).toBe(false);
+    // 总价只读格按全站金额展示口径（最多两位小数）显示「0」——
+    // 极小值的精度保证在落库参数上验证（见下方 params[8]），显示格不作为数据源
+    const totalCell = document.querySelector('tr.editing .ro-total');
+    expect(totalCell.textContent).toBe('0');
 
     // 保存
     fireEvent.click(screen.getByText('保存'));
@@ -185,7 +187,7 @@ describe('场景 12.8 - 绕过 input 限制输入负数 -100', () => {
     expect(quantityInput.getAttribute('min')).toBe('0');
     expect(unitPriceInput.getAttribute('min')).toBe('0');
 
-    const nameInput = screen.getByPlaceholderText(/请输入设备名称/);
+    const nameInput = document.querySelector('tr.editing [data-cell-input="name"]');
     fireEvent.change(nameInput, { target: { value: '负数设备' } });
 
     // 模拟粘贴/控制台方式注入 -100
@@ -193,10 +195,8 @@ describe('场景 12.8 - 绕过 input 限制输入负数 -100', () => {
     fireEvent.change(unitPriceInput, { target: { value: '1' } });
 
     // 修复后行为：onChange 已用 Math.max(0, ...) 钳制，quantity 实际为 0
-    // DOM input.value 仍显示 -100（因为我们不修改 DOM 字符串），
-    // 但 React state 已经被钳制为 0；反映到总价字段
-    const totalInput = document.querySelectorAll('input[type="number"]')[2];
-    const formTotal = Number(totalInput.value);
+    // 草稿 state 被钳制为 0，总价只读格同步反映
+    const formTotal = gridTotalNumber();
     // 关键：总价不为负
     expect(formTotal).toBeGreaterThanOrEqual(0);
 
@@ -253,7 +253,7 @@ describe('Bug B 修复验证 - 负数输入限制', () => {
     const { quantityInput, unitPriceInput } = await openItemModal();
 
     // 必填字段
-    const nameInput = screen.getByPlaceholderText(/请输入设备名称/);
+    const nameInput = document.querySelector('tr.editing [data-cell-input="name"]');
     fireEvent.change(nameInput, { target: { value: '负数钳制设备' } });
 
     // 模拟粘贴/控制台注入负数
@@ -261,8 +261,7 @@ describe('Bug B 修复验证 - 负数输入限制', () => {
     fireEvent.change(unitPriceInput, { target: { value: '-50' } });
 
     // 总价字段自动计算 quantity * unit_price，应都为 0（非负）
-    const totalInput = document.querySelectorAll('input[type="number"]')[2];
-    const formTotal = Number(totalInput.value);
+    const formTotal = gridTotalNumber();
     expect(formTotal).toBe(0);
     expect(formTotal).not.toBeLessThan(0);
   });
@@ -271,7 +270,7 @@ describe('Bug B 修复验证 - 负数输入限制', () => {
     renderContractDetail();
     const { quantityInput, unitPriceInput } = await openItemModal();
 
-    const nameInput = screen.getByPlaceholderText(/请输入设备名称/);
+    const nameInput = document.querySelector('tr.editing [data-cell-input="name"]');
     fireEvent.change(nameInput, { target: { value: '负数拦截设备' } });
 
     // 试图通过粘贴注入 -100 / -1
@@ -304,7 +303,7 @@ describe('Bug B 修复验证 - 负数输入限制', () => {
     renderContractDetail();
     const { quantityInput, unitPriceInput } = await openItemModal();
 
-    const nameInput = screen.getByPlaceholderText(/请输入设备名称/);
+    const nameInput = document.querySelector('tr.editing [data-cell-input="name"]');
     fireEvent.change(nameInput, { target: { value: '二次校验设备' } });
 
     // 模拟通过某种方式（控制台 / 直接 setState）注入负数

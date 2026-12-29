@@ -95,15 +95,16 @@ describe('Contract items tab - table', () => {
   });
 });
 
-describe('Contract items tab - add item', () => {
+describe('Contract items tab - add item（⑦ 行内录入）', () => {
   beforeEach(setupDefaultMocks);
 
-  test('add new item button opens modal', async () => {
+  test('add new item opens an inline editing row (no modal)', async () => {
     renderContractDetail();
     const btns = await screen.findAllByText(/新增清单项/);
     fireEvent.click(btns[0]);
-    const modalTexts = await screen.findAllByText(/新增清单项/);
-    expect(modalTexts.length).toBe(2); // button + modal title
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(document.querySelector('tr.editing [data-cell-input="name"]')).toBeTruthy();
   });
 
   test('saves a new item', async () => {
@@ -111,8 +112,8 @@ describe('Contract items tab - add item', () => {
     renderContractDetail();
     const buttons = await screen.findAllByText(/新增清单项/);
     fireEvent.click(buttons[0]);
-    const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
-    fireEvent.change(nameInput, { target: { value: '新设备' } });
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    fireEvent.change(document.querySelector('tr.editing [data-cell-input="name"]'), { target: { value: '新设备' } });
     fireEvent.click(screen.getByText(/保存/));
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalled();

@@ -251,30 +251,28 @@ describe('场景 11.1：连续录入后立即刷新 - 子项渲染', () => {
     // 空状态文案
     expect(await screen.findByText(/暂无清单项/)).toBeInTheDocument();
 
-    // 模拟连续 3 次"打开弹窗 → 填名称 → 保存"
+    // 模拟连续 3 次「表尾行内录入 → 填名称/数量/单价 → 行尾保存」（需求⑦：弹窗已下线）
     const itemNames = ['批量A', '批量B', '批量C'];
     for (const name of itemNames) {
-      // 1) 点 "新增清单项" 打开弹窗（取第一个匹配）
+      // 1) 点 "新增清单项" 在表尾开行内编辑行
       const addBtns = await screen.findAllByText(/^新增清单项$/);
       fireEvent.click(addBtns[0]);
+      await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
 
-      // 2) 设备名称输入框
-      const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
+      // 2) 设备名称格
+      const nameInput = document.querySelector('tr.editing [data-cell-input="name"]');
       fireEvent.change(nameInput, { target: { value: name } });
 
-      // 3) 数量 + 单价 默认就是 1/1（form 初始值 0/0 的话需要改；handleSaveItem 用 form.quantity * form.unit_price）
-      //    我们强制设为 1 / 1
-      const inputs = document.querySelectorAll('.modal-content input[type="number"]');
-      // inputs: [quantity, unit_price, total_price(disabled)]
-      fireEvent.change(inputs[0], { target: { value: '1' } });
-      fireEvent.change(inputs[1], { target: { value: '1' } });
+      // 3) 数量 + 单价 强制设为 1 / 1
+      fireEvent.change(document.querySelector('tr.editing [data-cell-input="quantity"]'), { target: { value: '1' } });
+      fireEvent.change(document.querySelector('tr.editing [data-cell-input="unit_price"]'), { target: { value: '1' } });
 
-      // 4) 点 "保存"
+      // 4) 点行尾 "保存"
       fireEvent.click(screen.getByRole('button', { name: /^保存$/ }));
 
-      // 5) 等待弹窗消失
+      // 5) 等待编辑行收起
       await waitFor(() => {
-        expect(screen.queryByPlaceholderText(/请输入设备名称/)).not.toBeInTheDocument();
+        expect(document.querySelector('tr.editing')).toBeNull();
       });
     }
 
@@ -316,14 +314,13 @@ describe('场景 11.1：连续录入后立即刷新 - 子项渲染', () => {
     for (const name of ['批量A', '批量B', '批量C']) {
       const addBtns = await screen.findAllByText(/^新增清单项$/);
       fireEvent.click(addBtns[0]);
-      const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
-      fireEvent.change(nameInput, { target: { value: name } });
-      const inputs = document.querySelectorAll('.modal-content input[type="number"]');
-      fireEvent.change(inputs[0], { target: { value: '1' } });
-      fireEvent.change(inputs[1], { target: { value: '1' } });
+      await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+      fireEvent.change(document.querySelector('tr.editing [data-cell-input="name"]'), { target: { value: name } });
+      fireEvent.change(document.querySelector('tr.editing [data-cell-input="quantity"]'), { target: { value: '1' } });
+      fireEvent.change(document.querySelector('tr.editing [data-cell-input="unit_price"]'), { target: { value: '1' } });
       fireEvent.click(screen.getByRole('button', { name: /^保存$/ }));
       await waitFor(() => {
-        expect(screen.queryByPlaceholderText(/请输入设备名称/)).not.toBeInTheDocument();
+        expect(document.querySelector('tr.editing')).toBeNull();
       });
     }
 

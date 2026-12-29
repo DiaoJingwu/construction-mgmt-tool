@@ -2213,6 +2213,144 @@ tbody tr:last-child td {
   padding-right: 0;
 }
 
+/* ==========================================================================
+   合同清单 · 行内录入网格（需求⑦，原型 contract-item-modal-20261229 定稿）
+   · 列宽行高写死（总宽 1562px，行 44px / 表头 34px），表格比旧弹窗（内容宽 680px）更吃屏幕
+   · 单元格无常驻输入框边框：单击进入编辑才出无边框输入，聚焦描一圈淡紫（同 outsource-grid 口径）
+   · 总价格灰底只读自动联动；标记类型收进序号格 ghost 下拉（非 combobox，不占下拉计数）
+   ========================================================================== */
+.items-grid {
+  width: 1562px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.items-grid th,
+.items-grid td {
+  height: 44px;
+  padding: 0;
+  vertical-align: middle;
+  border-right: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--color-divider);
+}
+.items-grid thead th {
+  height: 34px;
+  padding: 0 var(--space-2);
+  text-align: left;
+}
+.items-grid .cell {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.items-grid .cell.c {
+  justify-content: center;
+}
+.items-grid .cell.r {
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.items-grid td.editable {
+  cursor: text;
+}
+.items-grid td.editable:hover {
+  background: var(--color-primary-soft);
+}
+.items-grid .grid-input {
+  width: 100%;
+  height: 44px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: var(--color-text);
+  padding: 0 var(--space-2);
+}
+.items-grid .grid-input.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.items-grid .grid-input:focus {
+  box-shadow: inset 0 0 0 2px var(--color-cell-edit-border);
+}
+/* 校验失败的格：红内描边（行高固定，提示不跳动） */
+.items-grid td.cell-invalid {
+  box-shadow: inset 0 0 0 2px var(--color-danger);
+}
+/* 编辑行：白底 + 左侧主色标记条，压掉标记底色避免互相干扰 */
+.items-grid tr.editing td {
+  background: var(--color-surface);
+}
+.items-grid tr.editing td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--color-primary);
+}
+/* 总价只读联动格（编辑态灰底） */
+.items-grid .cell.ro-total {
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+}
+/* 序号格里的标记 ghost 下拉触发 */
+.items-grid .marker-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.items-grid .marker-ghost .caret {
+  display: inline-flex;
+  color: var(--color-text-muted);
+  transform: rotate(90deg);
+}
+/* 标记类型浮层（portal 到 body，fixed 定位复用 useFloatingPosition） */
+.marker-menu {
+  position: fixed;
+  z-index: 300;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-1);
+  min-width: 110px;
+}
+.marker-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--color-text);
+}
+.marker-menu button:hover {
+  background: var(--color-primary-soft);
+}
+/* 列宽写死：复选框48 序号66 分类110 名称260 规格180 单位60 数量96 单价100
+   总价110 已发78 已装78 备注230 操作146 = 1562px */
+.items-grid col.g-chk { width: 48px; }
+.items-grid col.g-no { width: 66px; }
+.items-grid col.g-cat { width: 110px; }
+.items-grid col.g-name { width: 260px; }
+.items-grid col.g-spec { width: 180px; }
+.items-grid col.g-unit { width: 60px; }
+.items-grid col.g-qty { width: 96px; }
+.items-grid col.g-price { width: 100px; }
+.items-grid col.g-total { width: 110px; }
+.items-grid col.g-ship { width: 78px; }
+.items-grid col.g-inst { width: 78px; }
+.items-grid col.g-remark { width: 230px; }
+.items-grid col.g-ops { width: 146px; }
+
 /* 表尾合计行 */
 .footer-row {
   font-weight: 600;

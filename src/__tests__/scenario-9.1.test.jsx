@@ -135,18 +135,16 @@ describe('场景 9.1 - 合同金额联动', () => {
     // 等待合同详情加载
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
-    // 打开「新增清单项」弹窗
+    // ⑦：点「新增清单项」在表尾开行内编辑行（弹窗已下线）
     const addButtons = await screen.findAllByText(/^新增清单项$/);
     fireEvent.click(addButtons[0]);
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    const gi = (field) => document.querySelector(`tr.editing [data-cell-input="${field}"]`);
 
     // 填名称、数量、单价
-    const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
-    fireEvent.change(nameInput, { target: { value: '测试设备A' } });
-
-    const numberInputs = document.querySelectorAll('input[type="number"]');
-    // [quantity, unit_price, total_price(disabled)]
-    fireEvent.change(numberInputs[0], { target: { value: '1' } });
-    fireEvent.change(numberInputs[1], { target: { value: '1000' } });
+    fireEvent.change(gi('name'), { target: { value: '测试设备A' } });
+    fireEvent.change(gi('quantity'), { target: { value: '1' } });
+    fireEvent.change(gi('unit_price'), { target: { value: '1000' } });
 
     // 保存
     fireEvent.click(screen.getByText('保存'));
@@ -183,18 +181,16 @@ describe('场景 9.1 - 合同金额联动', () => {
     renderContractDetail();
     expect(await screen.findByText('测试设备A')).toBeInTheDocument();
 
-    // 点击「编辑」按钮
+    // 点击行内「编辑」→ 该行切进行内形态并预填
     const editButtons = await screen.findAllByText('编辑');
     fireEvent.click(editButtons[0]);
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    const gi = (field) => document.querySelector(`tr.editing [data-cell-input="${field}"]`);
+    expect(gi('name').value).toBe('测试设备A');
 
-    // 弹窗出现，等输入框
-    const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
-    expect(nameInput.value).toBe('测试设备A');
-
-    // 修改数量为 2
-    const numberInputs = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(numberInputs[0], { target: { value: '2' } });
-    // 单价仍为 1000；总价应自动变 2000
+    // 修改数量为 2（单价仍为 1000；总价联动 2000）
+    fireEvent.change(gi('quantity'), { target: { value: '2' } });
+    expect(document.querySelector('tr.editing .ro-total').textContent).toBe('2,000');
 
     // 保存
     fireEvent.click(screen.getByText('保存'));
@@ -226,10 +222,11 @@ describe('场景 9.1 - 合同金额联动', () => {
     renderContractDetail();
     expect(await screen.findByText('测试设备A')).toBeInTheDocument();
 
-    // 点击「删除」→ 应用内确认弹窗点「确认删除」
-    const deleteButtons = await screen.findAllByText('删除');
-    fireEvent.click(deleteButtons[0]);
-    await global.clickConfirmDialog('确认删除');
+    // ⑦：行级「删除」下线 —— 勾选未发货行 → 工具栏「批量删除」→ 应用内确认弹窗
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择清单项 测试设备A' }));
+    fireEvent.click(screen.getByRole('button', { name: /批量删除/ }));
+    const confirmDel = await screen.findByRole('button', { name: /^确认删除/ });
+    fireEvent.click(confirmDel);
 
     // 等待 DELETE FROM contract_items
     await waitFor(() => {
@@ -258,15 +255,15 @@ describe('场景 9.1 - 合同金额联动', () => {
     renderContractDetail();
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
-    // ---- 新增清单项：1 × 1000 = 1000 ----
+    // ---- 新增清单项：1 × 1000 = 1000（⑦ 行内录入）----
     const addButtons1 = await screen.findAllByText(/^新增清单项$/);
     fireEvent.click(addButtons1[0]);
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    const gi = (field) => document.querySelector(`tr.editing [data-cell-input="${field}"]`);
 
-    let nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
-    fireEvent.change(nameInput, { target: { value: '端到端设备' } });
-    let numberInputs = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(numberInputs[0], { target: { value: '1' } });
-    fireEvent.change(numberInputs[1], { target: { value: '1000' } });
+    fireEvent.change(gi('name'), { target: { value: '端到端设备' } });
+    fireEvent.change(gi('quantity'), { target: { value: '1' } });
+    fireEvent.change(gi('unit_price'), { target: { value: '1000' } });
     fireEvent.click(screen.getByText('保存'));
 
     // 等待首个 UPDATE contracts
@@ -285,13 +282,11 @@ describe('场景 9.1 - 合同金额联动', () => {
     // ---- 修改清单项：2 × 1000 = 2000 ----
     // 等待列表渲染出「端到端设备」
     expect(await screen.findByText('端到端设备')).toBeInTheDocument();
-    let editButtons = await screen.findAllByText('编辑');
+    const editButtons = await screen.findAllByText('编辑');
     fireEvent.click(editButtons[0]);
-
-    nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
-    expect(nameInput.value).toBe('端到端设备');
-    numberInputs = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(numberInputs[0], { target: { value: '2' } });
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    expect(gi('name').value).toBe('端到端设备');
+    fireEvent.change(gi('quantity'), { target: { value: '2' } });
     fireEvent.click(screen.getByText('保存'));
 
     await waitFor(() => {
@@ -302,11 +297,15 @@ describe('场景 9.1 - 合同金额联动', () => {
     });
     expect(contractAmount).toBe(2000);
 
-    // ---- 删除清单项：2000 → 0 ----
+    // ---- 删除清单项：2000 → 0（⑦：行级删除下线，走勾选 + 工具栏「批量删除」）----
     expect(await screen.findByText('端到端设备')).toBeInTheDocument();
-    const deleteButtons = await screen.findAllByText('删除');
-    fireEvent.click(deleteButtons[0]);
-    await global.clickConfirmDialog('确认删除');
+    // 未发货行复选框可勾选
+    const rowBox = screen.getByRole('checkbox', { name: '选择清单项 端到端设备' });
+    fireEvent.click(rowBox);
+    fireEvent.click(screen.getByRole('button', { name: /批量删除/ }));
+    // 批量删除确认弹窗的按钮文案带计数「确认删除 (N)」
+    const confirmDel = await screen.findByRole('button', { name: /^确认删除/ });
+    fireEvent.click(confirmDel);
 
     await waitFor(() => {
       const us = window.api.db.run.mock.calls

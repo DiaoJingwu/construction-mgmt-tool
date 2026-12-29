@@ -223,20 +223,20 @@ describe('场景 12.4 - 设备名含 emoji 与超长字符串', () => {
     // 等加载完成
     await screen.findByText('枪机');
 
-    // 打开新增弹窗
+    // ⑦：打开表尾行内编辑行
     const newBtns = await screen.findAllByText(/新增清单项/);
     fireEvent.click(newBtns[0]);
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    const gi = (field) => document.querySelector(`tr.editing [data-cell-input="${field}"]`);
 
     // 输入设备名称（emoji + 括号中文）
-    const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
-    fireEvent.change(nameInput, { target: { value: EMOJI_NAME } });
-    expect(nameInput.value).toBe(EMOJI_NAME);
+    fireEvent.change(gi('name'), { target: { value: EMOJI_NAME } });
+    expect(gi('name').value).toBe(EMOJI_NAME);
 
     // 输入 200 字规格
-    const specInput = screen.getByPlaceholderText(/DS-2CD2T47/);
-    fireEvent.change(specInput, { target: { value: LONG_SPEC_200 } });
-    expect(specInput.value).toBe(LONG_SPEC_200);
-    expect(specInput.value.length).toBe(200);
+    fireEvent.change(gi('spec'), { target: { value: LONG_SPEC_200 } });
+    expect(gi('spec').value).toBe(LONG_SPEC_200);
+    expect(gi('spec').value.length).toBe(200);
   });
 
   test('12.4.2 保存时 db.run 收到的参数完整无损（emoji + 200 字）', async () => {
@@ -254,14 +254,13 @@ describe('场景 12.4 - 设备名含 emoji 与超长字符串', () => {
     await screen.findByText('枪机');
     const newBtns = await screen.findAllByText(/新增清单项/);
     fireEvent.click(newBtns[0]);
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    const gi = (field) => document.querySelector(`tr.editing [data-cell-input="${field}"]`);
 
-    const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
-    fireEvent.change(nameInput, { target: { value: EMOJI_NAME } });
+    fireEvent.change(gi('name'), { target: { value: EMOJI_NAME } });
+    fireEvent.change(gi('spec'), { target: { value: LONG_SPEC_200 } });
 
-    const specInput = screen.getByPlaceholderText(/DS-2CD2T47/);
-    fireEvent.change(specInput, { target: { value: LONG_SPEC_200 } });
-
-    // 点保存
+    // 点行尾保存
     const saveBtn = screen.getByText(/^保存$/);
     fireEvent.click(saveBtn);
 

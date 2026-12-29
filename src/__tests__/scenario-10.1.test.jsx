@@ -152,23 +152,33 @@ describe('场景 10.1：空数据状态汇总', () => {
 describe('场景 10.2：必填字段汇总', () => {
   beforeEach(setupEmptyContract);
 
-  test('10.2.1 清单弹窗：留空设备名称保存按钮 disabled', async () => {
+  test('10.2.1 清单行内录入：必填=设备名称（保存时拦截，不再是 disabled 置灰）', async () => {
     renderContractDetail();
     await screen.findByText('新增清单项');
-    // 打开清单弹窗
-    const newBtns = await screen.findAllByText(/新增清单项/);
-    fireEvent.click(newBtns[0]);
-    // 找到弹窗中的「保存」按钮
-    const saveBtn = await screen.findByText('保存');
-    // 名称留空 → disabled
-    expect(saveBtn).toBeDisabled();
-    // 输入名称后变可用
-    const nameInput = screen.getByPlaceholderText(/请输入设备名称/);
-    fireEvent.change(nameInput, { target: { value: '测试设备' } });
-    expect(saveBtn).not.toBeDisabled();
-    // 清除名称再次变 disabled（trim 后为空）
-    fireEvent.change(nameInput, { target: { value: '   ' } });
-    expect(saveBtn).toBeDisabled();
+    // ⑦：点「新增清单项」在表尾开行内编辑行（弹窗已下线）
+    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+    const gi = (field) => document.querySelector(`tr.editing [data-cell-input="${field}"]`);
+
+    // 名称留空点保存 → 拦截：共用提示条 + 名称格红描边，不写库、行保留
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    const err = await screen.findByRole('alert');
+    expect(err.textContent).toContain('设备名称不能为空');
+    expect(window.api.db.run.mock.calls.length).toBe(0);
+    expect(document.querySelector('tr.editing')).toBeTruthy();
+
+    // 输入名称再清空为纯空格（trim 后为空）→ 仍拦截
+    fireEvent.change(gi('name'), { target: { value: '测试设备' } });
+    fireEvent.change(gi('name'), { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() =>
+      expect(window.api.db.run.mock.calls.filter(c => String(c[0]).includes('INSERT INTO contract_items')).length).toBe(0)
+    );
+    // 填回有效名称 → 保存成功
+    fireEvent.change(gi('name'), { target: { value: '测试设备' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeNull());
+    expect(window.api.db.run.mock.calls.some(c => String(c[0]).includes('INSERT INTO contract_items'))).toBe(true);
   });
 
   test('10.2.2 发货弹窗：日期为空或无明细行时保存按钮 disabled', async () => {
@@ -249,18 +259,23 @@ describe('场景 10.2：必填字段汇总', () => {
 describe('场景 10.3：删除受限清单项', () => {
   beforeEach(setupContractWithShippedItem);
 
-  test('10.3.1 已有发货的清单项点删除：内联提示条阻止删除，db.run 未执行 DELETE', async () => {
+  test('10.3.1 已有发货的清单项：复选框禁用天然过滤，批量删除无从勾选，db.run 未执行 DELETE', async () => {
     renderContractDetail();
     expect(await screen.findByText('200万POE枪机')).toBeInTheDocument();
-    // 找删除按钮
-    const deleteBtn = screen.getByText('删除');
-    fireEvent.click(deleteBtn);
-    // 应当弹出 alert 而非 confirm
-    await waitFor(() => {
-      const err = screen.getByRole('alert');
-      expect(err).toHaveClass('alert-block', 'alert-block-dismissible', 'alert-block-danger');
-      expect(err.textContent).toContain('该设备已有发货记录，不能删除');
-    });
+
+    // ⑦：行级「删除」按钮已下线（删除收进工具栏批量删除）
+    expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
+
+    // 已发货行的复选框禁用 + 悬停说明
+    const box = screen.getByRole('checkbox', { name: '选择清单项 200万POE枪机' });
+    expect(box).toBeDisabled();
+    expect(box.closest('td').querySelector('[title]') || box).toBeTruthy();
+
+    // 未勾选任何行 → 批量删除置灰不可点
+    const batchDel = screen.getByRole('button', { name: /批量删除/ });
+    expect(batchDel).toBeDisabled();
+    fireEvent.click(batchDel);
+
     expect(window.alert).not.toHaveBeenCalled();
     // db.run 不应收到 DELETE FROM contract_items
     const deleteCalls = window.api.db.run.mock.calls.filter(
@@ -269,11 +284,14 @@ describe('场景 10.3：删除受限清单项', () => {
     expect(deleteCalls.length).toBe(0);
   });
 
-  test('10.3.2 清单数据保持不变（200万POE枪机 仍可见）', async () => {
+  test('10.3.2 强制勾选无效：已发货行不可进入删除集合，清单数据保持不变', async () => {
     renderContractDetail();
     await screen.findByText('200万POE枪机');
-    fireEvent.click(screen.getByText('删除'));
-    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    const box = screen.getByRole('checkbox', { name: '选择清单项 200万POE枪机' });
+    // 即便 fireEvent.click 打 disabled 复选框，也不会产生勾选状态
+    fireEvent.click(box);
+    expect(box).not.toBeChecked();
+    expect(screen.getByRole('button', { name: /批量删除/ })).toBeDisabled();
     // 列表仍可见，未被刷新清空
     expect(screen.getByText('200万POE枪机')).toBeInTheDocument();
   });

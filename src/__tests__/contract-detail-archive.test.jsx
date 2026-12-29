@@ -96,6 +96,8 @@ describe('归档项目 · 合同详情页只读', () => {
     });
     expect(screen.queryByText('该项目已归档，仅可查看与导出数据。新增、修改、删除操作已停用。')).toBeNull();
     expect(screen.getByRole('button', { name: '编辑' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '删除' })).toBeInTheDocument();
+    // ⑦：行级「删除」已下线 —— 删除收进工具栏「批量删除」（作用于勾选行，应用内确认）
+    expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
+    expect(screen.getByRole('button', { name: /批量删除/ })).toBeInTheDocument();
   });
 });

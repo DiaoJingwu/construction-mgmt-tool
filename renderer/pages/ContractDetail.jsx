@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { MARKER, getItemMarkerInfo } from '../utils/marker';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
@@ -14,22 +15,31 @@ import Button from '../components/ui/Button';
 import Checkbox from '../components/ui/Checkbox';
 import EmptyState from '../components/ui/EmptyState';
 import Modal from '../components/ui/Modal';
-import SelectorControl from '../components/ui/Selector';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import { IconClose, IconGauge, IconListView } from '../components/Icons';
+import { IconClose, IconGauge, IconListView, IconChevronRight } from '../components/Icons';
 import InlineNotice, { useNotice, ModalNotice } from '../components/InlineNotice';
+import useFloatingPosition from '../hooks/useFloatingPosition';
 import { formatCurrency } from '../utils/recordAmounts';
 import {
   ITEMS_SEGMENT_ALL, ITEMS_SEGMENT_PENDING,
   readItemsSegment, writeItemsSegment,
 } from '../utils/viewPreference';
 
-/** 清单项「标记类型」下拉的选项（值与 is_supplement 三态一一对应）。 */
-const MARKER_TYPE_OPTIONS = [
-  { value: '0', label: '普通' },
-  { value: '1', label: '合同外' },
-  { value: '2', label: '增补' },
+/** 清单项「标记类型」浮层选项（值与 is_supplement 三态一一对应；序号格 ghost 下拉用，非原生 select / 非 combobox）。 */
+const MK_OPTIONS = [
+  { value: 0, label: '普通' },
+  { value: 1, label: '合同外' },
+  { value: 2, label: '增补' },
 ];
+
+/** 序号格 ghost 触发器的短标签（普通 / 外 / 补）。 */
+const MK_SHORT_LABEL = { 0: '普通', 1: '外', 2: '补' };
+
+/** 行内录入的草稿初值（新增行）。 */
+const EMPTY_DRAFT = {
+  category: '', name: '', spec: '', unit: '', quantity: 0,
+  unit_price: 0, remark: '', is_supplement: 0,
+};
 
 const TABS = [
   { key: 'items', label: '合同清单' },
@@ -47,6 +57,32 @@ const TABS = [
 
 /** 保存后目标行的高亮时长（毫秒）——够看清，又不至于一直挂着。 */
 const FLASH_DURATION = 1800;
+
+/**
+ * ⑦ 标记类型 ghost 浮层：portal 到 body + position:fixed，
+ * 锚点旁默认向下、放不下翻转（与卡片「…」菜单共用 useFloatingPosition 规则）。
+ * 面板自身 mousedown 阻止冒泡，外部点击 / Esc / 选中即关。
+ */
+function MarkerMenu({ anchor, onPick, onClose }) {
+  const { panelRef, position } = useFloatingPosition(true, anchor, 'start');
+  return createPortal(
+    <div
+      ref={panelRef}
+      className="marker-menu"
+      role="menu"
+      aria-label="标记类型"
+      style={position ? { top: position.top, left: position.left } : { visibility: 'hidden' }}
+      onMouseDown={e => e.stopPropagation()}
+    >
+      {MK_OPTIONS.map(opt => (
+        <button type="button" key={opt.value} role="menuitem" onClick={() => onPick(opt.value)}>
+          {opt.label}
+        </button>
+      ))}
+    </div>,
+    document.body
+  );
+}
 
 /** 尊重系统「减动效」设置：开启时不做平滑滚动。 */
 function scrollBehavior() {
@@ -79,8 +115,14 @@ export default function ContractDetail() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [showItemModal, setShowItemModal] = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
+  // 需求⑦：清单项录入不再走弹窗，表尾 / 表内行内编辑（Excel 式网格，同一形态承接新增与编辑）。
+  // rowEdit: { mode: 'new' | 'edit', id } —— 同时只允许一行处于编辑态。
+  const [rowEdit, setRowEdit] = useState(null);
+  const [rowDraft, setRowDraft] = useState(EMPTY_DRAFT);
+  // 保存校验失败的格（红内描边）：'name' | 'quantity'
+  const [invalidCell, setInvalidCell] = useState(null);
+  // 标记类型 ghost 下拉锚点（rect 快照；portal 到 body 的浮层）
+  const [markerAnchor, setMarkerAnchor] = useState(null);
   const [showBatchMarkerModal, setShowBatchMarkerModal] = useState(false);
   const [batchMarkerSelected, setBatchMarkerSelected] = useState({});
   const [batchDeleteSelected, setBatchDeleteSelected] = useState({});
@@ -95,7 +137,7 @@ export default function ContractDetail() {
   };
 
   // 二次确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
-  // kind: 'item'（删除清单项） | 'marker'（更改标记）
+  // kind: 'marker'（更改标记）。行级删除按钮已收进工具栏「批量删除」，单条删除路径下线。
   const [confirmTarget, setConfirmTarget] = useState(null);
 
   // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
@@ -107,11 +149,18 @@ export default function ContractDetail() {
   // 保存后需要滚动定位并短暂高亮的清单项 id
   const [flashItemId, setFlashItemId] = useState(null);
 
-  // Item form state
-  const [itemForm, setItemForm] = useState({
-    category: '', name: '', spec: '', unit: '', quantity: 0,
-    unit_price: 0, total_price: 0, remark: '', is_supplement: 0,
-  });
+  // ⑦：标记 ghost 浮层的点外即关（面板自身 mousedown 已阻止冒泡）
+  useEffect(() => {
+    if (!markerAnchor) return undefined;
+    const close = () => setMarkerAnchor(null);
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [markerAnchor]);
+
+  // 编辑目标的原记录（供保存链路读取 is_supplement / sort_order 旧值）
+  const editSrc = rowEdit && rowEdit.mode === 'edit'
+    ? items.find(it => it.id === rowEdit.id) || null
+    : null;
 
   // URL 里的 ?tab= 变化时同步到 Tab（左侧菜单深链进来即生效）
   useEffect(() => {
@@ -218,10 +267,21 @@ export default function ContractDetail() {
     await window.api.contract.recalcAmount({ contractId });
   };
 
-  const handleSaveItem = async () => {
-    const f = itemForm;
-    // Bug B 修复：负数输入校验（防御层 3 — 保存时拦截）
+  /** ⑦ 行内录入保存：整行填完点【保存】才落库（不逐格失焦即存、Enter 不提交）。
+   *  必填沿用原弹窗口径（设备名称）；失败 = 主视图共用提示条 + 具体格红内描边（行高不跳动）。
+   *  已发货行限制沿用现状：合同数量不可改到小于已发量（保存拦截 + 红格提示）。 */
+  const saveRowEdit = async () => {
+    const f = rowDraft;
+    const name = String(f.name || '').trim();
+    setInvalidCell(null);
+    if (!name) {
+      setInvalidCell('name');
+      setNotice({ type: 'danger', text: '设备名称不能为空' });
+      return;
+    }
+    // Bug B 修复保留：负数输入校验（onChange 已钳制，这里是保存时兜底拦截）
     if (!Number.isFinite(f.quantity) || f.quantity < 0) {
+      setInvalidCell('quantity');
       setNotice({ type: 'danger', text: '数量不能为负数' });
       return;
     }
@@ -229,104 +289,169 @@ export default function ContractDetail() {
       setNotice({ type: 'danger', text: '单价不能为负数' });
       return;
     }
+    if (rowEdit && rowEdit.mode === 'edit') {
+      const src = editSrc;
+      const shipped = src ? (shippedMap[src.id] || 0) : 0;
+      if (src && shipped > 0 && f.quantity < shipped) {
+        setInvalidCell('quantity');
+        setNotice({ type: 'danger', text: `「${name}」已有发货记录，合同数量不能小于已发数量（${shipped}）` });
+        return;
+      }
+    }
     // total_price 由主进程按 quantity × unit_price 计算，渲染层不再自行落库
 
     // 保存后要把这条记录滚动进视野并高亮 —— 先记住它的 id
     let targetItemId = null;
 
-    if (editingItem) {
-      // 外转补：sort_order 排到现有增补项后面（渲染层已有完整清单，直接算好传入）
-      let newSortOrder = undefined;
-      if (editingItem.is_supplement === MARKER.OUTSIDE_CONTRACT && f.is_supplement === MARKER.SUPPLEMENT) {
-        const existingSupplements = items.filter(i => i.is_supplement === MARKER.SUPPLEMENT);
-        newSortOrder = existingSupplements.length > 0
-          ? Math.max(...existingSupplements.map(i => i.sort_order || 0)) + 1
-          : 1;
+    try {
+      if (rowEdit && rowEdit.mode === 'edit') {
+        const src = editSrc;
+        if (!src) { cancelRowEdit(); return; }
+        // 外转补：sort_order 排到现有增补项后面（渲染层已有完整清单，直接算好传入）
+        let newSortOrder = undefined;
+        if (src.is_supplement === MARKER.OUTSIDE_CONTRACT && f.is_supplement === MARKER.SUPPLEMENT) {
+          const existingSupplements = items.filter(i => i.is_supplement === MARKER.SUPPLEMENT);
+          newSortOrder = existingSupplements.length > 0
+            ? Math.max(...existingSupplements.map(i => i.sort_order || 0)) + 1
+            : 1;
+        }
+
+        // 更新 + 外转补的 sort_order 处理都在主进程同一事务内完成
+        await window.api.contractItems.update({
+          id: src.id,
+          contractId,
+          fields: {
+            category: f.category,
+            name: f.name,
+            spec: f.spec,
+            unit: f.unit,
+            quantity: f.quantity,
+            unit_price: f.unit_price,
+            remark: f.remark,
+            is_supplement: f.is_supplement,
+            sort_order: newSortOrder,
+          },
+        });
+        targetItemId = src.id;
+      } else {
+        // 按 is_supplement 分组计算 sort_order，增补项排在普通项之后
+        const sameGroup = items.filter(it => it.is_supplement === f.is_supplement);
+        const maxOrder = sameGroup.length > 0 ? Math.max(...sameGroup.map(it => it.sort_order || 0)) : 0;
+        const created = await window.api.contractItems.create({
+          contractId,
+          item: {
+            category: f.category,
+            name: f.name,
+            spec: f.spec,
+            unit: f.unit,
+            quantity: f.quantity,
+            unit_price: f.unit_price,
+            remark: f.remark,
+            is_supplement: f.is_supplement,
+            sort_order: maxOrder + 1,
+          },
+        });
+        targetItemId = created && created.id ? created.id : null;
       }
 
-      // 更新 + 外转补的 sort_order 处理都在主进程同一事务内完成
-      await window.api.contractItems.update({
-        id: editingItem.id,
-        contractId,
-        fields: {
-          category: f.category,
-          name: f.name,
-          spec: f.spec,
-          unit: f.unit,
-          quantity: f.quantity,
-          unit_price: f.unit_price,
-          remark: f.remark,
-          is_supplement: f.is_supplement,
-          sort_order: newSortOrder,
-        },
-      });
-      targetItemId = editingItem.id;
-    } else {
-      // 按 is_supplement 分组计算 sort_order，增补项排在普通项之后
-      const sameGroup = items.filter(it => it.is_supplement === f.is_supplement);
-      const maxOrder = sameGroup.length > 0 ? Math.max(...sameGroup.map(it => it.sort_order || 0)) : 0;
-      const created = await window.api.contractItems.create({
-        contractId,
-        item: {
-          category: f.category,
-          name: f.name,
-          spec: f.spec,
-          unit: f.unit,
-          quantity: f.quantity,
-          unit_price: f.unit_price,
-          remark: f.remark,
-          is_supplement: f.is_supplement,
-          sort_order: maxOrder + 1,
-        },
-      });
-      targetItemId = created && created.id ? created.id : null;
+      await recalcContractAmount();
+      cancelRowEdit();
+      // 等清单刷新完再定位（否则新行还没渲染，滚不到）
+      await loadData();
+      setFlashItemId(targetItemId);
+      setNotice({ type: 'info', text: `已保存「${name}」，合同金额已重新计算` });
+    } catch (e) {
+      // 保存失败：行保持编辑态可直接重试，原因进共用提示条（不静默、不原生 alert）
+      setNotice({ type: 'danger', text: '保存失败: ' + (e.message || e) });
     }
-
-    await recalcContractAmount();
-    setShowItemModal(false);
-    setEditingItem(null);
-    resetItemForm();
-    // 等清单刷新完再定位（否则新行还没渲染，滚不到）
-    await loadData();
-    setFlashItemId(targetItemId);
   };
 
-  const handleEditItem = (item) => {
-    setEditingItem(item);
-    setItemForm({
+  /** 点「新增清单项」：清单表尾追加一行可编辑行；已有编辑行时先内联提示（同一动作单入口）。 */
+  const startNewItem = () => {
+    if (rowEdit) {
+      setNotice({ type: 'danger', text: '请先保存或取消当前编辑行' });
+      return;
+    }
+    setInvalidCell(null);
+    setMarkerAnchor(null);
+    setRowDraft(EMPTY_DRAFT);
+    setRowEdit({ mode: 'new' });
+  };
+
+  /** 行级「编辑」：该行切进行内形态（与新增完全同形），草稿从原记录填充。 */
+  const startEditItem = (item) => {
+    if (rowEdit) {
+      setNotice({ type: 'danger', text: '请先保存或取消当前编辑行' });
+      return;
+    }
+    setInvalidCell(null);
+    setMarkerAnchor(null);
+    setRowDraft({
       category: item.category || '',
       name: item.name,
       spec: item.spec || '',
       unit: item.unit || '',
       quantity: item.quantity,
       unit_price: item.unit_price,
-      total_price: item.total_price,
       remark: item.remark || '',
       is_supplement: item.is_supplement,
     });
-    setShowItemModal(true);
-  };
-
-  /** 删除清单项（真正的删除动作）：二次确认由应用内确认弹窗完成。 */
-  const handleDeleteItem = async (item) => {
-    // 删除 + 同组 sort_order 重排，主进程一个事务
-    await window.api.contractItems.remove({
-      id: item.id,
-      contractId,
-      is_supplement: item.is_supplement,
-      sort_order: item.sort_order,
-    });
-    await recalcContractAmount();
-    loadData();
-  };
-
-  /** 点「删除」→ 已发货的直接拦下；否则弹应用内确认弹窗。 */
-  const requestDeleteItem = (item) => {
+    setRowEdit({ mode: 'edit', id: item.id });
     if (shippedMap[item.id]) {
-      setNotice({ type: 'danger', text: '该设备已有发货记录，不能删除' });
+      setNotice({ type: 'info', text: '该行已有发货记录：合同数量不能改到小于已发量；更改标记类型需确认' });
+    }
+  };
+
+  /** 「取消」：草稿直接丢弃（新增行消失、编辑行还原），不落任何库。 */
+  const cancelRowEdit = () => {
+    setRowEdit(null);
+    setRowDraft(EMPTY_DRAFT);
+    setInvalidCell(null);
+    setMarkerAnchor(null);
+  };
+
+  /** 单格改动写回草稿（失焦不保存——只有行尾【保存】才落库）。数字格沿用 onChange 钳制负数。 */
+  const setDraftField = (key, value) => {
+    if (invalidCell && ((key === 'name' && invalidCell === 'name') || (key === 'quantity' && invalidCell === 'quantity'))) {
+      setInvalidCell(null);
+    }
+    if (key === 'quantity' || key === 'unit_price') {
+      setRowDraft(p => ({ ...p, [key]: Math.max(0, Number(value) || 0) }));
       return;
     }
-    setConfirmTarget({ kind: 'item', item });
+    setRowDraft(p => ({ ...p, [key]: value }));
+  };
+
+  /** 序号格 ghost 下拉选标记：有发货/安装记录的已有行 → 应用内确认弹窗后再改。 */
+  const pickMarker = (value) => {
+    setMarkerAnchor(null);
+    const src = editSrc;
+    if (rowEdit && rowEdit.mode === 'edit' && src && (shippedMap[src.id] || installedMap[src.id])) {
+      setConfirmTarget({ kind: 'marker', value });
+      return;
+    }
+    setRowDraft(p => ({ ...p, is_supplement: value }));
+  };
+
+  /** 编辑行键盘：Enter / Tab 逐格前进（Enter 不提交保存）；Esc 只收标记菜单，不退出编辑。 */
+  const handleGridKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      setMarkerAnchor(null);
+      return;
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      event.preventDefault();
+      const tr = event.currentTarget.closest('tr');
+      const inputs = tr ? Array.from(tr.querySelectorAll('.grid-input')) : [];
+      const i = inputs.indexOf(event.currentTarget);
+      const next = (event.key === 'Tab' && event.shiftKey) ? inputs[i - 1] : inputs[i + 1];
+      if (next) {
+        next.focus();
+        if (typeof next.select === 'function') next.select();
+      } else {
+        event.currentTarget.blur();
+      }
+    }
   };
 
   const handleBatchDeleteItems = useCallback(async () => {
@@ -348,21 +473,8 @@ export default function ContractDetail() {
     setBatchDeleteSelected({});
     setShowBatchDeleteModal(false);
     loadData();
+    setNotice({ type: 'info', text: `已删除 ${deletableIds.length} 项，合同金额已重新计算` });
   }, [batchDeleteSelected, shippedMap, contractId, recalcContractAmount, loadData]);
-
-  const openNewItemModal = (isSupplement = 0) => {
-    setEditingItem(null);
-    resetItemForm();
-    setItemForm(prev => ({ ...prev, is_supplement: isSupplement }));
-    setShowItemModal(true);
-  };
-
-  const resetItemForm = () => {
-    setItemForm({
-      category: '', name: '', spec: '', unit: '', quantity: 0,
-      unit_price: 0, total_price: 0, remark: '', is_supplement: 0,
-    });
-  };
 
   const handleExportItems = async () => {
     try {
@@ -543,32 +655,25 @@ export default function ContractDetail() {
         </div>
       )}
 
-      {renderItemModal()}
       {renderBatchMarkerModal()}
       {renderBatchDeleteConfirmModal()}
 
-      {/* 二次确认弹窗：删除清单项 / 更改标记（取消 / 关闭 / 遮罩 / Esc 一律视为取消） */}
+      {/* 标记类型 ghost 浮层（序号格，非 combobox）；已有发货/安装记录的改标记走应用内确认弹窗 */}
+      {markerAnchor && (
+        <MarkerMenu anchor={markerAnchor} onPick={pickMarker} onClose={() => setMarkerAnchor(null)} />
+      )}
       {confirmTarget && (
         <ConfirmDialog
           open
-          title={confirmTarget.kind === 'marker' ? '更改标记' : '删除清单项'}
-          message={
-            confirmTarget.kind === 'marker'
-              ? '该设备已有发货/安装记录，更改标记可能影响报表分类，确定继续？'
-              : <>确定删除 <strong>「{confirmTarget.item.name}」</strong> 吗？</>
-          }
-          detail={
-            confirmTarget.kind === 'marker'
-              ? '继续后该设备会按新标记重新归类，报表分类随之变化。'
-              : '清单项删除后无法恢复，合同金额会重新计算。'
-          }
-          danger={confirmTarget.kind !== 'marker'}
-          confirmText={confirmTarget.kind === 'marker' ? '继续' : '确认删除'}
+          title="更改标记"
+          message="该设备已有发货/安装记录，更改标记可能影响报表分类，确定继续？"
+          detail="继续后该设备会按新标记重新归类，报表分类随之变化。"
+          danger={false}
+          confirmText="继续"
           onConfirm={() => {
             const target = confirmTarget;
             setConfirmTarget(null);
-            if (target.kind === 'marker') setItemForm(p => ({ ...p, is_supplement: target.value }));
-            else handleDeleteItem(target.item);
+            if (target.kind === 'marker') setRowDraft(p => ({ ...p, is_supplement: target.value }));
           }}
           onClose={() => setConfirmTarget(null)}
         />
@@ -582,10 +687,14 @@ export default function ContractDetail() {
     // 需求⑥：未完成段与全部段【完全相同的列与表头】，只是行过滤；
     // 序号沿用原始清单序号（idx 取过滤前的位置）。
     const showPendingOnly = segment === ITEMS_SEGMENT_PENDING;
+    // 编辑中的行永远保留在可见集合里（未完成段中把数量改到"完成"也不该编辑到一半丢行）
+    const editingRowId = rowEdit && rowEdit.mode === 'edit' ? rowEdit.id : null;
+    const isEditingNew = !!(rowEdit && rowEdit.mode === 'new');
     const visibleRows = items
       .map((item, idx) => ({ item, idx }))
-      .filter(({ item }) => !showPendingOnly || isPendingItem(item));
-    const pendingAllDone = hasItems && visibleRows.length === 0;
+      .filter(({ item }) => !showPendingOnly || isPendingItem(item) || item.id === editingRowId);
+    const pendingAllDone = hasItems && visibleRows.length === 0 && !isEditingNew;
+    const showGrid = hasItems || isEditingNew;
 
     // 批量删除选中状态
     const selectableItems = items.filter(i => !shippedMap[i.id]);
@@ -606,7 +715,8 @@ export default function ContractDetail() {
           <div className="toolbar-left">
             {!readOnly && (
               <>
-                <Button variant="primary" onClick={() => openNewItemModal(MARKER.REGULAR)}>新增清单项</Button>
+                {/* ⑦：编辑期间禁用「新增」（同一动作单入口，避免表尾同时挂两条编辑行） */}
+                <Button variant="primary" disabled={!!rowEdit} onClick={startNewItem}>新增清单项</Button>
                 {items.some(i => i.is_supplement === MARKER.OUTSIDE_CONTRACT) && (
                   <Button onClick={() => { setBatchMarkerSelected({}); setShowBatchMarkerModal(true); }}>批量更改标记</Button>
                 )}
@@ -650,16 +760,19 @@ export default function ContractDetail() {
           </div>
         </div>
 
-        {/* 弹窗未打开时，在工具栏下方展示内联提示条（弹窗内另有挂载点） */}
-        {!showItemModal && !showBatchMarkerModal && !showBatchDeleteModal && renderNotice()}
+        {/* 弹窗未打开时，在工具栏下方展示内联提示条（行内录入的校验/成功提示也走这一条，行高不跳动） */}
+        {!showBatchMarkerModal && !showBatchDeleteModal && renderNotice()}
 
-        {!hasItems ? (
+        {!showGrid ? (
           <EmptyState title="暂无清单项，点击导入或手动添加" />
         ) : pendingAllDone ? (
           <EmptyState title="全部清单项已发完且已装完" description="「未完成」分段下暂无需要跟进的设备" />
         ) : (
           <div className="table-wrap table-wrap-scroll" ref={itemTableRef}>
-            <table className="item-table">
+            <table className="item-table items-grid">
+              <colgroup>
+                <col className="g-chk" /><col className="g-no" /><col className="g-cat" /><col className="g-name" /><col className="g-spec" /><col className="g-unit" /><col className="g-qty" /><col className="g-price" /><col className="g-total" /><col className="g-ship" /><col className="g-inst" /><col className="g-remark" /><col className="g-ops" />
+              </colgroup>
               <thead>
                 <tr>
                   <th className="col-check">
@@ -690,6 +803,9 @@ export default function ContractDetail() {
                 {visibleRows.map(({ item, idx }) => {
                   const shipped = shippedMap[item.id] || 0;
                   const installed = installedMap[item.id] || 0;
+                  if (item.id === editingRowId) {
+                    return renderEditingRow(item, idx);
+                  }
                   const markerInfo = getItemMarkerInfo(item.is_supplement);
                   return (
                     <tr
@@ -701,45 +817,50 @@ export default function ContractDetail() {
                         ...(batchDeleteSelected[item.id] ? { background: '#ffebee' } : undefined),
                       }}>
                       <td className="col-check">
-                        {shipped > 0 || readOnly ? (
-                          <Checkbox
-                            disabled
-                            checked={false}
-                            label={'选择清单项 ' + item.name}
-                            title={readOnly ? '项目已归档，不可修改' : '该设备已有发货记录，不能删除'}
-                          />
-                        ) : (
-                          <Checkbox
-                            checked={!!batchDeleteSelected[item.id]}
-                            label={'选择清单项 ' + item.name}
-                            onChange={e => setBatchDeleteSelected(prev => ({ ...prev, [item.id]: e.target.checked }))} />
-                        )}
+                        <div className="cell c">
+                          {shipped > 0 || readOnly ? (
+                            <Checkbox
+                              disabled
+                              checked={false}
+                              label={'选择清单项 ' + item.name}
+                              title={readOnly ? '项目已归档，不可修改' : '该设备已有发货记录，不能删除'}
+                            />
+                          ) : (
+                            <Checkbox
+                              checked={!!batchDeleteSelected[item.id]}
+                              label={'选择清单项 ' + item.name}
+                              onChange={e => setBatchDeleteSelected(prev => ({ ...prev, [item.id]: e.target.checked }))} />
+                          )}
+                        </div>
                       </td>
-                      <td className="col-check">{idx + 1}</td>
-                      <td className="cell-nowrap">
-                        {markerInfo.prefix && <span style={{ color: markerInfo.textColor }}>{markerInfo.prefix}</span>}
-                        {item.category}
-                      </td>
-                      <td className="cell-strong">{item.name}</td>
-                      <td className="cell-muted cell-ellipsis" title={item.spec || ''}>{item.spec}</td>
-                      <td className="col-check">{item.unit}</td>
-                      <td className="col-right num">{item.quantity}</td>
-                      <td className="col-right num">{formatCurrency(item.unit_price)}</td>
-                      <td className="col-right num">{formatCurrency(item.total_price)}</td>
-                      <td className="col-right num">{shipped || '-'}</td>
-                      <td className="col-right num">{installed || '-'}</td>
-                      <td className="cell-muted cell-ellipsis" title={item.remark || ''}>{item.remark || ''}</td>
+                      <td className="col-check"><div className="cell c">{idx + 1}</div></td>
                       <td>
+                        <div className="cell">
+                          {markerInfo.prefix && <span style={{ color: markerInfo.textColor }}>{markerInfo.prefix}</span>}
+                          {item.category}
+                        </div>
+                      </td>
+                      <td><div className="cell cell-strong">{item.name}</div></td>
+                      <td><div className="cell cell-muted" title={item.spec || ''}>{item.spec}</div></td>
+                      <td className="col-check"><div className="cell c">{item.unit}</div></td>
+                      <td className="col-right"><div className="cell r">{item.quantity}</div></td>
+                      <td className="col-right"><div className="cell r">{formatCurrency(item.unit_price)}</div></td>
+                      <td className="col-right"><div className="cell r">{formatCurrency(item.total_price)}</div></td>
+                      <td className="col-right"><div className="cell r">{shipped || '-'}</div></td>
+                      <td className="col-right"><div className="cell r">{installed || '-'}</div></td>
+                      <td><div className="cell cell-muted" title={item.remark || ''}>{item.remark || ''}</div></td>
+                      <td>
+                        {/* ⑦：行内只留「编辑」；「删除」收进工具栏「批量删除」（已发货行复选框禁用天然过滤） */}
                         {!readOnly && (
                           <div className="row-actions">
-                            <Button size="sm" onClick={() => handleEditItem(item)}>编辑</Button>
-                            <Button size="sm" variant="danger" onClick={() => requestDeleteItem(item)}>删除</Button>
+                            <Button size="sm" onClick={() => startEditItem(item)}>编辑</Button>
                           </div>
                         )}
                       </td>
                     </tr>
                   );
                 })}
+                {isEditingNew && renderEditingRow(null, items.length)}
               </tbody>
               {/* 合计 / 产值汇总反映整个合同，只在「全部」段呈现；未完成段为纯行过滤视图 */}
               {segment === ITEMS_SEGMENT_ALL && (
@@ -791,94 +912,103 @@ export default function ContractDetail() {
     );
   }
 
-  function renderItemModal() {
-    if (!showItemModal) return null;
-    const isEdit = !!editingItem;
-    const title = editingItem ? '编辑清单项' : '新增清单项';
-
+  /**
+   * ⑦ 行内编辑行（新增 / 编辑同一形态）：逐格点击输入，格线上无常驻输入框边框；
+   * 整行填完点行尾【保存】才落库，中途【取消】即放弃；Enter/Tab 逐格前进，失焦不保存。
+   * src=null 表示表尾新增行。列宽/行高由 .items-grid 样式写死，行高不因提示跳动。
+   */
+  function renderEditingRow(src, seqIdx) {
+    const d = rowDraft;
+    const isNew = !src;
+    const shipped = src ? (shippedMap[src.id] || 0) : 0;
+    const installed = src ? (installedMap[src.id] || 0) : 0;
+    const autoTotal = (Number(d.quantity) || 0) * (Number(d.unit_price) || 0);
+    const tdCls = (field, extra) => {
+      const parts = ['items-td-' + field];
+      if (extra) parts.push(extra);
+      if (invalidCell === field) parts.push('cell-invalid');
+      return parts.join(' ');
+    };
+    const textInput = (field, cls, opts) => (
+      <input
+        type="text"
+        className={cls ? 'grid-input ' + cls : 'grid-input'}
+        data-cell-input={field}
+        value={d[field] == null ? '' : d[field]}
+        aria-label={opts.label}
+        autoFocus={opts.focus ? true : undefined}
+        onChange={e => setDraftField(field, e.target.value)}
+        onKeyDown={handleGridKeyDown}
+      />
+    );
+    const numInput = (field, step, label) => (
+      <input
+        type="number"
+        min="0"
+        step={step}
+        className="grid-input num"
+        data-cell-input={field}
+        value={d[field] == null ? '' : d[field]}
+        aria-label={label}
+        onChange={e => setDraftField(field, e.target.value)}
+        onKeyDown={handleGridKeyDown}
+      />
+    );
     return (
-      <div className="modal-overlay">
-        <div className="modal-content" onClick={e => e.stopPropagation()}>
-          <div className="modal-header">
-            <span>{title}</span>
-            <button className="modal-close" onClick={() => setShowItemModal(false)} aria-label="关闭">
-              <IconClose size={16} />
+      <tr
+        key={isNew ? '__new__' : src.id}
+        data-item-id={isNew ? undefined : src.id}
+        className="editing">
+        <td className="col-check">
+          <div className="cell c">
+            {isNew || shipped > 0 || readOnly ? (
+              <Checkbox
+                disabled
+                checked={false}
+                label={'选择清单项 ' + (d.name || '新行')}
+                title={isNew ? '保存后可选择删除' : readOnly ? '项目已归档，不可修改' : '该设备已有发货记录，不能删除'}
+              />
+            ) : (
+              <Checkbox
+                checked={!!batchDeleteSelected[src.id]}
+                label={'选择清单项 ' + (d.name || '')}
+                onChange={e => setBatchDeleteSelected(prev => ({ ...prev, [src.id]: e.target.checked }))} />
+            )}
+          </div>
+        </td>
+        {/* 标记类型收进序号格 ghost 下拉（非原生 select；有发货/安装记录的已有行改标记走应用内确认） */}
+        <td className="col-check">
+          <div className="cell c">
+            <button
+              type="button"
+              className="marker-ghost"
+              aria-label="标记类型"
+              title="标记类型"
+              onClick={e => { e.stopPropagation(); setMarkerAnchor(e.currentTarget.getBoundingClientRect()); }}
+            >
+              <span>{MK_SHORT_LABEL[d.is_supplement] ?? '普通'}</span>
+              <span className="caret"><IconChevronRight size={12} /></span>
             </button>
-            <ModalNotice notice={notice} onClose={() => setNotice(null)} />
           </div>
-          <div className="modal-body">
-          <div className="form-row">
-            <div className="form-group">
-              <label>系统分类</label>
-              <input value={itemForm.category} onChange={e => setItemForm(p => ({ ...p, category: e.target.value }))} placeholder="如：监控" />
-            </div>
-            <div className="form-group">
-              <label>单位</label>
-              <input value={itemForm.unit} onChange={e => setItemForm(p => ({ ...p, unit: e.target.value }))} placeholder="如：台" />
-            </div>
+        </td>
+        <td className={tdCls('category', 'editable')}>{textInput('category', '', { label: '系统分类', focus: false })}</td>
+        <td className={tdCls('name', 'editable')}>{textInput('name', '', { label: '设备名称', focus: true })}</td>
+        <td className={tdCls('spec', 'editable')}>{textInput('spec', '', { label: '规格型号', focus: false })}</td>
+        <td className={tdCls('unit', 'col-check')}>{textInput('unit', '', { label: '单位', focus: false })}</td>
+        <td className={tdCls('quantity', 'col-right')}>{numInput('quantity', '0.0001', '合同数量')}</td>
+        <td className={tdCls('unit_price', 'col-right')}>{numInput('unit_price', '0.01', '单价')}</td>
+        {/* 总价灰底只读：数量 × 单价 自动联动 */}
+        <td className="col-right"><div className="cell r ro-total">{formatCurrency(autoTotal)}</div></td>
+        <td className="col-right"><div className="cell r">{isNew ? '—' : (shipped || '-')}</div></td>
+        <td className="col-right"><div className="cell r">{isNew ? '—' : (installed || '-')}</div></td>
+        <td className={tdCls('remark', 'editable')}>{textInput('remark', '', { label: '备注', focus: false })}</td>
+        <td>
+          <div className="row-actions">
+            <Button size="sm" variant="primary" onClick={saveRowEdit}>保存</Button>
+            <Button size="sm" onClick={cancelRowEdit}>取消</Button>
           </div>
-          <div className="form-group">
-            <label>设备名称 *</label>
-            <input value={itemForm.name} onChange={e => setItemForm(p => ({ ...p, name: e.target.value }))} placeholder="请输入设备名称" autoFocus />
-          </div>
-          <div className="form-group">
-            <label>规格型号</label>
-            <input value={itemForm.spec} onChange={e => setItemForm(p => ({ ...p, spec: e.target.value }))} placeholder="如：DS-2CD2T47" />
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label>数量</label>
-              <input
-                type="number"
-                min="0"
-                step="0.0001"
-                value={itemForm.quantity}
-                onChange={e => setItemForm(p => ({ ...p, quantity: Math.max(0, Number(e.target.value) || 0) }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>单价</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={itemForm.unit_price}
-                onChange={e => setItemForm(p => ({ ...p, unit_price: Math.max(0, Number(e.target.value) || 0) }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>总价</label>
-              <input type="number" value={itemForm.quantity * itemForm.unit_price} disabled />
-            </div>
-          </div>
-          <div className="form-group">
-            <label>备注</label>
-            <textarea value={itemForm.remark} onChange={e => setItemForm(p => ({ ...p, remark: e.target.value }))} />
-          </div>
-          <div className="form-group">
-            <SelectorControl
-              label="标记类型"
-              hideLabel={false}
-              value={String(itemForm.is_supplement)}
-              options={MARKER_TYPE_OPTIONS}
-              onChange={v => {
-                const newVal = Number(v);
-                if (editingItem && (shippedMap[editingItem.id] || installedMap[editingItem.id])) {
-                  // 该设备已有发货 / 安装记录 → 弹应用内确认弹窗（不危险色，确认按钮是「继续」）
-                  setConfirmTarget({ kind: 'marker', value: newVal });
-                  return;
-                }
-                setItemForm(p => ({ ...p, is_supplement: newVal }));
-              }}
-            />
-          </div>
-          <div className="form-actions">
-            <button className="btn" onClick={() => setShowItemModal(false)}>取消</button>
-            <button className="btn btn-primary" onClick={handleSaveItem} disabled={!itemForm.name.trim()}>保存</button>
-          </div>
-          </div>
-        </div>
-      </div>
+        </td>
+      </tr>
     );
   }
 

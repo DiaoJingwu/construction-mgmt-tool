@@ -26,7 +26,7 @@
  */
 import React from 'react';
 import ModuleNav from '../../jest-module-nav';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
 
@@ -75,60 +75,50 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
   beforeEach(setupEmptyContract);
   afterEach(() => cleanup());
 
-  test('3.6.1 点「新增清单项」+ 选择「增补」标记：弹窗标题切换为「增补设备」', async () => {
+  test('3.6.1 新增行走内录入：序号格 ghost 下拉选「增补」，即时呈现「补」标签，全程无 combobox', async () => {
     renderContractDetail();
-    // 等待合同详情渲染
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
-    // 点「新增清单项」按钮（toolbar 上的同名 button）
-    const newItemBtn = screen.getByRole('button', { name: '新增清单项' });
-    fireEvent.click(newItemBtn);
+    // 打开表尾行内编辑行
+    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
 
-    // 弹窗出现：默认标题为「新增清单项」。modal-header span 与 toolbar button 都含此文本
-    await screen.findAllByText('新增清单项');
+    // 标记收进序号格 ghost 按钮（非原生 select）；页内不得出现 combobox（分段/下拉钉死口径）
+    const ghost = screen.getByRole('button', { name: '标记类型' });
+    expect(document.querySelector('tr.editing select')).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
 
-    // 标记下拉框默认为「普通」（is_supplement=0）
-    // astryx Selector：触发器是 role=combobox 的按钮，可见文案即当前选中项
-    const select = screen.getByRole('combobox');
-    expect(select).toHaveTextContent('普通');
+    // 点开浮层 → 选「增补」
+    fireEvent.click(ghost);
+    const menu = await screen.findByRole('menu', { name: '标记类型' });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '增补' }));
 
-    // 选择「增补」：打开浮层 → 点选项
-    fireEvent.click(select);
-    fireEvent.click(screen.getByRole('option', { name: '增补' }));
-    expect(screen.getByRole('combobox')).toHaveTextContent('增补');
-
-    // 标题保持「新增清单项」（按钮已合并，标记类型通过 dropdown 选择）
-    // 使用 getAllByText 因为按钮和 modal 标题都包含此文本
-    expect(screen.getAllByText('新增清单项').length).toBeGreaterThanOrEqual(2);
+    // ghost 标签即时变为「补」，浮层收起
+    await waitFor(() => expect(ghost.textContent).toContain('补'));
+    expect(screen.queryByRole('menu', { name: '标记类型' })).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 
   test('3.6.2 填名称/数量/单价保存：触发 INSERT 且 is_supplement=2', async () => {
     renderContractDetail();
     expect(await screen.findByText('新增清单项')).toBeInTheDocument();
 
-    // 打开「新增清单项」弹窗
     fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
-    // 等待弹窗出现（modal-header span 与 toolbar button 都含「新增清单项」）
-    await screen.findAllByText('新增清单项');
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
 
-    // 选择「增补」标记（astryx Selector：打开浮层 → 点选项）
-    const select = screen.getByRole('combobox');
-    fireEvent.click(select);
-    fireEvent.click(screen.getByRole('option', { name: '增补' }));
-    expect(screen.getByRole('combobox')).toHaveTextContent('增补');
+    // 选「增补」标记
+    fireEvent.click(screen.getByRole('button', { name: '标记类型' }));
+    const menu = await screen.findByRole('menu', { name: '标记类型' });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '增补' }));
 
     // 填表
-    const nameInput = screen.getByPlaceholderText(/请输入设备名称/);
-    fireEvent.change(nameInput, { target: { value: '补件-控制箱' } });
-
-    // 数量、单价 input：type="number"，第一个是数量，第二个是单价
-    const numberInputs = document.querySelectorAll('input[type="number"]');
-    expect(numberInputs.length).toBeGreaterThanOrEqual(2);
-    fireEvent.change(numberInputs[0], { target: { value: 2 } });     // 数量
-    fireEvent.change(numberInputs[1], { target: { value: 500 } });   // 单价
+    const gi = (field) => document.querySelector(`tr.editing [data-cell-input="${field}"]`);
+    fireEvent.change(gi('name'), { target: { value: '补件-控制箱' } });
+    fireEvent.change(gi('quantity'), { target: { value: '2' } });
+    fireEvent.change(gi('unit_price'), { target: { value: '500' } });
 
     // 提交
-    fireEvent.click(screen.getByText('保存'));
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => {
       const calls = window.api.db.run.mock.calls;
@@ -144,6 +134,46 @@ describe('场景 3.6 增补设备（is_supplement）', () => {
       expect(params[8]).toBe(1000);                     // total_price = 2 * 500
       expect(params[9]).toBe(2);                        // is_supplement
     });
+  });
+
+  test('3.6.2b 已有发货/安装记录的行改标记：走应用内确认弹窗，确认后才写入草稿', async () => {
+    currentItems = [
+      { id: 15, contract_id: 1, sort_order: 1, category: '监控', name: '已发设备',
+        spec: 'M-1', unit: '台', quantity: 10, unit_price: 100, total_price: 1000,
+        is_supplement: 0, remark: '' },
+    ];
+    currentContractAmount = 1000;
+    window.api.db.query.mockImplementation((sql) => {
+      if (sql.includes('SELECT * FROM contracts')) {
+        return [{ ...baseContract, contract_amount: currentContractAmount }];
+      }
+      if (sql.includes('SELECT * FROM contract_items')) return currentItems;
+      if (sql.includes('shipment_items')) return [{ item_id: 15, total: 4 }];
+      if (sql.includes('installation_items')) return [];
+      if (sql.includes('SELECT SUM(total_price)')) return [{ total: currentContractAmount }];
+      return [];
+    });
+
+    renderContractDetail();
+    await screen.findByText('已发设备');
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeTruthy());
+
+    // 选「增补」→ 先弹应用内确认弹窗（不是原生 confirm）
+    fireEvent.click(screen.getByRole('button', { name: '标记类型' }));
+    const menu = await screen.findByRole('menu', { name: '标记类型' });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '增补' }));
+
+    const dialogTitle = await screen.findByText('更改标记');
+    expect(dialogTitle).toBeInTheDocument();
+    // 确认前草稿未变（ghost 仍是「普通」）
+    expect(screen.getByRole('button', { name: '标记类型' }).textContent).toContain('普通');
+
+    // 点「继续」→ 落到草稿
+    fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '标记类型' }).textContent).toContain('补')
+    );
   });
 
   test('3.6.3 保存后该行渲染黄色背景且类别前缀显示「补:」', async () => {

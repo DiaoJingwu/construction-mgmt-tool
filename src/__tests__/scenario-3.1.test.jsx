@@ -5,10 +5,11 @@
  * 前置条件：合同无清单项
  * 操作：进入 #/contract/<id>，默认显示「合同清单」Tab
  * 预期结果：显示空状态「暂无清单项，点击导入或手动添加」
- * 成功判据：
+ * 成功判据（需求⑦ 行内录入口径，2026-12-29 定稿，弹窗形态已下线）：
  *  - 空状态可见
- *  - 点「新增清单项」打开弹窗
- *  - 点弹窗遮罩不关闭弹窗（仅 ✕ 关闭按钮可关闭）
+ *  - 点「新增清单项」在表尾出可编辑行（不再开弹窗）
+ *  - 录入中途「取消」= 放弃草稿，不落库
+ *  - 编辑期间「新增」禁用（同一动作单入口）
  */
 import React from 'react';
 import ModuleNav from '../../jest-module-nav';
@@ -40,6 +41,11 @@ function setupEmptyItemsMock() {
     return [];
   });
   window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 1 });
+}
+
+/** 行内编辑行的格输入框（全局只允许一行处于编辑态）。 */
+function gridInput(field) {
+  return document.querySelector(`tr.editing [data-cell-input="${field}"]`);
 }
 
 describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
@@ -78,68 +84,52 @@ describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
-  test('点击「新增清单项」按钮打开弹窗（弹窗内容可见，含保存/取消按钮）', async () => {
+  test('点「新增清单项」在表尾开行内可编辑行（不开弹窗）：逐格输入 + 行尾保存/取消', async () => {
     renderContractDetail();
     await screen.findByText(/暂无清单项/);
 
-    // 点击工具栏的「新增清单项」按钮（toolbar 中的）
-    const addBtn = screen.getByRole('button', { name: '新增清单项' });
-    fireEvent.click(addBtn);
+    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
 
-    // 弹窗中应出现 modal-content / 设备名称输入 / 保存按钮
-    await waitFor(() => {
-      expect(document.querySelector('.modal-overlay')).not.toBeNull();
-      expect(document.querySelector('.modal-content')).not.toBeNull();
-    });
+    // 行内形态：出现编辑行 + 各格输入框（数据键定位），全程不产生弹窗
+    await waitFor(() => expect(document.querySelector('tr.editing')).not.toBeNull());
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(gridInput('name')).toBeTruthy();
+    expect(gridInput('category')).toBeTruthy();
+    expect(gridInput('spec')).toBeTruthy();
+    expect(gridInput('unit')).toBeTruthy();
+    expect(gridInput('quantity')).toBeTruthy();
+    expect(gridInput('unit_price')).toBeTruthy();
+    expect(gridInput('remark')).toBeTruthy();
 
-    // 设备名称输入框出现
-    expect(screen.getByPlaceholderText(/请输入设备名称/)).toBeInTheDocument();
-
-    // 保存/取消按钮可见
+    // 行尾操作只有「保存」「取消」两个动作
     expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
 
-    // 保存按钮初始应为 disabled（因为名称为空）
-    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+    // 总价格灰底只读（非输入框），随数量×单价显示 0
+    expect(document.querySelector('tr.editing .ro-total')).toBeTruthy();
 
-    // 关闭按钮 ✕ 可见
-    expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument();
+    // 标记类型收进序号格 ghost 按钮（非原生 select / 非 combobox）
+    expect(screen.getByRole('button', { name: '标记类型' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(document.querySelector('tr.editing select')).toBeNull();
   });
 
-  test('点击弹窗遮罩不关闭弹窗，未保存的数据保留', async () => {
+  test('录入中途点「取消」：草稿丢弃、不落库', async () => {
     renderContractDetail();
     await screen.findByText(/暂无清单项/);
+    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
 
-    // 打开弹窗
-    const addBtn = screen.getByRole('button', { name: '新增清单项' });
-    fireEvent.click(addBtn);
+    await waitFor(() => expect(gridInput('name')).toBeTruthy());
+    fireEvent.change(gridInput('name'), { target: { value: '临时输入未保存' } });
+    expect(gridInput('name').value).toBe('临时输入未保存');
 
-    const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
 
-    // 在弹窗中输入设备名称（模拟用户输入了数据但未保存）
-    fireEvent.change(nameInput, { target: { value: '临时输入未保存' } });
-    expect(nameInput.value).toBe('临时输入未保存');
+    // 编辑行消失，回到空态
+    await waitFor(() => expect(document.querySelector('tr.editing')).toBeNull());
+    expect(screen.getByText(/暂无清单项/)).toBeInTheDocument();
 
-    // 保存按钮应变为可点击（name 非空）
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '保存' })).not.toBeDisabled();
-    });
-
-    // 点击遮罩：不应关闭弹窗
-    const overlay = document.querySelector('.modal-overlay');
-    expect(overlay).not.toBeNull();
-    fireEvent.click(overlay);
-
-    // 弹窗应仍然保留
-    await waitFor(() => {
-      expect(document.querySelector('.modal-overlay')).not.toBeNull();
-    });
-    expect(document.querySelector('.modal-content')).not.toBeNull();
-
-    // 输入内容仍在（未被丢弃）
-    expect(screen.getByPlaceholderText(/请输入设备名称/).value).toBe('临时输入未保存');
-
-    // 数据库不应被写入任何 INSERT/UPDATE
+    // 未发生任何写库
     const runCalls = window.api.db.run.mock.calls;
     runCalls.forEach(([sql]) => {
       expect(sql).not.toMatch(/INSERT INTO contract_items/i);
@@ -147,83 +137,30 @@ describe('场景 3.1 - 进入合同清单 Tab（空合同）', () => {
     });
   });
 
-  test('点击 ✕ 关闭弹窗，未保存的数据被丢弃', async () => {
+  test('编辑期间「新增」禁用（同一动作单入口）', async () => {
     renderContractDetail();
     await screen.findByText(/暂无清单项/);
+    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
+    await waitFor(() => expect(gridInput('name')).toBeTruthy());
 
-    // 打开弹窗
-    const addBtn = screen.getByRole('button', { name: '新增清单项' });
-    fireEvent.click(addBtn);
-
-    const nameInput = await screen.findByPlaceholderText(/请输入设备名称/);
-
-    // 在弹窗中输入设备名称（模拟用户输入了数据但未保存）
-    fireEvent.change(nameInput, { target: { value: '临时输入未保存' } });
-    expect(nameInput.value).toBe('临时输入未保存');
-
-    // 保存按钮应变为可点击（name 非空）
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '保存' })).not.toBeDisabled();
-    });
-
-    // 点击右上角 ✕ 关闭弹窗
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-
-    // 弹窗应被移除
-    await waitFor(() => {
-      expect(document.querySelector('.modal-overlay')).toBeNull();
-    });
-    expect(document.querySelector('.modal-content')).toBeNull();
-
-    // 数据库不应被写入任何 INSERT/UPDATE
-    const runCalls = window.api.db.run.mock.calls;
-    runCalls.forEach(([sql]) => {
-      expect(sql).not.toMatch(/INSERT INTO contract_items/i);
-      expect(sql).not.toMatch(/UPDATE contract_items/i);
-    });
-
-    // 再次打开弹窗，名称输入框应为空（数据被丢弃）
-    const addBtn2 = screen.getByRole('button', { name: '新增清单项' });
-    fireEvent.click(addBtn2);
-    const nameInputAgain = await screen.findByPlaceholderText(/请输入设备名称/);
-    expect(nameInputAgain.value).toBe('');
-    // 保存按钮再次处于 disabled 状态
-    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '新增清单项' })).toBeDisabled();
   });
 
-  test('点击弹窗内容（modal-content）不会关闭弹窗（stopPropagation）', async () => {
+  test('失焦不保存：Tab/Enter 逐格前进只改焦点，不落库', async () => {
     renderContractDetail();
     await screen.findByText(/暂无清单项/);
-
     fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
+    await waitFor(() => expect(gridInput('name')).toBeTruthy());
 
-    await waitFor(() => {
-      expect(document.querySelector('.modal-content')).not.toBeNull();
-    });
-
-    // 点击 modal-content 内部不应关闭弹窗
-    const modalContent = document.querySelector('.modal-content');
-    fireEvent.click(modalContent);
-
-    // 弹窗仍存在
-    expect(document.querySelector('.modal-overlay')).not.toBeNull();
-    expect(document.querySelector('.modal-content')).not.toBeNull();
-  });
-
-  test('点击 ✕ 关闭按钮也可关闭弹窗', async () => {
-    renderContractDetail();
-    await screen.findByText(/暂无清单项/);
-
-    fireEvent.click(screen.getByRole('button', { name: '新增清单项' }));
-
-    await waitFor(() => {
-      expect(document.querySelector('.modal-overlay')).not.toBeNull();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-
-    await waitFor(() => {
-      expect(document.querySelector('.modal-overlay')).toBeNull();
-    });
+    fireEvent.change(gridInput('name'), { target: { value: '键盘走格' } });
+    // Enter = 下一格（不提交）
+    fireEvent.keyDown(gridInput('name'), { key: 'Enter' });
+    expect(gridInput('spec')).toBe(document.activeElement);
+    // 再 Enter 到下一格
+    fireEvent.keyDown(gridInput('spec'), { key: 'Enter' });
+    expect(gridInput('unit')).toBe(document.activeElement);
+    // 编辑行仍在，未保存
+    expect(document.querySelector('tr.editing')).toBeTruthy();
+    expect(window.api.db.run.mock.calls.length).toBe(0);
   });
 });
