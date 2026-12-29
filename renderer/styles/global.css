@@ -2267,6 +2267,8 @@ tbody tr:last-child td {
   background: var(--color-primary-soft);
 }
 .items-grid .grid-input {
+  /* block：消除 inline 基线留白，保证编辑行与普通行同高（行高写死不跳动） */
+  display: block;
   width: 100%;
   height: 44px;
   border: none;
@@ -2286,6 +2288,10 @@ tbody tr:last-child td {
 /* 校验失败的格：红内描边（行高固定，提示不跳动） */
 .items-grid td.cell-invalid {
   box-shadow: inset 0 0 0 2px var(--color-danger);
+}
+/* 校验失败格：压掉输入框自身的淡紫聚焦环，红描边必须清晰可见 */
+.items-grid td.cell-invalid .grid-input:focus {
+  box-shadow: none;
 }
 /* 编辑行：白底 + 左侧主色标记条，压掉标记底色避免互相干扰 */
 .items-grid tr.editing td {

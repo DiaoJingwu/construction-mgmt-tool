@@ -274,27 +274,32 @@ export default function ContractDetail() {
     const f = rowDraft;
     const name = String(f.name || '').trim();
     setInvalidCell(null);
+    // 校验失败时退出输入焦点，红格描边不被淡紫聚焦环盖位
+    const failFast = (cell, text) => {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      if (cell) setInvalidCell(cell);
+      setNotice({ type: 'danger', text });
+    };
     if (!name) {
-      setInvalidCell('name');
-      setNotice({ type: 'danger', text: '设备名称不能为空' });
+      failFast('name', '设备名称不能为空');
       return;
     }
     // Bug B 修复保留：负数输入校验（onChange 已钳制，这里是保存时兜底拦截）
     if (!Number.isFinite(f.quantity) || f.quantity < 0) {
-      setInvalidCell('quantity');
-      setNotice({ type: 'danger', text: '数量不能为负数' });
+      failFast('quantity', '数量不能为负数');
       return;
     }
     if (!Number.isFinite(f.unit_price) || f.unit_price < 0) {
-      setNotice({ type: 'danger', text: '单价不能为负数' });
+      failFast(null, '单价不能为负数');
       return;
     }
     if (rowEdit && rowEdit.mode === 'edit') {
       const src = editSrc;
       const shipped = src ? (shippedMap[src.id] || 0) : 0;
       if (src && shipped > 0 && f.quantity < shipped) {
-        setInvalidCell('quantity');
-        setNotice({ type: 'danger', text: `「${name}」已有发货记录，合同数量不能小于已发数量（${shipped}）` });
+        failFast('quantity', `「${name}」已有发货记录，合同数量不能小于已发数量（${shipped}）`);
         return;
       }
     }
