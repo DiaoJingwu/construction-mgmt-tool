@@ -4,7 +4,7 @@
  * 报表模块改造（feat/ui-report-filter）：
  *  1. 按设备名称筛选 —— 输入即过滤、可清空、空输入显示全部、匹配带「外:/补:」前缀的显示名；
  *  2. 横向滚动时「序号 / 设备名称」两列固定在左侧，表头固定在顶部；
- *  3. 合计行与导出口径跟随当前筛选。
+ *  3. 界面合计行跟随当前筛选；⚠️ 报表导出恒全量、不跟随筛选（2026-12-30 用户定稿口径）。
  *
  * 断言一律落在真实 DOM 行为上（行数、单元格文本、内联定位样式），
  * 而不是只断言类名存在。
@@ -176,12 +176,14 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       expect(parseInt(firstRowCells[1].style.left, 10)).toBeGreaterThan(0);
     });
 
-    test('导出口径跟随当前筛选', async () => {
-      render(<ShipmentReport contractId={1} items={items} />);
+    test('报表导出恒全量：筛选后导出仍含全部行与全量合计', async () => {
+      const { container } = render(<ShipmentReport contractId={1} items={items} />);
       await screen.findByText('2026-01-15');
 
       const input = screen.getByLabelText('按设备名称筛选');
       fireEvent.change(input, { target: { value: '枪机' } });
+      // 界面仍只显筛选后的 1 行（屏幕合计跟随筛选，不受本口径影响）
+      expect(bodyRows(container)).toHaveLength(1);
 
       fireEvent.click(screen.getByRole('button', { name: '导出' }));
       await waitFor(() => {
@@ -189,15 +191,17 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       });
 
       const rows = window.api.excel.generateWorkbook.mock.calls[0][0].sheets[0].rows;
-      // 表头 + 1 条明细 + 合计
-      expect(rows).toHaveLength(3);
+      // 导出仍为：表头 + 全部 3 条明细 + 合计（2026-12-30 定稿：恒全量，不跟随筛选）
+      expect(rows).toHaveLength(5);
       expect(rows[1][1]).toBe('枪机');
-      // 合计行跟随筛选：合同量 10 / 总价 3250
-      expect(rows[2][4]).toBe(10);
-      expect(rows[2][6]).toBe(3250);
+      expect(rows[2][1]).toBe('支架');
+      expect(rows[3][1]).toBe('外:网线');
+      // 合计行为全量口径：合同量 130 / 总价 4450
+      expect(rows[4][4]).toBe(130);
+      expect(rows[4][6]).toBe(4450);
     });
 
-    test('无筛选时导出口径与全量一致（既有行为不回归）', async () => {
+    test('无筛选时导出与全量一致（恒全量口径的平凡场景）', async () => {
       render(<ShipmentReport contractId={1} items={items} />);
       await screen.findByText('2026-01-15');
 
@@ -256,12 +260,14 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       expect(firstRowCells[1].style.position).toBe('sticky');
     });
 
-    test('导出口径跟随当前筛选', async () => {
-      render(<InstallReport contractId={1} items={items} />);
+    test('报表导出恒全量：筛选后导出仍含全部行与全量合计', async () => {
+      const { container } = render(<InstallReport contractId={1} items={items} />);
       await screen.findByText('2026-02-20');
 
       const input = screen.getByLabelText('按设备名称筛选');
       fireEvent.change(input, { target: { value: '枪机' } });
+      // 界面仍只显筛选后的 1 行
+      expect(bodyRows(container)).toHaveLength(1);
 
       fireEvent.click(screen.getByRole('button', { name: '导出' }));
       await waitFor(() => {
@@ -269,9 +275,13 @@ describe('报表按设备名称筛选 + 冻结列 / 表头固定', () => {
       });
 
       const rows = window.api.excel.generateWorkbook.mock.calls[0][0].sheets[0].rows;
-      expect(rows).toHaveLength(3);
+      // 导出仍为：表头 + 全部 3 条明细 + 合计（恒全量，不跟随筛选）
+      expect(rows).toHaveLength(5);
       expect(rows[1][1]).toBe('枪机');
-      expect(rows[2][4]).toBe(10);
+      expect(rows[2][1]).toBe('支架');
+      expect(rows[3][1]).toBe('外:网线');
+      // 合计行为全量口径：合同量 130
+      expect(rows[4][4]).toBe(130);
     });
   });
 

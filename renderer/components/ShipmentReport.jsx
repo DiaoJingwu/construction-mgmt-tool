@@ -94,8 +94,9 @@ export default function ShipmentReport({ contractId, items }) {
       );
       const contractName = contractRow?.name || '未命名合同';
 
-      // 导出口径 = 当前可见（筛选后）数据，与屏幕上的合计行保持一致。
-      const exportItems = visibleItems;
+      // 报表导出恒为全量（2026-12-30 用户定稿口径）：不跟随「按设备名称筛选」，
+      // 始终导出完整合同清单与全部日期列；只有界面上的合计行跟随筛选。
+      const exportItems = items;
 
       // Build the column header: 7 fixed cols + N date cols + 3 summary cols.
       const header = ['序号', '设备名称', '规格型号', '单位', '合同量', '单价', '总价'];
