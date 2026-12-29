@@ -6,6 +6,7 @@ import AppTheme from './components/ui/AppTheme';
 import Dashboard from './pages/Dashboard';
 import ContractDetail from './pages/ContractDetail';
 import ContractsPage from './pages/ContractsPage';
+import SettingsUnitsPage from './pages/SettingsUnitsPage';
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/contracts" element={<ContractsPage />} />
+            <Route path="/settings/outsource-units" element={<SettingsUnitsPage />} />
             <Route path="/contract/:id" element={<ContractDetail />} />
           </Routes>
         </AppShell>

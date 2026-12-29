@@ -7,6 +7,7 @@ import {
   IconFolder,
   IconGauge,
   IconKey,
+  IconNote,
   IconPackage,
   IconToolbox,
   IconWrench,
@@ -18,7 +19,8 @@ import { useContractScope } from '../context/ContractContext';
  *
  * 菜单树（用户给定）：
  *   总览 / 合同清单 / 发货管理▾(发货记录、发货验收上传) / 安装管理▾(安装记录、安装验收上传)
- *   / 外协管理▾(外协记录、外协结算上传) / 项目账号管理 / 发货报表 / 安装报表 / 项目管理
+ *   / 外协管理▾(外协记录、外协结算上传) / 项目账号管理 / 发货报表 / 安装报表
+ *   / 基础设置▾(外协单位, 全局) / 项目管理
  *
  * 分段（sep：分隔线位置）——概览与清单 │ 业务数据 │ 工具与项目。
  * 合同详情页不再有页内 Tab 条，本栏是**唯一**的模块导航入口。
@@ -54,7 +56,14 @@ const NAV = [
   { key: 'project-files', label: '项目文件管理', icon: IconFileText, contract: true, tab: 'project-files' },
   { key: 'shipment-report', label: '发货报表', icon: IconChart, contract: true, tab: 'shipment-report' },
   { key: 'install-report', label: '安装报表', icon: IconChart, contract: true, tab: 'install-report' },
-  { key: 'contracts', label: '项目管理', icon: IconFolder, to: '/contracts', sep: true },
+  // v17 基础设置（全局域，不挂合同）：本期只放外协单位库
+  {
+    key: 'settings', label: '基础设置', icon: IconNote, group: true, sep: true,
+    children: [
+      { key: 'settings-units', label: '外协单位', to: '/settings/outsource-units' },
+    ],
+  },
+  { key: 'contracts', label: '项目管理', icon: IconFolder, to: '/contracts' },
 ];
 
 /** 合同详情页的模块 key（与 ?tab= 取值一致） */
@@ -67,6 +76,7 @@ const MODULE_KEYS = [
 function activeKeyOf(pathname, search) {
   if (pathname === '/') return 'overview';
   if (pathname === '/contracts') return 'contracts';
+  if (pathname === '/settings/outsource-units') return 'settings-units';
   const params = new URLSearchParams(search);
   const tab = params.get('tab') || 'items';
   if (tab === 'shipments') return 'shipments';

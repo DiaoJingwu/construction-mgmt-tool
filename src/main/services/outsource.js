@@ -36,7 +36,8 @@ function assertNonNegativeAmounts(items) {
 /**
  * 新建外协单 + 明细。
  * @param {number} contractId
- * @param {object} header { outsourcer, orderDate, remark, totalAmount, installationId, linkedRecordIds }
+ * @param {object} header { outsourcer, orderDate, remark, totalAmount, installationId, linkedRecordIds,
+ *                          unitId, unitContact, unitPhone }  // v17：unit_id + 名称/联系人/电话四列快照（名称快照 = outsourcer）
  * @param {Array<object>} items { category, name, spec, unit, quantity, unit_price, remark }
  */
 async function create(contractId, header, items) {
@@ -48,9 +49,12 @@ async function create(contractId, header, items) {
 
   const orderId = await transaction(async () => {
     const result = await runInTransaction(
-      'INSERT INTO outsource_orders (contract_id, outsourcer, order_date, remark, total_amount, installation_id) VALUES (?, ?, ?, ?, ?, ?)',
+      `INSERT INTO outsource_orders (contract_id, outsourcer, order_date, remark, total_amount, installation_id,
+         unit_id, unit_contact, unit_phone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [contractId, header.outsourcer, header.orderDate, header.remark || '',
-       header.totalAmount, primaryInstallationId]
+       header.totalAmount, primaryInstallationId,
+       // v17 单位引用：unit_id + 名称/联系人/电话快照（名称快照 = outsourcer 列，下游读取不变）
+       header.unitId || null, header.unitContact || '', header.unitPhone || '']
     );
     const newId = result.lastInsertRowid;
 
@@ -90,9 +94,11 @@ async function update(orderId, header, items) {
   await transaction(async () => {
     await runInTransaction(
       `UPDATE outsource_orders SET outsourcer = ?, order_date = ?, remark = ?, total_amount = ?,
-       installation_id = ?, updated_at = datetime('now','localtime') WHERE id = ?`,
+       installation_id = ?, unit_id = ?, unit_contact = ?, unit_phone = ?,
+       updated_at = datetime('now','localtime') WHERE id = ?`,
       [header.outsourcer, header.orderDate, header.remark || '',
-       header.totalAmount, primaryInstallationId, orderId]
+       header.totalAmount, primaryInstallationId,
+       header.unitId || null, header.unitContact || '', header.unitPhone || '', orderId]
     );
 
     await runInTransaction('DELETE FROM outsource_items WHERE order_id = ?', [orderId]);

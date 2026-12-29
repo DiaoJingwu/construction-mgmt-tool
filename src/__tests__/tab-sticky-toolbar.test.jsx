@@ -95,6 +95,10 @@ function setupOutsourceMock(rows) {
     if (sql.includes('FROM installations i')) return [];
     return [];
   });
+  // v17：外协单位改单位库 picker（禁手输）——可选池固定给一条「乙安装公司」
+  window.api.outsourceUnit.list.mockResolvedValue([
+    { id: 9, name: '乙安装公司', contact: '乙工', phone: '13800000009', is_active: 1, referenced: true },
+  ]);
 }
 
 /** 在「选择合同清单项」弹窗里勾中第一条明细并确定 */
@@ -315,7 +319,12 @@ describe('三个 Tab 的保存后定位', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('外协录入');
-    fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '乙安装公司' } });
+    // v17：头部放大镜 lookup 调 picker 选单位（禁手输）
+    fireEvent.click(document.querySelector('.unit-trigger'));
+    await screen.findByText('选择外协单位');
+    fireEvent.click(document.querySelector('.unit-picker-modal tbody tr'));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+    expect(document.querySelector('.unit-trigger .ut-text').textContent).toBe('乙安装公司');
     // Excel 式网格：先点单元格出现输入框再填（单格编辑态）
     fireEvent.click(document.querySelector('[data-cell="0:name"]'));
     fireEvent.change(document.querySelector('[data-cell-input="0:name"]'), { target: { value: '枪机安装' } });
@@ -548,7 +557,12 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
 
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('外协录入');
-    fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '乙安装公司' } });
+    // v17：头部放大镜 lookup 调 picker 选单位（禁手输）
+    fireEvent.click(document.querySelector('.unit-trigger'));
+    await screen.findByText('选择外协单位');
+    fireEvent.click(document.querySelector('.unit-picker-modal tbody tr'));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+    expect(document.querySelector('.unit-trigger .ut-text').textContent).toBe('乙安装公司');
     // Excel 式网格：先点单元格出现输入框再填（单格编辑态）
     fireEvent.click(document.querySelector('[data-cell="0:name"]'));
     fireEvent.change(document.querySelector('[data-cell-input="0:name"]'), { target: { value: '枪机安装' } });

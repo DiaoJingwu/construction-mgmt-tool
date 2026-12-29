@@ -106,7 +106,14 @@ describe('外协弹窗 · 图片来自关联记录（无上传控件）', () => 
   test('保存时把关联记录 id 交给主进程', async () => {
     await openModal();
     await pickRecords(['2026-03-01', '2026-03-02']);
-    fireEvent.change(screen.getByPlaceholderText('单位名称'), { target: { value: '华润安装' } });
+    // v17 单位走 picker 选择（禁手输）
+    window.api.outsourceUnit.list.mockResolvedValue([
+      { id: 1, name: '华润安装', contact: '', phone: '', is_active: 1, referenced: false },
+    ]);
+    fireEvent.click(document.querySelector('.unit-trigger'));
+    await screen.findByText('选择外协单位');
+    fireEvent.click(document.querySelector('.unit-picker-modal tbody tr'));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
     // 补一行明细：先点网格单元格出现输入框再填（Excel 式单格编辑）
     fireEvent.click(document.querySelector('[data-cell="0:name"]'));
     fireEvent.change(document.querySelector('[data-cell-input="0:name"]'), { target: { value: '枪机安装' } });

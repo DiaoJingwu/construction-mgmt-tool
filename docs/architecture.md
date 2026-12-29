@@ -105,13 +105,14 @@ renderer 组件
 
 ## 5. 数据库
 
-### 5.1 表结构（18 张表）
+### 5.1 表结构（19 张表）
 
 ```
 contracts ──→ contract_items
 contracts ──→ shipments ──→ shipment_items ──→ contract_items
 contracts ──→ installations ──→ installation_items ──→ contract_items
-contracts ──→ outsource_orders (is_settled) ──→ outsource_items (remark)
+contracts ──→ outsource_orders (is_settled + unit_id/unit_contact/unit_phone, v17 单位快照) ──→ outsource_items (remark)
+outsource_units（外协单位库 v17：全 app 共享，**不挂 contract_id** 的全局表；记录按 unit_id + 四列快照引用）
 contracts ──→ outsource_orders ──→ outsource_record_links ──→ installations（外协单 ↔ 关联记录，可多条；图片自动复制过来）
 contracts ──→ credential_platforms ──→ credential_accounts
 contracts ──→ acceptance_uploads ──→ acceptance_upload_items ──→ shipments/installations/outsource_orders
@@ -124,7 +125,7 @@ db_version (迁移版本追踪)
 ### 5.2 迁移
 
 新库直接吃 `init.sql` 的全量 DDL；旧库走 `database.js` 的 `runMigrations()`，
-按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：16**。
+按 `db_version` 表逐版本升级，并用 `PRAGMA table_info` 判列是否存在。**当前版本：17**。
 
 > ⚠️ 新增表**必须同时写进 `init.sql`** —— 新库只跑 `init.sql`、不跑迁移（`database.js` 的 `initDatabase()`），
 > 单测的内存库同理。
@@ -147,6 +148,7 @@ db_version (迁移版本追踪)
 | v14 | `acceptance_uploads.construction_amount` + `acceptance_uploads.purchase_amount`（验收上传单的施工金额 / 采购金额：`ALTER TABLE ADD COLUMN ... REAL NOT NULL DEFAULT 0`；**实际结算金额不入库**，由两者相加得出） |
 | v15 | `outsource_record_links`（外协单 ↔ 关联记录：一条外协单可关联**多条**安装记录；图片改为从关联记录自动拉取并复制成外协单自己的附件）。迁移同时**幂等回填**存量 `outsource_orders.installation_id` → 关联行 |
 | v16 | `project_files.file_size`（文件大小，字节；导入时落库，存量为 NULL）+ `project_files.is_favorite`（收藏标记 0/1） |
+| v17 | `outsource_units`（外协单位库新表：name/contact/phone/is_active，名称唯一索引；**全库第一个不挂 contract_id 的业务表**）+ `outsource_orders` 加 `unit_id` / `unit_contact` / `unit_phone`（名称快照沿用 `outsourcer` 列）+ **历史自由文本单位名 TRIM 去重一次性导入**（INSERT OR IGNORE 幂等；老记录原文不改写，无需用户确认） |
 
 ### 5.3 关键不变量
 
@@ -159,7 +161,7 @@ db_version (迁移版本追踪)
   `src/main/services/contractGuard.js` 拒绝（抛「项目已归档，不可修改」）；
   **唯一放行的是 `contract.setStatus`（归档 ↔ 恢复）**。
   归档判定：**仅 `'归档'` 视为归档**，其余取值一律视为进行中 → 存量数据零改动。
-  （归档判定本身不需要迁移；`db_version` 现为 16，v10 引入发货运单、v11 是发货「备注」改名、v12 新增 `project_files` 表、v13 加 `project_files.remark`，v14 加验收上传单的施工 / 采购金额两列，v15 加 `outsource_record_links` 外协关联记录表，v16 加 `project_files.file_size` / `project_files.is_favorite`。）
+  （归档判定本身不需要迁移；`db_version` 现为 17，v10 引入发货运单、v11 是发货「备注」改名、v12 新增 `project_files` 表、v13 加 `project_files.remark`，v14 加验收上传单的施工 / 采购金额两列，v15 加 `outsource_record_links` 外协关联记录表，v16 加 `project_files.file_size` / `project_files.is_favorite`，v17 加 `outsource_units` 全局单位库与外协单单位快照列——单位库是全局数据，**不受归档闸门约束**。）
   闸门放在 **service 层**（唯一持有写 SQL 的地方），渲染层隐藏按钮只是体验层；
   `update` / `remove` 这类只传记录 id 的接口靠 `assertEntityWritable` 反查所属合同。
   详见 [CLAUDE.md 业务不变量](../CLAUDE.md#业务不变量改数据逻辑前必看)。

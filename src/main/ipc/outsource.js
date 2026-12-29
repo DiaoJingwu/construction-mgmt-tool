@@ -25,6 +25,10 @@ function validateOutsourceHeader(h, name) {
     remark: optionalString(h.remark, `${name}.remark`, { max: 1000 }),
     totalAmount: requireNumber(h.totalAmount, `${name}.totalAmount`),
     installationId: optionalInt(h.installationId, `${name}.installationId`),
+    // v17 单位引用：outsourcer 仍是必填（= 单位名称快照），unitId / 联系人 / 电话快照可选
+    unitId: optionalInt(h.unitId, `${name}.unitId`),
+    unitContact: optionalString(h.unitContact, `${name}.unitContact`, { max: 100 }),
+    unitPhone: optionalString(h.unitPhone, `${name}.unitPhone`, { max: 40 }),
     // 关联记录（安装记录）id 列表 —— 一条外协单可关联多条
     linkedRecordIds: h.linkedRecordIds === undefined || h.linkedRecordIds === null
       ? []
