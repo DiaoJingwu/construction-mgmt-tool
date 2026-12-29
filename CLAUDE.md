@@ -165,6 +165,14 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 - **图片 base64 缓存有上限**：渲染层看图必须经 `window.api.file.readFile` 取 base64，
   统一走 `renderer/utils/imageCache.js`（LRU，条目数 + 总体积双上限，超出淘汰）——
   不要把 base64 永久留在组件 state 里（旧 `ImageViewer` 就是这么把内存吃穿的）。
+- **全 app 图片入口统一走一个查看器 `renderer/components/ImageViewer.jsx`**：发货 / 安装 / 外协列表与抽屉、
+  三个弹窗内缩略图、验收上传工作台附件区、**项目文件管理（列表与卡片，按扩展名判定图片）**点图片一律进它，
+  **不许再造第二个预览浮层**。交互（2026-12-29 定稿）：滚轮缩放（0.2x~8x，非被动监听）、按住拖动平移（鼠标事件）、
+  「旋转」90° 步进、双击复位、缩放比例常显、同一批图上一张/下一张（按钮 + ←/→ 键），换图后变换复位；
+  变换是手写 CSS transform（translate→scale→rotate），**不新增第三方依赖**。关闭手势只认
+  「未发生拖动（位移 ≥4px 即算拖动）且点在图片以外的背景自身」；点图片 / 工具条不关闭，Esc 与 ✕ 始终可关。
+  项目文件里 PDF / Word / Excel / PPT 仍走系统默认程序（`shell.openPath`），**不引 pdf.js**。
+  回归用例：`src/__tests__/image-viewer.test.jsx` + `project-files-tab.test.jsx`（图片行进查看器、PDF 行走 openPath）。
 - **document 级拖放兜底**：`renderer/components/DragDropGuard.jsx` 在 document 上 `preventDefault`
   dragover/drop，挡掉「拖到空白处 → Chromium 导航到被拖文件」的默认行为（会表现为界面卡死 / 白屏）；
   主进程 `main.js` 的 `will-navigate` 是第二道防线，两道都留着。
@@ -226,7 +234,7 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
 - **弹窗关闭规则**：`.modal-overlay` **不得挂 `onClick`**——点蒙版/空白区域一律不关闭，避免误触丢失未保存的表单数据；唯一关闭
   入口是弹窗头部的关闭图标（`.modal-close`，`Icons.jsx` 的 `IconClose`），`.modal-content` 上的 `stopPropagation` 保留作兜底——同一弹窗只允许一个关闭入口。
   ⚠️ 记录详情**不再是弹窗**，而是右侧只读抽屉 `RecordDrawer`（点蒙版 / Esc / 底部「关闭」三个入口都合法）。
-  ⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭。
+  ⚠️ 例外：`ImageViewer` 的 `.image-viewer-overlay` 仍支持点背景关闭（但**拖动图片后落点的点击不算**——见下条统一查看器口径）。
 - **弹窗底部操作条**：底部按钮**不得贴弹窗边缘**（会被圆角裁切）。两种 DOM 形态各一条 CSS 规则，**不要写裸 `.form-actions`
   规则**（会把内边距打回 0）：**满幅通栏**（`.modal-content` 直接子元素 `.modal-footer` / `.form-actions`）左右 `--space-5`、
   底部 `--space-4`；**正文内嵌**（`.modal-body` 内部 `.form-actions`）由 `.modal-body` 内边距提供，不重复加宽。契约由

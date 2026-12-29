@@ -1429,6 +1429,63 @@ tbody tr:last-child td {
   justify-content: center;
 }
 
+/* 查看器画布：手写 CSS transform（translate → scale → rotate），拖动平移、双击复位 */
+.image-viewer-canvas {
+  cursor: grab;
+  touch-action: none;
+  will-change: transform;
+}
+.image-viewer-canvas:active {
+  cursor: grabbing;
+}
+.image-viewer-canvas .image-viewer-img {
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* 底部工具条：动作按钮只留文字（CLAUDE.md 口径）+ 缩放比例常显 */
+.image-viewer-toolbar {
+  position: absolute;
+  bottom: var(--space-6);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  background: var(--color-overlay-scrim);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-2);
+  z-index: calc(var(--z-lightbox) + 1);
+}
+.image-viewer-toolbar button {
+  background: transparent;
+  border: none;
+  color: var(--color-on-primary);
+  font-size: var(--text-sm);
+  line-height: 1;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+.image-viewer-toolbar button:hover:not(:disabled) {
+  background: var(--color-overlay-light);
+}
+.image-viewer-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.image-viewer-toolbar button:focus-visible {
+  outline: 2px solid var(--color-on-primary);
+  outline-offset: 1px;
+}
+.image-viewer-zoom {
+  color: var(--color-on-primary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  min-width: 48px;
+  text-align: center;
+}
+
 /* ==========================================================================
    账号密码管理 Tab
    ========================================================================== */
