@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   IconChart,
+  IconChevronLeft,
   IconChevronRight,
   IconFileText,
   IconFolder,
@@ -13,6 +15,8 @@ import {
   IconWrench,
 } from './Icons';
 import { useContractScope } from '../context/ContractContext';
+import { readSidebarCollapsed, writeSidebarCollapsed } from '../utils/viewPreference';
+import { FLOATING_GAP, FLOATING_VIEWPORT_PADDING } from '../hooks/useFloatingPosition';
 
 /**
  * Sidebar — 左侧固定深色模块栏
@@ -27,6 +31,13 @@ import { useContractScope } from '../context/ContractContext';
  *
  * 合同相关的菜单项需要「当前合同」：取路由路径 /contract/:id，其次取上下文选中合同；
  * 都没有时渲染为禁用态（aria-disabled），提示先在顶栏选择项目。
+ *
+ * 可收起（需求⑤，2026-12-29 定稿）：开关按钮在栏顶部，收起为约 56px 窄图标栏——
+ *   一级项只显图标（文字由 CSS 隐藏，可访问名走 aria-label / title 兜底）；二级子项
+ *   （无图标）渲染为小圆点，悬停 / 键盘聚焦时浮出文字标签（`.sidebar-flyout` portal 到
+ *   body + fixed，与 .marker-menu 同形态，绕开 .sidebar overflow 裁切）。收起状态记
+ *   localStorage['sidebar.collapsed']（viewPreference.js 读写，非法值静默回落展开），
+ *   下次启动保持；收起态分组标题点击 = 展开侧栏并展开该组。
  */
 const NAV = [
   { key: 'overview', label: '总览', icon: IconGauge, to: '/' },
@@ -103,6 +114,10 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const { selectedId } = useContractScope();
   const [expanded, setExpanded] = useState({ shipment: true, installation: true, outsource: true });
+  // 收起态：初值从 localStorage 读（无 / 非法 → 默认展开），下次启动保持
+  const [collapsed, setCollapsed] = useState(() => readSidebarCollapsed());
+  // 收起态二级子项的文字标签浮层：{ label, x, y }（视口坐标，fixed 定位）
+  const [flyout, setFlyout] = useState(null);
 
   const activeKey = useMemo(
     () => activeKeyOf(location.pathname, location.search),
@@ -113,38 +128,95 @@ export default function Sidebar() {
   const routeCid = (location.pathname.match(/^\/contract\/(\d+)/) || [])[1];
   const cid = routeCid ? Number(routeCid) : (selectedId || null);
 
+  /** 应用收起态并落 localStorage（写失败在 viewPreference 内部静默忽略） */
+  const applyCollapsed = (next) => {
+    setCollapsed(next);
+    writeSidebarCollapsed(next);
+    if (!next) setFlyout(null);
+  };
+
+  /** 收起态二级子项悬停 / 聚焦：在圆点右侧浮出文字标签（不依赖图标） */
+  const showFlyout = (item) => (event) => {
+    if (!collapsed) return;
+    const r = event.currentTarget.getBoundingClientRect();
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 0;
+    const y = Math.min(
+      Math.max(r.top + r.height / 2, FLOATING_VIEWPORT_PADDING),
+      Math.max(FLOATING_VIEWPORT_PADDING, vh - FLOATING_VIEWPORT_PADDING)
+    );
+    setFlyout({ label: item.label, x: r.right + FLOATING_GAP, y });
+  };
+  const hideFlyout = () => setFlyout(null);
+
   const renderItem = (item, isSub) => {
     const Icon = item.icon;
     const isActive = activeKey === item.key;
     const disabled = !!item.contract && !cid;
-    const label = (
-      <>
-        {Icon ? <span className="sidebar-icon icon icon-sm"><Icon /></span> : null}
-        <span>{item.label}</span>
-      </>
-    );
+    const flyoutProps = collapsed && isSub
+      ? {
+          onMouseEnter: showFlyout(item),
+          onMouseLeave: hideFlyout,
+          onFocus: showFlyout(item),
+          onBlur: hideFlyout,
+        }
+      : null;
 
     return (
       <button
         type="button"
+        key={item.key}
         className={`sidebar-item${isSub ? ' sub' : ''}${isActive ? ' active' : ''}`}
         aria-current={isActive ? 'page' : undefined}
         aria-disabled={disabled ? 'true' : undefined}
-        title={disabled ? '请先在顶栏选择项目' : undefined}
+        aria-label={collapsed ? item.label : undefined}
+        title={disabled ? '请先在顶栏选择项目' : collapsed && !isSub ? item.label : undefined}
         onClick={() => {
           if (disabled) return;
           navigate(targetOf(item, cid));
         }}
+        {...flyoutProps}
       >
-        {label}
+        {Icon ? <span className="sidebar-icon icon icon-sm"><Icon /></span> : null}
+        {isSub ? <span className="sidebar-sub-dot" aria-hidden="true" /> : null}
+        <span className="sidebar-label">{item.label}</span>
       </button>
     );
   };
 
   const renderGroup = (item) => {
-    const open = !!expanded[item.key];
     const Icon = item.icon;
     const groupActive = item.children.some(c => c.key === activeKey);
+
+    if (collapsed) {
+      // 收起态：分组标题只显图标；二级子项恒渲染（忽略分组折叠态），悬停浮出文字；
+      // 点击标题 = 展开侧栏并展开该组
+      return (
+        <div className="sidebar-group" key={item.key}>
+          <button
+            type="button"
+            className={`sidebar-item sidebar-group-toggle${groupActive ? ' group-active' : ''}`}
+            aria-expanded
+            aria-label={item.label}
+            title={item.label}
+            onClick={() => {
+              setExpanded(prev => ({ ...prev, [item.key]: true }));
+              applyCollapsed(false);
+            }}
+          >
+            <span className="sidebar-icon icon icon-sm"><Icon /></span>
+            <span className="sidebar-label">{item.label}</span>
+            <span className="icon icon-sm sidebar-chevron">
+              <IconChevronRight />
+            </span>
+          </button>
+          <div className="sidebar-subgroup">
+            {item.children.map(child => renderItem(child, true))}
+          </div>
+        </div>
+      );
+    }
+
+    const open = !!expanded[item.key];
     return (
       <div className="sidebar-group" key={item.key}>
         <button
@@ -154,7 +226,7 @@ export default function Sidebar() {
           onClick={() => setExpanded(prev => ({ ...prev, [item.key]: !prev[item.key] }))}
         >
           <span className="sidebar-icon icon icon-sm"><Icon /></span>
-          <span>{item.label}</span>
+          <span className="sidebar-label">{item.label}</span>
           <span className={`icon icon-sm sidebar-chevron${open ? ' expanded' : ''}`}>
             <IconChevronRight />
           </span>
@@ -169,15 +241,44 @@ export default function Sidebar() {
   };
 
   return (
-    <nav className="sidebar" aria-label="主导航">
-      {NAV.map(item => (
-        <React.Fragment key={item.key}>
-          {item.sep ? <div className="sidebar-sep" role="separator" /> : null}
-          {item.group ? renderGroup(item) : renderItem(item, false)}
-        </React.Fragment>
-      ))}
+    <>
+      <nav className={`sidebar${collapsed ? ' collapsed' : ''}`} aria-label="主导航">
+        <button
+          type="button"
+          className="sidebar-item sidebar-collapse-toggle"
+          aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
+          aria-expanded={!collapsed}
+          title={collapsed ? '展开侧栏' : '收起侧栏'}
+          onClick={() => applyCollapsed(!collapsed)}
+        >
+          <span className="sidebar-icon icon icon-sm">
+            {collapsed ? <IconChevronRight /> : <IconChevronLeft />}
+          </span>
+          <span className="sidebar-label">收起侧栏</span>
+        </button>
+        <div className="sidebar-sep" role="separator" />
 
-      {!cid ? <p className="sidebar-hint">请先在顶栏选择项目</p> : null}
-    </nav>
+        {NAV.map(item => (
+          <React.Fragment key={item.key}>
+            {item.sep ? <div className="sidebar-sep" role="separator" /> : null}
+            {item.group ? renderGroup(item) : renderItem(item, false)}
+          </React.Fragment>
+        ))}
+
+        {!cid ? <p className="sidebar-hint">请先在顶栏选择项目</p> : null}
+      </nav>
+      {collapsed && flyout
+        ? createPortal(
+            <span
+              className="sidebar-flyout"
+              style={{ left: flyout.x, top: flyout.y }}
+              aria-hidden="true"
+            >
+              {flyout.label}
+            </span>,
+            document.body
+          )
+        : null}
+    </>
   );
 }

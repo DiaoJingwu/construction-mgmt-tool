@@ -119,3 +119,38 @@ export function writeItemsSegment(segment, storage) {
     /* 隐私模式 / 配额满：忽略，切换本身不受影响 */
   }
 }
+
+
+/* ---------------------------------------------------------------------------
+   侧栏收起（需求⑤，2026-12-29 定稿）
+   同一套读写风格：非法值 / 读不出来 / 写失败 → 静默回落（默认展开）。
+   --------------------------------------------------------------------------- */
+
+export const SIDEBAR_COLLAPSED_STORAGE_KEY = 'sidebar.collapsed';
+
+/** 读侧栏收起状态；没有 / 非法 → false（默认展开）。
+ * @param {object} [storage] 可注入的 storage（测试用），默认 window.localStorage
+ */
+export function readSidebarCollapsed(storage) {
+  const store = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!store) return false;
+  try {
+    return store.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** 写侧栏收起状态；写失败（隐私模式 / 配额满）静默忽略。
+ * @param {boolean} value
+ * @param {object} [storage]
+ */
+export function writeSidebarCollapsed(value, storage) {
+  const store = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!store) return;
+  try {
+    store.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, value ? '1' : '0');
+  } catch {
+    /* 隐私模式 / 配额满：忽略 */
+  }
+}

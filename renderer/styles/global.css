@@ -377,6 +377,70 @@ body {
   color: var(--color-sidebar-text-muted);
 }
 
+/* ---- ⑤ 侧栏收起态：窄图标栏（约 56px）+ 二级子项悬停浮出 ---- */
+.sidebar {
+  transition: width var(--duration-base) var(--ease),
+    flex-basis var(--duration-base) var(--ease);
+}
+.sidebar.collapsed {
+  width: 56px;
+  flex: 0 0 56px;
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+/* 收起态：菜单项只显图标（二级为圆点），单列居中；文字隐藏，可访问名走 aria-label */
+.sidebar.collapsed .sidebar-item {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding-left: var(--space-2);
+  padding-right: var(--space-2);
+}
+.sidebar.collapsed .sidebar-label,
+.sidebar.collapsed .sidebar-chevron,
+.sidebar.collapsed .sidebar-hint {
+  display: none;
+}
+/* 二级子项没有图标：收起态以小圆点承接悬停浮出（展开态不占位） */
+.sidebar-sub-dot {
+  display: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sidebar.collapsed .sidebar-item.sub .sidebar-sub-dot {
+  display: inline-flex;
+}
+/* 收起态二级组不再缩进画引导线，子项高亮条也贴回按钮左缘同轴 */
+.sidebar.collapsed .sidebar-subgroup {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: none;
+}
+.sidebar.collapsed .sidebar-item.sub.active::before {
+  left: 0;
+}
+/* 收起开关：位于侧栏顶部，弱化次级色 */
+.sidebar-collapse-toggle {
+  color: var(--color-sidebar-text-muted);
+}
+/* 收起态二级文字标签浮层：portal 到 body + fixed（与 .marker-menu 同形态，
+   绕开 .sidebar overflow 裁切；pointer-events:none 不拦截指针） */
+.sidebar-flyout {
+  position: fixed;
+  z-index: 300;
+  transform: translateY(-50%);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-sidebar-bg);
+  color: #ffffff;
+  border: 1px solid var(--color-sidebar-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* ---- 工作区 ---- */
 .workspace {
   flex: 1;
