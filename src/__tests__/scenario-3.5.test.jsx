@@ -1,8 +1,8 @@
 /**
- * 场景 3.5 删除清单项
+ * 场景 3.5 删除清单项（需求⑦ 口径：行级删除下线，删除入口=工具栏「批量删除」）
  *
- * 子步骤 A：点删除 → 在 confirm 弹窗点「确定」→ 清单为空；合同金额回到 0；Dashboard 同步
- * 子步骤 B：点删除 → 在 confirm 弹窗点「取消」→ 数据保留（M-8 取消路径）
+ * 子步骤 A：勾选行 → 批量删除 → 应用内确认弹窗点「确认删除」→ 清单为空；合同金额回到 0
+ * 子步骤 B：勾选行 → 批量删除 → 应用内确认弹窗点「取消」→ 数据保留（M-8 取消路径）
  *
  * 成功判据：A 删除生效且联动更新；B 取消生效，列表不变
  *
@@ -101,16 +101,24 @@ describe('场景 3.5 删除清单项', () => {
     cleanup();
   });
 
-  /** 点删除 → 应用内确认弹窗点「确认删除」 */
-  async function deleteAndConfirm() {
-    fireEvent.click(screen.getByRole('button', { name: '删除' }));
-    await global.clickConfirmDialog('确认删除');
+  /** 勾选行 → 打开「批量删除」确认弹窗（⑦：删除唯一入口在工具栏） */
+  async function openBatchDeleteDialog() {
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择清单项 200万POE枪机' }));
+    fireEvent.click(screen.getByRole('button', { name: /批量删除/ }));
+    const title = await screen.findByText('批量删除清单项');
+    return title.closest('.modal-content');
   }
 
-  /** 点删除 → 应用内确认弹窗点「取消」 */
+  /** 批量删除 → 应用内确认弹窗点「确认删除 (N)」 */
+  async function deleteAndConfirm() {
+    await openBatchDeleteDialog();
+    fireEvent.click(screen.getByRole('button', { name: /^确认删除/ }));
+  }
+
+  /** 批量删除 → 应用内确认弹窗点「取消」 */
   async function deleteAndCancel() {
-    fireEvent.click(screen.getByRole('button', { name: '删除' }));
-    await global.clickConfirmDialog('取消');
+    await openBatchDeleteDialog();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
   }
 
   describe('子步骤 A：点删除 → 弹窗点「确定」', () => {
@@ -121,20 +129,15 @@ describe('场景 3.5 删除清单项', () => {
       // 等待清单项渲染
       await screen.findByText('200万POE枪机');
 
-      // 点击删除按钮
-      const deleteBtn = screen.getByRole('button', { name: '删除' });
-      fireEvent.click(deleteBtn);
+      // 行级已无「删除」按钮 —— 唯一入口是工具栏「批量删除」
+      expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
+      const box = await openBatchDeleteDialog();
 
-      // 应用内确认弹窗（不再是浏览器原生确认框）
-      const box = await global.waitForConfirmDialog();
-      expect(box.textContent).toContain('确定删除');
+      // 应用内确认弹窗（不再是浏览器原生确认框），列出将被删除的设备名
       expect(box.textContent).toContain('200万POE枪机');
 
       // 还没点「确认删除」→ 不该有任何 DELETE
-      expect(window.api.db.run).not.toHaveBeenCalledWith(
-        'DELETE FROM contract_items WHERE id = ?',
-        expect.anything()
-      );
+      expect(window.api.db.run).not.toHaveBeenCalled();
 
     });
 
@@ -144,11 +147,13 @@ describe('场景 3.5 删除清单项', () => {
 
       await deleteAndConfirm();
 
+      // ⑦：删除走 bulkDelete（批量语义）—— DELETE ... WHERE id IN (占位) 且带被删行 id
       await waitFor(() => {
-        expect(window.api.db.run).toHaveBeenCalledWith(
-          'DELETE FROM contract_items WHERE id = ?',
-          [1]
+        const delCall = window.api.db.run.mock.calls.find(
+          ([sql]) => typeof sql === 'string' && sql.includes('DELETE FROM contract_items WHERE id IN (?)')
         );
+        expect(delCall).toBeDefined();
+        expect(delCall[1]).toEqual([1]);
       });
 
     });
@@ -223,10 +228,8 @@ describe('场景 3.5 删除清单项', () => {
       renderContractDetail();
       await screen.findByText('200万POE枪机');
 
-      fireEvent.click(screen.getByRole('button', { name: '删除' }));
-
-      const box = await global.waitForConfirmDialog();
-      expect(box.textContent).toContain('确定删除');
+      const box = await openBatchDeleteDialog();
+      expect(box.textContent).toContain('确定要删除以下');
       expect(box.textContent).toContain('200万POE枪机');
 
     });

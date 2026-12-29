@@ -105,6 +105,10 @@ describe('场景 3.9: 序号与排序', () => {
     let callCount = 0;
     window.api.db.query.mockImplementation((sql) => {
       if (sql.includes('SELECT * FROM contracts')) return [mockContract];
+      if (sql.includes('SELECT id FROM contract_items')) {
+        // bulkDelete 删除后按分组重排 sort_order 用的剩余行查询
+        return [{ id: 101 }, { id: 102 }, { id: 104 }, { id: 105 }];
+      }
       if (sql.includes('SELECT * FROM contract_items')) {
         callCount += 1;
         return callCount === 1 ? initialFiveItems : itemsAfterDelete;
@@ -119,44 +123,27 @@ describe('场景 3.9: 序号与排序', () => {
     // 等待初次加载完成
     expect(await screen.findByText('设备C')).toBeInTheDocument();
 
-    // 找到设备C所在行中的"删除"按钮并点击
-    const rowsBefore = screen.getAllByRole('row');
-    // 找到包含"设备C"的行
-    let deviceCRow = null;
-    rowsBefore.forEach((row) => {
-      if (within(row).queryByText('设备C')) deviceCRow = row;
-    });
-    expect(deviceCRow).not.toBeNull();
-
-    const deleteBtn = within(deviceCRow).getByText('删除');
-    fireEvent.click(deleteBtn);
-    // 应用内确认弹窗 → 点「确认删除」才真删
-    await global.clickConfirmDialog('确认删除');
+    // ⑦：行级「删除」下线 —— 勾选设备C 行 → 工具栏「批量删除」→ 应用内确认
+    expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择清单项 设备C' }));
+    fireEvent.click(screen.getByRole('button', { name: /批量删除/ }));
+    const confirmDel = await screen.findByRole('button', { name: /^确认删除/ });
+    fireEvent.click(confirmDel);
 
     // 等待重新加载完成：loadData 再次查询
     await waitFor(() => {
       expect(screen.queryByText('设备C')).not.toBeInTheDocument();
     });
 
-    // === Bug A 修复的关键断言：源码应发出 sort_order 重排的 UPDATE ===
-    // 期望：db.run 收到一次 `UPDATE contract_items SET sort_order = sort_order - 1
-    //                       WHERE contract_id = ? AND sort_order > ?`
-    // 参数为 [contractId=1, deleted.sort_order=3]
+    // === Bug A 修复的关键断言（bulkDelete 机制）：删除后按分组把剩余行
+    // sort_order 重排为连续 1..n（逐行 UPDATE contract_items SET sort_order = ? WHERE id = ?）
+    // 被删项之后的 设备D=3、设备E=4 应各自获得前移后的连续序号
     const runCalls = window.api.db.run.mock.calls;
-    const resequenceCall = runCalls.find(([sql, params]) => {
-      if (typeof sql !== 'string') return false;
-      if (!sql.includes('UPDATE contract_items')) return false;
-      if (!sql.includes('sort_order = sort_order - 1')) return false;
-      if (!sql.includes('contract_id')) return false;
-      if (!sql.includes('sort_order >')) return false;
-      return true;
-    });
-    expect(resequenceCall).toBeDefined();
-    if (resequenceCall) {
-      const [, params] = resequenceCall;
-      // params 形如 [contractId, is_supplement, deleted.sort_order]
-      expect(params).toEqual([1, 0, 3]);
-    }
+    const reseq = runCalls
+      .filter(([sql]) => typeof sql === 'string'
+        && sql.includes('UPDATE contract_items SET sort_order = ? WHERE id = ?'))
+      .map(([, params]) => params);
+    expect(reseq).toEqual(expect.arrayContaining([[3, 104], [4, 105]]));
 
     // 同时也要有 DELETE 调用
     const deleteCall = runCalls.find(([sql, params]) =>
@@ -199,6 +186,9 @@ describe('场景 3.9: 序号与排序', () => {
     let callCount = 0;
     window.api.db.query.mockImplementation((sql) => {
       if (sql.includes('SELECT * FROM contracts')) return [mockContract];
+      if (sql.includes('SELECT id FROM contract_items')) {
+        return [{ id: 101 }, { id: 102 }, { id: 104 }, { id: 105 }];
+      }
       if (sql.includes('SELECT * FROM contract_items')) {
         callCount += 1;
         return callCount === 1 ? initialFiveItems : itemsAfterDelete;
@@ -212,15 +202,11 @@ describe('场景 3.9: 序号与排序', () => {
     renderContractDetail();
     expect(await screen.findByText('设备C')).toBeInTheDocument();
 
-    const rowsBefore = screen.getAllByRole('row');
-    let deviceCRow = null;
-    rowsBefore.forEach((row) => {
-      if (within(row).queryByText('设备C')) deviceCRow = row;
-    });
-    const deleteBtn = within(deviceCRow).getByText('删除');
-    fireEvent.click(deleteBtn);
-    // 应用内确认弹窗 → 点「确认删除」才真删
-    await global.clickConfirmDialog('确认删除');
+    // ⑦：勾选设备C → 工具栏「批量删除」→ 应用内确认
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择清单项 设备C' }));
+    fireEvent.click(screen.getByRole('button', { name: /批量删除/ }));
+    const confirmDel = await screen.findByRole('button', { name: /^确认删除/ });
+    fireEvent.click(confirmDel);
 
     await waitFor(() => {
       expect(screen.queryByText('设备C')).not.toBeInTheDocument();
