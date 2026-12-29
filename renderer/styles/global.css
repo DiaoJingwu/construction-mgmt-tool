@@ -850,6 +850,13 @@ tbody tr:last-child td {
 .modal-search input::placeholder {
   color: var(--color-text-muted);
 }
+/* 清空钮与共用搜索框（SearchInput.jsx）同一形态、同一类名，不另造第二套 */
+.modal-search .search-input-clear {
+  position: static;
+  transform: none;
+  flex: none;
+  margin-right: var(--space-1);
+}
 /* 唯一的滚动容器：纵向记录列表 + 横向宽表格 */
 .modal-content.modal-picker > .modal-picker-list {
   flex: 1 1 auto;

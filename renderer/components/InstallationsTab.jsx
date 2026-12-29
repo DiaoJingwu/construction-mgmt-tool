@@ -9,7 +9,7 @@ import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
 import DeviceDetailCell from './DeviceDetailCell';
-import { IconAlert, IconInfo, IconSearch, IconTrash } from './Icons';
+import { IconAlert, IconClose, IconInfo, IconSearch, IconTrash } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
@@ -1179,6 +1179,16 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
                 value={itemSearchTerm}
                 onChange={e => setItemSearchTerm(e.target.value)}
               />
+              {itemSearchTerm ? (
+                <button
+                  type="button"
+                  className="search-input-clear"
+                  aria-label="清空搜索"
+                  onClick={() => setItemSearchTerm('')}
+                >
+                  <IconClose size={12} />
+                </button>
+              ) : null}
             </div>
             <span className="picker-toolbar-meta">共 {filteredItems.length} 项</span>
           </div>

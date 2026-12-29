@@ -170,6 +170,31 @@ describe('选择器弹窗 · 搜索条结构', () => {
     expect(table.getAttribute('style') || '').not.toMatch(/font-size/i);
   });
 
+  test('搜索框统一形态：有输入时出现清空钮（与共用 SearchInput 同类名），点击清空', async () => {
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    fireEvent.click(screen.getByText('新增'));
+    fireEvent.click(await screen.findByText('从合同清单选择'));
+
+    const modal = await waitFor(() => {
+      const m = modalByHeader('选择合同清单项');
+      expect(m).toBeTruthy();
+      return m;
+    });
+    const search = modal.querySelector('.modal-search');
+    const input = search.querySelector('input');
+
+    // 空值时不出现清空钮（与基准一致：有内容才出现）
+    expect(search.querySelector('.search-input-clear')).toBeNull();
+
+    fireEvent.change(input, { target: { value: '枪' } });
+    const clearBtn = search.querySelector('.search-input-clear');
+    expect(clearBtn).toBeTruthy();
+    expect(clearBtn.getAttribute('aria-label')).toBe('清空搜索');
+
+    fireEvent.click(clearBtn);
+    await waitFor(() => expect(input.value).toBe(''));
+  });
+
   test('安装·从合同清单选择：同一套搜索条', async () => {
     window.api.db.query.mockImplementation((sql) => {
       if (sql.includes('SELECT * FROM installations WHERE')) return [];
