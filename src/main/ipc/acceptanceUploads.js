@@ -94,7 +94,7 @@ function validateImportedFiles(files, name) {
       throw new Error(`${name}[${i}] 不是本次导入的文件`);
     }
     if (!meta.fileType) {
-      throw new Error(`${name}[${i}] 只支持 PDF / Word / 图片文件`);
+      throw new Error(`${name}[${i}] 只支持 PDF / Word / Excel / 图片文件`);
     }
     return { filePath: p, fileType: meta.fileType, originalName: meta.originalName };
   });

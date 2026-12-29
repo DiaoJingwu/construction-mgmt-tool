@@ -16,13 +16,15 @@ import Checkbox from './ui/Checkbox';
 import InlineNotice, { useNotice } from './InlineNotice';
 
 /** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
-const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word' };
+const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word', excel: 'Excel' };
 
-/** 按扩展名猜附件类型（与 attachments.file_type 枚举一致）。 */
+/** 按扩展名猜附件类型（与 attachments.file_type 枚举一致；
+ *  2026-12-29 起 xls / xlsx 归 excel，不再一律误归 word）。 */
 function guessFileType(name) {
   const ext = (name || '').split('.').pop().toLowerCase();
   if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'].includes(ext)) return 'image';
   if (ext === 'pdf') return 'pdf';
+  if (ext === 'xls' || ext === 'xlsx') return 'excel';
   return 'word';
 }
 

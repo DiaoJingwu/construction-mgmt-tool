@@ -13,8 +13,8 @@ const { assertAttachmentWritable } = require('./contractGuard');
 /** 允许的 source_type。 */
 const SOURCE_TYPES = ['shipment', 'installation', 'outsource', 'credential_platform', 'acceptance_upload'];
 
-/** 允许的 file_type。 */
-const FILE_TYPES = ['image', 'pdf', 'word'];
+/** 允许的 file_type（excel = 验收上传单确认单附件，2026-12-29 放开）。 */
+const FILE_TYPES = ['image', 'pdf', 'word', 'excel'];
 
 /**
  * 新增附件记录，返回新 id。

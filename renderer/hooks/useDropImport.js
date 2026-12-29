@@ -22,8 +22,8 @@ import { useCallback, useState } from 'react';
 /** 图片类扩展名。 */
 export const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'];
 
-/** 文档类扩展名（PDF / Word / 图片）。 */
-export const DOCUMENT_EXTS = [...IMAGE_EXTS, '.pdf', '.doc', '.docx'];
+/** 文档类扩展名（PDF / Word / Excel / 图片；验收上传工作台的确认单白名单）。 */
+export const DOCUMENT_EXTS = [...IMAGE_EXTS, '.pdf', '.doc', '.docx', '.xls', '.xlsx'];
 
 /** 取小写扩展名（无扩展名返回空串）。 */
 export function extOf(name) {

@@ -27,11 +27,13 @@ const { copyIntoDataDir, fileTypeOf, removePhysicalFiles } = require('../main/se
 const { getFilesDir } = require('../main/paths');
 
 describe('acceptanceUploadFiles', () => {
-  test('fileTypeOf 按扩展名判定，Excel 等不支持的返回 null', () => {
+  test('fileTypeOf 按扩展名判定；2026-12-29 起 Excel 放开，未知扩展名仍为 null', () => {
     expect(fileTypeOf('a.pdf')).toBe('pdf');
     expect(fileTypeOf('a.docx')).toBe('word');
     expect(fileTypeOf('a.JPG')).toBe('image');
-    expect(fileTypeOf('a.xlsx')).toBeNull();
+    expect(fileTypeOf('a.xlsx')).toBe('excel');
+    expect(fileTypeOf('a.XLS')).toBe('excel');
+    expect(fileTypeOf('a.pptx')).toBeNull();
     expect(fileTypeOf('a')).toBeNull();
   });
 
@@ -49,11 +51,22 @@ describe('acceptanceUploadFiles', () => {
     expect(fs.readFileSync(abs, 'utf-8')).toBe('hello');
   });
 
-  test('copyIntoDataDir 拒绝不支持的扩展名', async () => {
-    const src = path.join(TMP_ROOT, '表格.xlsx');
-    fs.writeFileSync(src, 'x');
+  test('attachments.FILE_TYPES 已含 excel（attachment:create 的 requireEnum 放行口径）', () => {
+    const { FILE_TYPES } = require('../main/services/attachments');
+    expect(FILE_TYPES).toEqual(['image', 'pdf', 'word', 'excel']);
+  });
+
+  test('copyIntoDataDir 接受 Excel（2026-12-29 验收附件链放开），拒绝仍未放开的扩展名', async () => {
+    const xls = path.join(TMP_ROOT, '结算表.xlsx');
+    fs.writeFileSync(xls, 'x');
+    const out = await copyIntoDataDir(xls);
+    expect(out.fileType).toBe('excel');
+    expect(out.filePath.startsWith('files/')).toBe(true);
+
     // 复制走异步 API（fs.promises）：失败表现为 Promise rejection
-    await expect(copyIntoDataDir(src)).rejects.toThrow(/只支持/);
+    const ppt = path.join(TMP_ROOT, '汇报.pptx');
+    fs.writeFileSync(ppt, 'p');
+    await expect(copyIntoDataDir(ppt)).rejects.toThrow(/只支持/);
   });
 
   test('copyIntoDataDir 拒绝不存在的文件', async () => {

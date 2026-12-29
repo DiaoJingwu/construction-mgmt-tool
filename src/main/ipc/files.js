@@ -96,7 +96,8 @@ const UPLOAD_EXTENSIONS = [
 const SELECT_FILE_FILTERS = {
   image: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'] }],
   pdf: [{ name: 'PDF', extensions: ['pdf'] }],
-  document: [{ name: '文档', extensions: ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'gif', 'webp'] }],
+  // 验收上传工作台的确认单文件（2026-12-29 放开 Excel）
+  document: [{ name: '文档', extensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png', 'gif', 'webp'] }],
   // 项目文件管理用：PDF / Word / Excel / PPT
   project: [{ name: '项目文件', extensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'] }],
   all: [{ name: '所有文件', extensions: ['*'] }],

@@ -107,7 +107,10 @@ npm run dist:signed # 签名包 → release-signed/（需 WIN_CERT_FILE / WIN_CE
 - **发货 / 安装 / 外协只保留图片**：这三个模块的「附件」区（新增/编辑弹窗的附件上传区 + 详情抽屉的附件区）
   已整体下线，界面只保留图片（弹窗内图片以缩略图方块显示，右上角小叉一点即移除，点缩略图放大预览）。
   ⚠️ **只改界面，不动数据库**：`attachments` 表里的历史附件数据保留不动（不删表、不写迁移）。
-  确认单文件统一在验收上传工作台管理（`?tab=shipment-accept` / `installation-accept` / `outsource-accept`），
+  确认单文件统一在验收上传工作台管理（`?tab=shipment-accept` / `installation-accept` / `outsource-accept`）。
+  **确认单附件白名单 = PDF / Word / Excel / 图片**（2026-12-29 放开 Excel：`SELECT_FILE_FILTERS.document`、
+  `DOCUMENT_EXTS`、`acceptanceUploadFiles.EXT_TO_FILE_TYPE` 三处同步；`attachments.FILE_TYPES` 枚举扩为
+  `image/pdf/word/excel`，`file_type` 是无约束 TEXT 列**不需要迁移**；发货/安装/外协弹窗维持只收图片）。
   编辑时是「复选框 + 标题行红色『批量删除』」，批量删除走既有通道（`file:deleteFile` 删物理文件 +
   `attachment:remove` 删附件行），不做「只是前端消失」。
   ⚠️ **上传单弹窗里文件行末尾没有「×」移除按钮，标题行也没有「N 个文件」计数**（实机反馈下线）——

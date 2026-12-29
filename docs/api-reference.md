@@ -252,7 +252,8 @@ window.api.projectFile.remove({ ids })
 ## 4. 文件 / 对话框 / 导出 / 系统
 
 ```js
-window.api.file.selectFiles(type)            // 'image' | 'pdf' | 'document' | 'all' → 文件路径数组
+window.api.file.selectFiles(type)            // 'image' | 'pdf' | 'document'（PDF/Word/Excel/图片，2026-12-29 放开 Excel）
+                                             // | 'project'（PDF/Word/Excel/PPT）| 'all' → 文件路径数组
 window.api.file.saveFile(src)                // 复制到 <installDir>/data/files/<uuid>.<ext>
                                              // → 返回**相对路径** "files/<uuid>.<ext>"（可直接入库）
 window.api.file.importFiles(entries)         // 一次性导入外部文件（拖拽 / 对话框选中）

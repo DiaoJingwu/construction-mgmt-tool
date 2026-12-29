@@ -300,7 +300,8 @@ db_version (迁移版本追踪)
 ```
 
 - **四个拖拽区共用一套实现**：`renderer/components/DropZone.jsx` + `renderer/hooks/useDropImport.js`
-  （发货 / 安装 / 外协的新增·编辑弹窗 + 验收上传弹窗）；类型白名单 / 批量导入 / 不支持类型的提示规则统一。
+  （发货 / 安装 / 外协的新增·编辑弹窗 + 验收上传弹窗）；类型白名单 / 批量导入 / 不支持类型的提示规则统一
+  （白名单按调用方传参：记录弹窗只收图片；验收上传弹窗收 PDF / Word / Excel / 图片，2026-12-29 放开 Excel）。
 - **document 级兜底**：`renderer/components/DragDropGuard.jsx` 在 document 上 `preventDefault`
   dragover / drop，挡掉「拖到空白处 → Chromium 导航到被拖文件」（会表现为卡死 / 白屏）；
   主进程 `main.js` 的 `will-navigate` 是第二道防线。
