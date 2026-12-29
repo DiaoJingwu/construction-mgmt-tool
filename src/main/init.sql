@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS installation_items (
 CREATE TABLE IF NOT EXISTS outsource_orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   contract_id INTEGER NOT NULL REFERENCES contracts(id) ON DELETE CASCADE,
+  -- 外协单位名称快照（v17 前为自由文本；之后由单位库 picker 选择写入，下游统计 / 导出继续读这一列）
   outsourcer TEXT NOT NULL,
   order_date TEXT NOT NULL,
   remark TEXT,
@@ -82,7 +83,12 @@ CREATE TABLE IF NOT EXISTS outsource_orders (
   is_settled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-  installation_id INTEGER REFERENCES installations(id) ON DELETE SET NULL
+  installation_id INTEGER REFERENCES installations(id) ON DELETE SET NULL,
+  -- v17 外协单位引用：unit_id 指向 outsource_units（NULL = 历史自由文本单），
+  -- 名称快照沿用 outsourcer 列，联系人 / 电话随单快照（单位库改动不回写历史单）
+  unit_id INTEGER,
+  unit_contact TEXT NOT NULL DEFAULT '',
+  unit_phone TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS outsource_items (
@@ -221,3 +227,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_record_links_uniq ON outsource_r
 -- 同一条记录不能被两个外协单占用（沿用「一条安装记录只对应一个外协单」的旧口径）
 CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_record_links_source ON outsource_record_links(source_type, source_id);
 CREATE INDEX IF NOT EXISTS idx_outsource_record_links_order ON outsource_record_links(order_id);
+
+-- 外协单位库（v17）：全 app 共享，**不挂 contract_id**（全库第一个全局业务表）
+-- 记录引用方式 = unit_id + 名称/联系人/电话 四列快照；停用 = is_active 0（新记录不可选，历史单据不受影响）
+CREATE TABLE IF NOT EXISTS outsource_units (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  contact TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+-- 单位名称全局唯一（历史去重导入与新增查重都靠这条唯一索引兜底）
+CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_units_name ON outsource_units(name);

@@ -54,6 +54,9 @@ const EXPECTED_CHANNELS = [
   'installation:create', 'installation:update', 'installation:remove',
   'installation:batchImport',
   'outsource:create', 'outsource:update', 'outsource:remove',
+  // v17 外协单位库（全局数据，无 contractId）
+  'outsourceUnit:list', 'outsourceUnit:create', 'outsourceUnit:update',
+  'outsourceUnit:remove', 'outsourceUnit:setStatus',
   // AI / 文本解析（只读，纯函数）
   'ai:parseWorkload',
   'acceptanceUpload:list', 'acceptanceUpload:candidates', 'acceptanceUpload:actualCostTotal',

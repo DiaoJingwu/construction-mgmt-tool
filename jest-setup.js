@@ -212,7 +212,7 @@ window.api = {
 // ---------------------------------------------------------------------------
 
 const services = require('./jest-service-backend');
-const { contracts, contractItems, shipments, installations, outsource, credentials, attachments, acceptanceUploads, express, projectFiles } = services;
+const { contracts, contractItems, shipments, installations, outsource, outsourceUnits, credentials, attachments, acceptanceUploads, express, projectFiles } = services;
 
 /** 写域业务 API 的默认返回值（业务语义上的"成功"形状）。 */
 const WRITE_API_DEFAULTS = {
@@ -244,6 +244,11 @@ const WRITE_API_DEFAULTS = {
   'outsource.create': { id: 1 },
   'outsource.update': { changes: 1 },
   'outsource.remove': { changes: 1 },
+  'outsourceUnit.list': [],
+  'outsourceUnit.create': { id: 1 },
+  'outsourceUnit.update': { changes: 1 },
+  'outsourceUnit.remove': { changes: 1 },
+  'outsourceUnit.setStatus': { changes: 1 },
   'acceptanceUpload.list': [],
   'acceptanceUpload.candidates': [],
   'acceptanceUpload.actualCostTotal': { total: 0 },
@@ -308,6 +313,12 @@ const WRITE_API_IMPLS = {
   'outsource.create': (o) => outsource.create(o.contractId, o.header, o.items),
   'outsource.update': (o) => outsource.update(o.orderId, o.header, o.items),
   'outsource.remove': (o) => outsource.remove(o.orderId),
+
+  'outsourceUnit.list': () => outsourceUnits.list(),
+  'outsourceUnit.create': (o) => outsourceUnits.create(o),
+  'outsourceUnit.update': (o) => outsourceUnits.update(o),
+  'outsourceUnit.remove': (o) => outsourceUnits.remove(o.id),
+  'outsourceUnit.setStatus': (o) => outsourceUnits.setStatus(o.id, o.isActive),
 
   'acceptanceUpload.list': (o) => acceptanceUploads.list(o.contractId, o.sourceType),
   'acceptanceUpload.candidates': (o) =>

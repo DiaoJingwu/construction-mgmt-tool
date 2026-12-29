@@ -352,6 +352,38 @@ function runMigrations() {
     }
     db.run('INSERT INTO db_version (version) VALUES (16)');
   }
+
+  if (currentVersion < 17) {
+    // 外协单位库（v17）：新表 outsource_units（全局表，不挂 contract_id）
+    // + outsource_orders 加 unit_id / unit_contact / unit_phone 三列（名称快照沿用 outsourcer 列）。
+    // ⚠️ 新表必须 init.sql 与这里双写：新库只吃 init.sql，老库只吃本迁移。
+    db.run(`CREATE TABLE IF NOT EXISTS outsource_units (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      contact TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    )`);
+    db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_outsource_units_name ON outsource_units(name)');
+    // outsource_orders 加列：表已发布，必须走 ALTER TABLE ADD COLUMN + columnExists 幂等判定
+    if (!columnExists('outsource_orders', 'unit_id')) {
+      db.run('ALTER TABLE outsource_orders ADD COLUMN unit_id INTEGER');
+    }
+    if (!columnExists('outsource_orders', 'unit_contact')) {
+      db.run("ALTER TABLE outsource_orders ADD COLUMN unit_contact TEXT NOT NULL DEFAULT ''");
+    }
+    if (!columnExists('outsource_orders', 'unit_phone')) {
+      db.run("ALTER TABLE outsource_orders ADD COLUMN unit_phone TEXT NOT NULL DEFAULT ''");
+    }
+    // 历史自由文本单位名一次性去重导入（按名称完全一致、TRIM 归併；老记录 outsourcer 原文不改写）。
+    // 放在迁移里 = 天然一次性且无需用户确认；INSERT OR IGNORE 撞唯一索引即跳过，幂等可重跑。
+    db.run(`INSERT OR IGNORE INTO outsource_units (name)
+            SELECT DISTINCT TRIM(o.outsourcer)
+            FROM outsource_orders o
+            WHERE COALESCE(TRIM(o.outsourcer), '') != ''`);
+    db.run('INSERT INTO db_version (version) VALUES (17)');
+  }
 }
 
 function saveDb() {

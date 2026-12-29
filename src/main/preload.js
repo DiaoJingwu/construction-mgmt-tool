@@ -113,6 +113,15 @@ contextBridge.exposeInMainWorld('api', {
     remove: (opts) => ipcRenderer.invoke('outsource:remove', opts),
   },
 
+  // 外协单位库（v17）：全局数据，不分项目不分合同
+  outsourceUnit: {
+    list: () => ipcRenderer.invoke('outsourceUnit:list'),
+    create: (opts) => ipcRenderer.invoke('outsourceUnit:create', opts),
+    update: (opts) => ipcRenderer.invoke('outsourceUnit:update', opts),
+    remove: (opts) => ipcRenderer.invoke('outsourceUnit:remove', opts),
+    setStatus: (opts) => ipcRenderer.invoke('outsourceUnit:setStatus', opts),
+  },
+
   // AI / 文本解析：本轮只有一个**只读**通道（纯函数、不写库、不接大模型）
   ai: {
     parseWorkload: (text) => ipcRenderer.invoke('ai:parseWorkload', { text }),
