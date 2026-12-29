@@ -16,9 +16,13 @@ import EmptyState from '../components/ui/EmptyState';
 import Modal from '../components/ui/Modal';
 import SelectorControl from '../components/ui/Selector';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import { IconClose } from '../components/Icons';
+import { IconClose, IconGauge, IconListView } from '../components/Icons';
 import InlineNotice, { useNotice, ModalNotice } from '../components/InlineNotice';
 import { formatCurrency } from '../utils/recordAmounts';
+import {
+  ITEMS_SEGMENT_ALL, ITEMS_SEGMENT_PENDING,
+  readItemsSegment, writeItemsSegment,
+} from '../utils/viewPreference';
 
 /** 清单项「标记类型」下拉的选项（值与 is_supplement 三态一一对应）。 */
 const MARKER_TYPE_OPTIONS = [
@@ -81,6 +85,14 @@ export default function ContractDetail() {
   const [batchMarkerSelected, setBatchMarkerSelected] = useState({});
   const [batchDeleteSelected, setBatchDeleteSelected] = useState({});
   const [showBatchDeleteModal, setShowBatchDeleteModal] = useState(false);
+
+  // 需求⑥：清单「全部 / 未完成」分段（导航类分段按钮组，非下拉，不新增 combobox）。
+  // 选择记忆到 localStorage（viewPreference 同一套读写，非法值静默回落「全部」）。
+  const [segment, setSegment] = useState(() => readItemsSegment());
+  const handleSegmentChange = (next) => {
+    setSegment(next);
+    writeItemsSegment(next);
+  };
 
   // 二次确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
   // kind: 'item'（删除清单项） | 'marker'（更改标记）
@@ -461,6 +473,16 @@ export default function ContractDetail() {
     return <div className="page-content"><div className="card loading-state">加载中...</div></div>;
   }
 
+  /** 需求⑥：未完成 = 已发 < 合同数量 或 已装 < 合同数量（发完且装完的行不出现）。
+   *  判定数据全部现成（shippedMap / installedMap / item.quantity），纯渲染层过滤；
+   *  合同外 / 增补项（is_supplement）一并纳入判定。 */
+  const isPendingItem = (item) => {
+    const shipped = shippedMap[item.id] || 0;
+    const installed = installedMap[item.id] || 0;
+    const qty = item.quantity || 0;
+    return shipped < qty || installed < qty;
+  };
+
   // 归档项目只读：status === '归档' 时禁止一切新增 / 修改 / 删除，只保留查看与导出。
   // 判定规则与主进程 contractGuard 一致（仅 '归档' 视为归档）。
   const readOnly = contract?.status === '归档';
@@ -557,6 +579,14 @@ export default function ContractDetail() {
   function renderItemsTab() {
     const hasItems = items.length > 0;
 
+    // 需求⑥：未完成段与全部段【完全相同的列与表头】，只是行过滤；
+    // 序号沿用原始清单序号（idx 取过滤前的位置）。
+    const showPendingOnly = segment === ITEMS_SEGMENT_PENDING;
+    const visibleRows = items
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => !showPendingOnly || isPendingItem(item));
+    const pendingAllDone = hasItems && visibleRows.length === 0;
+
     // 批量删除选中状态
     const selectableItems = items.filter(i => !shippedMap[i.id]);
     const allSelectableChecked = selectableItems.length > 0 && selectableItems.every(i => batchDeleteSelected[i.id]);
@@ -594,6 +624,30 @@ export default function ContractDetail() {
               </Button>
             )}
           </div>
+          {/* 需求⑥：清单分段 = 导航类控件（button 分段组，带图标+文字，非下拉：
+              不新增页内 combobox）。「未完成」仅行过滤，列与表头与「全部」完全一致。 */}
+          <div className="toolbar-right">
+            <div className="segmented" role="group" aria-label="清单分段">
+              <button
+                type="button"
+                className={'segmented-item segmented-item-icon' + (segment === ITEMS_SEGMENT_ALL ? ' active' : '')}
+                aria-pressed={segment === ITEMS_SEGMENT_ALL}
+                onClick={() => handleSegmentChange(ITEMS_SEGMENT_ALL)}
+              >
+                <IconListView size={14} />
+                <span>全部</span>
+              </button>
+              <button
+                type="button"
+                className={'segmented-item segmented-item-icon' + (segment === ITEMS_SEGMENT_PENDING ? ' active' : '')}
+                aria-pressed={segment === ITEMS_SEGMENT_PENDING}
+                onClick={() => handleSegmentChange(ITEMS_SEGMENT_PENDING)}
+              >
+                <IconGauge size={14} />
+                <span>未完成</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* 弹窗未打开时，在工具栏下方展示内联提示条（弹窗内另有挂载点） */}
@@ -601,6 +655,8 @@ export default function ContractDetail() {
 
         {!hasItems ? (
           <EmptyState title="暂无清单项，点击导入或手动添加" />
+        ) : pendingAllDone ? (
+          <EmptyState title="全部清单项已发完且已装完" description="「未完成」分段下暂无需要跟进的设备" />
         ) : (
           <div className="table-wrap table-wrap-scroll" ref={itemTableRef}>
             <table className="item-table">
@@ -631,7 +687,7 @@ export default function ContractDetail() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((item, idx) => {
+                {visibleRows.map(({ item, idx }) => {
                   const shipped = shippedMap[item.id] || 0;
                   const installed = installedMap[item.id] || 0;
                   const markerInfo = getItemMarkerInfo(item.is_supplement);
@@ -685,6 +741,8 @@ export default function ContractDetail() {
                   );
                 })}
               </tbody>
+              {/* 合计 / 产值汇总反映整个合同，只在「全部」段呈现；未完成段为纯行过滤视图 */}
+              {segment === ITEMS_SEGMENT_ALL && (
               <tfoot>
                 {/* 行 1: 合同内小计 (普通 + 增补) */}
                 <tr className="footer-row footer-row-inside">
@@ -725,6 +783,7 @@ export default function ContractDetail() {
                   <td></td>
                 </tr>
               </tfoot>
+              )}
             </table>
           </div>
         )}

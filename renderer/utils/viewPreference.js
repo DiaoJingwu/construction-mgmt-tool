@@ -74,3 +74,48 @@ export function writeFavoritesOnly(value, storage) {
     /* 隐私模式 / 配额满：忽略 */
   }
 }
+
+/* ---------------------------------------------------------------------------
+   合同清单「全部 / 未完成」分段（需求⑥，2026-12-29 定稿）
+   同一套读写风格：非法值 / 读不出来 / 写失败 → 静默回落，不报错。
+   --------------------------------------------------------------------------- */
+
+export const ITEMS_SEGMENT_STORAGE_KEY = 'contractItems.segment';
+export const ITEMS_SEGMENT_ALL = 'all';
+export const ITEMS_SEGMENT_PENDING = 'pending';
+export const DEFAULT_ITEMS_SEGMENT = ITEMS_SEGMENT_ALL;
+
+/** 判断是不是认识的清单分段。 */
+export function isItemsSegment(value) {
+  return value === ITEMS_SEGMENT_ALL || value === ITEMS_SEGMENT_PENDING;
+}
+
+/**
+ * 读本地保存的清单分段；没有 / 非法 → 默认「全部」。
+ * @param {object} [storage] 可注入的 storage（测试用），默认 window.localStorage
+ */
+export function readItemsSegment(storage) {
+  const store = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!store) return DEFAULT_ITEMS_SEGMENT;
+  try {
+    const raw = store.getItem(ITEMS_SEGMENT_STORAGE_KEY);
+    return isItemsSegment(raw) ? raw : DEFAULT_ITEMS_SEGMENT;
+  } catch {
+    return DEFAULT_ITEMS_SEGMENT;
+  }
+}
+
+/**
+ * 写清单分段到本地；写失败（隐私模式 / 配额满）静默忽略。
+ * @param {string} segment
+ * @param {object} [storage]
+ */
+export function writeItemsSegment(segment, storage) {
+  const store = storage || (typeof window !== 'undefined' ? window.localStorage : null);
+  if (!store || !isItemsSegment(segment)) return;
+  try {
+    store.setItem(ITEMS_SEGMENT_STORAGE_KEY, segment);
+  } catch {
+    /* 隐私模式 / 配额满：忽略，切换本身不受影响 */
+  }
+}
