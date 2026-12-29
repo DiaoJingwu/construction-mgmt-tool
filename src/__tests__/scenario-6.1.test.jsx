@@ -184,9 +184,14 @@ describe('场景 6.2 - 必填校验', () => {
     fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/外协录入/);
 
-    // 输入外协单位
-    const outsourcerInput = screen.getByPlaceholderText(/单位名称/);
-    fireEvent.change(outsourcerInput, { target: { value: 'XX 安装公司' } });
+    // v17：外协单位走单位库 picker（禁手输）——选单位带出名称快照
+    window.api.outsourceUnit.list.mockResolvedValue([
+      { id: 7, name: 'XX 安装公司', contact: '', phone: '', is_active: 1, referenced: false },
+    ]);
+    fireEvent.click(document.querySelector('.unit-trigger'));
+    await screen.findByText('选择外协单位');
+    fireEvent.click(document.querySelector('.unit-picker-modal tbody tr'));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
 
     // 清空日期
     const dateInput = document.querySelector('input[type="date"]');
@@ -283,9 +288,16 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     const dateInput = document.querySelector('input[type="date"]');
     fireEvent.change(dateInput, { target: { value: '2026-06-18' } });
 
-    // 4) 填外协单位「XX 安装公司」
-    const outsourcerInput = screen.getByPlaceholderText(/单位名称/);
-    fireEvent.change(outsourcerInput, { target: { value: 'XX 安装公司' } });
+    // 4) 选外协单位「XX 安装公司」（v17 单位库 picker，禁手输）
+    window.api.outsourceUnit.list.mockResolvedValue([
+      { id: 7, name: 'XX 安装公司', contact: '王七', phone: '13700000007', is_active: 1, referenced: false },
+    ]);
+    fireEvent.click(document.querySelector('.unit-trigger'));
+    await screen.findByText('选择外协单位');
+    fireEvent.click(document.querySelector('.unit-picker-modal tbody tr'));
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+    // 带出的联系人/电话可编辑，随单存快照
+    fireEvent.change(screen.getByPlaceholderText('自动带出，可修改'), { target: { value: '13700000007' } });
 
     /** Excel 式网格：点单元格出现单格输入框再填值 */
     const typeCell = (rowIndex, field, value) => {
@@ -331,7 +343,8 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     await waitFor(() => {
       expect(window.api.db.run).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO outsource_orders'),
-        [1, 'XX 安装公司', '2026-06-18', '', 1300, null]
+        // v17：名称快照 outsourcer + unit_id + 联系人/电话快照（后三列跟在 installation_id 之后）
+        [1, 'XX 安装公司', '2026-06-18', '', 1300, null, 7, '王七', '13700000007']
       );
     });
     // 两条 INSERT INTO outsource_items (now with remark column)
