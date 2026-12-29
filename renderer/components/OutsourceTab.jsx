@@ -4,13 +4,14 @@ import DataTable, { TruncatedText } from './DataTable';
 import RecordDrawer from './RecordDrawer';
 import RecordThumbnails from './RecordThumbnails';
 import PendingImageGrid from './PendingImageGrid';
+import UnitPickerModal from './UnitPickerModal';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
 import SelectorControl from './ui/Selector';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
 import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
-import { IconClose } from './Icons';
+import { IconClose, IconSearch } from './Icons';
 import { lineTotal, parseRowsToLines } from '../utils/outsourceLines';
 import { formatCurrency } from '../utils/recordAmounts';
 
@@ -41,6 +42,11 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
   const [formOutsourcer, setFormOutsourcer] = useState('');
+  // v17 外协单位改为单位库 picker（禁手输）：outsourcer = 名称快照，另存 unit_id + 联系人 / 电话快照
+  const [formUnitId, setFormUnitId] = useState(null);
+  const [formUnitContact, setFormUnitContact] = useState('');
+  const [formUnitPhone, setFormUnitPhone] = useState('');
+  const [showUnitPicker, setShowUnitPicker] = useState(false);
   const [formRemark, setFormRemark] = useState('');
   const [formLines, setFormLines] = useState([emptyLine()]);
   const [editingId, setEditingId] = useState(null);
@@ -321,7 +327,11 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
     // 主表 + 明细在主进程同一事务内落库（is_settled 由结算开关单独维护，此处不碰）
     const header = {
+      // 名称快照（picker 选定的单位名）+ unit_id + 联系人 / 电话快照（单位库以后改动不影响本单）
       outsourcer: formOutsourcer.trim(),
+      unitId: formUnitId,
+      unitContact: formUnitContact.trim(),
+      unitPhone: formUnitPhone.trim(),
       orderDate: formDate,
       remark: formRemark,
       totalAmount,
@@ -377,6 +387,9 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   const resetForm = () => {
     setFormDate(new Date().toISOString().slice(0, 10));
     setFormOutsourcer('');
+    setFormUnitId(null);
+    setFormUnitContact('');
+    setFormUnitPhone('');
     setFormRemark('');
     setFormLines([emptyLine()]);
     setEditingId(null);
@@ -565,7 +578,11 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
     // Pre-fill form state
     setFormDate(order.order_date);
+    // 历史自由文本单（unit_id NULL）：头部按名称快照显示；picker 重选单位后回填 unitId 并覆盖三列快照
     setFormOutsourcer(order.outsourcer || '');
+    setFormUnitId(order.unit_id ?? null);
+    setFormUnitContact(order.unit_contact || '');
+    setFormUnitPhone(order.unit_phone || '');
     setFormRemark(order.remark || '');
 
     // Map outsource_items directly to formLines (free-form, no contract_item link)
@@ -1020,7 +1037,25 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             </div>
             <div className="form-group">
               <label>外协单位 *</label>
-              <input value={formOutsourcer} onChange={e => setFormOutsourcer(e.target.value)} placeholder="单位名称" />
+              {/* v17 lookup：已选单位名 / 未选占位 + 右侧放大镜（IconSearch 复用），点击只调 picker 弹窗，禁手输 */}
+              <button
+                type="button"
+                className={`unit-trigger${formOutsourcer ? '' : ' unpicked'}`}
+                onClick={() => setShowUnitPicker(true)}
+              >
+                <span className="ut-text">{formOutsourcer || '未选'}</span>
+                <span className="unit-trigger-icon"><IconSearch size={15} /></span>
+              </button>
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label>联系人名称</label>
+              <input value={formUnitContact} onChange={e => setFormUnitContact(e.target.value)} placeholder="选中单位后自动带出，可修改" />
+            </div>
+            <div className="form-group">
+              <label>联系电话</label>
+              <input value={formUnitPhone} onChange={e => setFormUnitPhone(e.target.value)} placeholder="自动带出，可修改" />
             </div>
           </div>
           <div className="form-group">
@@ -1232,6 +1267,20 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
               placeholder="把外协单位发来的工作量粘贴到这里"
             />
           </Modal>
+        )}
+
+        {/* v17 选择外协单位 picker：停用单位隐藏；从 picker 新增的单位弹窗浮于其上（z-unit-* 层级） */}
+        {showUnitPicker && (
+          <UnitPickerModal
+            initialUnitId={formUnitId}
+            onClose={() => setShowUnitPicker(false)}
+            onPicked={(u) => {
+              setFormUnitId(u.id);
+              setFormOutsourcer(u.name);
+              setFormUnitContact(u.contact || '');
+              setFormUnitPhone(u.phone || '');
+            }}
+          />
         )}
       </>
     );

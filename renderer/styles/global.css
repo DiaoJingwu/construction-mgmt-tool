@@ -3449,3 +3449,54 @@ tr:hover .file-row-star,
   border-color: var(--color-primary);
   box-shadow: var(--focus-ring-shadow);
 }
+
+/* ==========================================================================
+   v17 外协单位库：单位 lookup 触发器 / 单位 picker / 单位表单 / 单位库页
+   --------------------------------------------------------------------------
+   层级（用户 2026-12-29 拍板，对应原型 600 < 610 < 620 < 630 堆叠）：
+     录入弹窗（默认 --z-modal）< 单位库页独立单位弹窗（z-unit-form）
+     < 单位 picker（z-unit-picker）< 从 picker 打开的单位弹窗（z-unit-form-above-picker）。
+   全部走 ui/Modal（原生 <dialog> top layer），z-index 决定 top layer 内的相对堆叠；
+   关闭即 React 卸载，类名随节点消失，不存在「复位」残留问题。
+   ========================================================================== */
+.modal-overlay.z-unit-form { z-index: calc(var(--z-modal) + 10); }
+.modal-overlay.z-unit-picker { z-index: calc(var(--z-modal) + 20); }
+.modal-overlay.z-unit-form-above-picker { z-index: calc(var(--z-modal) + 30); }
+
+/* 单位 picker：定宽 560（原型 .picker 同宽）；搜索条占满工具条 */
+.modal-content.unit-picker-modal { max-width: 560px; }
+.unit-picker-modal .search-input-wrap { width: 100%; }
+/* picker 底部条：「新增单位」独占左下角（取消 / 确认仍靠右） */
+.form-actions .picker-actions-spacer { flex: 1 1 auto; }
+
+/* 头部「外协单位」lookup 触发器：单位名 + 右侧放大镜（IconSearch 复用，不新增图标） */
+.unit-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 5px var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-family: inherit;
+  font-size: var(--text-base);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+.unit-trigger:hover { border-color: var(--color-primary); }
+.unit-trigger:focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+.unit-trigger .unit-trigger-icon { flex: 0 0 auto; display: inline-flex; color: var(--color-text-muted); }
+/* 未选态：琥珀占位文字提示必须选单位（对齐原型 .unpicked） */
+.unit-trigger.unpicked .ut-text { color: var(--color-accent-solid); font-weight: 600; }
+.ut-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 单位库页：停用行置灰（状态列另有「停用」标签，行内文字只降饱和不改语义色） */
+.datatable tbody tr.row-disabled td { color: var(--color-text-muted); }
