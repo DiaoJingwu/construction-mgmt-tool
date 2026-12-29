@@ -2,7 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 're
 import Button from './ui/Button';
 import { getItemDisplayName } from '../utils/marker';
 import SearchInput from './SearchInput';
-import InlineNotice, { useNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 import { formatCurrency } from '../utils/recordAmounts';
 
 // 冻结列（序号 / 设备名称）的声明宽度。
@@ -22,9 +22,8 @@ export default function InstallReport({ contractId, items }) {
   const [exporting, setExporting] = useState(false);
   const [filter, setFilter] = useState('');
   const [seqColWidth, setSeqColWidth] = useState(SEQ_COL_WIDTH);
-  // 非阻塞内联提示条（替代 window.alert）—— 见 components/InlineNotice.jsx
+  // 非阻塞悬浮提醒（替代 window.alert）—— 见 components/Toast.jsx
   const [notice, setNotice] = useNotice();
-  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
   const wrapRef = useRef(null);
 
   useEffect(() => {
@@ -199,7 +198,6 @@ export default function InstallReport({ contractId, items }) {
           />
         </div>
       </div>
-      {renderNotice()}
       <div className="matrix-wrap" ref={wrapRef}>
         <table className="matrix-table">
           <thead>

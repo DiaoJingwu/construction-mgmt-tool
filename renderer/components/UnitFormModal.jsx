@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
-import { useNotice, ModalNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 
 /**
  * UnitFormModal —— 外协单位「新增 / 编辑」弹窗（v17）
  *
  * · 定宽 .modal-sm（460px）不随内容变；只能 ✕ / 取消 / 保存 关闭，点蒙版不关；
- * · 校验失败 / 保存失败一律进顶部提示框（ModalNotice，不改变弹窗外框尺寸），禁 alert；
+ * · 校验失败 / 保存失败走全局悬浮 Toast（顶部居中、3 秒淡出，弹窗尺寸不受影响），禁 alert；
  * · 层级：从 picker 打开时 fromPicker=true → z-unit-form-above-picker（浮于 picker 之上可操作）；
  *   单位库页独立打开 → z-unit-form（堆叠序 录入<单位独立<picker<单位from-picker，见 global.css）。
  *   关闭 = React 卸载，类名随节点消失，无「复位」残留。
@@ -38,7 +38,7 @@ export default function UnitFormModal({ unit = null, fromPicker = false, onClose
         onSaved && onSaved({ id: created.id, name: cleanName, contact: cleanContact, phone: cleanPhone });
       }
     } catch (e) {
-      // 名称重复 / 保存失败：顶部提示框，弹窗尺寸不跳（用户可改完重试）
+      // 名称重复 / 保存失败：悬浮 Toast（用户可改完重试）
       setNotice({ type: 'danger', text: e.message || '保存失败' });
       setSaving(false);
     }
@@ -51,7 +51,6 @@ export default function UnitFormModal({ unit = null, fromPicker = false, onClose
       contentClassName="unit-form-modal"
       title={unit ? '编辑单位' : '新增单位'}
       onClose={onClose}
-      topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
       footer={
         <div className="form-actions">
           <Button onClick={onClose}>取消</Button>

@@ -13,7 +13,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { IconUpload } from './Icons';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
-import InlineNotice, { useNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 
 /** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
 const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word', excel: 'Excel' };
@@ -78,7 +78,7 @@ export default function AttachmentCell({
   onPreview,
 }) {
   const [busy, setBusy] = useState(false);
-  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/InlineNotice.jsx
+  // 非阻塞悬浮提醒（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/Toast.jsx
   const [notice, setNotice] = useNotice();
 
   const handleUpload = async (e) => {
@@ -179,7 +179,6 @@ export default function AttachmentCell({
           <span className="icon icon-sm"><IconUpload /></span>
         </button>
       )}
-      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
     </div>
   );
 }

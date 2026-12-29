@@ -72,6 +72,25 @@ if (typeof document !== 'undefined' && document.body) {
   };
 
 }
+// ---------------------------------------------------------------------------
+// ToastHost 测试基座挂载
+//
+// 组件用例大多直接 render 页面 / 弹窗（没有 App 根），悬浮提醒由全局单例
+// ToastHost 渲染——这里在 jsdom 环境先挂一个宿主根，让 toast 断言可用。
+// Toast 模块自带单例认领（hostClaimed）：即便某用例渲染了完整 App，两处
+// ToastHost 也只有一份生效，不会渲染双份提醒。
+// setupFiles 阶段 testing framework 未装，这里只做挂载、不注册 afterEach；
+// 跨用例残留由「发起方组件卸载即释放自己那条」保证（RTL 自动 cleanup 触发）。
+if (typeof document !== 'undefined' && document.body) {
+  const ReactLib = require('react');
+  const { createRoot } = require('react-dom/client');
+  const { ToastHost } = require('./renderer/components/Toast');
+  const toastHostBox = document.createElement('div');
+  toastHostBox.setAttribute('data-toast-host-root', '');
+  document.body.appendChild(toastHostBox);
+  createRoot(toastHostBox).render(ReactLib.createElement(ToastHost));
+}
+
 // Polyfill TextEncoder/TextDecoder for jsdom
 if (typeof TextEncoder === 'undefined') {
   const { TextEncoder, TextDecoder } = require('util');

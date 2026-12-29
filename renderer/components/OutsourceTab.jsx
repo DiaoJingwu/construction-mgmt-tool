@@ -10,7 +10,7 @@ import Button from './ui/Button';
 import SelectorControl from './ui/Selector';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
-import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 import { IconClose, IconSearch } from './Icons';
 import { lineTotal, parseRowsToLines } from '../utils/outsourceLines';
 import { formatCurrency } from '../utils/recordAmounts';
@@ -77,8 +77,8 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
   // kind: 'record' | 'attachment'
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
-  // danger 手动关闭；info 5 秒自动收起 —— 形态与实现见 components/InlineNotice.jsx
+  // 非阻塞悬浮提醒（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
+  // 顶部居中、统一 3 秒自动淡出（含 danger）—— 形态与实现见 components/Toast.jsx
   const [notice, setNotice] = useNotice();
 
   // DataTable 用的勾选状态：列表勾选直接驱动批量导出
@@ -114,9 +114,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
 
   // 保存后需要滚动定位并短暂高亮的外协单 id + 列表容器（三页共用实现，见 hooks/useRecordFlash.js）
   const { listRef, flashId: flashOrderId, queueFlash, flashNow } = useRecordFlash('outsource', orders);
-
-  /** 渲染内联提示条（主视图 / 空态 / 录入弹窗共用一套 InlineNotice）。 */
-  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
 
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
@@ -776,7 +773,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
             {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
           </div>
         </div>
-        {renderNotice()}
         <div className="empty-state"><p>暂无外协记录</p></div>
       </div>
     );
@@ -877,9 +873,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           </span>
 </div>
       </div>
-
-      {/* 抽屉 / 弹窗未打开时，在主视图工具栏下方展示内联提示条（弹窗内另有挂载点） */}
-      {!drawerOrder && !showModal && !showLinkPicker && renderNotice()}
 
       {/* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 每行一条记录 */}
       <DataTable
@@ -1019,7 +1012,6 @@ export default function OutsourceTab({ contractId, onDataChange, readOnly = fals
           contentClassName="outsource-modal"
         title={editingId ? '编辑外协' : '外协录入'}
         onClose={() => setShowModal(false)}
-        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>

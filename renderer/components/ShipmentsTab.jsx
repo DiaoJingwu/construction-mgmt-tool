@@ -15,7 +15,7 @@ import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
-import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 
 import { useRecordFlash } from '../hooks/useRecordFlash';
 import { formatDeviceLine } from '../utils/formatDeviceLine';
@@ -54,8 +54,8 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
   // 运单（快递单号）弹窗状态：null=关闭；{express} 为编辑态，{} 为新增态
   const [expressModal, setExpressModal] = useState(null);
-  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
-  // danger 手动关闭；info 5 秒自动收起 —— 形态与实现见 components/InlineNotice.jsx
+  // 非阻塞悬浮提醒（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
+  // 顶部居中、统一 3 秒自动淡出（含 danger）—— 形态与实现见 components/Toast.jsx
   const [notice, setNotice] = useNotice();
   // 项目联系电话（查快递取其后四位）
   const [contactPhone, setContactPhone] = useState('');
@@ -563,9 +563,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
     }
   };
 
-  /** 渲染内联提示条（主视图 / 空态 / 详情抽屉 / 编辑弹窗 / 导入预览弹窗共用一套 InlineNotice）。 */
-  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
-
   // --- Batch import functions ---
 
   // Sort items same as report: by is_supplement, sort_order
@@ -765,7 +762,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
             {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
           </div>
         </div>
-        {renderNotice()}
         <div className="empty-state"><p>暂无发货记录</p></div>
       </div>
     );
@@ -870,9 +866,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         </div>
       </div>
 
-      {/* 抽屉 / 弹窗未打开时，在主视图工具栏下方展示内联提示条（弹窗内另有挂载点） */}
-      {!drawerShipment && !showModal && !showImportPreview && renderNotice()}
-
 
       {/* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 每行一条记录 */}
       <DataTable
@@ -972,7 +965,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
 
           <section className="record-drawer-section">
             <h4 className="record-drawer-section-title">快递与物流 ({drawerExpresses.length} 个运单)</h4>
-            {renderNotice()}
             {drawerExpresses.length > 0 ? (
               <div className="express-row-list">
                 {drawerExpresses.map((ex) => (
@@ -1036,7 +1028,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         size="lg"
         title={editingId ? '编辑发货' : '发货录入'}
         onClose={() => setShowModal(false)}
-        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
@@ -1346,7 +1337,6 @@ export default function ShipmentsTab({ contractId, items, onDataChange, readOnly
         size="md"
         title="预览导入数据 — 发货记录"
         onClose={() => setShowImportPreview(false)}
-        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowImportPreview(false)}>取消</Button>

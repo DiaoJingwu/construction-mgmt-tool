@@ -4,7 +4,7 @@ import Button from '../components/ui/Button';
 import SearchInput from '../components/SearchInput';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import UnitFormModal from '../components/UnitFormModal';
-import InlineNotice, { useNotice } from '../components/InlineNotice';
+import { useNotice } from '../components/Toast';
 
 /**
  * SettingsUnitsPage —— 基础设置 · 外协单位库（v17，全局页面）
@@ -120,7 +120,6 @@ export default function SettingsUnitsPage() {
             <SearchInput value={kw} onChange={setKw} placeholder="搜索单位、联系人" label="搜索外协单位" />
           </div>
         </div>
-        <InlineNotice notice={notice} onClose={() => setNotice(null)} />
         {/* 工具栏已有主按钮，空态不再重复放「新增单位」（按钮入口收敛口径） */}
         <div className="empty-state"><p>暂无外协单位</p></div>
       </div>
@@ -135,11 +134,6 @@ export default function SettingsUnitsPage() {
           <SearchInput value={kw} onChange={setKw} placeholder="搜索单位、联系人" label="搜索外协单位" />
         </div>
       </div>
-
-      {/* 弹窗打开时让位给弹窗内挂载点（同一条提示不渲染两次） */}
-      {formUnit === undefined && !deleteTarget && (
-        <InlineNotice notice={notice} onClose={() => setNotice(null)} />
-      )}
 
       <DataTable
         tableId="outsource-units"

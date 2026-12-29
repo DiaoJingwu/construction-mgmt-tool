@@ -144,6 +144,7 @@
   /* ---- 层级 ---- */
   --z-modal: 1000;
   --z-lightbox: 2000;
+  --z-toast: 3000;              // 悬浮提醒：压过一切文档内元素（top layer 内另由宿主挂载顺序保证）
 }
 
 html,
@@ -1624,7 +1625,87 @@ tbody tr:last-child td {
 }
 
 /* ==========================================================================
-   提示块（导入预览等处的告警 / 说明）
+   悬浮提醒 Toast（操作反馈唯一形态，见 components/Toast.jsx / ADR-0007）
+   顶部居中、非模态无遮罩；容器由 ToastHost 命令式挂进最上层 <dialog>（top layer
+   跟随），z-index 只需压过普通文档元素；宿主移动时 fixed 定位仍按视口居中。
+   ========================================================================== */
+.toast {
+  position: fixed;
+  top: var(--space-4);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: min(560px, calc(100vw - var(--space-6) * 2));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm);
+  z-index: var(--z-toast);
+  pointer-events: none;
+  animation: toast-in var(--duration-base) var(--ease);
+}
+.toast-danger {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+.toast-info {
+  background: var(--color-info-soft);
+  border-color: var(--color-info);
+  color: var(--color-info-text);
+}
+.toast-icon {
+  flex-shrink: 0;
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  /* 保留文案换行（超量/失败明细逐行列出），且限制最大高度防刷屏 */
+  white-space: pre-line;
+  max-height: 40vh;
+  overflow: auto;
+}
+.toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.toast-close:hover {
+  background: var(--color-surface-muted);
+}
+/* 淡出：3 秒到期或手动点「关闭」进入；200ms 与 Toast.jsx TOAST_FADE_MS 同值，
+   动画走完由 ToastHost 从 store 移除这条 */
+.toast-leaving {
+  animation: toast-out 200ms var(--ease) forwards;
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, -8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@keyframes toast-out {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, -8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+  .toast-leaving { animation: none; opacity: 0; }
+}
+
+/* ==========================================================================
+   提示块（导入预览等常驻派生校验内容，非操作反馈；操作反馈一律走上方 Toast）
    ========================================================================== */
 .alert-block {
   padding: var(--space-2) var(--space-3);
@@ -1687,24 +1768,6 @@ tbody tr:last-child td {
   background: var(--color-surface-muted);
 }
 
-/* 弹窗顶部固定提示框：由 ui/Modal 的 topNotice 渲染在 .modal-header 内部。
-   .modal-header 是 sticky（含定位上下文），子元绝对定位 top:100% 即贴标题栏下沿：
-   出现/收起不占文档流 → 弹窗外框尺寸恒定；贴顶常驻，不随正文滚动漂移。 */
-.modal-alert-slot {
-  position: absolute;
-  top: calc(100% + var(--space-2));
-  left: var(--space-5);
-  right: var(--space-5);
-}
-.modal-alert-slot .alert-block {
-  margin-bottom: 0;
-  box-shadow: var(--shadow-md);
-}
-/* 外协录入弹窗正文基线是 16px，提示框左右对齐它 */
-.modal-content.outsource-modal .modal-alert-slot {
-  left: var(--space-4);
-  right: var(--space-4);
-}
 
 /* ==========================================================================
    图标（内联 SVG，统一 1.5px 描边）

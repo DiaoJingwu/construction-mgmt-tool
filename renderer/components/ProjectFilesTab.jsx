@@ -49,7 +49,7 @@ import {
   writeFavoritesOnly,
 } from '../utils/viewPreference';
 import { IconListView, IconGridView } from './Icons';
-import InlineNotice, { useNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 
 /** 允许上传的扩展名（PDF / Word / Excel / PPT）。 */
 const IMAGE_EXT_SET = new Set(IMAGE_EXTS);
@@ -62,9 +62,8 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [searchText, setSearchText] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null); // { ids: number[], title: string }
-  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/InlineNotice.jsx
+  // 非阻塞悬浮提醒（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/Toast.jsx
   const [notice, setNotice] = useNotice();
-  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
   const showDanger = useCallback((msg) => setNotice({ type: 'danger', text: msg }), [setNotice]);
   const [dragOver, setDragOver] = useState(false);
   // 大图查看器（图片行的「打开」= 应用内统一查看器）
@@ -376,7 +375,6 @@ export default function ProjectFilesTab({ contractId, onDataChange, readOnly = f
         </div>
       </div>
 
-      {!deleteTarget && renderNotice()}
 
       {/* 列表 / 卡片区同时是拖拽上传区：文件直接拖到这里即上传（悬停时高亮） */}
       <div

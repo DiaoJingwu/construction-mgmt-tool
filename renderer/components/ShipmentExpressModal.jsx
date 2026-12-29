@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import Modal from './ui/Modal';
-import { ModalNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 import Checkbox from './ui/Checkbox';
 
 /**
@@ -39,7 +39,8 @@ export default function ShipmentExpressModal({
   const [carrier, setCarrier] = useState(express?.carrier || '');
   const [remark, setRemark] = useState(express?.remark || '');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
+  // 弹窗内操作反馈走全局悬浮 Toast（重输/重选即清）
+  const [, setNotice] = useNotice();
 
   // 编辑态已有运单关联的 item_id 集合（用于兜底保留已关联行）
   const linkedItemIds = useMemo(
@@ -87,22 +88,22 @@ export default function ShipmentExpressModal({
   );
 
   const toggleRow = (itemId, checked) => {
-    setError(null);
+    setNotice(null);
     setRows(prev => ({ ...prev, [itemId]: { ...prev[itemId], checked } }));
   };
 
   const setQty = (itemId, quantity) => {
-    setError(null);
+    setNotice(null);
     setRows(prev => ({ ...prev, [itemId]: { ...prev[itemId], quantity } }));
   };
 
   const handleSave = async () => {
     if (!expressNo.trim()) {
-      setError('请输入快递单号');
+      setNotice({ type: 'danger', text: '请输入快递单号' });
       return;
     }
     if (selectedVisible.length === 0) {
-      setError('请至少勾选一项关联货物');
+      setNotice({ type: 'danger', text: '请至少勾选一项关联货物' });
       return;
     }
     const entries = [];
@@ -111,16 +112,16 @@ export default function ShipmentExpressModal({
       const qty = raw === '' || raw === null || raw === undefined ? NaN : Number(raw);
       const remain = getRemain(item);
       if (!Number.isFinite(qty) || qty <= 0) {
-        setError(`「${item.name}」本单号数量必须大于 0`);
+        setNotice({ type: 'danger', text: `「${item.name}」本单号数量必须大于 0` });
         return;
       }
       if (qty > remain) {
-        setError(`「${item.name}」本单号数量不能超过剩余可填数量（${remain}）`);
+        setNotice({ type: 'danger', text: `「${item.name}」本单号数量不能超过剩余可填数量（${remain}）` });
         return;
       }
       entries.push({ item_id: Number(item.item_id), quantity: qty });
     }
-    setError(null);
+    setNotice(null); // 重试保存 = 清掉上一条失败提醒
     setSaving(true);
     try {
       await onSave({
@@ -130,7 +131,7 @@ export default function ShipmentExpressModal({
         items: entries,
       });
     } catch (e) {
-      setError('保存失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '保存失败: ' + (e.message || e) });
     } finally {
       setSaving(false);
     }
@@ -141,7 +142,6 @@ export default function ShipmentExpressModal({
       title={isEdit ? '编辑运单' : '添加运单'}
       size="md"
       onClose={onClose}
-      topNotice={<ModalNotice notice={error ? { type: 'danger', text: error } : null} onClose={() => setError(null)} />}
       footer={
         <div className="form-actions">
           <button className="btn" onClick={onClose}>取消</button>
@@ -160,7 +160,7 @@ export default function ShipmentExpressModal({
         <label>快递单号 <span className="required-mark" aria-hidden="true">*</span></label>
         <input
           value={expressNo}
-          onChange={e => { setExpressNo(e.target.value); setError(null); }}
+          onChange={e => { setExpressNo(e.target.value); setNotice(null); }}
           placeholder="快递单号"
         />
         <div className="form-hint">一个单号可关联多条货物；同一单号重复录入会自动合并。</div>

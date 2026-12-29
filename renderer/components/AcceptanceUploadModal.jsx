@@ -5,7 +5,7 @@ import Button from './ui/Button';
 import TextField from './ui/TextField';
 import Checkbox from './ui/Checkbox';
 import DropZone, { DOCUMENT_EXTS } from './DropZone';
-import { ModalNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 import { formatCurrency } from '../utils/recordAmounts';
 
 /** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
@@ -85,7 +85,8 @@ export default function AcceptanceUploadModal({
   const [candidates, setCandidates] = useState([]);
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
+  // 弹窗内操作反馈走全局悬浮 Toast
+  const [, setNotice] = useNotice();
 
   useEffect(() => {
     let cancelled = false;
@@ -96,7 +97,7 @@ export default function AcceptanceUploadModal({
     }).then(rows => {
       if (!cancelled) setCandidates(rows || []);
     }).catch(e => {
-      if (!cancelled) setError(e.message || String(e));
+      if (!cancelled) setNotice({ type: 'danger', text: e.message || String(e) });
     });
     return () => { cancelled = true; };
   }, [contractId, sourceType, isEdit, initial]);
@@ -156,7 +157,7 @@ export default function AcceptanceUploadModal({
       try {
         await window.api.attachment.remove({ id: att.id });
       } catch (e) {
-        setError('删除失败: ' + (e.message || e));
+        setNotice({ type: 'danger', text: '删除失败: ' + (e.message || e) });
       }
     }
 
@@ -176,7 +177,7 @@ export default function AcceptanceUploadModal({
   const handleSave = async () => {
     if (!canSave || saving) return;
     setSaving(true);
-    setError(null);
+    setNotice(null); // 重试保存 = 清掉上一条失败提醒
     try {
       if (isEdit) {
         await window.api.acceptanceUpload.update({
@@ -202,7 +203,7 @@ export default function AcceptanceUploadModal({
       }
       onSaved();
     } catch (e) {
-      setError(e.message || String(e));
+      setNotice({ type: 'danger', text: e.message || String(e) });
       setSaving(false);
     }
   };
@@ -226,11 +227,6 @@ export default function AcceptanceUploadModal({
         title={isEdit ? '编辑验收上传单' : '新增验收上传单'}
         size="md"
         onClose={onClose}
-        topNotice={
-          error
-            ? <ModalNotice notice={{ type: 'danger', text: error }} onClose={() => setError(null)} />
-            : !amountsValid && <ModalNotice notice={{ type: 'danger', text: '金额必须是不小于 0 的数字，最多两位小数' }} dismissible={false} />
-        }
         footer={
           <div className="form-actions">
             <Button onClick={onClose}>取消</Button>
@@ -301,6 +297,13 @@ export default function AcceptanceUploadModal({
                 </div>
               </div>
 
+              {/* 常显派生校验提示（金额格式非法）：常驻校验内容、不是操作反馈提示，维持手写 .alert-block
+                  形态（豁免口径同导入预览校验块，见 CLAUDE.md / ADR-0007；操作反馈一律走悬浮 Toast） */}
+              {!amountsValid && (
+                <div className="alert-block alert-block-danger" role="alert">
+                  <span className="alert-block-text">金额必须是不小于 0 的数字，最多两位小数</span>
+                </div>
+              )}
             </>
           )}
 
@@ -386,7 +389,7 @@ export default function AcceptanceUploadModal({
                   invalidLabel="文件"
                   pickType="document"
                   onFiles={addImported}
-                  onError={setError}
+                  onError={(msg) => setNotice({ type: 'danger', text: msg })}
                 />
               </div>
             )}

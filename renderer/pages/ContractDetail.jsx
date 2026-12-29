@@ -17,7 +17,7 @@ import EmptyState from '../components/ui/EmptyState';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { IconClose, IconGauge, IconListView, IconChevronRight } from '../components/Icons';
-import InlineNotice, { useNotice, ModalNotice } from '../components/InlineNotice';
+import { useNotice } from '../components/Toast';
 import useFloatingPosition from '../hooks/useFloatingPosition';
 import { formatCurrency } from '../utils/recordAmounts';
 import {
@@ -140,8 +140,8 @@ export default function ContractDetail() {
   // kind: 'marker'（更改标记）。行级删除按钮已收进工具栏「批量删除」，单条删除路径下线。
   const [confirmTarget, setConfirmTarget] = useState(null);
 
-  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
-  // danger 手动关闭；info 5 秒自动收起 —— 形态与实现见 components/InlineNotice.jsx
+  // 非阻塞悬浮提醒（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
+  // 顶部居中、统一 3 秒自动淡出（含 danger）—— 形态与实现见 components/Toast.jsx
   const [notice, setNotice] = useNotice();
 
   // 清单表格容器（吸顶工具栏 + 定位高亮用）
@@ -257,9 +257,6 @@ export default function ContractDetail() {
     const timer = setTimeout(() => setFlashItemId(null), FLASH_DURATION);
     return () => clearTimeout(timer);
   }, [items, flashItemId]);
-
-  /** 渲染内联提示条（清单主视图 / 清单项弹窗 / 批量标记弹窗 / 批量删除弹窗共用一套 InlineNotice）。 */
-  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
 
   const recalcContractAmount = async () => {
     // 合同金额 = 普通 + 增补项之和（is_supplement != 1，排除合同外）。
@@ -765,8 +762,7 @@ export default function ContractDetail() {
           </div>
         </div>
 
-        {/* 弹窗未打开时，在工具栏下方展示内联提示条（行内录入的校验/成功提示也走这一条，行高不跳动） */}
-        {!showBatchMarkerModal && !showBatchDeleteModal && renderNotice()}
+        {/* 操作反馈（行内录入校验 / 成功提示 / 批量弹窗失败）统一走全局悬浮 Toast，见 components/Toast.jsx */}
 
         {!showGrid ? (
           <EmptyState title="暂无清单项，点击导入或手动添加" />
@@ -1066,7 +1062,6 @@ export default function ContractDetail() {
             <button className="modal-close" onClick={() => setShowBatchMarkerModal(false)} aria-label="关闭">
               <IconClose size={16} />
             </button>
-            <ModalNotice notice={notice} onClose={() => setNotice(null)} />
           </div>
           <div className="modal-body">
           <table className="mini-table">
@@ -1124,7 +1119,6 @@ export default function ContractDetail() {
         title="批量删除清单项"
         size="md"
         onClose={() => setShowBatchDeleteModal(false)}
-        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
           <div className="modal-footer">
             <Button onClick={() => setShowBatchDeleteModal(false)}>取消</Button>

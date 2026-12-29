@@ -14,7 +14,7 @@ import Modal from './ui/Modal';
 import Button from './ui/Button';
 import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
-import InlineNotice, { useNotice, ModalNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 
 import { useRecordFlash } from '../hooks/useRecordFlash';
 import { formatDeviceLine } from '../utils/formatDeviceLine';
@@ -58,8 +58,8 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   // kind: 'record' | 'attachment'
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
-  // danger 手动关闭；info 5 秒自动收起 —— 形态与实现见 components/InlineNotice.jsx
+  // 非阻塞悬浮提醒（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
+  // 顶部居中、统一 3 秒自动淡出（含 danger）—— 形态与实现见 components/Toast.jsx
   const [notice, setNotice] = useNotice();
 
   // DataTable 用的勾选状态：列表勾选直接驱动批量导出
@@ -97,9 +97,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
   // 保存后需要滚动定位并短暂高亮的安装记录 id + 列表容器（三页共用实现，见 hooks/useRecordFlash.js）
   const { listRef, flashId: flashRecordId, queueFlash, flashNow } = useRecordFlash('installation', records);
-
-  /** 渲染内联提示条（主视图 / 空态 / 录入弹窗 / 导入预览弹窗共用一套 InlineNotice）。 */
-  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
 
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
@@ -693,7 +690,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
             {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
           </div>
         </div>
-        {renderNotice()}
         <div className="empty-state"><p>暂无安装记录</p></div>
       </div>
     );
@@ -777,9 +773,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
         </div>
       </div>
-
-      {/* 抽屉 / 弹窗未打开时，在主视图工具栏下方展示内联提示条（弹窗内另有挂载点） */}
-      {!drawerRecord && !showModal && !showImportPreview && renderNotice()}
 
       {/* 记录列表：通用表格（可拖拽列宽 / 复选框勾选）· 每行一条记录 */}
       <DataTable
@@ -901,7 +894,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         size="lg"
         title={editingId ? '编辑安装' : '安装录入'}
         onClose={() => setShowModal(false)}
-        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowModal(false)}>取消</Button>
@@ -1246,7 +1238,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         size="md"
         title="预览导入数据 — 安装记录"
         onClose={() => setShowImportPreview(false)}
-        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
             <div className="form-actions">
             <Button onClick={() => setShowImportPreview(false)}>取消</Button>

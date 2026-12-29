@@ -8,7 +8,7 @@ import Button from './ui/Button';
 import { formatCurrency as formatPlainAmount } from '../utils/recordAmounts';
 import EmptyState from './ui/EmptyState';
 import ConfirmDialog from './ui/ConfirmDialog';
-import InlineNotice, { useNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 
 /**
  * AcceptanceWorkbench — 验收上传工作台
@@ -149,9 +149,8 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
 
   // 删除确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
   const [deleteTarget, setDeleteTarget] = useState(null);
-  // 非阻塞内联提示条（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/InlineNotice.jsx
+  // 非阻塞悬浮提醒（替代会冻结 <dialog> 焦点的 window.alert）—— 见 components/Toast.jsx
   const [notice, setNotice] = useNotice();
-  const renderNotice = () => <InlineNotice notice={notice} onClose={() => setNotice(null)} />;
   // 大图预览（抽屉里点附件名看图片）
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
 
@@ -316,8 +315,6 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
         </div>
       </div>
 
-      {!drawerUpload && renderNotice()}
-
       {loading ? (
         <div className="card loading-state">加载中...</div>
       ) : uploads.length === 0 ? (
@@ -388,7 +385,6 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
                 批量下载 ({attachmentSelection.count})
               </Button>
             </div>
-            {renderNotice()}
             <AttachmentCell
               attachments={drawerAttachments}
               sourceType="acceptance_upload"

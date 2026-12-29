@@ -3,7 +3,7 @@ import Modal from './ui/Modal';
 import Button from './ui/Button';
 import SearchInput from './SearchInput';
 import UnitFormModal from './UnitFormModal';
-import { useNotice, ModalNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 
 /**
  * UnitPickerModal —— 选择外协单位 picker（v17，外协录入弹窗内使用）
@@ -66,7 +66,6 @@ export default function UnitPickerModal({ initialUnitId = null, onPicked, onClos
         contentClassName="unit-picker-modal"
         title="选择外协单位"
         onClose={onClose}
-        topNotice={<ModalNotice notice={notice} onClose={() => setNotice(null)} />}
         footer={
           <div className="form-actions">
             <Button onClick={() => setShowForm(true)}>新增单位</Button>

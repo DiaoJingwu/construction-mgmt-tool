@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Modal from '../components/ui/Modal';
-import { ModalNotice } from '../components/InlineNotice';
+import { useNotice } from '../components/Toast';
 import TextField from '../components/ui/TextField';
 import Button from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
@@ -25,7 +25,8 @@ export default function Dashboard() {
   const [error, setError] = useState(null);
   const [showNewModal, setShowNewModal] = useState(false);
   const [newName, setNewName] = useState('');
-  const [createError, setCreateError] = useState(null);
+  // 新增项目弹窗的操作反馈走全局悬浮 Toast（重输即清）—— 见 components/Toast.jsx
+  const [, setNotice] = useNotice();
 
   // 合同行与统计数据同链加载：一次渲染出全部数字（不会出现先 0 后真值的闪烁）
   const loadData = useCallback(async () => {
@@ -84,25 +85,24 @@ export default function Dashboard() {
 
   const closeNewModal = () => {
     setShowNewModal(false);
-    setCreateError(null);
+    setNotice(null);
   };
 
   const handleCreateContract = async () => {
     if (!newName.trim()) {
-      setCreateError('请输入项目名称');
+      setNotice({ type: 'danger', text: '请输入项目名称' });
       return;
     }
-    setCreateError(null);
+    setNotice(null);
     try {
       const result = await window.api.contract.create({ name: newName.trim() });
       setShowNewModal(false);
       setNewName('');
-      setCreateError(null);
       await reloadContracts();
       setSelectedId(result.id);
       loadData();
     } catch (e) {
-      setCreateError('新增项目失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '新增项目失败: ' + (e.message || e) });
     }
   };
 
@@ -234,7 +234,7 @@ export default function Dashboard() {
   function renderNewModal() {
     if (!showNewModal) return null;
     return (
-      <Modal title="新增项目" size="md" onClose={closeNewModal} topNotice={<ModalNotice notice={createError ? { type: 'danger', text: createError } : null} onClose={() => setCreateError(null)} />}>
+      <Modal title="新增项目" size="md" onClose={closeNewModal}>
         {/* Enter 直接提交：keydown 从输入框冒泡到这层容器 */}
         <div onKeyDown={e => { if (e.key === 'Enter') handleCreateContract(); }}>
           <TextField
@@ -244,7 +244,7 @@ export default function Dashboard() {
             value={newName}
             onChange={e => {
               setNewName(e.target.value);
-              if (createError) setCreateError(null);
+              setNotice(null);
             }}
             autoFocus
           />

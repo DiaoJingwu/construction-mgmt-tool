@@ -34,10 +34,9 @@ export default function Modal({
   //   'required'（默认）→ 禁 Esc 与点蒙版关闭（项目既有表单弹窗的约定）
   //   'info'             → 允许 Esc 与点蒙版关闭（确认类弹窗用：这两种都算「取消」）
   purpose = 'required',
-  // topNotice：弹窗顶部固定提示框（渲染在 .modal-header 内、绝对定位贴标题栏下沿，
-  //   不占文档流 → 弹窗外框尺寸不随提示出现/收起而变）。传 <ModalNotice … /> 使用；
-  //   弹窗内的一切校验失败 / 保存失败 / 超量提示一律走这里，不得塞进正文。
-  topNotice = null,
+  // 弹窗内操作反馈（校验失败 / 保存失败 / 超量）不再走弹窗顶部框——
+  //   2026-12-29 起统一进全局悬浮 Toast（components/Toast.jsx），顶部常驻派生校验
+  //   内容（如导入预览摘要）留在各自正文的 .modal-picker-notice 区，不占此处。
 }) {
   // narrow = 520px：给内容窄、表单单列的弹窗用（如回填快递单号）
   const sizeClass =
@@ -76,7 +75,6 @@ export default function Modal({
           <button className="modal-close" onClick={onClose} aria-label="关闭">
             <IconClose size={16} />
           </button>
-          {topNotice}
         </div>
         {body}
         {footer}

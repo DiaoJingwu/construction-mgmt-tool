@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Modal from './ui/Modal';
 import TextField from './ui/TextField';
 import Button from './ui/Button';
-import { ModalNotice } from './InlineNotice';
+import { useNotice } from './Toast';
 
 /**
  * ContractMetadataModal — 合同元数据弹窗（新建 / 编辑共用）
@@ -40,21 +40,20 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
   const isCreate = mode === 'create';
   const [form, setForm] = useState(() => initialForm(contract));
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
+  // 弹窗内操作反馈走全局悬浮 Toast（重输即清）
+  const [, setNotice] = useNotice();
 
   useEffect(() => {
     setForm(initialForm(contract));
-    setError(null);
   }, [contract]);
 
   const handleSave = async () => {
     if (saving) return;
     if (!form.name.trim()) {
-      setError('请输入项目名称');
+      setNotice({ type: 'danger', text: '请输入项目名称' });
       return;
     }
     setSaving(true);
-    setError(null);
     try {
       if (isCreate) {
         const created = await window.api.contract.create({ name: form.name.trim() });
@@ -67,7 +66,7 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
       }
       onClose();
     } catch (e) {
-      setError('保存失败: ' + (e.message || e));
+      setNotice({ type: 'danger', text: '保存失败: ' + (e.message || e) });
     } finally {
       setSaving(false);
     }
@@ -75,7 +74,7 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
 
   const handleFieldChange = (key) => (e) => {
     setForm(prev => ({ ...prev, [key]: e.target.value }));
-    setError(null);
+    setNotice(null); // 重输即清（只清自己发起的那条 Toast）
   };
 
   return (
@@ -83,7 +82,6 @@ export default function ContractMetadataModal({ contract, mode = 'edit', onClose
       title={isCreate ? '新增项目' : '编辑项目信息'}
       size="md"
       onClose={onClose}
-      topNotice={<ModalNotice notice={error ? { type: 'danger', text: error } : null} onClose={() => setError(null)} />}
       footer={
         <div className="form-actions">
           <Button onClick={onClose}>取消</Button>
