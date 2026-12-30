@@ -1,7 +1,7 @@
 /* ==========================================================================
    智慧工地项目管理工具 — 全局样式
    设计令牌（Design Tokens）驱动，风格：Data-Dense Dashboard（数据密集型仪表盘）
-   规则：语义色令牌 / 4-8px 间距节奏 / 正文对比度 ≥ 4.5:1 / 可见焦点环 / 尊重减动效
+   规则：语义色令牌 / 间距阶梯 4/8/12/16/24/32/48（1-2px 微档豁免） / 正文对比度 ≥ 4.5:1 / 可见焦点环 / 尊重减动效
    ========================================================================== */
 
 :root {
@@ -96,20 +96,23 @@
   --color-overlay-badge-hover: rgba(15, 23, 42, 0.78);
   --color-overlay-error: #ff8a80;
 
-  /* ---- 间距（4/8 节奏，密度档 = 仪表盘）---- */
+  /* ---- 间距（阶梯 4/8/12/16/24/32/48，2026-12-30 一次性重调·收紧派；密度档 = 仪表盘）
+     微档豁免（决策④）：1px/2px 发丝级间距（tag 行高、行内 chip、cell 内缩等）属视觉微调，
+     非布局节奏值，不强转 4px 阶梯。48 档暂无场景，先不建（决策③）。 ---- */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 20px;
+  --space-5: 16px;   /* 20→16；与 --space-4 同值的兼容别名，新代码用 --space-4，存量引用后续批次再清 */
   --space-6: 24px;
   --space-8: 32px;
-  --space-10: 40px;
+  --space-10: 32px;  /* 40→32；32 档入口（空态/加载态/单位库页四周留白） */
 
-  /* ---- 圆角 ---- */
+  /* ---- 圆角（4 步距 4/8/12 + pill；内层 = 外层 − 间距，如 lg12 − gap4 = md8；
+     同类组件取同档；2026-12-30 重调，astryx-theme.css 桥接自动联动）---- */
   --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-md: 8px;    /* 6→8 */
+  --radius-lg: 12px;   /* 10→12 */
   --radius-pill: 999px;
 
   /* ---- 阴影（两级足够）---- */
@@ -1042,7 +1045,7 @@ tbody tr:last-child td {
 .form-input {
   width: 100%;
   min-height: 32px;
-  padding: 5px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -1343,7 +1346,7 @@ tbody tr:last-child td {
   font-size: var(--text-base);
 }
 
-/* 空态 / 加载态嵌在 .card 里时，避免两套 padding 叠加（16px + 40px 过重）*/
+/* 空态 / 加载态嵌在 .card 里时，避免两套 padding 叠加（16px + 32px 过重）*/
 .card.empty-state,
 .card.loading-state {
   padding: var(--space-6);
@@ -2326,7 +2329,7 @@ tbody tr:last-child td {
    行内操作区的按钮不允许被压缩 —— 宁可整列变宽、按钮换行，也不截断文案。 */
 .row-actions .astryx-button {
   flex: 0 0 auto;
-  padding-inline: 6px;
+  padding-inline: var(--space-2);
 }
 
 /* astryx Button 里有一个空的状态播报 span（role=status，loading 时才有内容），
@@ -2569,7 +2572,7 @@ tbody tr:last-child td {
   border: none;
   background: none;
   font: inherit;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   cursor: pointer;
   color: var(--color-text);
@@ -2656,7 +2659,7 @@ tbody tr:last-child td {
 .confirm-input {
   width: 100%;
   min-height: 34px;
-  padding: 5px var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   font-size: var(--text-md);
@@ -2834,7 +2837,7 @@ tbody tr:last-child td {
   background: var(--color-surface);
 }
 .segmented-item {
-  padding: 6px 14px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
   background: var(--color-surface);
   color: var(--color-text-muted);
@@ -2860,7 +2863,7 @@ tbody tr:last-child td {
 /* 归档项目只读提示条（合同详情页） */
 .readonly-banner {
   margin-bottom: var(--space-4);
-  padding: 10px 14px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-warning-border);
   background: var(--color-warning-soft);
   color: var(--color-warning-text);
@@ -3369,7 +3372,7 @@ tr:hover .file-row-star,
 .search-input {
   width: 100%;
   min-height: 32px;
-  padding: 5px 28px 5px 32px;
+  padding: var(--space-1) 28px var(--space-1) 32px; /* 28/32 = 左右图标让位区，非节奏值，明文豁免 */
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   font-size: var(--text-base);
@@ -3672,17 +3675,17 @@ tr:hover .file-row-star,
 
 /* ==========================================================================
    外协录入 · 【解析】独立小弹窗
-   · 总宽 460px（.modal-sm），正文左右 14px → 文本框正好 432px
-   · 文本框固定 432×170，尺寸不随文字长短变化
+   · 总宽 460px（.modal-sm），正文左右 --space-4(16px) → 文本框正好 428px
+   · 文本框固定 428×170，尺寸不随文字长短变化（2026-12-30 token 重调联动重算）
    ========================================================================== */
 .modal-content.outsource-parse-modal .modal-body {
-  padding: 12px 14px;
+  padding: var(--space-3) var(--space-4);
 }
 .outsource-parse-textarea {
-  width: 432px;
+  width: 428px;
   height: 170px;
   resize: none;
-  padding: 6px 8px;
+  padding: var(--space-2);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -3723,7 +3726,7 @@ tr:hover .file-row-star,
   gap: var(--space-2);
   width: 100%;
   min-height: 32px;
-  padding: 5px var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
