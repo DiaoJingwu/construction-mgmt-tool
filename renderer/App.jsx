@@ -7,6 +7,7 @@ import ToastRouteClear from './components/ToastRouteClear';
 import AppTheme from './components/ui/AppTheme';
 import Dashboard from './pages/Dashboard';
 import ContractDetail from './pages/ContractDetail';
+import RecordFormPage from './pages/forms/RecordFormPage';
 import ContractsPage from './pages/ContractsPage';
 import SettingsUnitsPage from './pages/SettingsUnitsPage';
 
@@ -26,6 +27,8 @@ export default function App() {
             <Route path="/contracts" element={<ContractsPage />} />
             <Route path="/settings/outsource-units" element={<SettingsUnitsPage />} />
             <Route path="/contract/:id" element={<ContractDetail />} />
+            {/* 需求③：六处新增/编辑整页表单（?record= 缺省=新增） */}
+            <Route path="/contract/:id/form/:kind" element={<RecordFormPage />} />
           </Routes>
         </AppShell>
       </HashRouter>

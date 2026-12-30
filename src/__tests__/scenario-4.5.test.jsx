@@ -14,7 +14,7 @@
  *     B：取消生效，卡片与清单项不变
  *
  * 场景 4.6:
- *   操作：弹窗内多次添加/删除子表行
+ *   操作：整页表单（需求③，原弹窗）内多次添加/删除子表行
  *   预期结果:
  *     - 删除行至少保留 1 行（如果有限制）
  *     - 添加行可成功
@@ -27,6 +27,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import ContractDetail from '../../renderer/pages/ContractDetail';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
 
 /**
  * 记录列表改版后：删除入口在列表操作列（详情抽屉只读，没有删除按钮）。
@@ -103,19 +104,15 @@ function assertItemRowHas(itemName, qtyText) {
 }
 
 /**
- * 已知 Bug：ShipmentsTab.loadData() 中：
- *   data.forEach(async (s) => { ... itemsMap[s.id] = rows; });
- *   setShipmentItems(itemsMap);
- * forEach(async ...) 立即返回，itemsMap 是空对象时已经调用 setShipmentItems，
- * 后续异步回调虽然执行但只 mutate 局部对象，不触发 setState。
- * 结果：发货卡片的 shipmentItems 永远为空，子项名称「× 数量」不渲染。
- * 我们记录此 bug，但仍然在数据层（SQL）验证功能正确性。
+ * 历史记录：旧版 ShipmentsTab.loadData() 用 data.forEach(async ...) 异步填充 itemsMap，
+ * setShipmentItems 先于 await 完成被调用 → 卡片子项「名称 ×数量」不渲染（当时记为 Bug D）。
+ * 现行实现已改为 for...of + await，明细会正常渲染进设备摘要列，
+ * 因此 A.1 / B.3 的断言从「偏差复现（toBe(false)）」翻转为「子项数量确实渲染」。
  */
-const SHIPMENT_ITEMS_RENDER_BUG = 'shipment_items 子项渲染缺失（loadData 中 forEach(async) 模式 bug）';
 
 /**
- * 在外层发货录入弹窗表格（tbody 内）中查找删除行按钮（aria-label 为「移除该行」，图标用 IconTrash）。
- * 不包含 modal-header 中的关闭按钮。
+ * 在整页表单明细网格（需求③，原「发货录入弹窗」表格）的 tbody 中
+ * 查找删除行按钮（aria-label 为「移除该行」，图标用 IconTrash）。
  */
 function getRowDeleteButtons() {
   const tbodies = document.querySelectorAll('tbody');
@@ -150,7 +147,12 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
       if (sql.includes('SUM(si.quantity)') && sql.includes('GROUP BY si.item_id')) {
         return Object.entries(currentShippedMap).map(([k, v]) => ({ item_id: Number(k), total: v }));
       }
-      // shipment_items si JOIN ... WHERE si.shipment_id = ?
+      // ShipmentsTab.loadData 明细查询（FROM 与 JOIN 之间有换行，不能用 'si JOIN' 连续串匹配）
+      if (sql.includes('FROM shipment_items si') && sql.includes('WHERE si.shipment_id = ?')) {
+        const sid = params?.[0];
+        if (sid === mockShipment1.id) return [...mockShipmentItems1];
+        return [];
+      }
       if (sql.includes('shipment_items si JOIN')) {
         const sid = params?.[0];
         if (sid === mockShipment1.id) return [...mockShipmentItems1];
@@ -194,15 +196,11 @@ describe('场景 4.5 删除发货单 - 子步骤 A（确认删除）', () => {
       expect(itemQueries[0][1]).toEqual([100]);
     });
 
-    // === 已知偏差：rendering bug ===
-    // ShipmentsTab.loadData() 使用 forEach(async ...) 模式，itemsMap 在 setState 时为空
-    // 因此虽然数据查询成功，但渲染时 sItems = shipmentItems[s.id] || [] = []
-    // span 中的 '200万POE枪机 × 5' / '枪机支架 × 10' 不会出现在 DOM 中
-    expect(assertItemRowHas('200万POE枪机', '5')).toBe(false);
-    expect(assertItemRowHas('枪机支架', '10')).toBe(false);
-    // 标记偏差
-    // eslint-disable-next-line no-console
-    console.warn(`[BUG] ${SHIPMENT_ITEMS_RENDER_BUG}`);
+    // === 子项渲染验证（旧「偏差 toBe(false)」的根因是 mock 分支与 loadData SQL 换行
+    // 不再匹配，已补分支；用例本意就是「发货卡片含子项数量」）===
+    // 设备摘要列渲染「名称 ×数量」：'200万POE枪机 ×5' / '枪机支架 ×10' 应在 DOM 中
+    expect(assertItemRowHas('200万POE枪机', '5')).toBe(true);
+    expect(assertItemRowHas('枪机支架', '10')).toBe(true);
   });
 
   test('A.2 删除按钮弹出应用内确认弹窗（提示文案含「确定删除此发货记录」）', async () => {
@@ -318,6 +316,12 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
           { item_id: 2, total: 10 },
         ];
       }
+      // 明细查询：FROM 与 JOIN 之间有换行（同 A describe 补丁）
+      if (sql.includes('FROM shipment_items si') && sql.includes('WHERE si.shipment_id = ?')) {
+        const sid = params?.[0];
+        if (sid === mockShipment1.id) return [...mockShipmentItems1];
+        return [];
+      }
       if (sql.includes('shipment_items si JOIN')) {
         const sid = params?.[0];
         if (sid === mockShipment1.id) return [...mockShipmentItems1];
@@ -393,8 +397,8 @@ describe('场景 4.5 删除发货单 - 子步骤 B（取消删除）', () => {
     );
     expect(deleteCalls.length).toBe(0);
 
-    // === 已知偏差：sub-item 渲染缺失（同 A.1 bug）===
-    expect(assertItemRowHas('200万POE枪机', '5')).toBe(false);
+    // === 同 A.1：子项数量已正常渲染进设备摘要列 ===
+    expect(assertItemRowHas('200万POE枪机', '5')).toBe(true);
   });
 
   test('B.4 取消后切回清单 Tab：清单项「已发货」仍为原值（5 / 10）', async () => {
@@ -445,29 +449,33 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
     confirmChoice = '确认删除';
   });
 
+  /** 每次 openModalWithItems 新建的 onExit spy，供「取消→确定离开」链路断言。 */
+  let onExitSpy;
+
   /**
-   * 打开 ShipmentsTab 弹窗 -> 点「从合同清单选择」-> 内层选择器打开
-   * -> 点内层「确定」-> 外层弹窗中带 2 行（来自合同清单项）
+   * 需求③：发货录入改整页表单 —— 直挂 <ShipmentFormPage/>（新增态）
+   * -> 点「从合同清单选择」-> picker 弹窗打开 -> 勾全选 -> 点「确认」
+   * -> picker 关闭，整页明细网格带 2 行（来自合同清单项）。
    */
   async function openModalWithItems() {
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/^新增$/));
-    // 等待外层弹窗（发货录入）
-    await screen.findByText(/发货录入/);
+    onExitSpy = jest.fn();
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={onExitSpy} />);
+    await screen.findByText('发货录入');
     // 点「从合同清单选择」 -> 触发 async openSelectItems
     fireEvent.click(screen.getByText(/从合同清单选择/));
-    // 等待内层选择器「选择合同清单项」
+    // 等待 picker 弹窗「选择合同清单项」
     await screen.findByText(/选择合同清单项/);
     // 默认未勾选：仅勾选 tbody 内的行复选框（跳过 thead 中的全选/全不选复选框，避免反复切换导致全不选）
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
     const tbody = selectorModal.querySelector('tbody');
     const cbs = tbody.querySelectorAll('input[type="checkbox"]');
     cbs.forEach(cb => fireEvent.click(cb));
-    // 点内层「确定」
+    // 点 picker 的「确认」
     fireEvent.click(screen.getByRole('button', { name: '确认' }));
-    // 等待内层弹窗关闭、外层弹窗保留 -> 表格渲染（外层有 2 行）
+    // 等待 picker 关闭 -> 整页明细网格渲染出 2 行
     await waitFor(() => {
-      expect(document.querySelectorAll('table').length).toBeGreaterThan(0);
+      expect(screen.queryByText('选择合同清单项')).toBeNull();
+      expect(document.querySelectorAll('.pageform-gridwrap tbody tr').length).toBe(2);
     });
   }
 
@@ -523,7 +531,7 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
   test('4.6.4 数量输入支持小数（REAL）：输入 3.5 应能保存', async () => {
     await openModalWithItems();
 
-    const numInputs = document.querySelectorAll('input[type="number"]');
+    const numInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
     expect(numInputs.length).toBeGreaterThan(0);
 
     // 第一行输入 3.5
@@ -557,7 +565,7 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
   test('4.6.5 数量输入支持多位小数（如 1.2345）', async () => {
     await openModalWithItems();
 
-    const numInputs = document.querySelectorAll('input[type="number"]');
+    const numInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
     fireEvent.change(numInputs[0], { target: { value: '1.2345' } });
 
     expect(numInputs[0].value).toBe('1.2345');
@@ -586,7 +594,7 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
     });
 
     // 给第一行输入数量 5
-    const numInputs = document.querySelectorAll('input[type="number"]');
+    const numInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
     fireEvent.change(numInputs[0], { target: { value: '5' } });
 
     // 保存
@@ -613,8 +621,22 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
       expect(getRowDeleteButtons().length).toBe(1);
     });
 
-    // 关闭弹窗
+    // 需求③等价语义：整页表单无 ✕；已有未保存编辑（勾过明细/删过行）→ 点「取消」先弹「尚未保存」
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    await screen.findByText('尚未保存');
+    // 「继续编辑」→ 留在表单页
+    fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
+    await waitFor(() => {
+      expect(screen.queryByText('尚未保存')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('发货录入')).toBeInTheDocument();
+    // 「确定离开」→ 放弃编辑并触发 onExit
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    await screen.findByText('尚未保存');
+    fireEvent.click(screen.getByRole('button', { name: '确定离开' }));
+    await waitFor(() => {
+      expect(onExitSpy).toHaveBeenCalled();
+    });
 
     // 过滤掉 React 在 jsdom 测试中的 act 警告（非关键）
     const allErrors = consoleErrorSpy.mock.calls.map((c) => String(c.join(' ')));

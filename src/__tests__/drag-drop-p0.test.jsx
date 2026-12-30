@@ -12,15 +12,16 @@
  */
 
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import DragDropGuard from '../../renderer/components/DragDropGuard';
 import DropZone from '../../renderer/components/DropZone';
-import ShipmentsTab from '../../renderer/components/ShipmentsTab';
-import InstallationsTab from '../../renderer/components/InstallationsTab';
-import OutsourceTab from '../../renderer/components/OutsourceTab';
-import AcceptanceUploadModal from '../../renderer/components/AcceptanceUploadModal';
+// 需求③：录入 / 验收上传改整页表单（弹窗组件已下线）
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
+import InstallationFormPage from '../../renderer/pages/forms/InstallationFormPage';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
+import AcceptanceUploadFormPage from '../../renderer/pages/forms/AcceptanceUploadFormPage';
 import {
   cacheImage,
   clearImageCache,
@@ -91,25 +92,24 @@ describe('1 · preload 拖拽路径没有同步 IPC', () => {
 });
 
 describe('2 · 四个拖拽区行为一致', () => {
-  // 上传入口已统一搬到「新增/编辑弹窗」（抽屉只读），四个拖拽区都是同一个 DropZone。
+  // 上传入口统一在「新增/编辑整页表单」（抽屉只读），各拖拽区共用同一个 DropZone。
   const mockEmptyQueries = () => {
     window.api.db.query.mockReset();
     window.api.db.query.mockImplementation(() => []);
   };
 
-  /** 打开某个记录页的新增弹窗，返回图片拖拽区的 testId。 */
-  const openRecordModal = async (Component, props, buttonName, zoneId) => {
+  /** 直挂某个整页表单，等图片拖拽区出现。 */
+  const openRecordPage = async (Component, props, zoneId) => {
     mockEmptyQueries();
+    cleanup();
     render(<Component {...props} />);
-    fireEvent.click(await screen.findByRole('button', { name: buttonName }));
     await screen.findByTestId(zoneId);
   };
 
-  test('发货录入弹窗：拖入不支持的类型 → 可见提示，且不导入', async () => {
-    await openRecordModal(
-      ShipmentsTab,
-      { contractId: 1, items: [], onDataChange: noop },
-      /^新增$/,
+  test('发货录入整页表单：拖入不支持的类型 → 可见提示，且不导入', async () => {
+    await openRecordPage(
+      ShipmentFormPage,
+      { contractId: 1, items: [], onExit: noop },
       'shipment-image-drop-zone'
     );
     fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
@@ -124,11 +124,10 @@ describe('2 · 四个拖拽区行为一致', () => {
     expect(window.api.file.importFiles).not.toHaveBeenCalled();
   });
 
-  test('发货录入弹窗：拖入图片 → 走异步导入通道', async () => {
-    await openRecordModal(
-      ShipmentsTab,
-      { contractId: 1, items: [], onDataChange: noop },
-      /^新增$/,
+  test('发货录入整页表单：拖入图片 → 走异步导入通道', async () => {
+    await openRecordPage(
+      ShipmentFormPage,
+      { contractId: 1, items: [], onExit: noop },
       'shipment-image-drop-zone'
     );
     fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
@@ -138,12 +137,12 @@ describe('2 · 四个拖拽区行为一致', () => {
     expect(window.api.file.importFiles.mock.calls[0][0][0]).toMatchObject({ name: 'a.png' });
   });
 
-  test('安装 / 外协录入弹窗：与发货录入弹窗同一套实现（同一组件 + 同一提示文案）', async () => {
-    const { unmount } = render(
-      <InstallationsTab contractId={1} items={[]} onDataChange={noop} />
+  test('安装录入整页表单：与发货录入同一套实现（同一组件 + 同一提示文案）', async () => {
+    await openRecordPage(
+      InstallationFormPage,
+      { contractId: 1, items: [], onExit: noop },
+      'installation-image-drop-zone'
     );
-    fireEvent.click(await screen.findByRole('button', { name: /^新增$/ }));
-    await screen.findByTestId('installation-image-drop-zone');
     fireEvent.drop(screen.getByTestId('installation-image-drop-zone'), {
       dataTransfer: { files: [{ name: 'a.txt', type: 'text/plain', path: 'C:/p/a.txt' }] },
     });
@@ -151,25 +150,24 @@ describe('2 · 四个拖拽区行为一致', () => {
     expect(err).toHaveClass('toast', 'toast-danger');
     expect(err.textContent).toMatch(/请拖入有效的图片文件/);
     expect(window.alert).not.toHaveBeenCalled();
-    unmount();
+  });
 
-    // ⚠️ 外协弹窗已下线图片上传控件（v15：图片改为从关联记录自动拉取），
-    //    所以这里不存在拖拽区，也就没有「拖入无效类型」的提示。
-    render(<OutsourceTab contractId={1} onDataChange={noop} />);
-    fireEvent.click(await screen.findByRole('button', { name: /^新增$/ }));
+  test('外协录入整页表单：已下线图片上传控件（v15 自动拉图），不存在拖拽区', async () => {
+    mockEmptyQueries();
+    cleanup();
+    render(<OutsourceFormPage contractId={1} onExit={noop} />);
     await screen.findByText(/外协录入/);
     expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
   });
 
-  test('验收上传弹窗：拖入不支持的类型 → 弹窗内可见提示', async () => {
+  test('验收上传整页表单：拖入不支持的类型 → 页面内可见提示', async () => {
+    mockEmptyQueries();
+    cleanup();
     render(
-      <AcceptanceUploadModal
-        mode="create"
-        initial={null}
+      <AcceptanceUploadFormPage
         contractId={1}
         sourceType="shipment"
-        onClose={noop}
-        onSaved={noop}
+        onExit={noop}
       />
     );
     await waitFor(() => expect(screen.getByTestId('acc-drop-zone')).toBeInTheDocument());
@@ -183,8 +181,8 @@ describe('2 · 四个拖拽区行为一致', () => {
     expect(window.api.file.importFiles).not.toHaveBeenCalled();
   });
 
-  test('四个区共用同一个 DropZone 组件（行为一致的根）', () => {
-    // 共享实现集中在 DropZone + useDropImport：四个弹窗都渲染它
+  test('各区共用同一个 DropZone 组件（行为一致的根）', () => {
+    // 共享实现集中在 DropZone + useDropImport：整页表单 / 验收上传页都渲染它
     expect(typeof DropZone).toBe('function');
   });
 });

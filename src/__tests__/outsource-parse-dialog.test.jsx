@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import OutsourceTab from '../../renderer/components/OutsourceTab';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 const fs = require('fs');
 const path = require('path');
@@ -25,9 +25,9 @@ const PARSED = {
   dateCandidate: { month: 12, day: 15 },
 };
 
+/** 打开外协录入整页表单（需求③：录入本身改整页，解析仍走小弹窗） */
 function openModal() {
-  render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(screen.getByText(/^新增$/));
+  render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
   screen.getByText(/外协录入/);
 }
 
@@ -91,6 +91,7 @@ describe('外协录入弹窗 · 解析独立小弹窗', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '解析' }));
     await waitFor(() => expect(window.api.ai.parseWorkload).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText('解析工作量清单')).toBeNull());
-    expect(document.querySelector('.modal-content').textContent).not.toContain('解析完成');
+    // 关闭后不留提示（整页表单本身不是弹窗，直接查页面文案）
+    expect(document.querySelector('.pageform').textContent).not.toContain('解析完成');
   });
 });

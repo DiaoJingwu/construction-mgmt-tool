@@ -22,6 +22,9 @@ import React, { useState } from 'react';
 import fs from 'fs';
 import path from 'path';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import ModuleNav from '../../jest-module-nav';
+import ContractDetail from '../../renderer/pages/ContractDetail';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
@@ -64,7 +67,8 @@ function setupShipmentsMock(rows) {
     if (sql.includes('FROM shipment_items si')) return [];
     if (sql.includes('FROM attachments')) return [];
     if (sql.includes('FROM shipment_express')) return [];
-    if (sql.includes('FROM contracts')) return [{ contact_phone: '' }];
+    if (sql.includes('FROM contracts')) return [{ id: 1, name: '测试合同', status: '进行中', contact_phone: '' }];
+    if (sql.includes('FROM contract_items')) return mockItems;
     return [];
   });
 }
@@ -82,6 +86,8 @@ function setupInstallationsMock(rows) {
     // 已发货累计 —— 清单选择弹窗要「已发货 > 0」才列出该设备
     if (sql.includes('FROM shipment_items si')) return [{ item_id: 1, total: 10 }];
     if (sql.includes('FROM attachments')) return [];
+    if (sql.includes('FROM contracts')) return [{ id: 1, name: '测试合同', status: '进行中', contact_phone: '' }];
+    if (sql.includes('FROM contract_items')) return mockItems;
     return [];
   });
 }
@@ -93,12 +99,31 @@ function setupOutsourceMock(rows) {
     if (sql.includes('FROM outsource_items')) return [];
     if (sql.includes('FROM attachments')) return [];
     if (sql.includes('FROM installations i')) return [];
+    // ContractDetail / RecordFormPage 公共取数
+    if (sql.includes('FROM contracts')) return [{ id: 1, name: '测试合同', status: '进行中', contract_amount: 0 }];
+    if (sql.includes('FROM contract_items')) return mockItems;
     return [];
   });
   // v17：外协单位改单位库 picker（禁手输）——可选池固定给一条「乙安装公司」
   window.api.outsourceUnit.list.mockResolvedValue([
     { id: 9, name: '乙安装公司', contact: '乙工', phone: '13800000009', is_active: 1, referenced: true },
   ]);
+}
+
+/**
+ * 需求③后「新增」跳整页表单路由，保存-定位链路必须走真实导航：
+ * ContractDetail + ModuleNav（表单路由兜底在 jest-module-nav 里注册）。
+ * 路由跳转天然包含「整页卸载重挂」，正是本文件第 4 组用例锁的行为。
+ */
+function renderContractPage(tab) {
+  return render(
+    <MemoryRouter initialEntries={[`/contract/1?tab=${tab}`]}>
+      <ModuleNav />
+      <Routes>
+        <Route path="/contract/:id" element={<ContractDetail />} />
+      </Routes>
+    </MemoryRouter>
+  );
 }
 
 /** 在「选择合同清单项」弹窗里勾中第一条明细并确定 */
@@ -253,7 +278,7 @@ describe('三个 Tab 的保存后定位', () => {
       return { id: NEW_ID };
     });
 
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    renderContractPage('shipments');
     await screen.findByText('FH-001');
 
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
@@ -262,12 +287,13 @@ describe('三个 Tab 的保存后定位', () => {
     await screen.findByText(/^选择合同清单项/);
     pickFirstContractItem();
 
-    // 本次数量 > 0 才能保存
-    const qtyInput = document.querySelector('.modal-content input[type="number"]');
+    // 本次数量 > 0 才能保存（整页明细网格）
+    const qtyInput = document.querySelector('.pageform-gridwrap input[type="number"]');
     fireEvent.change(qtyInput, { target: { value: 1 } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
+    // 保存成功自动返回列表，新行出现并被定位高亮
     await waitFor(() => {
       expect(screen.getByText('FH-999')).toBeInTheDocument();
     });
@@ -284,7 +310,7 @@ describe('三个 Tab 的保存后定位', () => {
       return { id: NEW_ID };
     });
 
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    renderContractPage('installations');
     await screen.findByText('2026-02-15');
 
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
@@ -293,7 +319,7 @@ describe('三个 Tab 的保存后定位', () => {
     await screen.findByText(/^选择合同清单项/);
     pickFirstContractItem();
 
-    const qtyInput = document.querySelector('.modal-content input[type="number"]');
+    const qtyInput = document.querySelector('.pageform-gridwrap input[type="number"]');
     fireEvent.change(qtyInput, { target: { value: 1 } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
@@ -314,18 +340,18 @@ describe('三个 Tab 的保存后定位', () => {
       return { id: NEW_ID };
     });
 
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
+    renderContractPage('outsource');
     await screen.findByText('甲安装公司');
 
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
     await screen.findByText('外协录入');
-    // v17：头部放大镜 lookup 调 picker 选单位（禁手输）
+    // v17：头部放大镜 lookup 调 picker 选单位（禁手输）——picker 在整页表单里维持弹窗
     fireEvent.click(document.querySelector('.unit-trigger'));
     await screen.findByText('选择外协单位');
     fireEvent.click(document.querySelector('.unit-picker-modal tbody tr'));
     fireEvent.click(screen.getByRole('button', { name: '确认' }));
     expect(document.querySelector('.unit-trigger .ut-text').textContent).toBe('乙安装公司');
-    // Excel 式网格：先点单元格出现输入框再填（单格编辑态）
+    // Excel 式网格：先点单元格出现输入框再填（单格编辑态，随整页迁移不变）
     fireEvent.click(document.querySelector('[data-cell="0:name"]'));
     fireEvent.change(document.querySelector('[data-cell-input="0:name"]'), { target: { value: '枪机安装' } });
     fireEvent.click(document.querySelector('[data-cell="0:quantity"]'));
@@ -351,7 +377,7 @@ describe('三个 Tab 的保存后定位', () => {
       return { id: NEW_ID };
     });
 
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    renderContractPage('shipments');
     await screen.findByText('FH-001');
 
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
@@ -359,7 +385,7 @@ describe('三个 Tab 的保存后定位', () => {
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
     pickFirstContractItem();
-    fireEvent.change(document.querySelector('.modal-content input[type="number"]'), { target: { value: 1 } });
+    fireEvent.change(document.querySelector('.pageform-gridwrap input[type="number"]'), { target: { value: 1 } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => {
@@ -418,7 +444,12 @@ describe('三个 Tab 的保存后定位 · 滚动容器', () => {
 
     render(
       <div className="scroll-host" style={{ overflowY: 'auto', height: '200px' }}>
-        <ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />
+        <MemoryRouter initialEntries={['/contract/1?tab=shipments']}>
+          <ModuleNav />
+          <Routes>
+            <Route path="/contract/:id" element={<ContractDetail />} />
+          </Routes>
+        </MemoryRouter>
       </div>
     );
     await screen.findByText('FH-001');
@@ -434,7 +465,7 @@ describe('三个 Tab 的保存后定位 · 滚动容器', () => {
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
     pickFirstContractItem();
-    fireEvent.change(document.querySelector('.modal-content input[type="number"]'), { target: { value: 1 } });
+    fireEvent.change(document.querySelector('.pageform-gridwrap input[type="number"]'), { target: { value: 1 } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => {
@@ -480,13 +511,8 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
       return { id: NEW_ID };
     });
 
-    render(
-      <RemountHarness>
-        {(onDataChange) => (
-          <ShipmentsTab contractId={1} items={mockItems} onDataChange={onDataChange} />
-        )}
-      </RemountHarness>
-    );
+    // 需求③：整页表单返回列表 = 真实的整页卸载重挂（比手工 harness 更贴近线上路径）
+    renderContractPage('shipments');
     await screen.findByText('FH-001');
 
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
@@ -494,7 +520,7 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
     pickFirstContractItem();
-    fireEvent.change(document.querySelector('.modal-content input[type="number"]'), { target: { value: 1 } });
+    fireEvent.change(document.querySelector('.pageform-gridwrap input[type="number"]'), { target: { value: 1 } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => {
@@ -513,13 +539,7 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
       return { id: NEW_ID };
     });
 
-    render(
-      <RemountHarness>
-        {(onDataChange) => (
-          <InstallationsTab contractId={1} items={mockItems} onDataChange={onDataChange} />
-        )}
-      </RemountHarness>
-    );
+    renderContractPage('installations');
     await screen.findByText('2026-02-15');
 
     fireEvent.click(screen.getByRole('button', { name: '新增' }));
@@ -527,7 +547,7 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
     fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/^选择合同清单项/);
     pickFirstContractItem();
-    fireEvent.change(document.querySelector('.modal-content input[type="number"]'), { target: { value: 1 } });
+    fireEvent.change(document.querySelector('.pageform-gridwrap input[type="number"]'), { target: { value: 1 } });
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
     await waitFor(() => {
@@ -546,13 +566,8 @@ describe('三个 Tab 的保存后定位 · 父组件刷新导致组件重挂', (
       return { id: NEW_ID };
     });
 
-    render(
-      <RemountHarness>
-        {(onDataChange) => (
-          <OutsourceTab contractId={1} onDataChange={onDataChange} />
-        )}
-      </RemountHarness>
-    );
+    // 需求③：整页表单返回列表 = 真实整页卸载重挂
+    renderContractPage('outsource');
     await screen.findByText('甲安装公司');
 
     fireEvent.click(screen.getByRole('button', { name: '新增' }));

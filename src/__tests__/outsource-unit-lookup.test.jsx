@@ -11,7 +11,7 @@
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import OutsourceTab from '../../renderer/components/OutsourceTab';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 const UNITS = [
   { id: 1, name: '华润安装', contact: '老李', phone: '13900000001', is_active: 1, referenced: true },
@@ -33,10 +33,9 @@ beforeEach(() => {
   window.api.ai.parseWorkload.mockReset();
 });
 
-/** 打开外协录入弹窗（工具栏唯一主按钮「新增」） */
+/** 打开外协录入整页表单（需求③：弹窗改整页） */
 async function openEntry() {
-  render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: '新增' }));
+  render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
   await screen.findByText('外协录入');
 }
 

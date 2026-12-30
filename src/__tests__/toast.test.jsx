@@ -15,7 +15,7 @@
  *  5. 发起方组件卸载 → 自己那条一并释放（弹窗关了不留残条），宿主定时器不受影响；
  *  6. useNotice 返回形态与旧 hook 兼容 [notice, setNotice]，notice 恒为 null；
  *  7. 旧形态已整体下线：document 中不再存在 .modal-alert-slot；
- *  8. 回归：ShipmentsTab 超量保存（原 alert 场景）→ 悬浮 Toast danger，
+ *  8. 回归：发货超量保存（需求③后为整页表单 ShipmentFormPage，原 alert 场景）→ 悬浮 Toast danger，
  *     window.alert 一次都不调，保存被阻止、弹窗不关。
  */
 import React from 'react';
@@ -30,7 +30,7 @@ import ToastHost, {
   TOAST_FADE_MS,
 } from '../../renderer/components/Toast';
 import ToastRouteClear from '../../renderer/components/ToastRouteClear';
-import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
 
 const toastEl = () => document.querySelector('.toast');
 
@@ -235,7 +235,9 @@ describe('回归 · 原 alert 场景现在走悬浮 Toast', () => {
         return [{ id: 1, name: '塔式起重机', spec: 'QTZ80', unit: '台', quantity: 10, unit_price: 100, total_price: 1000 }];
       }
       if (sql.includes('FROM shipment_express')) return [];
-      if (sql.includes('SUM(si2.quantity) FROM shipment_items si2')) {
+      if (sql.includes('FROM shipment_items si2')) {
+        // 编辑态明细回填与保存超量校验共用此分支：行里带明细字段；
+        // 校验 SQL 只读 item_id/total（total 缺失→已发 0，与预期文案一致）
         return [{ id: 1, item_id: 1, name: '塔式起重机', spec: 'QTZ80', unit: '台', contract_qty: 10, quantity: 2, cumulative: 2 }];
       }
       if (sql.includes('SELECT * FROM attachments')) return [];
@@ -247,11 +249,12 @@ describe('回归 · 原 alert 场景现在走悬浮 Toast', () => {
     window.alert = jest.fn();
   });
 
-  test('发货超量保存 → 顶部悬浮 danger Toast（弹窗内容外）；alert 不调用；弹窗保持打开', async () => {
-    render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
-    await waitFor(() => screen.getByText(/塔式起重机 ×2/));
-    fireEvent.click(screen.getAllByRole('button', { name: '编辑' })[0]);
-    await waitFor(() => screen.getByText('编辑发货'));
+  test('发货超量保存（编辑态整页表单）→ 顶部悬浮 danger Toast；alert 不调用；表单页不离开', async () => {
+    // 需求③（2026-12-30）：编辑发货改整页表单——超量保存拦截逻辑原样迁页，
+    // 旧「点列表编辑→弹窗内改数量」改为直挂 ShipmentFormPage（编辑态，明细行数量 2）
+    const onExit = jest.fn();
+    render(<ShipmentFormPage contractId={1} recordId={1} items={contractItems} onExit={onExit} />);
+    await screen.findByText('编辑发货');
 
     const qty = screen.getByDisplayValue('2');
     fireEvent.change(qty, { target: { value: '12' } }); // 合同量 10 → 超出
@@ -267,10 +270,11 @@ describe('回归 · 原 alert 场景现在走悬浮 Toast', () => {
     // 手动关闭即收起（真实定时器：淡出 ~200ms 后由宿主移除）
     fireEvent.click(within(toastEl()).getByRole('button', { name: '关闭提示' }));
     await waitFor(() => expect(toastEl()).toBeNull());
-    // 阻塞式 alert 一次都不调；保存被阻止、弹窗不关
+    // 阻塞式 alert 一次都不调；保存被阻止、表单页不离开（等价旧「弹窗不关」）
     expect(window.alert).not.toHaveBeenCalled();
     expect(window.api.shipment.update).not.toHaveBeenCalled();
     expect(window.api.shipment.create).not.toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
     expect(screen.getByText('编辑发货')).toBeInTheDocument();
   });
 });

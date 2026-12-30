@@ -30,6 +30,10 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
+// 需求③：录入/编辑改整页表单；选择器类弹窗仍挂在整页表单内（结构契约不变）
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
+import InstallationFormPage from '../../renderer/pages/forms/InstallationFormPage';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 const fs = require('fs');
 const path = require('path');
@@ -189,9 +193,8 @@ describe('发货记录 · 「从合同清单选择」弹窗', () => {
   });
 
   test('外层不整体滚动、列表是滚动容器、底部操作条常驻', async () => {
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('新增'));
-    fireEvent.click(await screen.findByText('从合同清单选择'));
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '从合同清单选择' }));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('选择合同清单项');
@@ -205,10 +208,9 @@ describe('发货记录 · 「从合同清单选择」弹窗', () => {
     expect(list.contains(actions)).toBe(false);
   });
 
-  test('底部「确定」可点：点完选择器关闭、清单项进入录入弹窗', async () => {
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('新增'));
-    fireEvent.click(await screen.findByText('从合同清单选择'));
+  test('底部「确认」可点：点完选择器关闭、清单项进入整页明细网格', async () => {
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '从合同清单选择' }));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('选择合同清单项');
@@ -222,11 +224,11 @@ describe('发货记录 · 「从合同清单选择」弹窗', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认' }));
 
     await waitFor(() => expect(modalByHeader('选择合同清单项')).toBeFalsy());
-    // 选中的设备出现在录入弹窗的明细表里（表也在滚动容器里）
-    const entry = modalByHeader('发货录入');
+    // 选中的设备出现在整页表单的明细网格里（.pageform-gridwrap 承担滚动）
+    const entry = document.querySelector('.pageform-gridwrap');
     expect(entry).toBeTruthy();
-    expect(entry.querySelector('.modal-picker-list tbody')).toBeTruthy();
-    expect(entry.querySelector('.modal-picker-list tbody').textContent).toContain('枪机');
+    expect(entry.querySelector('tbody')).toBeTruthy();
+    expect(entry.querySelector('tbody').textContent).toContain('枪机');
   });
 });
 
@@ -252,9 +254,8 @@ describe('安装记录 · 「引用发货记录」「从合同清单选择」弹
   });
 
   test('「引用发货记录」：外层不滚、列表滚、底部「确定/取消」常驻', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('新增'));
-    fireEvent.click(await screen.findByText('引用发货记录'));
+    render(<InstallationFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '引用发货记录' }));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('引用发货记录');
@@ -269,9 +270,8 @@ describe('安装记录 · 「引用发货记录」「从合同清单选择」弹
   });
 
   test('「从合同清单选择」：只列已发货设备，且走同一套滚动结构', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('新增'));
-    fireEvent.click(await screen.findByText('从合同清单选择'));
+    render(<InstallationFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '从合同清单选择' }));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('选择合同清单项');
@@ -303,9 +303,8 @@ describe('外协记录 · 「选择关联记录」弹窗（可多选）', () => 
   });
 
   test('选择器弹窗与发货/安装模块保持一致：外层不滚、列表滚、底部条常驻', async () => {
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('新增'));
-    fireEvent.click(await screen.findByText('选择记录'));
+    render(<OutsourceFormPage contractId={1} onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '选择记录' }));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('选择关联记录（可多选）');

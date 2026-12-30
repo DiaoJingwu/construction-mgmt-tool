@@ -1,16 +1,17 @@
 /**
  * @jest-environment jsdom
  *
- * 上传单弹窗「上传确认单文件」区（实机反馈后的新口径）：
+ * 验收上传单整页表单「上传确认单文件」区（实机反馈后的口径，随弹窗→整页迁移保留）：
  *   · 行末**没有**「×」移除按钮；
- *   · 标题行**没有**「N 个文件」计数（右边只剩「批量删除」按钮）；
+ *   · 区头**没有**「N 个文件」计数（右边只剩「批量删除」按钮）；
  *   · 删「刚拖进来还没保存」的文件统一走「勾选 + 批量删除」——
  *     物理文件（data/files 下的副本）一并真删，不留孤儿；
  *   · 已入库附件的批量删除行为不变（附件行 + 物理文件都删）。
+ * 另覆盖：新建态默认上传日期当天、「选择记录」仍走 picker 弹窗。
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import AcceptanceUploadModal from '../../renderer/components/AcceptanceUploadModal';
+import AcceptanceUploadFormPage from '../../renderer/pages/forms/AcceptanceUploadFormPage';
 
 beforeEach(() => {
   global.resetWriteMocks();
@@ -28,6 +29,7 @@ beforeEach(() => {
   ]);
   window.api.acceptanceUpload.create.mockResolvedValue({ id: 9 });
   window.api.acceptanceUpload.update.mockResolvedValue({ id: 9 });
+  window.api.acceptanceUpload.list.mockResolvedValue([]);
   window.api.attachment.remove.mockResolvedValue({ changes: 1 });
   window.api.file.deleteFile.mockResolvedValue(true);
   // 拖入的文件由主进程导入 data/files → 返回相对路径
@@ -43,17 +45,17 @@ beforeEach(() => {
   window.api.webUtils.getPathForFile.mockImplementation((f) => f?.path || 'C:/p/a.pdf');
 });
 
-function renderModal(props = {}) {
-  return render(
-    <AcceptanceUploadModal
-      mode="create"
+function renderPage(props = {}) {
+  const onExit = jest.fn();
+  const utils = render(
+    <AcceptanceUploadFormPage
       contractId={1}
       sourceType="outsource"
-      onClose={() => {}}
-      onSaved={() => {}}
+      onExit={onExit}
       {...props}
     />
   );
+  return { ...utils, onExit };
 }
 
 /** 往拖拽区丢一个文件，等它进待上传列表。 */
@@ -64,14 +66,29 @@ async function dropFile(name = 'a.pdf') {
   await waitFor(() => expect(screen.getByText(name)).toBeInTheDocument());
 }
 
-test('新拖入的文件行末尾没有「×」移除按钮，标题行也没有文件计数', async () => {
-  renderModal();
+test('新建态上传日期默认当天', async () => {
+  renderPage();
+  const today = new Date().toISOString().slice(0, 10);
+  await waitFor(() => expect(screen.getByDisplayValue(today)).toBeInTheDocument());
+});
+
+test('点「选择记录」打开引用记录 picker（弹窗形态不变）', async () => {
+  renderPage({ sourceType: 'shipment' });
+  await waitFor(() => expect(screen.getByRole('button', { name: /选择记录/ })).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
+
+  await waitFor(() => expect(screen.getByText('选择要关联的记录')).toBeInTheDocument());
+  expect(screen.getByText('SH-001')).toBeInTheDocument();
+});
+
+test('新拖入的文件行末尾没有「×」移除按钮，区头也没有文件计数', async () => {
+  renderPage();
   await dropFile('a.pdf');
 
   // × 按钮下线
   expect(screen.queryByRole('button', { name: /移除文件/ })).toBeNull();
   expect(document.querySelector('.pending-upload-remove')).toBeNull();
-  // 标题行的「N 个文件」计数下线
+  // 区头的「N 个文件」计数下线
   expect(screen.queryByText(/个文件/)).toBeNull();
   // 其余元素保持：左侧复选框、文件名、「批量删除」按钮
   expect(screen.getByRole('checkbox', { name: '选择删除 a.pdf' })).toBeInTheDocument();
@@ -80,7 +97,7 @@ test('新拖入的文件行末尾没有「×」移除按钮，标题行也没有
 });
 
 test('删「刚拖进来还没保存」的文件：勾选 + 批量删除 → 物理文件一起删，文件行消失', async () => {
-  renderModal();
+  renderPage();
   await dropFile('a.pdf');
 
   // 没勾选时「批量删除」置灰禁用
@@ -103,9 +120,8 @@ test('删「刚拖进来还没保存」的文件：勾选 + 批量删除 → 物
 
 test('已入库附件的批量删除行为不变：附件行 + 物理文件都真删', async () => {
   window.api.acceptanceUpload.candidates.mockResolvedValue([]);
-  renderModal({
-    mode: 'edit',
-    initial: {
+  window.api.acceptanceUpload.list.mockResolvedValue([
+    {
       id: 9,
       upload_date: '2026-12-08',
       remark: '',
@@ -114,7 +130,8 @@ test('已入库附件的批量删除行为不变：附件行 + 物理文件都�
         { id: 11, file_type: 'pdf', file_path: 'files/a.pdf', original_name: '到货确认单.pdf' },
       ],
     },
-  });
+  ]);
+  renderPage({ recordId: 9 });
   await screen.findByText('上传确认单文件');
 
   fireEvent.click(screen.getByRole('checkbox', { name: '选择删除 到货确认单.pdf' }));
@@ -128,4 +145,10 @@ test('已入库附件的批量删除行为不变：附件行 + 物理文件都�
   await waitFor(() => expect(screen.queryByText('到货确认单.pdf')).not.toBeInTheDocument());
   // 文件计数依然不再出现
   expect(screen.queryByText(/个文件/)).toBeNull();
+});
+
+test('编辑态：list 里找不到目标单据 → Toast 提醒并退出页面', async () => {
+  window.api.acceptanceUpload.list.mockResolvedValue([]);
+  const { onExit } = renderPage({ recordId: 999 });
+  await waitFor(() => expect(onExit).toHaveBeenCalled());
 });

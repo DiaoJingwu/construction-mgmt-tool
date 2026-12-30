@@ -409,21 +409,17 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
 
     // 此时回到发货录入模态框，formLines 应当有"设备A"
     // 在发货录入模态框中找到 数量 输入框 (type=number)
+    // 需求③：发货录入是整页表单，明细网格在 .pageform-gridwrap（不再是弹窗）
     await waitFor(() => {
-      const modalContents = document.querySelectorAll('.modal-content');
-      // 找到含"设备A"的模态框（发货录入）
-      const shipModal = Array.from(modalContents).find(m => m.textContent.includes('设备A'));
-      expect(shipModal).toBeTruthy();
+      const grid = document.querySelector('.pageform-gridwrap');
+      expect(grid && grid.textContent.includes('设备A')).toBe(true);
     });
-    // 找到 数量 输入框（最后一个 modal-content 内的 number input）
-    const modalContents = document.querySelectorAll('.modal-content');
-    const shipModal = Array.from(modalContents).find(m => m.textContent.includes('设备A'));
-    const qtyInput = shipModal.querySelector('input[type="number"]');
+    const grid11 = document.querySelector('.pageform-gridwrap');
+    const qtyInput = grid11.querySelector('input[type="number"]');
     fireEvent.change(qtyInput, { target: { value: '10' } });
 
-    // 点 "保存"（发货录入模态框的保存）
-    const saveBtns = shipModal.querySelectorAll('button');
-    const saveBtn = Array.from(saveBtns).find(b => b.textContent.trim() === '保存');
+    // 点 "保存"（整页表单页头的保存）
+    const saveBtn = Array.from(document.querySelectorAll('.pageform-head button')).find(b => b.textContent.trim() === '保存');
     fireEvent.click(saveBtn);
 
     // 等待发货保存完成：DB 中应有 1 条 shipment + 1 条 shipment_item
@@ -474,13 +470,13 @@ describe('场景 11.2：切 Tab 后回看 - 已发货列更新', () => {
     fireEvent.click(screen.getByRole('button', { name: /^确认$/ }));
 
     await waitFor(() => {
-      const m = Array.from(document.querySelectorAll('.modal-content')).find(m => m.textContent.includes('设备A'));
-      expect(m).toBeTruthy();
+      const grid = document.querySelector('.pageform-gridwrap');
+      expect(grid && grid.textContent.includes('设备A')).toBe(true);
     });
-    const m = Array.from(document.querySelectorAll('.modal-content')).find(m => m.textContent.includes('设备A'));
-    const qtyInput = m.querySelector('input[type="number"]');
+    const grid22 = document.querySelector('.pageform-gridwrap');
+    const qtyInput = grid22.querySelector('input[type="number"]');
     fireEvent.change(qtyInput, { target: { value: '10' } });
-    const saveBtn = Array.from(m.querySelectorAll('button')).find(b => b.textContent.trim() === '保存');
+    const saveBtn = Array.from(document.querySelectorAll('.pageform-head button')).find(b => b.textContent.trim() === '保存');
     fireEvent.click(saveBtn);
 
     await waitFor(() => {
@@ -558,12 +554,12 @@ describe('场景 11.4：列表内部切换联动', () => {
     fireEvent.click(screen.getByRole('button', { name: /^确认$/ }));
 
     await waitFor(() => {
-      const m = Array.from(document.querySelectorAll('.modal-content')).find(m => m.textContent.includes('枪机X'));
-      expect(m).toBeTruthy();
+      const grid = document.querySelector('.pageform-gridwrap');
+      expect(grid && grid.textContent.includes('枪机X')).toBe(true);
     });
-    let m = Array.from(document.querySelectorAll('.modal-content')).find(m => m.textContent.includes('枪机X'));
-    fireEvent.change(m.querySelector('input[type="number"]'), { target: { value: '5' } });
-    const saveBtn = Array.from(m.querySelectorAll('button')).find(b => b.textContent.trim() === '保存');
+    const grid41 = document.querySelector('.pageform-gridwrap');
+    fireEvent.change(grid41.querySelector('input[type="number"]'), { target: { value: '5' } });
+    const saveBtn = Array.from(document.querySelectorAll('.pageform-head button')).find(b => b.textContent.trim() === '保存');
     fireEvent.click(saveBtn);
 
     await waitFor(() => {

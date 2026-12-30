@@ -20,6 +20,7 @@ import { render, screen, fireEvent, waitFor, within, act } from '@testing-librar
 import '@testing-library/jest-dom';
 import ShipmentExpressModal from '../../renderer/components/ShipmentExpressModal';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
 
 const sampleItems = [
   { item_id: 1, name: '塔式起重机', spec: 'QTZ80', quantity: 5 },
@@ -429,7 +430,7 @@ describe('ShipmentsTab · 运单非阻塞提示（合并 / 查物流 / 删除失
     expect(document.querySelector('.toast')).toBeNull();
   });
 
-  test('编辑发货弹窗内「删除运单」失败 → 顶部悬浮 danger Toast，不调 alert', async () => {
+  test('编辑发货表单（整页）内「删除运单」失败 → 顶部悬浮 danger Toast，不调 alert', async () => {
     setup({
       expressRows: [
         { id: 10, shipment_id: 1, express_no: 'SF123456', carrier: '顺丰', remark: '', item_id: 1, express_qty: 2, name: '塔式起重机', spec: 'QTZ80' },
@@ -437,12 +438,11 @@ describe('ShipmentsTab · 运单非阻塞提示（合并 / 查物流 / 删除失
     });
     window.api.express.remove.mockRejectedValue(new Error('运单已被锁定'));
 
-    render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
-    await screen.findByTestId('shipment-table');
-
-    fireEvent.click(within(screen.getByTestId('shipment-table')).getByRole('button', { name: '编辑' }));
-    const modal = (await screen.findByText('编辑发货')).closest('.modal-content');
-    const expressActions = modal.querySelector('.express-row .express-actions');
+    // 需求③：编辑发货改整页表单——直挂表单页（编辑态）断言运单区
+    render(<ShipmentFormPage contractId={1} recordId={1} items={contractItems} onExit={jest.fn()} />);
+    const page = (await screen.findByText('编辑发货')).closest('.pageform');
+    await within(page).findByText('SF123456');
+    const expressActions = page.querySelector('.express-row .express-actions');
     fireEvent.click(within(expressActions).getByRole('button', { name: '删除' }));
 
     // 在确认弹窗中点「确认删除」
@@ -456,19 +456,18 @@ describe('ShipmentsTab · 运单非阻塞提示（合并 / 查物流 / 删除失
     expect(window.alert).not.toHaveBeenCalled();
   });
 
-  test('编辑发货弹窗内点「查物流」→ 顶部悬浮 info Toast，不调 alert', async () => {
+  test('编辑发货表单（整页）内点「查物流」→ 顶部悬浮 info Toast，不调 alert', async () => {
     setup({
       expressRows: [
         { id: 10, shipment_id: 1, express_no: 'SF123456', carrier: '顺丰', remark: '', item_id: 1, express_qty: 2, name: '塔式起重机', spec: 'QTZ80' },
       ],
     });
 
-    render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
-    await screen.findByTestId('shipment-table');
-
-    fireEvent.click(within(screen.getByTestId('shipment-table')).getByRole('button', { name: '编辑' }));
-    const modal = (await screen.findByText('编辑发货')).closest('.modal-content');
-    const expressActions = modal.querySelector('.express-row .express-actions');
+    // 需求③：编辑发货改整页表单——直挂表单页（编辑态）断言运单区
+    render(<ShipmentFormPage contractId={1} recordId={1} items={contractItems} onExit={jest.fn()} />);
+    const page = (await screen.findByText('编辑发货')).closest('.pageform');
+    await within(page).findByText('SF123456');
+    const expressActions = page.querySelector('.express-row .express-actions');
     fireEvent.click(within(expressActions).getByRole('button', { name: '查物流' }));
 
     await waitFor(() => {

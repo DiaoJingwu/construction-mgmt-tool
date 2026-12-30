@@ -8,7 +8,8 @@
  * `fireEvent.click(screen.getByText('发货记录'))` 断言可以继续使用。
  */
 import React from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import RecordFormPage from './renderer/pages/forms/RecordFormPage';
 
 export const TAB_MODULES = [
   { key: 'items', label: '合同清单' },
@@ -32,6 +33,7 @@ export default function ModuleNav() {
   // 非法 tab 回落「合同清单」（与 ContractDetail / 侧栏一致）
   const current = TAB_MODULES.some(m => m.key === tab) ? tab : 'items';
   return (
+    <>
     <nav data-testid="module-nav">
       {TAB_MODULES.map(m => (
         <button
@@ -45,5 +47,12 @@ export default function ModuleNav() {
         </button>
       ))}
     </nav>
+    {/* 需求③：场景测试的 Routes 只挂了 /contract/:id；表单路由兜底挂在这里，
+        「新增/编辑 → 整页表单 → 保存返回」全链路无需逐场景补 Route。
+        列表路由在测试自己的 <Routes> 里匹配，这里只声明 form 路由，不会双渲染。 */}
+    <Routes>
+      <Route path="/contract/:id/form/:kind" element={<RecordFormPage />} />
+    </Routes>
+    </>
   );
 }

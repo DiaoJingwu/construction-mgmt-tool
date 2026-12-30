@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import AcceptanceUploadModal from './AcceptanceUploadModal';
 import DataTable, { TruncatedText } from './DataTable';
 import RecordDrawer from './RecordDrawer';
 import AttachmentCell, { useAttachmentSelection } from './RecordAttachments';
@@ -18,7 +17,8 @@ import { useNotice } from './Toast';
  *
  * 页面只有一列清单：上传日期 / 关联金额 / 关联日期 / 备注 / 操作。
  * 刻意**不显示**：待处理记录区、单据条数统计、关联记录数、关联记录摘要 ——
- * 这些都在「新建上传单」弹窗里由用户按需选择。
+ * 这些都在「新建/编辑」整页表单里由用户按需维护（需求③：弹窗改整页路由，
+ * 本组件只负责把「新增 / 编辑」交给 onOpenForm，表单页由路由层承载）。
  *
  * 列表用通用表格（DataTable）：左侧复选框列 + 表头全选、列宽可拖拽、吸顶表头。
  * 点单行打开右侧只读抽屉（RecordDrawer），展示单条单据的全部内容
@@ -134,11 +134,9 @@ export function buildUploadColumns(sourceType) {
   return [...UPLOAD_COLUMNS_BASE, UPLOAD_REMARK_COLUMN(28)];
 }
 
-export default function AcceptanceWorkbench({ contractId, sourceType, onDataChange, readOnly = false }) {
+export default function AcceptanceWorkbench({ contractId, sourceType, onDataChange, readOnly = false, onOpenForm }) {
   const [uploads, setUploads] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState(null);
   // 详情抽屉（点单行打开，只读）
   const [drawerUploadId, setDrawerUploadId] = useState(null);
   // 列表勾选（只做选择状态与全选；本页没有批量导出接口）
@@ -226,13 +224,6 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
 
   useEffect(() => { loadData(); }, [loadData]);
 
-  const handleSaved = async () => {
-    setShowModal(false);
-    setEditing(null);
-    await loadData();
-    try { await onDataChange?.(); } catch { /* 统计刷新失败不阻断 */ }
-  };
-
   /** 删除验收上传单（真正的删除动作）：二次确认由应用内确认弹窗完成。 */
   const handleDelete = async (upload) => {
     try {
@@ -269,15 +260,6 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
     }
   };
 
-  const openEdit = (upload) => {
-    setEditing({
-      ...upload,
-      record_ids: upload.record_ids || [],
-      attachments: upload.attachments || [],
-    });
-    setShowModal(true);
-  };
-
   /** 列定义里的操作列要在最后，且不可拖拽（固定宽度）。 */
   const uploadColumns = [
     ...buildUploadColumns(sourceType),
@@ -288,7 +270,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
       resizable: false,
       render: (u) => (
         <div className="row-actions" onClick={(e) => e.stopPropagation()}>
-          {!readOnly && <Button size="sm" onClick={() => openEdit(u)}>编辑</Button>}
+          {!readOnly && <Button size="sm" onClick={() => onOpenForm && onOpenForm(u.id)}>编辑</Button>}
           {!readOnly && <Button size="sm" variant="danger" onClick={() => requestDeleteUpload(u)}>删除</Button>}
         </div>
       ),
@@ -302,7 +284,7 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           {!readOnly && (
             <Button
               variant="primary"
-              onClick={() => { setEditing(null); setShowModal(true); }}
+              onClick={() => onOpenForm && onOpenForm()}
             >
               新增验收上传单
             </Button>
@@ -332,19 +314,6 @@ export default function AcceptanceWorkbench({ contractId, sourceType, onDataChan
           selection={selection}
           onRowClick={(u) => { attachmentSelection.clear(); setDrawerUploadId(u.id); }}
           testId="acceptance-table"
-        />
-      )}
-
-      {showModal && (
-        <AcceptanceUploadModal
-          mode={editing ? 'edit' : 'create'}
-          initial={editing}
-          contractId={contractId}
-          sourceType={sourceType}
-          onClose={() => { setShowModal(false); setEditing(null); }}
-          onSaved={handleSaved}
-          onAttachmentsChanged={handleAttachmentChanged}
-          readOnly={readOnly}
         />
       )}
 

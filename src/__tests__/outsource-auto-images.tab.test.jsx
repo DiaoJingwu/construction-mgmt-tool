@@ -1,17 +1,17 @@
 /**
  * @jest-environment jsdom
  *
- * 外协弹窗「图片自动取自关联记录」（渲染层）
+ * 外协整页表单「图片自动取自关联记录」（渲染层，需求③ 弹窗改整页）
  *
  * 覆盖：
- *   · 弹窗内不再有图片上传控件（拖拽区 / 选择文件入口都没有）；
- *   · 选中一条关联记录 → 它的图片自动出现在图片区；
+ *   · 表单内不再有图片上传控件（拖拽区 / 选择文件入口都没有）；
+ *   · 选中一条关联记录 → 它的图片自动出现在「现场图片」展开条；
  *   · 选中多条 → 图片按记录顺序合并展示，同一文件去重；
  *   · 保存时把关联记录 id 一并交给主进程（图片由主进程复制）。
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import OutsourceTab from '../../renderer/components/OutsourceTab';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 const INSTALLATIONS = [
   { id: 11, record_date: '2026-03-01', customer_confirmed: 1 },
@@ -38,14 +38,13 @@ function setupDb(imagesByInstall = {}) {
   });
 }
 
-/** 打开外协录入弹窗 */
-async function openModal() {
-  render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(await screen.findByText(/^新增$/));
+/** 打开外协录入整页表单 */
+async function openForm() {
+  render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
   await screen.findByText(/外协录入/);
 }
 
-/** 打开关联记录选择器并勾选给定日期的记录，最后点「确定」 */
+/** 打开关联记录选择器（维持弹窗）并勾选给定日期的记录，最后点「确认」 */
 async function pickRecords(dates) {
   fireEvent.click(screen.getByText('选择记录'));
   const picker = (await screen.findByText(/选择关联记录（可多选）/)).closest('.modal-content');
@@ -54,10 +53,9 @@ async function pickRecords(dates) {
   }
   fireEvent.click(within(picker).getByRole('button', { name: '确认' }));
   await waitFor(() => expect(screen.queryByText(/选择关联记录（可多选）/)).toBeNull());
-  return (await screen.findByText(/外协录入/)).closest('.modal-content');
 }
 
-describe('外协弹窗 · 图片来自关联记录（无上传控件）', () => {
+describe('外协整页表单 · 图片来自关联记录（无上传控件）', () => {
   beforeEach(() => {
     window.api.outsource.create = jest.fn().mockResolvedValue({ id: 99 });
     window.api.outsource.update = jest.fn().mockResolvedValue({ id: 99 });
@@ -72,39 +70,51 @@ describe('外协弹窗 · 图片来自关联记录（无上传控件）', () => 
     });
   });
 
-  test('弹窗里没有图片上传控件（拖拽区 / 选择文件）', async () => {
-    await openModal();
+  test('表单里没有图片上传控件（拖拽区 / 选择文件）', async () => {
+    await openForm();
     expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
     expect(screen.queryByText(/拖拽图片到此处/)).toBeNull();
-    // 图片区仍在（说明位置）
-    expect(screen.getByText('现场图片')).toBeInTheDocument();
+    // 「现场图片」仍在（收进子标题行右侧展开条）
+    expect(screen.getByRole('button', { name: /^现场图片（/ })).toBeInTheDocument();
   });
 
   test('未关联安装记录时提示「未关联安装记录」', async () => {
-    await openModal();
+    await openForm();
     expect(screen.getByText('未关联安装记录')).toBeInTheDocument();
   });
 
-  test('选中一条关联记录 → 它的图片自动出现', async () => {
-    await openModal();
-    const modal = await pickRecords(['2026-03-01']);
-    await within(modal).findByAltText('甲.jpg');
-    expect(within(modal).getByAltText('乙.jpg')).toBeInTheDocument();
-    expect(within(modal).queryByAltText('丙.jpg')).toBeNull();
+  test('选中一条关联记录 → 它的图片自动出现在展开条', async () => {
+    await openForm();
+    await pickRecords(['2026-03-01']);
+    const bar = await waitFor(() => {
+      const el = document.querySelector('.pageform-imgbar');
+      expect(el.querySelectorAll('img[alt="甲.jpg"]').length).toBe(1);
+      return el;
+    });
+    expect(bar.querySelectorAll('img[alt="乙.jpg"]')).toHaveLength(1);
+    expect(bar.querySelectorAll('img[alt="丙.jpg"]')).toHaveLength(0);
     // 图片是只读的（没有「移除」小叉）
-    expect(within(modal).queryByRole('button', { name: /移除图片/ })).toBeNull();
+    expect(within(bar).queryByRole('button', { name: /移除图片/ })).toBeNull();
+    // 展开条按钮计数跟进
+    expect(screen.getByRole('button', { name: /^现场图片（2）/ })).toBeInTheDocument();
   });
 
   test('选中多条 → 图片合并展示', async () => {
-    await openModal();
-    const modal = await pickRecords(['2026-03-01', '2026-03-02']);
-    await within(modal).findByAltText('甲.jpg');
-    expect(within(modal).getByAltText('乙.jpg')).toBeInTheDocument();
-    expect(within(modal).getByAltText('丙.jpg')).toBeInTheDocument();
+    await openForm();
+    await pickRecords(['2026-03-01', '2026-03-02']);
+    const bar = await waitFor(() => {
+      const el = document.querySelector('.pageform-imgbar');
+      expect(el.querySelectorAll('img[alt="甲.jpg"]').length).toBe(1);
+      return el;
+    });
+    expect(bar.querySelectorAll('img[alt="乙.jpg"]')).toHaveLength(1);
+    expect(bar.querySelectorAll('img[alt="丙.jpg"]')).toHaveLength(1);
   });
 
-  test('保存时把关联记录 id 交给主进程', async () => {
-    await openModal();
+  test('保存时把关联记录 id 交给主进程并返回列表', async () => {
+    const onExit = jest.fn();
+    render(<OutsourceFormPage contractId={1} recordId={null} onExit={onExit} />);
+    await screen.findByText(/外协录入/);
     await pickRecords(['2026-03-01', '2026-03-02']);
     // v17 单位走 picker 选择（禁手输）
     window.api.outsourceUnit.list.mockResolvedValue([
@@ -125,18 +135,24 @@ describe('外协弹窗 · 图片来自关联记录（无上传控件）', () => 
     const payload = window.api.outsource.create.mock.calls[0][0];
     expect(payload.header.linkedRecordIds).toEqual([11, 12]);
     expect(payload.header.installationId).toBe(11);
+    // 保存成功后返回外协记录列表
+    await waitFor(() => expect(onExit).toHaveBeenCalled());
   });
 });
 
-describe('外协弹窗 · 多条记录图片去重', () => {
+describe('外协整页表单 · 多条记录图片去重', () => {
   test('两条关联记录共用同一张图 → 只展示一次', async () => {
     setupDb({
       11: [{ file_path: 'files/same.jpg', original_name: '同.jpg' }],
       12: [{ file_path: 'files/same.jpg', original_name: '同.jpg' }],
     });
-    await openModal();
-    const modal = await pickRecords(['2026-03-01', '2026-03-02']);
-    await within(modal).findByAltText('同.jpg');
-    expect(within(modal).getAllByAltText('同.jpg')).toHaveLength(1);
+    await openForm();
+    await pickRecords(['2026-03-01', '2026-03-02']);
+    const bar = await waitFor(() => {
+      const el = document.querySelector('.pageform-imgbar');
+      expect(el.querySelectorAll('img[alt="同.jpg"]').length).toBe(1);
+      return el;
+    });
+    expect(bar.querySelectorAll('img[alt="同.jpg"]')).toHaveLength(1);
   });
 });

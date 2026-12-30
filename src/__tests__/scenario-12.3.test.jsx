@@ -25,6 +25,7 @@ import Dashboard from '../../renderer/pages/Dashboard';
 import AppShell from '../../renderer/components/AppShell';
 import ContractDetail from '../../renderer/pages/ContractDetail';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
 
 // ──────────────────────────────────────────────────────────────────────────────
 // 场景 12.3 共享 fixture
@@ -326,15 +327,14 @@ describe('场景 12.4 - 设备名含 emoji 与超长字符串', () => {
 // 场景 12.5：单号含 `/` 与特殊分隔符
 // ──────────────────────────────────────────────────────────────────────────────
 describe('场景 12.5 - 单号含 `/` 与特殊分隔符', () => {
-  test('12.5.1 发货弹窗可输入特殊单号（含 /、-）', async () => {
+  test('12.5.1 整页发货表单可输入特殊备注（含 /、-）', async () => {
     setupShipmentTabMocks();
-    render(<ShipmentsTab contractId={1} items={baseItems} onDataChange={() => {}} />);
+    render(<ShipmentFormPage contractId={1} items={baseItems} onExit={() => {}} />);
 
-    // 进入空状态 → 点「记录发货」
-    fireEvent.click(screen.getByText(/^新增$/));
+    // 需求③：发货录入 = 整页表单，挂载即可见
     expect(screen.getByText(/发货录入/)).toBeInTheDocument();
 
-    // 找到「发货单号」输入框（placeholder = "可选"）
+    // 找到「备注」输入框（placeholder = "可选"）
     const docNoInput = screen.getByPlaceholderText(/可选/);
     fireEvent.change(docNoInput, { target: { value: SPECIAL_DOC_NO } });
     expect(docNoInput.value).toBe(SPECIAL_DOC_NO);
@@ -344,9 +344,7 @@ describe('场景 12.5 - 单号含 `/` 与特殊分隔符', () => {
     setupShipmentTabMocks();
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 77 });
 
-    render(<ShipmentsTab contractId={1} items={baseItems} onDataChange={() => {}} />);
-
-    fireEvent.click(screen.getByText(/^新增$/));
+    render(<ShipmentFormPage contractId={1} items={baseItems} onExit={() => {}} />);
 
     const docNoInput = screen.getByPlaceholderText(/可选/);
     fireEvent.change(docNoInput, { target: { value: SPECIAL_DOC_NO } });

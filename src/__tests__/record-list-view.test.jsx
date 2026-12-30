@@ -12,10 +12,11 @@
  *      点文件名查看 + 勾选后「批量下载」（打包 zip）；上传入口在新增/编辑弹窗里。
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
 
 const fs = require('fs');
 const path = require('path');
@@ -201,17 +202,25 @@ describe('记录列表 · 表格化', () => {
     expect(viewer.hasAttribute('open')).toBe(true);
   });
 
-  test('列表里没有附件列，新增弹窗里只保留图片上传区（附件入口已下线）', async () => {
+  test('列表没有附件列；新增走整页表单且只保留图片上传区（附件入口已下线）', async () => {
     mockShipmentQueries();
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    const onOpenForm = jest.fn();
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} onOpenForm={onOpenForm} />);
     await screen.findByTestId('shipment-table');
 
     // 列表里没有行内附件区
     expect(document.querySelector('.record-attachments')).toBeNull();
     expect(screen.queryByLabelText('上传附件')).toBeNull();
 
-    // 新增弹窗里有拖拽上传区（**只有图片**）
+    // 需求③：「新增」跳整页表单路由，Tab 内不再挂弹窗
     fireEvent.click(screen.getByText(/^新增$/));
+    expect(onOpenForm).toHaveBeenCalled();
+    expect(screen.queryByText(/发货录入/)).not.toBeInTheDocument();
+
+    // 整页表单里有图片拖拽上传区（**只有图片**）
+    cleanup();
+    mockShipmentQueries();
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
     await screen.findByText(/发货录入/);
     expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument();
     expect(screen.queryByTestId('shipment-file-drop-zone')).toBeNull();
@@ -230,13 +239,13 @@ describe('记录列表 · 表格化', () => {
     expect(within(panel).queryByText('附件')).toBeNull();
     expect(within(panel).queryByText('到货确认单.pdf')).toBeNull();
     expect(within(panel).queryByRole('button', { name: '查看 到货确认单.pdf' })).toBeNull();
-    expect(within(panel).queryByRole('button', { name: /批量下载/ })).toBeNull();
     expect(within(panel).queryByLabelText('上传附件')).toBeNull();
-    // 图片区保留
+    // 图片区保留；需求③起图片区标题行有「批量下载」文字按钮
     expect(within(panel).getByText('图片')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: '批量下载' })).toBeInTheDocument();
   });
 
-  test('抽屉里没有附件勾选与「批量下载」入口（附件区整体下线）', async () => {
+  test('抽屉批量下载只管图片：无附件勾选，点击原文件直落（不打包 zip）', async () => {
     mockShipmentQueries();
     render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     const table = await screen.findByTestId('shipment-table');
@@ -245,11 +254,16 @@ describe('记录列表 · 表格化', () => {
     const drawer = await screen.findByText(/发货详情/);
     const panel = drawer.closest('.record-drawer-panel');
 
-    expect(within(panel).queryByRole('button', { name: /批量下载/ })).toBeNull();
+    // 附件勾选区仍不存在（附件区整体下线）
     expect(within(panel).queryByText(/附件打包/)).toBeNull();
     expect(document.querySelector('.record-attachments')).toBeNull();
-    // 不产生任何打包下载调用
-    expect(window.api.file.downloadToDirectory).not.toHaveBeenCalled();
+
+    // 图片区「批量下载」= file:downloadToDirectory 通道，原文件直落、不打包
+    const dlBtn = within(panel).getByRole('button', { name: '批量下载' });
+    fireEvent.click(dlBtn);
+    await waitFor(() => expect(window.api.file.downloadToDirectory).toHaveBeenCalled());
+    const payload = window.api.file.downloadToDirectory.mock.calls[0][0];
+    expect(payload.entries).toEqual([{ filePath: 'files/photo.jpg', name: '现场照片.jpg' }]);
   });
 
 describe('记录详情 · 只读抽屉（取代旧详情弹窗）', () => {

@@ -9,7 +9,7 @@
  *   - DB 表现：第 1、2、4、5 行仍写入，第 3 行缺失（已知缺陷，未实现事务）。
  *
  * 操作：
- *   - 弹窗内添加 5 行子项并保存
+ *   - 整页表单内添加 5 行子项并保存（需求③后录入不再是弹窗）
  *
  * 预期结果（已知缺陷）：
  *   - DB 中确为 4 条 shipment_items（第 3 行缺失）
@@ -17,7 +17,7 @@
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
 
 // 5 个合同清单子项（每个 ID 不同，便于 mock 区分行号）
 const mockItems = [
@@ -155,12 +155,10 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
   });
 
   test('保存 5 行子项时第 3 行失败 → 实际写入 4 条（第 3 条缺失）', async () => {
-    const onDataChange = jest.fn();
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
+    const onExit = jest.fn();
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={onExit} />);
 
-    // 1) 进入"发货录入"弹窗
-    const recordBtn = screen.getByText(/^新增$/);
-    fireEvent.click(recordBtn);
+    // 1) 整页表单直接可见（需求③：新增不再是弹窗）
     expect(screen.getByText(/发货录入/)).toBeInTheDocument();
 
     // 2) 点击"从合同清单选择"（openSelectItems 是 async，要等 setState 落地）
@@ -171,7 +169,7 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
     });
 
     // 3) 5 个 checkbox 全部选中（默认未勾选，需手动勾选以添加 5 行子项）
-    // 使用 selector modal scope，避免与 form modal 的 checkbox 冲突
+    // 使用 selector modal scope，页面本身没有其它勾选框
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');
     const itemCheckboxes = Array.from(selectorModal.querySelectorAll('tbody input[type="checkbox"]'));
     expect(itemCheckboxes.length).toBe(5);
@@ -186,25 +184,24 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
       });
     }
 
-    // 4) 点击"确定"回到发货录入弹窗
+    // 4) 点击"确认"把 5 行写进明细
     fireEvent.click(screen.getByText(/^确认$/));
 
-    // 5) 弹窗中应渲染 5 行（item_id 11..15）
+    // 5) 网格中应渲染 5 行（item_id 11..15）
     await waitFor(() => {
-      const qtyInputs = document.querySelectorAll('input[type="number"]');
+      const qtyInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
       expect(qtyInputs.length).toBeGreaterThanOrEqual(5);
     });
 
     // 6) 依次给 5 行输入数量
-    const qtyInputs = Array.from(document.querySelectorAll('input[type="number"]'));
+    const qtyInputs = Array.from(document.querySelectorAll('.pageform-gridwrap input[type="number"]'));
     const firstFiveQtyInputs = qtyInputs.slice(0, 5);
     firstFiveQtyInputs.forEach((inp, i) => {
       fireEvent.change(inp, { target: { value: String(i + 1) } });
     });
 
-    // 7) 点击"保存"
-    const saveBtn = screen.getByText(/^保存$/);
-    expect(saveBtn).toBeInTheDocument();
+    // 7) 点击页头"保存"
+    const saveBtn = screen.getByRole('button', { name: /^保存$/ });
     fireEvent.click(saveBtn);
 
     // 8) 等待 save 完成。Task 3 修复后 for...of await 会阻塞，
@@ -253,13 +250,12 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
   test('关闭失败标记后，5 行全部写入（对照组）', async () => {
     __mockShipmentFail = false; // 关闭失败注入
 
-    const onDataChange = jest.fn();
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
+    const onExit = jest.fn();
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={onExit} />);
 
-    fireEvent.click(screen.getByText(/^新增$/));
     expect(screen.getByText(/发货录入/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await waitFor(() => {
       expect(screen.getByText(/选择合同清单项/)).toBeInTheDocument();
     });
@@ -280,16 +276,16 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
     fireEvent.click(screen.getByText(/^确认$/));
 
     await waitFor(() => {
-      const qtyInputs = document.querySelectorAll('input[type="number"]');
+      const qtyInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
       expect(qtyInputs.length).toBeGreaterThanOrEqual(5);
     });
 
-    const qtyInputs = Array.from(document.querySelectorAll('input[type="number"]')).slice(0, 5);
+    const qtyInputs = Array.from(document.querySelectorAll('.pageform-gridwrap input[type="number"]')).slice(0, 5);
     qtyInputs.forEach((inp, i) => {
       fireEvent.change(inp, { target: { value: String((i + 1) * 2) } });
     });
 
-    fireEvent.click(screen.getByText(/^保存$/));
+    fireEvent.click(screen.getByRole('button', { name: /^保存$/ }));
 
     await waitFor(() => {
       expect(runCalls.length).toBe(6);
@@ -298,6 +294,7 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
     expect(insertedShipmentItems.length).toBe(5);
     const ids = insertedShipmentItems.map((r) => r.item_id).sort((a, b) => a - b);
     expect(ids).toEqual([11, 12, 13, 14, 15]);
-    expect(onDataChange).toHaveBeenCalled();
+    // 保存成功后自动返回列表页（原 onDataChange 刷新语义由重挂载承担）
+    await waitFor(() => expect(onExit).toHaveBeenCalled());
   });
 });

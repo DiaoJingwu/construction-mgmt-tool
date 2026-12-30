@@ -3,6 +3,9 @@
  *
  * 场景 9.3 + 9.4：安装超额边界 / 切换合同 - 数据不串
  *
+ * 需求③（2026-12-30）：安装录入弹窗改整页表单（InstallationFormPage），
+ * 表单类断言改为直接挂表单主体。
+ *
  * 场景 9.3：清单 100，发货 100；安装 100（恰好等于）
  *   - 预期：无「超出!」提示；保存按钮可点
  *   - 成功判据：等于发货量不报警
@@ -15,7 +18,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import InstallationsTab from '../../renderer/components/InstallationsTab';
+import InstallationFormPage from '../../renderer/pages/forms/InstallationFormPage';
 import Dashboard from '../../renderer/pages/Dashboard';
 import AppShell from '../../renderer/components/AppShell';
 
@@ -48,11 +51,9 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
     window.api.db.query.mockImplementation((sql, params) => {
-      // installations list
-      if (sql.includes('SELECT * FROM installations WHERE')) return [];
-      // shipment aggregation
+      // shipment aggregation (openSelectItems / handleSave)
       if (sql.includes('shipment_items si') && sql.includes('SUM')) return mockShippedRows;
-      // installation aggregation
+      // installation aggregation (openSelectItems / handleSave)
       if (sql.includes('installation_items ii') && sql.includes('SUM')) return mockInstalledRows;
       // installation_items join (used for record items)
       if (sql.includes('installation_items ii JOIN')) return [];
@@ -61,47 +62,38 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     window.api.db.run.mockReturnValue({ changes: 1, lastInsertRowid: 999 });
   });
 
-  test('打开记录安装弹窗，选择合同清单项，输入数量=已发货=100，不显示「超出!」', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-
-    // 1) 点「记录安装」打开弹窗
-    const recordBtns = await screen.findAllByText(/^新增$/);
-    fireEvent.click(recordBtns[0]);
-
-    // 2) 弹窗打开
+  // 打开整页表单 → 从合同清单选择 → 勾选确认
+  async function openFormAndSelectItem() {
+    render(<InstallationFormPage contractId={1} recordId={null} items={mockItems} onExit={() => {}} />);
     await screen.findByText('安装录入');
 
-    // 3) 点「从合同清单选择」打开选择器
-    fireEvent.click(screen.getByText(/从合同清单选择/));
-
-    // 4) 选择器出现：通过「确定」按钮判断（选择器 modal 独有）
-    const confirmButtons = await screen.findAllByText('确认');
-    expect(confirmButtons.length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     // 选择器弹窗文案「选择合同清单项（仅显示已发货设备）」
-    expect(screen.getByText(/选择合同清单项/)).toBeInTheDocument();
+    await screen.findByText(/选择合同清单项/);
+    const selModals = document.querySelectorAll('.modal-content');
+    const selModal = selModals[selModals.length - 1];
+    const selCb = selModal.querySelector('input[type="checkbox"]');
+    if (selCb) fireEvent.click(selCb);
+    fireEvent.click(screen.getByText('确认'));
 
-    // 5) 勾选 checkbox，然后点「确定」
-    const selModals1 = document.querySelectorAll('.modal-content');
-    const selModal1 = selModals1[selModals1.length - 1];
-    const selCb1 = selModal1.querySelector('input[type="checkbox"]');
-    if (selCb1) fireEvent.click(selCb1);
-    fireEvent.click(confirmButtons[0]);
+    // 找到「本次安装」输入框（type=number）
+    await waitFor(() => {
+      expect(document.querySelectorAll('input[type="number"]').length).toBeGreaterThan(0);
+    });
+    return document.querySelectorAll('input[type="number"]')[0];
+  }
 
-    // 6) 找到「本次安装」输入框（type=number），输入 100
-    // 找到对应 number input（type=number）
-    const numberInputs = document.querySelectorAll('input[type="number"]');
-    expect(numberInputs.length).toBeGreaterThan(0);
-    const qtyField = numberInputs[0];
+  test('整页表单：输入数量=已发货=100，不显示「超出!」，保存可点且落库', async () => {
+    const qtyField = await openFormAndSelectItem();
     fireEvent.change(qtyField, { target: { value: '100' } });
 
-    // 7) 关键断言：页面不出现「超出!」文字
+    // 关键断言：页面不出现「超出!」文字（等于发货量不报警）
     expect(screen.queryByText('超出!')).toBeNull();
 
-    // 8) 保存按钮可点（formLines 有 item_id 且 quantity > 0）
     const saveBtn = screen.getByText('保存');
     expect(saveBtn).not.toBeDisabled();
 
-    // 9) 点保存，验证 db.run 被调用（INSERT INTO installations），未触发任何超额拦截逻辑
+    // 点保存 → db.run INSERT INTO installations，无超额拦截
     fireEvent.click(saveBtn);
     await waitFor(() => {
       const insertCalls = window.api.db.run.mock.calls.filter(
@@ -112,43 +104,16 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
   });
 
   test('边界值：安装数量 99 < 已发货 100，也应不报警', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-
-    fireEvent.click((await screen.findAllByText(/^新增$/))[0]);
-    await screen.findByText('安装录入');
-
-    fireEvent.click(screen.getByText(/从合同清单选择/));
-    const confirmButtons = await screen.findAllByText('确认');
-    expect(confirmButtons.length).toBeGreaterThan(0);
-    const selModals2 = document.querySelectorAll('.modal-content');
-    const selModal2 = selModals2[selModals2.length - 1];
-    const selCb2 = selModal2.querySelector('input[type="checkbox"]');
-    if (selCb2) fireEvent.click(selCb2);
-    fireEvent.click(confirmButtons[0]);
-
-    const numberInputs = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(numberInputs[0], { target: { value: '99' } });
+    const qtyField = await openFormAndSelectItem();
+    fireEvent.change(qtyField, { target: { value: '99' } });
 
     expect(screen.queryByText('超出!')).toBeNull();
     expect(screen.getByText('保存')).not.toBeDisabled();
   });
 
   test('边界对照：安装数量 101 > 已发货 100，应显示「超出!」', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-
-    fireEvent.click((await screen.findAllByText(/^新增$/))[0]);
-    await screen.findByText('安装录入');
-
-    fireEvent.click(screen.getByText(/从合同清单选择/));
-    const confirmButtons2 = await screen.findAllByText('确认');
-    const selModals3 = document.querySelectorAll('.modal-content');
-    const selModal3 = selModals3[selModals3.length - 1];
-    const selCb3 = selModal3.querySelector('input[type="checkbox"]');
-    if (selCb3) fireEvent.click(selCb3);
-    fireEvent.click(confirmButtons2[0]);
-
-    const numberInputs = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(numberInputs[0], { target: { value: '101' } });
+    const qtyField = await openFormAndSelectItem();
+    fireEvent.change(qtyField, { target: { value: '101' } });
 
     // 此时应该出现「超出!」
     expect(screen.getByText('超出!')).toBeInTheDocument();
@@ -157,28 +122,14 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
   test('边界对照：已安装 50 + 本次 51 = 101 > 已发货 100，应显示「超出!」', async () => {
     // 调整 mock: 已安装 = 50
     window.api.db.query.mockImplementation((sql) => {
-      if (sql.includes('SELECT * FROM installations WHERE')) return [];
       if (sql.includes('shipment_items si') && sql.includes('SUM')) return [{ item_id: 1, total: 100 }];
       if (sql.includes('installation_items ii') && sql.includes('SUM')) return [{ item_id: 1, total: 50 }];
       if (sql.includes('installation_items ii JOIN')) return [];
       return [];
     });
 
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-
-    fireEvent.click((await screen.findAllByText(/^新增$/))[0]);
-    await screen.findByText('安装录入');
-
-    fireEvent.click(screen.getByText(/从合同清单选择/));
-    const confirmButtons3 = await screen.findAllByText('确认');
-    const selModals4 = document.querySelectorAll('.modal-content');
-    const selModal4 = selModals4[selModals4.length - 1];
-    const selCb4 = selModal4.querySelector('input[type="checkbox"]');
-    if (selCb4) fireEvent.click(selCb4);
-    fireEvent.click(confirmButtons3[0]);
-
-    const numberInputs = document.querySelectorAll('input[type="number"]');
-    fireEvent.change(numberInputs[0], { target: { value: '51' } });
+    const qtyField = await openFormAndSelectItem();
+    fireEvent.change(qtyField, { target: { value: '51' } });
 
     // 50 + 51 = 101 > 100, 应报警
     expect(screen.getByText('超出!')).toBeInTheDocument();

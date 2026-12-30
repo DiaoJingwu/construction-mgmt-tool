@@ -17,8 +17,8 @@
  *     - Dashboard 发货产值同步更新
  *   成功判据：
  *     - 所有联动正确
- *     - 点发货弹窗头部 ✕ 按钮可关闭
- *     - 在「从合同清单选择」内层弹窗打开时，点其 ✕ 按钮仅关闭内层，外层发货弹窗保留（M-11 嵌套弹窗）
+ *     - 整页表单（需求③）：无未保存内容时点「← 返回」直接回列表
+ *     - 「从合同清单选择」picker 弹窗打开时，点其 ✕ 仅关内层，表单页不消失（M-11 嵌套语义等价）
  *
  * 场景 4.4 客户确认按钮（📋）
  *   操作：对一张「待确认」卡片点「📋 客户确认并上传PDF」
@@ -199,11 +199,12 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
 
-    // 1) 点「记录发货」打开外层弹窗
+    // 1) 点「新增」进入整页表单（需求③：弹窗 → /contract/1/form/shipment）
     fireEvent.click(screen.getByText(/^新增$/));
+    await screen.findByText('发货录入');
 
-    // 2) 填日期「2026-06-18」
-    const dateInput = document.querySelector('input[type="date"]');
+    // 2) 填日期「2026-06-18」（整页表单头部字段区）
+    const dateInput = document.querySelector('.pageform-fields input[type="date"]');
     expect(dateInput).toBeTruthy();
     fireEvent.change(dateInput, { target: { value: '2026-06-18' } });
     expect(dateInput.value).toBe('2026-06-18');
@@ -214,9 +215,9 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     fireEvent.change(docNoInput, { target: { value: 'FH-001' } });
 
     // 3.5) 录入表单里没有「客户已确认到货」勾选框了 —— 确认状态只由验收上传单驱动
-    //     （断言限定在录入弹窗内：列表表格现在有复选框列）
-    const formModal = screen.getByText(/发货录入/).closest('.modal-content');
-    expect(formModal.querySelector('input[type="checkbox"]')).toBeNull();
+    //     （断言限定在整页表单内：列表表格现在有复选框列，但表单页不在列表 DOM 里也要防呆）
+    const formPage = screen.getByText(/发货录入/).closest('.pageform');
+    expect(formPage.querySelector('input[type="checkbox"]')).toBeNull();
 
     // 4) 点「从合同清单选择」打开内层弹窗
     fireEvent.click(screen.getByText(/从合同清单选择/));
@@ -229,8 +230,9 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     //       setFormLines(items.map(...))
     //     所以默认情况下所有清单项都已在 formLines 中（每一行一个 checkbox）
     //     这里的"勾选 2 项"等同于"为 2 项填写发货数量 10"
+    // 需求③：外层「发货录入」是整页表单（非弹窗），DOM 里只剩内层 picker 一个 .modal-content
     const innerModalContents = document.querySelectorAll('.modal-content');
-    expect(innerModalContents.length).toBe(2); // 外层 + 内层
+    expect(innerModalContents.length).toBe(1); // 仅内层「选择合同清单项」弹窗
     const innerContent = innerModalContents[innerModalContents.length - 1];
     const innerCheckboxes = innerContent.querySelectorAll('input[type="checkbox"]');
     expect(innerCheckboxes.length).toBe(3);  // header checkbox + 2 item rows
@@ -249,7 +251,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
       expect(screen.queryByText(/选择合同清单项/)).not.toBeInTheDocument();
     });
 
-    const qtyInputs = document.querySelectorAll('table input[type="number"]');
+    const qtyInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
     expect(qtyInputs.length).toBeGreaterThanOrEqual(2);
     fireEvent.change(qtyInputs[0], { target: { value: '10' } });
     fireEvent.change(qtyInputs[1], { target: { value: '10' } });
@@ -259,8 +261,9 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     expect(saveBtn).not.toBeDisabled();
     fireEvent.click(saveBtn);
 
-    // 9) 等待弹窗关闭 + 卡片渲染
+    // 9) 保存成功 → 整页表单自动返回记录列表（等价旧「弹窗关闭」语义）
     await waitFor(() => {
+      expect(screen.queryByText('发货录入')).not.toBeInTheDocument();
       expect(document.querySelector('.modal-overlay')).toBeNull();
     });
 
@@ -296,25 +299,29 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     expect(quantities).toEqual(expect.arrayContaining([10, 10]));
   });
 
-  test('点发货弹窗的关闭按钮可关闭弹窗', async () => {
+  test('整页表单：无未保存内容时点「← 返回」直接回列表（等价旧「✕ 关闭弹窗」）', async () => {
     renderContractDetail();
     await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
 
-    // 打开「记录发货」外层弹窗
+    // 进入整页「发货录入」表单
     fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText('发货录入');
 
-    // 数据录入弹窗不再支持点击遮罩关闭，改为点击头部 ✕ 按钮关闭
-    const closeBtn = document.querySelector('.modal-header button');
-    expect(closeBtn).toBeTruthy();
-    fireEvent.click(closeBtn);
+    // 需求③：整页表单无头部 ✕；无未保存内容时页头「← 返回发货记录」
+    // 就是旧「点 ✕ 关闭弹窗」的等价入口
+    const backBtn = Array.from(document.querySelectorAll('.pageform-head button'))
+      .find((b) => b.textContent.includes('返回'));
+    expect(backBtn).toBeTruthy();
+    fireEvent.click(backBtn);
 
-    // 弹窗应关闭
+    // 表单页直接消失、不弹「尚未保存」确认框，回到发货列表
     await waitFor(() => {
-      expect(document.querySelector('.modal-overlay')).toBeNull();
+      expect(screen.queryByText('发货录入')).not.toBeInTheDocument();
     });
+    expect(screen.queryByText('尚未保存')).not.toBeInTheDocument();
+    await screen.findByText(/暂无发货记录/);
   });
 
   test('M-11 嵌套弹窗：内层关闭按钮仅关闭内层，外层保留', async () => {
@@ -331,9 +338,12 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     fireEvent.click(screen.getByText(/从合同清单选择/));
     await screen.findByText(/选择合同清单项/);
 
-    // 此时 DOM 中应该有 2 个 modal-overlay（外层 + 内层）
+    // 需求③：外层「发货录入」改整页表单后不再贡献 overlay，
+    // 期望计数 2 → 1：只剩内层「选择合同清单项」一个弹窗
     const allOverlays = document.querySelectorAll('.modal-overlay');
-    expect(allOverlays.length).toBe(2);
+    expect(allOverlays.length).toBe(1);
+    // 页面表单内容仍在 picker 弹窗之后（整页表单没被内层弹窗顶掉）
+    expect(document.querySelector('.pageform')).toBeInTheDocument();
 
     // 数据录入弹窗不再支持点击遮罩关闭，改为点击内层弹窗头部 ✕ 按钮
     const modalHeaders = document.querySelectorAll('.modal-header');
@@ -347,11 +357,11 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
       expect(screen.queryByText(/选择合同清单项/)).not.toBeInTheDocument();
     });
 
-    // 外层仍应保留（标题还在）
+    // 关内层后表单页不消失（等价旧「外层保留」）
     expect(screen.getByText('发货录入')).toBeInTheDocument();
 
-    // DOM 中现在只剩 1 个 modal-overlay
-    expect(document.querySelectorAll('.modal-overlay').length).toBe(1);
+    // 内层关闭后 DOM 中不再有 modal-overlay（外层本就是页面，不计）
+    expect(document.querySelectorAll('.modal-overlay').length).toBe(0);
   });
 
   test('合同清单对应项「已发货」列变为 10（联动 loadData → shippedMap）', async () => {
@@ -362,16 +372,17 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     fireEvent.click(screen.getByText('发货记录'));
     await screen.findByText(/暂无发货记录/);
     fireEvent.click(screen.getByText(/^新增$/));
+    await screen.findByText('发货录入');
 
-    const dateInput = document.querySelector('input[type="date"]');
+    const dateInput = document.querySelector('.pageform-fields input[type="date"]');
     fireEvent.change(dateInput, { target: { value: '2026-06-18' } });
     const docNoInput = document.querySelector('input[placeholder="可选"]');
     fireEvent.change(docNoInput, { target: { value: 'FH-001' } });
 
     // 录入表单里已无「客户已确认到货」勾选框（状态由验收上传单驱动）
-    // （断言限定在录入弹窗内：列表表格现在有复选框列）
-    const formModal2 = screen.getByText(/发货录入/).closest('.modal-content');
-    expect(formModal2.querySelector('input[type="checkbox"]')).toBeNull();
+    // （断言限定在整页表单内）
+    const formPage2 = screen.getByText(/发货录入/).closest('.pageform');
+    expect(formPage2.querySelector('input[type="checkbox"]')).toBeNull();
 
     // 从合同清单选择
     fireEvent.click(screen.getByText(/从合同清单选择/));
@@ -387,15 +398,15 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
       expect(screen.queryByText(/选择合同清单项/)).not.toBeInTheDocument();
     });
 
-    const qtyInputs = document.querySelectorAll('table input[type="number"]');
+    const qtyInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
     fireEvent.change(qtyInputs[0], { target: { value: '10' } });
     fireEvent.change(qtyInputs[1], { target: { value: '10' } });
 
     fireEvent.click(screen.getByText('保存'));
 
-    // 等待弹窗关闭 + 卡片渲染
+    // 等待整页表单自动返回 + 卡片渲染
     await waitFor(() => {
-      expect(document.querySelector('.modal-overlay')).toBeNull();
+      expect(screen.queryByText('发货录入')).not.toBeInTheDocument();
     });
     await screen.findByText('2026-06-18');
 

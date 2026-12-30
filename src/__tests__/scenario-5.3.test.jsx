@@ -3,42 +3,36 @@
  *
  * 场景 5.3 + 5.4 + 5.5：记录安装 - 正常流程 / 超额校验 / 客户确认
  *
+ * 需求③（2026-12-30）：安装录入/编辑弹窗改整页表单（InstallationFormPage），
+ * 表单类断言改为直接挂表单主体；列表/抽屉断言仍挂 InstallationsTab。
+ *
  * 场景 5.3：完整填写安装单
  *   - 日期 2026-06-18，选 A (id=1)，本次安装 10
  *   - 安装位置「1号楼3层」
- *   - 客户确认 ✓
- *   - 预期：安装卡片新增；清单项「已安装」联动；点 ✕ 按钮可关闭弹窗 (M-2)
+ *   - 预期：INSERT 落库；保存成功后 onExit 返回列表（跨页 queueFlashId 定位）
  *
  * 场景 5.4：超额校验（阻止保存）
  *   - A 已发货 30，已安装 25
  *   - 再录一笔安装数量 10 → 25+10=35 > 30
- *   - 预期：该行显示红色「超出!」标签；保存按钮仍可点；点击保存后被阻止并弹出提示
+ *   - 预期：该行显示红色「超出!」标签；保存按钮仍可点；点击保存后被阻止并弹出 Toast
  *
  * 场景 5.5：客户确认
- *   - 对未确认安装点确认
- *   - 预期：状态变「已确认」；DB 中 customer_confirmed 从 0 变 1 (M-7)
+ *   - 确认状态只由验收上传单驱动，列表/抽屉不再有确认入口
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
+import InstallationFormPage from '../../renderer/pages/forms/InstallationFormPage';
 
 const mockItems = [
   { id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', quantity: 10, unit_price: 325, total_price: 3250 },
   { id: 2, name: '支架', spec: 'DS-1212', unit: '个', quantity: 10, unit_price: 35, total_price: 350 },
 ];
 
-// helper: find all DOM inputs of a given type/role scoped to a container element
-function getInputsByPlaceholder(container, placeholderRegex) {
-  return Array.from(container.querySelectorAll('input, textarea')).filter((el) => {
-    return el.placeholder && placeholderRegex.test(el.placeholder);
-  });
-}
-
 describe('场景 5.3 - 记录安装 - 正常流程', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
-    // Default: no installations initially
     window.api.db.query.mockImplementation((sql, params) => {
       if (sql.includes('SELECT * FROM installations WHERE')) return [];
       if (sql.includes('COALESCE(SUM(si.quantity)')) {
@@ -63,16 +57,15 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     window.alert = jest.fn(() => {});
   });
 
-  test('点「记录安装」打开弹窗 → 填日期、选 A 数量 10、位置、确认 → 保存后安装卡片新增', async () => {
-    const onDataChange = jest.fn();
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
+  test('整页表单：填日期、选 A 数量 10、位置 → 保存落库后 onExit 返回列表', async () => {
+    const onExit = jest.fn();
+    render(
+      <InstallationFormPage contractId={1} recordId={null} items={mockItems} onExit={onExit} />
+    );
 
-    // 1) Click "记录安装" button
-    const recordBtn = screen.getByText('新增');
-    fireEvent.click(recordBtn);
-
-    // Modal opens — the date input is the only type="date" input in the DOM
+    // 1) 整页表单页头（不再是弹窗）
     await screen.findByText('安装录入');
+    expect(document.querySelector('.modal-overlay')).toBeNull();
     const dateInput = document.querySelector('input[type="date"]');
     expect(dateInput).toBeTruthy();
     fireEvent.change(dateInput, { target: { value: '2026-06-18' } });
@@ -80,24 +73,20 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     // 2) Click "从合同清单选择" to open the item selector
     fireEvent.click(screen.getByText('从合同清单选择'));
 
-    // Wait for selector modal: it lists only shipped items (A).
-    // Confirm selection
+    // Wait for selector modal: it lists only shipped items (A). Confirm selection
     await waitFor(() => {
-      // The selector overlay shows the header "选择合同清单项（仅显示已发货设备）"
       expect(screen.getByText(/仅显示已发货设备/)).toBeInTheDocument();
     });
-    // Check the checkbox for 枪机 before confirming
     const selModalsA = document.querySelectorAll('.modal-content');
     const selModalA = selModalsA[selModalsA.length - 1];
     const selCbA = selModalA.querySelector('input[type="checkbox"]');
     if (selCbA) fireEvent.click(selCbA);
     fireEvent.click(screen.getByText('确认'));
 
-    // Back in main modal: find the row for item 1 (枪机) and set quantity to 10
+    // 3) 明细网格：找到枪机行，设置本次安装 10
     await waitFor(() => {
       expect(screen.getByText('枪机')).toBeInTheDocument();
     });
-    // The quantity input has no placeholder, so locate by table row containing 枪机
     const rows = document.querySelectorAll('tbody tr');
     let qtyInput = null;
     rows.forEach((row) => {
@@ -108,14 +97,14 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     expect(qtyInput).toBeTruthy();
     fireEvent.change(qtyInput, { target: { value: '10' } });
 
-    // 3) Fill the position "1号楼3层" (placeholder is 安装位置)
+    // 4) Fill the position "1号楼3层"
     const positionInput = screen.getByPlaceholderText('安装位置');
     fireEvent.change(positionInput, { target: { value: '1号楼3层' } });
 
-    // 4) 录入表单里已无「客户已确认安装」勾选框 —— 确认状态只由验收上传单驱动
+    // 5) 录入表单里已无「客户已确认安装」勾选框 —— 确认状态只由验收上传单驱动
     expect(document.querySelector('label input[type="checkbox"]')).toBeNull();
 
-    // Click 保存
+    // Click 保存（页头右侧）
     const saveBtn = screen.getByText('保存');
     expect(saveBtn).not.toBeDisabled();
     fireEvent.click(saveBtn);
@@ -149,29 +138,32 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     expect(insertItem[1][2]).toBe(10); // quantity
     expect(insertItem[1][3]).toBe('1号楼3层'); // position
 
-    // onDataChange callback should fire after save
-    expect(onDataChange).toHaveBeenCalled();
+    // 保存成功后自动离开表单（列表重挂载时滚动定位 + 高亮）
+    expect(onExit).toHaveBeenCalled();
   });
 
-  test('M-2: 点安装弹窗的关闭按钮可关闭弹窗', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-
-    // Open modal
-    fireEvent.click(screen.getByText('新增'));
-
-    // Modal visible — confirm "安装录入" header
+  test('M-2: 整页表单未改动点返回直接离开；有改动先弹应用内确认', async () => {
+    const onExit = jest.fn();
+    render(
+      <InstallationFormPage contractId={1} recordId={null} items={mockItems} onExit={onExit} />
+    );
     await screen.findByText('安装录入');
     expect(document.querySelector('input[type="date"]')).toBeTruthy();
 
-    // 数据录入弹窗不再支持点击遮罩关闭，改为点击头部 ✕ 按钮
-    const closeBtn = document.querySelector('.modal-header button');
-    expect(closeBtn).toBeTruthy();
-    fireEvent.click(closeBtn);
+    // 未改动 → 点「取消」直接 onExit，无确认框
+    fireEvent.click(screen.getByText('取消'));
+    expect(onExit).toHaveBeenCalledTimes(1);
 
-    // Modal should be closed
-    await waitFor(() => {
-      expect(document.querySelector('.modal-overlay')).toBeNull();
-    });
+    // 改一下日期 → dirty；点「← 返回安装记录」先弹「尚未保存」确认，确认才离开
+    fireEvent.change(document.querySelector('input[type="date"]'), { target: { value: '2026-06-19' } });
+    fireEvent.click(screen.getByText(/返回安装记录/));
+    // 壳组件的「尚未保存」确认框按钮文案不是「确认删除」，直接按文本定位
+    const box = await screen.findByText('尚未保存');
+    expect(box.closest('.modal-content')).toBeTruthy();
+    expect(onExit).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByText('确定离开'));
+    await waitFor(() => expect(onExit).toHaveBeenCalledTimes(2));
   });
 });
 
@@ -204,11 +196,12 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
   });
 
   test('再录一笔安装数量 10 → 行显示红色「超出!」标签 + 保存按钮仍可点 + 保存被阻止', async () => {
-    const onDataChange = jest.fn();
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
+    const onExit = jest.fn();
+    render(
+      <InstallationFormPage contractId={1} recordId={null} items={mockItems} onExit={onExit} />
+    );
 
-    // Open the install modal
-    fireEvent.click(screen.getByText('新增'));
+    // Open the install form page
     await screen.findByText('安装录入');
     const dateInput = document.querySelector('input[type="date"]');
     fireEvent.change(dateInput, { target: { value: '2026-06-20' } });
@@ -225,7 +218,7 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     if (selCbB) fireEvent.click(selCbB);
     fireEvent.click(screen.getByText('确认'));
 
-    // Wait for the row in the main modal
+    // Wait for the row in the detail grid
     await waitFor(() => {
       // The row should show 已发货=30 and 已安装=25
       const cells = document.querySelectorAll('td');
@@ -269,8 +262,9 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     );
     expect(insertItems.length).toBe(0);
 
-    // Modal should still be open (save didn't close it)
+    // 表单仍在页上（保存被阻止，不离开），也没有误触 onExit
     expect(screen.getByText('安装录入')).toBeInTheDocument();
+    expect(onExit).not.toHaveBeenCalled();
   });
 });
 
@@ -280,7 +274,7 @@ describe('场景 5.5 - 客户确认', () => {
     window.api.db.run.mockReset();
   });
 
-  test('安装详情弹窗不再有确认入口（确认状态改由验收上传工作台驱动）', async () => {
+  test('安装详情抽屉不再有确认入口（确认状态改由验收上传工作台驱动）', async () => {
     // Initial state: one unconfirmed installation
     const mockInstallations = [
       { id: 1, contract_id: 1, record_date: '2026-06-18', customer_confirmed: 0, remark: '', created_at: '2026-06-18 10:00' },
@@ -301,13 +295,13 @@ describe('场景 5.5 - 客户确认', () => {
 
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
 
-    // 卡片上显示「待确认」tag，但操作按钮已移至详情弹窗
+    // 列表状态列显示「待确认」tag
     const pendingTag = await screen.findByText('待确认');
     expect(pendingTag).toBeInTheDocument();
     // 卡片上不再有「客户确认并上传PDF」按钮
     expect(screen.queryByText(/客户确认并上传PDF/)).toBeNull();
 
-    // 点击卡片打开详情弹窗
+    // 点击行打开详情抽屉
     const card = pendingTag.closest('tr');
     fireEvent.click(card);
     await screen.findByText(/安装详情/);

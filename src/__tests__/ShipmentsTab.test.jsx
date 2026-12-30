@@ -4,6 +4,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
 
 const mockItems = [
   { id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', quantity: 10, unit_price: 325, total_price: 3250 },
@@ -134,19 +135,30 @@ describe('ShipmentsTab - with shipments', () => {
     expect(screen.getByText(/^新增$/)).toBeInTheDocument();
   });
 
-  test('record shipment button opens modal', () => {
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+  // 需求③：新增/编辑改走整页表单路由，Tab 内不再挂弹窗
+  test('新增按钮触发整页表单路由（Tab 内不再有发货录入弹窗）', () => {
+    const onOpenForm = jest.fn();
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} onOpenForm={onOpenForm} />);
     fireEvent.click(screen.getByText(/^新增$/));
-    expect(screen.getByText(/发货录入/)).toBeInTheDocument();
+    expect(onOpenForm).toHaveBeenCalled();
+    expect(screen.queryByText(/发货录入/)).not.toBeInTheDocument();
   });
 
-  // Bug E regression: handleSave 用 forEach(async ...) 是 fire-and-forget，
-  // loadData() 在所有 shipment_items 插入完成前就被调用，导致刚插入的明细在 reload 时不可见。
-  test('handleSave 等所有 shipment_items 插入后才调用 loadData (regression: 不再 fire-and-forget)', async () => {
+  test('行内编辑按钮带记录 id 跳整页表单', async () => {
+    const onOpenForm = jest.fn();
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} onOpenForm={onOpenForm} />);
+    await screen.findByText('2026-01-15');
+    fireEvent.click(screen.getByText('2026-01-15').closest('tr').querySelector('.row-actions button'));
+    expect(onOpenForm).toHaveBeenCalledWith(1);
+  });
+
+  // Bug E regression（口径迁移到整页表单）：保存链路必须等所有 shipment_items 插入完成
+  // 才允许返回列表——否则列表重挂载的 reload 看不到刚插入的明细。
+  test('整页表单保存等所有 shipment_items 插入完成后才返回列表 (regression: 不再 fire-and-forget)', async () => {
     const callOrder = [];
+    const onExit = jest.fn(() => callOrder.push('__EXIT__'));
     window.api.db.run.mockReset();
     window.api.db.run.mockImplementation(async (sql, params) => {
-      // 让 shipment_items 的插入产生一次微任务切换，便于暴露 forEach(async ...) 的顺序问题
       if (sql.includes('INSERT INTO shipment_items')) {
         await new Promise(resolve => setTimeout(resolve, 10));
       }
@@ -158,51 +170,37 @@ describe('ShipmentsTab - with shipments', () => {
     window.api.db.query.mockReset();
     window.api.db.query.mockImplementation((sql, params) => {
       callOrder.push(sql);
-      if (sql.includes('SELECT * FROM shipments WHERE')) return [];
       if (sql.includes('FROM shipment_items si')) return [];
       return [];
     });
 
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/^新增$/));
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={onExit} />);
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
 
-    // Manually check first item in the selector modal
     const selectorModal = await screen.findByText('选择合同清单项');
     const selectorCheckboxes = selectorModal.closest('.modal-content').querySelectorAll('input[type="checkbox"]');
     fireEvent.click(selectorCheckboxes[1]);  // first item row (0 = header checkbox)
 
-    // Click 确定 to commit selected items to formLines
     fireEvent.click(screen.getByRole('button', { name: '确认' }));
-
-    // Wait for selector modal to close
     await waitFor(() => {
       expect(screen.queryByText('选择合同清单项')).toBeNull();
     });
 
-    // Set quantity on the first form-line input
-    const qtyInputs = document.querySelectorAll('.modal-content input[type="number"]');
+    // 数量输入在整页明细网格内（不再是 .modal-content）
+    const qtyInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
     expect(qtyInputs.length).toBeGreaterThan(0);
     fireEvent.change(qtyInputs[0], { target: { value: '5' } });
 
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    // 等待 shipment_items 插入完成
     await waitFor(() => {
-      expect(callOrder.some(s => s.includes('INSERT INTO shipment_items'))).toBe(true);
+      expect(onExit).toHaveBeenCalled();
     });
-    // 再多等一会，让可能的「提前调用」loadData 触发 SELECT
-    await new Promise(r => setTimeout(r, 50));
-
-    const insertIdx = callOrder.findIndex(s => s.includes('INSERT INTO shipment_items'));
-    // 只关心发生在 INSERT shipments 之后的 reload：剔除 mount 阶段的 useEffect 调用
-    const afterInsertShipmentIdx = callOrder.findIndex(s => s.includes('INSERT INTO shipments'));
-    const selectAfterInsertShipment = callOrder
-      .map((s, i) => (s.includes('SELECT * FROM shipments WHERE') && i > afterInsertShipmentIdx ? i : -1))
-      .filter(i => i >= 0);
-    // 任何 save 之后的 reload 都必须发生在 shipment_items INSERT 之后
-    const allSelectsAfterInsert = selectAfterInsertShipment.length === 0 || Math.min(...selectAfterInsertShipment) > insertIdx;
-    expect(allSelectsAfterInsert).toBe(true);
+    // 返回必须发生在所有 INSERT 之后
+    const exitIdx = callOrder.indexOf('__EXIT__');
+    const lastInsertIdx = callOrder.reduce((acc, sql, i) => (String(sql).includes('INSERT INTO shipment') ? i : acc), -1);
+    expect(lastInsertIdx).toBeGreaterThan(-1);
+    expect(exitIdx).toBeGreaterThan(lastInsertIdx);
   });
 });
 
@@ -351,10 +349,9 @@ describe('ShipmentsTab - selector', () => {
     });
   });
 
-  test('打开「从合同清单选择」后所有 checkbox 默认未勾选', async () => {
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/^新增$/));
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+  test('整页表单打开「从合同清单选择」后所有 checkbox 默认未勾选', async () => {
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
 
     // Modal should be visible
     await screen.findByText('选择合同清单项');
@@ -367,10 +364,9 @@ describe('ShipmentsTab - selector', () => {
     checkboxes.forEach(cb => expect(cb.checked).toBe(false));
   });
 
-  test('勾选 2 项后点击「确定」，formLines 包含这 2 项且 quantity=0', async () => {
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/^新增$/));
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+  test('勾选 2 项后点击「确认」，明细网格包含这 2 项且数量为 0', async () => {
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
 
     const modal = await screen.findByText('选择合同清单项');
     const modalRoot = modal.closest('.modal-content');
@@ -380,29 +376,29 @@ describe('ShipmentsTab - selector', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '确认' }));
 
-    // Modal closes; form modal now shows the table
+    // Modal closes; full-page grid now shows the lines
     await waitFor(() => {
       expect(screen.queryByText('选择合同清单项')).toBeNull();
     });
 
-    // Find the form modal with quantity inputs (should be 2: one per selected item)
-    const qtyInputs = document.querySelectorAll('.modal-content input[type="number"]');
+    // 数量输入在整页网格内（每行一个）
+    const qtyInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
     expect(qtyInputs.length).toBe(2);
     qtyInputs.forEach(input => expect(input.value).toBe(''));
   });
 });
 
-describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
+describe('整页表单 - 保存成功链路', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
     window.api.db.run.mockReset();
   });
 
-  test('保存发货时同时调用本地 loadData 和父组件 onDataChange', async () => {
-    const onDataChange = jest.fn().mockResolvedValue();
+  // 原 Bug 2（保存后要触发列表与父级刷新）在整页形态下的等价断言：
+  // 保存成功 → 写库发生 → 自动返回列表（列表重挂载负责刷新）。
+  test('保存发货落库成功后自动返回记录列表', async () => {
+    const onExit = jest.fn();
     window.api.db.query.mockImplementation((sql) => {
-      // 初始 loadData: 无发货
-      if (sql.includes('SELECT * FROM shipments WHERE')) return [];
       return [];
     });
     window.api.db.run.mockImplementation((sql, params) => {
@@ -411,17 +407,8 @@ describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
       return { changes: 1, lastInsertRowid: 1 };
     });
 
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={onDataChange} />);
-    await screen.findByText('新增');
-
-    // 重置计数（mount 阶段 loadData 已跑过一次）
-    onDataChange.mockClear();
-    window.api.db.run.mockClear();
-    window.api.db.query.mockClear();
-
-    // 模拟点击「记录发货」按钮
-    fireEvent.click(screen.getByText('新增'));
-    await waitFor(() => screen.getByText('发货录入'));
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={onExit} />);
+    await screen.findByText('发货录入');
 
     // 点击「从合同清单选择」
     fireEvent.click(screen.getByText('从合同清单选择'));
@@ -441,30 +428,21 @@ describe('ShipmentsTab - Bug 2 fix: handleSave uses Promise.all', () => {
     });
 
     // 修改数量
-    const qtyInputs = document.querySelectorAll('.modal-content input[type="number"]');
+    const qtyInputs = document.querySelectorAll('.pageform-gridwrap input[type="number"]');
     expect(qtyInputs.length).toBeGreaterThan(0);
     fireEvent.change(qtyInputs[0], { target: { value: '5' } });
 
     // 点击「保存」
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
-    // 等待保存完成 + Promise.all 触发
     await waitFor(() => {
       // INSERT INTO shipments 应被调用
       expect(window.api.db.run).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO shipments'),
         expect.any(Array)
       );
-      // 关键断言：onDataChange 在 save 后被调用（Bug 2 修复）
-      expect(onDataChange).toHaveBeenCalled();
-    });
-
-    // 额外校验：loadData 触发 SELECT（在 INSERT shipments 之后）
-    await waitFor(() => {
-      const selectCalls = window.api.db.query.mock.calls.filter(([sql]) =>
-        sql.includes('SELECT * FROM shipments WHERE')
-      );
-      expect(selectCalls.length).toBeGreaterThan(0);
+      // 关键断言：保存成功后自动返回列表页
+      expect(onExit).toHaveBeenCalled();
     });
   });
 });
@@ -505,6 +483,69 @@ describe('发货列表 · 设备摘要与点击行打开抽屉', () => {
     fireEvent.click(screen.getByText('2026-06-20'));
     await waitFor(() => {
       expect(screen.getByText('发货详情')).toBeInTheDocument();
+    });
+  });
+});
+
+// 需求③配套：图片区「批量下载」（抽屉 + 整页表单），走 file:downloadToDirectory 原文件直落
+describe('发货图片区 · 批量下载', () => {
+  const drawerAttachments = [
+    { id: 7, source_type: 'shipment', source_id: 1, file_type: 'image', file_path: 'files/a.png', original_name: '现场a.png' },
+    { id: 8, source_type: 'shipment', source_id: 1, file_type: 'pdf', file_path: 'files/b.pdf', original_name: '确认单.pdf' },
+  ];
+
+  beforeEach(() => {
+    window.api.db.query.mockReset();
+    window.api.db.run.mockReset();
+    window.api.db.query.mockImplementation((sql) => {
+      if (sql.includes('SELECT * FROM shipments WHERE')) {
+        return [{ id: 1, contract_id: 1, record_date: '2026-02-01', remark: 'FH-DL', customer_confirmed: 0, created_at: '' }];
+      }
+      if (sql.includes('FROM shipment_items si')) return [];
+      if (sql.includes('FROM attachments')) return drawerAttachments;
+      return [];
+    });
+    window.api.db.run.mockResolvedValue({ changes: 1, lastInsertRowid: 1 });
+  });
+
+  test('抽屉图片区「批量下载」把图片附件（仅 image，不含 PDF）交给 file.downloadToDirectory', async () => {
+    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+    await screen.findByText('2026-02-01');
+    fireEvent.click(screen.getByText('2026-02-01'));
+    const panel = (await screen.findByText('发货详情')).closest('.record-drawer-panel');
+
+    const dlBtn = within(panel).getByRole('button', { name: '批量下载' });
+    expect(dlBtn).not.toBeDisabled();
+    fireEvent.click(dlBtn);
+
+    await waitFor(() => {
+      expect(window.api.file.downloadToDirectory).toHaveBeenCalledWith({
+        entries: [{ filePath: 'files/a.png', name: '现场a.png' }],
+      });
+    });
+  });
+
+  test('整页表单图片区「批量下载」包含本次待上传的图片', async () => {
+    window.api.db.query.mockReset();
+    window.api.db.query.mockImplementation(() => []);
+    window.api.file.selectFiles.mockResolvedValueOnce(['C:\\fake\\pending1.png']);
+    window.api.file.importFiles.mockResolvedValueOnce({
+      files: [{ name: 'pending1.png', filePath: 'files/pending1.png', fileType: 'image' }],
+      failed: [],
+    });
+
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    await screen.findByText('发货录入');
+
+    // 拖拽区点击导进一张待上传图片（未保存态即可下载：文件已在 data/files）
+    fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
+    await waitFor(() => expect(screen.getByAltText('pending1.png')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: '批量下载' }));
+    await waitFor(() => {
+      expect(window.api.file.downloadToDirectory).toHaveBeenCalledWith({
+        entries: [{ filePath: 'files/pending1.png', name: 'pending1.png' }],
+      });
     });
   });
 });

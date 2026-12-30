@@ -15,11 +15,15 @@
  *   9. 设备明细列不再有「已装 X / 已发 N」小字。
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
-import AcceptanceUploadModal from '../../renderer/components/AcceptanceUploadModal';
+// 需求③：录入/编辑/验收上传单改整页表单（弹窗组件已下线）
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
+import InstallationFormPage from '../../renderer/pages/forms/InstallationFormPage';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
+import AcceptanceUploadFormPage from '../../renderer/pages/forms/AcceptanceUploadFormPage';
 import RecordPickerModal from '../../renderer/components/RecordPickerModal';
 
 const fs = require('fs');
@@ -108,21 +112,22 @@ beforeEach(() => {
 // 需求 1：三个模块的附件区下线
 // ---------------------------------------------------------------------------
 
-test('需求1 · 发货弹窗没有附件上传区，抽屉里也没有附件区', async () => {
+test('需求1 · 发货整页表单没有附件上传区，抽屉里也没有附件区', async () => {
+  // 整页表单：只有图片上传区（附件入口已下线，口径不变）
   mockShipmentQueries();
-  render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-  await screen.findByTestId('shipment-table');
-
-  // 新增弹窗：只有图片上传区
-  fireEvent.click(screen.getByText(/^新增$/));
+  render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
   await screen.findByText(/发货录入/);
   expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument();
   expect(screen.queryByTestId('shipment-file-drop-zone')).toBeNull();
   expect(screen.queryByText('附件')).toBeNull();
+  // 整页表单不是弹窗
+  expect(document.querySelector('.pageform .modal-overlay')).toBeNull();
 
   // 抽屉：附件区整体下线，只剩图片
-  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
-  const table = screen.getByTestId('shipment-table');
+  cleanup();
+  mockShipmentQueries();
+  render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+  const table = await screen.findByTestId('shipment-table');
   fireEvent.click(table.querySelectorAll('tbody tr')[0]);
   const panel = (await screen.findByText(/发货详情/)).closest('.record-drawer-panel');
   expect(within(panel).queryByText('附件')).toBeNull();
@@ -141,9 +146,7 @@ test('需求1 · 安装弹窗同样只保留图片上传区', async () => {
     return [];
   });
 
-  render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-  await screen.findByTestId('installation-table');
-  fireEvent.click(screen.getByText(/^新增$/));
+  render(<InstallationFormPage contractId={1} items={mockItems} onExit={() => {}} />);
   await screen.findByText(/安装录入/);
   expect(screen.getByTestId('installation-image-drop-zone')).toBeInTheDocument();
   expect(screen.queryByTestId('installation-file-drop-zone')).toBeNull();
@@ -160,13 +163,12 @@ test('需求1 · 外协弹窗的图片改为从关联记录自动拉取（不再
     return [];
   });
 
-  render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  await screen.findByTestId('outsource-table');
-  fireEvent.click(screen.getByText(/^新增$/));
+  render(<OutsourceFormPage contractId={1} onExit={() => {}} />);
   await screen.findByText(/外协录入/);
   expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
   expect(screen.queryByTestId('outsource-file-drop-zone')).toBeNull();
-  expect(screen.getByText('现场图片')).toBeInTheDocument();
+  // 需求③：现场图片收进明细子标题行右侧展开条（带计数，默认收起）
+  expect(screen.getByRole('button', { name: /现场图片/ })).toBeInTheDocument();
 });
 
 // ---------------------------------------------------------------------------
@@ -179,16 +181,14 @@ test('需求2 · 拖入图片后以缩略图方块显示（不是文件名条）
     files: [{ name: 'img1.png', filePath: 'files/aaa.png', fileType: 'image' }],
     failed: [],
   });
-  render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-  await screen.findByTestId('shipment-table');
-  fireEvent.click(screen.getByText(/^新增$/));
+  render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
   await screen.findByText(/发货录入/);
 
   fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
     dataTransfer: { files: [{ name: 'img1.png', type: 'image/png', path: 'C:/p/img1.png' }] },
   });
 
-  const modal = (await screen.findByText(/发货录入/)).closest('.modal-content');
+  const modal = document.querySelector('.pageform');
   // 缩略图方块：网格容器 + <img alt="文件名">
   await waitFor(() => expect(modal.querySelector('.pending-image-grid')).toBeTruthy());
   const thumb = await within(modal).findByAltText('img1.png');
@@ -216,10 +216,8 @@ test('需求2 · 已保存图片点右上角叉叉：一点即移除（不弹确
     if (sql.includes('contact_phone')) return [{ contact_phone: '13800001234' }];
     return [];
   });
-  render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-  await screen.findByTestId('shipment-table');
-  fireEvent.click(within(screen.getByTestId('shipment-table')).getByText('编辑'));
-  const modal = (await screen.findByText(/编辑发货/)).closest('.modal-content');
+  render(<ShipmentFormPage contractId={1} recordId={1} items={mockItems} onExit={() => {}} />);
+  const modal = (await screen.findByText(/编辑发货/)).closest('.pageform');
   await within(modal).findByAltText('现场照片.jpg');
 
   // 点右上角叉叉
@@ -262,24 +260,21 @@ test('需求2 · 安装与外协的已保存图片叉叉同样不弹确认', asy
     }
     return [];
   });
-  // 安装
-  render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-  await screen.findByTestId('installation-table');
-  fireEvent.click(within(screen.getByTestId('installation-table')).getByText('编辑'));
-  const instModal = (await screen.findByText(/编辑安装/)).closest('.modal-content');
-  await within(instModal).findByAltText('安装照片.jpg');
-  fireEvent.click(within(instModal).getByRole('button', { name: '移除图片 安装照片.jpg' }));
+  // 安装（编辑态直挂整页表单）
+  render(<InstallationFormPage contractId={1} recordId={1} items={mockItems} onExit={() => {}} />);
+  const instPage = (await screen.findByText(/编辑安装/)).closest('.pageform');
+  await within(instPage).findByAltText('安装照片.jpg');
+  fireEvent.click(within(instPage).getByRole('button', { name: '移除图片 安装照片.jpg' }));
   await waitFor(() => expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/inst.jpg'));
   expect(global.confirmDialogVisible()).toBe(false);
-  screen.getByText(/编辑安装/).closest('.modal-content').querySelector('.modal-close').click();
+  cleanup();
 
-  // 外协
-  render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  await screen.findByTestId('outsource-table');
-  fireEvent.click(within(screen.getByTestId('outsource-table')).getByText('编辑'));
-  const outModal = (await screen.findByText(/编辑外协/)).closest('.modal-content');
-  await within(outModal).findByAltText('外协照片.jpg');
-  fireEvent.click(within(outModal).getByRole('button', { name: '移除图片 外协照片.jpg' }));
+  // 外协（历史手动图在展开条内，先点开「现场图片」）
+  render(<OutsourceFormPage contractId={1} recordId={1} onExit={() => {}} />);
+  const outPage = (await screen.findByText(/编辑外协/)).closest('.pageform');
+  fireEvent.click(within(outPage).getByRole('button', { name: /现场图片/ }));
+  await within(outPage).findByAltText('外协照片.jpg');
+  fireEvent.click(within(outPage).getByRole('button', { name: '移除图片 外协照片.jpg' }));
   await waitFor(() => expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/out.jpg'));
   expect(global.confirmDialogVisible()).toBe(false);
 });
@@ -291,16 +286,14 @@ test('需求2 · 点击缩略图本体打开大图预览', async () => {
     failed: [],
   });
 
-  render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-  await screen.findByTestId('shipment-table');
-  fireEvent.click(screen.getByText(/^新增$/));
+  render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
   await screen.findByText(/发货录入/);
 
   fireEvent.drop(screen.getByTestId('shipment-image-drop-zone'), {
     dataTransfer: { files: [{ name: 'img2.png', type: 'image/png', path: 'C:/p/img2.png' }] },
   });
 
-  const modal = (await screen.findByText(/发货录入/)).closest('.modal-content');
+  const modal = document.querySelector('.pageform');
   await within(modal).findByAltText('img2.png');
   fireEvent.click(within(modal).getByRole('button', { name: '预览图片 img2.png' }));
 
@@ -325,14 +318,14 @@ const uploadInitial = {
 };
 
 function renderAcceptanceModal() {
+  // 需求③：验收上传单编辑改整页表单——编辑回填走 acceptanceUpload.list
+  window.api.acceptanceUpload.list.mockResolvedValue([uploadInitial]);
   return render(
-    <AcceptanceUploadModal
-      mode="edit"
-      initial={uploadInitial}
+    <AcceptanceUploadFormPage
       contractId={1}
+      recordId={9}
       sourceType="shipment"
-      onClose={jest.fn()}
-      onSaved={jest.fn()}
+      onExit={jest.fn()}
     />
   );
 }

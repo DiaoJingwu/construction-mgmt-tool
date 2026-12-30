@@ -9,9 +9,11 @@
  * 覆盖：有货物 / 无货物 / 数量为 0 / 改数量后金额跟着变
  */
 import React from 'react';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
+import InstallationFormPage from '../../renderer/pages/forms/InstallationFormPage';
 
 const UNIT_PRICE = 325;
 
@@ -123,28 +125,24 @@ test('安装记录列表：设备明细后紧跟「安装金额」列，取值 =
   expect(cellsOfRow(table, 2)[headers.indexOf('安装金额')].textContent).toBe('0');
 });
 
-test('发货弹窗：选好货物后实时显示合计金额，改数量金额跟着变', async () => {
-  render(<ShipmentsTab contractId={1} items={[mockContractItem]} onDataChange={() => {}} />);
-  const table = await screen.findByTestId('shipment-table');
+// 需求③：编辑发货改整页表单——合计金额在明细网格 tfoot（吸底），口径仍是 Σ(数量×单价)
+test('发货整页表单：合计金额吸底实时显示，改数量金额跟着变', async () => {
+  render(<ShipmentFormPage contractId={1} recordId={1} items={[mockContractItem]} onExit={() => {}} />);
 
-  fireEvent.click(within(rowOf(table, 0)).getByText('编辑'));
-  const modal = await screen.findByText(/编辑发货/);
-  const modalBox = modal.closest('.modal-content');
-
-  const totalOf = () => modalBox.querySelector('.record-amount-total strong').textContent;
+  const totalCell = () => document.querySelector('.pageform-gridwrap tfoot td.sum');
 
   // 预填的数量 5 → 合计 5 × 325 = 1,625
-  await waitFor(() => expect(modalBox.querySelector('.record-amount-total')).toBeTruthy());
-  expect(totalOf()).toBe('1,625');
+  await waitFor(() => expect(totalCell()).toBeTruthy());
+  expect(totalCell().textContent).toBe('1,625');
 
   // 改数量为 2 → 合计变成 650
-  const qtyInput = modalBox.querySelector('input[type="number"]');
+  const qtyInput = document.querySelector('.pageform-gridwrap input[type="number"]');
   fireEvent.change(qtyInput, { target: { value: '2' } });
-  await waitFor(() => expect(totalOf()).toBe('650'));
+  await waitFor(() => expect(totalCell().textContent).toBe('650'));
 
   // 数量改成 0 → 合计 0
   fireEvent.change(qtyInput, { target: { value: '0' } });
-  await waitFor(() => expect(totalOf()).toBe('0'));
+  await waitFor(() => expect(totalCell().textContent).toBe('0'));
 });
 
 test('发货抽屉：显示这条记录的合计金额', async () => {
@@ -159,16 +157,17 @@ test('发货抽屉：显示这条记录的合计金额', async () => {
   expect(within(panel).getByText('1,625')).toBeInTheDocument();
 });
 
-test('安装弹窗与安装抽屉：合计金额同源', async () => {
+// 需求③：编辑安装同样整页化——整页合计与只读抽屉合计必须同源
+test('安装整页表单与安装抽屉：合计金额同源', async () => {
+  render(<InstallationFormPage contractId={1} recordId={1} items={[mockContractItem]} onExit={() => {}} />);
+  await waitFor(() => expect(document.querySelector('.pageform-gridwrap tfoot td.sum')).toBeTruthy());
+  expect(document.querySelector('.pageform-gridwrap tfoot td.sum').textContent).toBe('650');
+
+  // 抽屉同源断言走列表页（点行打开只读抽屉）
+  cleanup();
+  mockQueries();
   render(<InstallationsTab contractId={1} items={[mockContractItem]} onDataChange={() => {}} />);
   const table = await screen.findByTestId('installation-table');
-
-  fireEvent.click(within(rowOf(table, 0)).getByText('编辑'));
-  const modal = await screen.findByText(/编辑安装/);
-  const modalBox = modal.closest('.modal-content');
-  await waitFor(() => expect(modalBox.querySelector('.record-amount-total')).toBeTruthy());
-  expect(modalBox.querySelector('.record-amount-total strong').textContent).toBe('650');
-
   fireEvent.click(table.querySelectorAll('tbody tr')[0]);
   const drawer = await screen.findByText(/安装详情/);
   const panel = drawer.closest('.record-drawer-panel');

@@ -14,7 +14,8 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
-import AcceptanceUploadModal from '../../renderer/components/AcceptanceUploadModal';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
+import AcceptanceUploadFormPage from '../../renderer/pages/forms/AcceptanceUploadFormPage';
 import ShipmentExpressModal from '../../renderer/components/ShipmentExpressModal';
 
 const contractItems = [{ id: 1, name: '塔式起重机', spec: 'QTZ80', quantity: 10, unit: '台', is_supplement: 0 }];
@@ -23,6 +24,10 @@ function setupShipments(shipmentRows = [{ id: 1, record_date: '2026-12-08', rema
   jest.clearAllMocks();
   window.api.db.query.mockImplementation(async (sql) => {
     if (sql.startsWith('SELECT * FROM shipments')) return shipmentRows;
+    // 整页表单编辑回填（明细 + 排除自身的已发量子查询）
+    if (sql.includes('SELECT si.*, ci.name')) {
+      return [{ id: 1, item_id: 1, quantity: 2, name: '塔式起重机', spec: 'QTZ80', unit: '台', contract_qty: 10, unit_price: 100, is_supplement: 0, shipped: 5 }];
+    }
     if (sql.includes('FROM contract_items WHERE id')) {
       return [{ id: 1, name: '塔式起重机', spec: 'QTZ80', unit: '台', quantity: 10, unit_price: 100, total_price: 1000 }];
     }
@@ -67,16 +72,12 @@ function setupShipments(shipmentRows = [{ id: 1, record_date: '2026-12-08', rema
 }
 
 /**
- * 打开发货记录的「编辑发货」弹窗。
- * 记录列表改版后，图片 / 附件的上传入口在新增/编辑弹窗里（详情抽屉只读），
+ * 打开「编辑发货」整页表单（需求③：编辑不再走弹窗）。
+ * 图片上传入口在整页表单的图片区（详情抽屉只读），
  * 文件先进入待上传队列，保存记录时再统一建附件记录。
  */
 async function openEditModal() {
-  render(<ShipmentsTab contractId={1} items={contractItems} onDataChange={jest.fn()} />);
-  await waitFor(() => screen.getByText(/塔式起重机 ×2/));
-  // 编辑入口在列表操作列
-  fireEvent.click(screen.getAllByRole('button', { name: '编辑' })[0]);
-  await waitFor(() => screen.getByText(/编辑发货/));
+  render(<ShipmentFormPage contractId={1} recordId={1} items={contractItems} onExit={jest.fn()} />);
   await waitFor(() => expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument());
 }
 
@@ -203,6 +204,10 @@ describe('E · 图片点击上传', () => {
       if (sql.startsWith('SELECT * FROM shipments')) {
         return [{ id: 1, record_date: '2026-12-08', remark: 'SH-001', customer_confirmed: 0 }];
       }
+      // 整页表单编辑回填
+      if (sql.includes('SELECT si.*, ci.name')) {
+        return [{ id: 1, item_id: 1, quantity: 2, name: '塔式起重机', spec: 'QTZ80', unit: '台', contract_qty: 10, unit_price: 100, is_supplement: 0, shipped: 5 }];
+      }
     if (sql.includes('FROM contract_items WHERE id')) {
       return [{ id: 1, name: '塔式起重机', spec: 'QTZ80', unit: '台', quantity: 10, unit_price: 100, total_price: 1000 }];
     }
@@ -216,8 +221,8 @@ describe('E · 图片点击上传', () => {
       return [];
     });
     await openEditModal();
-    // 已有图片在编辑弹窗里以缩略图方块显示，可以移除
-    const modal = screen.getByText(/编辑发货/).closest('.modal-content');
+    // 已有图片在整页表单图片区以缩略图方块显示，可以移除
+    const modal = screen.getByText(/编辑发货/).closest('.pageform');
     await waitFor(() => expect(within(modal).getByAltText('img.png')).toBeInTheDocument());
     fireEvent.click(within(modal).getByRole('button', { name: '移除图片 img.png' }));
     await waitFor(() => {
@@ -346,14 +351,12 @@ describe('G · 验收记录上传', () => {
   });
 
   const openModal = () => {
+    // 需求③：验收上传单新增改整页表单
     render(
-      <AcceptanceUploadModal
-        mode="create"
-        initial={null}
+      <AcceptanceUploadFormPage
         contractId={1}
         sourceType="shipment"
-        onClose={jest.fn()}
-        onSaved={jest.fn()}
+        onExit={jest.fn()}
       />
     );
     return screen.getByTestId('acc-drop-zone');
