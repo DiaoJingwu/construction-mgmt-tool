@@ -15,7 +15,9 @@ import { useNotice } from '../components/Toast';
  *   列表直接呈现）；老记录原文不改写；
  * · 「停用 / 启用」每行恒在（与删除解耦）；「删除」仅未被引用的单位显示（应用内确认弹窗）；
  * · 停用后新记录不可选（picker 隐藏），历史单据按名称快照原样显示；
- * · 工具栏已有主按钮「新增单位」，空态不再重复放按钮。
+ * · 工具栏已有主按钮「新增单位」，空态不再重复放按钮；
+ * · 页面留白（2026-12-30 ③ 定稿）：本页四周留白加大到 40px（专属类 settings-units-page
+ *   覆盖 .page-content，**只改这一页**，不动全局；DataTable 行高/内边距/列宽零改动）。
  */
 export default function SettingsUnitsPage() {
   const [units, setUnits] = useState([]);
@@ -113,7 +115,7 @@ export default function SettingsUnitsPage() {
 
   if (units.length === 0 && formUnit === undefined && !deleteTarget) {
     return (
-      <div>
+      <div className="page-content settings-units-page">
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
             <Button variant="primary" onClick={() => setFormUnit(null)}>新增单位</Button>
@@ -127,7 +129,7 @@ export default function SettingsUnitsPage() {
   }
 
   return (
-    <div>
+    <div className="page-content settings-units-page">
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
           <Button variant="primary" onClick={() => setFormUnit(null)}>新增单位</Button>

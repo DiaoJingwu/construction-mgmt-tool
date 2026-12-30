@@ -261,6 +261,8 @@ body {
 }
 
 /* ---- 左侧导航（深色模块栏）---- */
+/* ④ 2026-12-30：整栏不再滚动（旧 overflow-y: auto 会把底端开关滚走），
+   改为 .sidebar-scroll 菜单区自身滚动 + .sidebar-foot 开关常驻底端 */
 .sidebar {
   width: 220px;
   flex: 0 0 220px;
@@ -268,7 +270,7 @@ body {
   flex-direction: column;
   padding: var(--space-4) var(--space-3);
   background: var(--color-sidebar-bg);
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 /* 分段分隔线：概览与清单 │ 业务数据 │ 工具与项目 */
@@ -378,6 +380,23 @@ body {
   color: var(--color-sidebar-text-muted);
 }
 
+/* ④ 菜单区自身滚动、开关固定底端（2026-12-30 定稿，推翻旧「开关放顶部」）：
+   菜单超出高度只滚 .sidebar-scroll，底端 .sidebar-foot 在任何滚动位置都可见；
+   底端分隔线由 .sidebar-foot 的 border-top 承担（取代旧「开关下方 .sidebar-sep」） */
+.sidebar-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar-foot {
+  flex: none;
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-sidebar-border);
+}
+
 /* ---- ⑤ 侧栏收起态：窄图标栏（约 56px）+ 二级子项悬停浮出 ---- */
 .sidebar {
   transition: width var(--duration-base) var(--ease),
@@ -421,7 +440,7 @@ body {
 .sidebar.collapsed .sidebar-item.sub.active::before {
   left: 0;
 }
-/* 收起开关：位于侧栏顶部，弱化次级色 */
+/* 收起开关：固定在侧栏底端（.sidebar-foot 内），沿用弱色文字项形态 */
 .sidebar-collapse-toggle {
   color: var(--color-sidebar-text-muted);
 }
@@ -455,6 +474,11 @@ body {
 /* 内容区（无页眉条，页面直接从这里开始） */
 .page-content {
   padding: var(--space-6);
+}
+/* ③ 单位库页专属（2026-12-30 定稿）：只加大这一页四周留白到 40px（--space-10），
+   不动全局 .page-content；行高/单元格内边距/列宽零改动 */
+.page-content.settings-units-page {
+  padding: var(--space-10);
 }
 
 /* ==========================================================================
@@ -2417,13 +2441,20 @@ tbody tr:last-child td {
 }
 
 /* ==========================================================================
-   合同清单 · 行内录入网格（需求⑦，原型 contract-item-modal-20261229 定稿）
-   · 列宽行高写死（总宽 1562px，行 44px / 表头 34px），表格比旧弹窗（内容宽 680px）更吃屏幕
+   合同清单 · 行内录入网格（需求⑦，原型 contract-item-modal-20261229 定稿；
+   列宽 2026-12-30 改版：13 列由 px 写死（合计 1562px）改 colgroup 百分比合计 100%
+   （现状 px ÷ 1562 等比换算，见 ContractDetail.jsx ITEMS_GRID_COLUMNS）——
+   宽屏摊满免横滚、窄屏按比例缩；复选框/操作列固定，其余可拖持久化
+   （新 key datatable.columns.contract-items，机制同 DataTable/useColumnWidths））
+   · 行 44px / 表头 34px / 竖线横线 / 吸顶 / 标记色维持现状不动
    · 单元格无常驻输入框边框：单击进入编辑才出无边框输入，聚焦描一圈淡紫（同 outsource-grid 口径）
    · 总价格灰底只读自动联动；标记类型收进序号格 ghost 下拉（非 combobox，不占下拉计数）
+   · 对齐（2026-12-30 11:52 定稿）：复选框居中；文字列全左（序号/单位不再居中）；
+     数量（合同数量/已发货/已安装）与金额（单价/总价）右；表头随单元格同向；
+     所有文字单元格含表头超宽 … 截断 + 悬停全文（TruncatedText 套块级截断层）
    ========================================================================== */
 .items-grid {
-  width: 1562px;
+  width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
 }
@@ -2434,6 +2465,8 @@ tbody tr:last-child td {
   vertical-align: middle;
   border-right: 1px solid var(--color-divider);
   border-bottom: 1px solid var(--color-divider);
+  /* 免横滚的代价：窄屏下超宽内容裁在格内（可见截断由 .cell-text 省略号承担） */
+  overflow: hidden;
 }
 .items-grid thead th {
   height: 34px;
@@ -2544,21 +2577,32 @@ tbody tr:last-child td {
 .marker-menu button:hover {
   background: var(--color-primary-soft);
 }
-/* 列宽写死：复选框48 序号66 分类110 名称260 规格180 单位60 数量96 单价100
-   总价110 已发78 已装78 备注230 操作146 = 1562px */
-.items-grid col.g-chk { width: 48px; }
-.items-grid col.g-no { width: 66px; }
-.items-grid col.g-cat { width: 110px; }
-.items-grid col.g-name { width: 260px; }
-.items-grid col.g-spec { width: 180px; }
-.items-grid col.g-unit { width: 60px; }
-.items-grid col.g-qty { width: 96px; }
-.items-grid col.g-price { width: 100px; }
-.items-grid col.g-total { width: 110px; }
-.items-grid col.g-ship { width: 78px; }
-.items-grid col.g-inst { width: 78px; }
-.items-grid col.g-remark { width: 230px; }
-.items-grid col.g-ops { width: 146px; }
+/* 列宽百分比由 JS（ContractDetail.jsx ITEMS_GRID_COLUMNS + useColumnWidths）写进
+   colgroup 内联 style，合计恒 100%；此处不再定义固定 px 列宽。
+   超宽截断层：.cell 是 flex 容器，text-overflow 在 flex 上不生效，必须套块级
+   .cell-text（TruncatedText 渲染的 span）才出省略号；min-width:0 允许 flex 子项收缩 */
+.items-grid .cell-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* 通用 td.cell-strong/td.cell-muted 选择器打不到本表（类在格内 div/span 上），
+   这里按 DataTable 同款口径补上，设备名称加粗 / 规格备注弱色 */
+.items-grid .cell-strong {
+  font-weight: 600;
+}
+.items-grid .cell-muted {
+  color: var(--color-text-muted);
+}
+/* 可拖列表头手柄：悬停加粗变主色（与 .datatable thead th:hover 同款观感；
+   手柄本体复用 .datatable-resize-handle，th 由 table-wrap-scroll 规则 sticky
+   即为定位上下文） */
+.items-grid thead th:hover .datatable-resize-handle::after {
+  width: 3px;
+  background: var(--color-primary);
+}
 
 /* 表尾合计行 */
 .footer-row {
