@@ -162,7 +162,7 @@ describe('场景 11.3 - 模拟失败注入（事务回滚缺陷复现）', () =>
     expect(screen.getByText(/发货录入/)).toBeInTheDocument();
 
     // 2) 点击"从合同清单选择"（openSelectItems 是 async，要等 setState 落地）
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     // 等待选择器弹窗出现
     await waitFor(() => {
       expect(screen.getByText(/选择合同清单项/)).toBeInTheDocument();

@@ -458,10 +458,12 @@ describe('G · 验收记录上传', () => {
     expect(screen.queryByRole('button', { name: /移除文件 a\.pdf/ })).toBeNull();
     expect(screen.queryByText(/个文件/)).toBeNull();
 
-    // 删「刚拖进来还没保存」的文件统一走「勾选 + 批量删除」：
+    // 删「刚拖进来还没保存」的文件统一走「勾选 + 批量删除」（口径⑨：先过应用内确认）：
     // 物理文件一起删（file:deleteFile），文件行消失
     fireEvent.click(screen.getByRole('checkbox', { name: '选择删除 a.pdf' }));
     fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
+    const dlg = screen.getByText('删除文件');
+    fireEvent.click(within(dlg.closest('.modal-content')).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(screen.queryByText('a.pdf')).not.toBeInTheDocument());
     expect(window.api.file.deleteFile).toHaveBeenCalledWith(
       expect.stringMatching(/^files\/qa-\d+\.pdf$/)

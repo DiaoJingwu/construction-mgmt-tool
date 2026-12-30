@@ -106,7 +106,9 @@ export default function RecordFormPage() {
       </div>
     );
   }
-  const common = { contractId, recordId, readOnly: false, onExit, backLabel: `返回${cfg.label}` };
+  // 口径①（2026-12-30 六表单重设计）：页头返回钮已撤，backLabel 不再下传；
+  // 上方错误态 / 归档态两枚「返回」兜底按钮保留。
+  const common = { contractId, recordId, readOnly: false, onExit };
 
   if (cfg.accept) return <AcceptanceUploadFormPage {...common} sourceType={cfg.accept} />;
   if (kind === 'shipment') return <ShipmentFormPage {...common} items={state.items} />;

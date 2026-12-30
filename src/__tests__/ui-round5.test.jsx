@@ -352,8 +352,10 @@ test('需求3 · 「上传确认单文件」区：复选框 + 标题行批量删
   fireEvent.click(screen.getByRole('checkbox', { name: '选择删除 到货确认单.pdf' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '批量删除' })).not.toBeDisabled());
 
-  // 点下去：附件行 + 物理文件都真删（不是「前端消失」）
+  // 点下去：口径⑨（2026-12-30）先过应用内确认，「删除」才执行——附件行 + 物理文件都真删（不是「前端消失」）
   fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
+  const d5 = screen.getByText('删除文件');
+  fireEvent.click(within(d5.closest('.modal-content')).getByRole('button', { name: '删除' }));
   await waitFor(() => {
     expect(window.api.attachment.remove).toHaveBeenCalledWith({ id: 11 });
     expect(window.api.file.deleteFile).toHaveBeenCalledWith('files/a.pdf');

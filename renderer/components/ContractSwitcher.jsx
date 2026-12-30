@@ -1,5 +1,6 @@
 import React from 'react';
 import { useContractScope } from '../context/ContractContext';
+import { requestNavigate } from '../utils/navGuard';
 
 /**
  * ContractSwitcher — 顶栏的全局项目切换器
@@ -45,7 +46,7 @@ export default function ContractSwitcher() {
         className="switcher-select"
         value={selectedId || ''}
         title={selectedLabel}
-        onChange={e => setSelectedId(e.target.value)}
+        onChange={e => { const next = e.target.value; requestNavigate(() => setSelectedId(next)); }}
       >
         {selectedArchived && (
           <option value={selectedArchived.id} disabled>

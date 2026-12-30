@@ -7,7 +7,7 @@
  * 表单类断言改为直接挂表单主体。
  *
  * 场景 9.3：清单 100，发货 100；安装 100（恰好等于）
- *   - 预期：无「超出!」提示；保存按钮可点
+ *   - 预期：「说明」列无超量提示；保存按钮可点
  *   - 成功判据：等于发货量不报警
  *
  * 场景 9.4：Dashboard 下拉切换合同
@@ -83,12 +83,12 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     return document.querySelectorAll('input[type="number"]')[0];
   }
 
-  test('整页表单：输入数量=已发货=100，不显示「超出!」，保存可点且落库', async () => {
+  test('整页表单：输入数量=已发货=100，说明列无超量提示，保存可点且落库', async () => {
     const qtyField = await openFormAndSelectItem();
     fireEvent.change(qtyField, { target: { value: '100' } });
 
-    // 关键断言：页面不出现「超出!」文字（等于发货量不报警）
-    expect(screen.queryByText('超出!')).toBeNull();
+    // 关键断言：说明列不出现超量提示（等于发货量不报警，口径⑦）
+    expect(screen.queryByText(/超出已发货量/)).toBeNull();
 
     const saveBtn = screen.getByText('保存');
     expect(saveBtn).not.toBeDisabled();
@@ -107,19 +107,19 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     const qtyField = await openFormAndSelectItem();
     fireEvent.change(qtyField, { target: { value: '99' } });
 
-    expect(screen.queryByText('超出!')).toBeNull();
+    expect(screen.queryByText(/超出已发货量/)).toBeNull();
     expect(screen.getByText('保存')).not.toBeDisabled();
   });
 
-  test('边界对照：安装数量 101 > 已发货 100，应显示「超出!」', async () => {
+  test('边界对照：安装数量 101 > 已发货 100，说明列应显示「超出已发货量 1」', async () => {
     const qtyField = await openFormAndSelectItem();
     fireEvent.change(qtyField, { target: { value: '101' } });
 
-    // 此时应该出现「超出!」
-    expect(screen.getByText('超出!')).toBeInTheDocument();
+    // 此时说明列应出现超量提示（口径⑦文案模板）
+    expect(screen.getByText('超出已发货量 1')).toBeInTheDocument();
   });
 
-  test('边界对照：已安装 50 + 本次 51 = 101 > 已发货 100，应显示「超出!」', async () => {
+  test('边界对照：已安装 50 + 本次 51 = 101 > 已发货 100，说明列应显示「超出已发货量 1」', async () => {
     // 调整 mock: 已安装 = 50
     window.api.db.query.mockImplementation((sql) => {
       if (sql.includes('shipment_items si') && sql.includes('SUM')) return [{ item_id: 1, total: 100 }];
@@ -132,7 +132,7 @@ describe('场景 9.3 - 安装超额边界（清单100已发货100，安装100恰
     fireEvent.change(qtyField, { target: { value: '51' } });
 
     // 50 + 51 = 101 > 100, 应报警
-    expect(screen.getByText('超出!')).toBeInTheDocument();
+    expect(screen.getByText('超出已发货量 1')).toBeInTheDocument();
   });
 });
 

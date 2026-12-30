@@ -10,7 +10,11 @@
  *    都必须 join acceptance_uploads 并限定 au.source_type。
  */
 
+const fs = require('fs');
 const { query, runInTransaction, transaction } = require('./db');
+// ⚠️ '../paths' 必须**惰性 require**（见 list() 内）：jest-setup 在 setupFiles 阶段
+//    经 jest-service-backend 加载本 service，若顶层 require paths → paths.js 先于各 node 套件
+//    的 jest.mock('electron') 进入模块缓存 → app 变 undefined，全量 mock 失效（paths/migrate 等 10 套件红）。
 const { removePhysicalFiles } = require('./acceptanceUploadFiles');
 const { assertContractWritable, assertEntityWritable } = require('./contractGuard');
 
@@ -154,10 +158,20 @@ async function list(contractId, sourceType) {
   const summaryMap = new Map(summaryRows.map(r => [r.upload_id, r]));
 
   const attRows = query(
-    `SELECT id, source_id, file_type, file_path, original_name FROM attachments
+    `SELECT id, source_id, file_type, file_path, original_name, created_at FROM attachments
      WHERE source_type = 'acceptance_upload' AND source_id IN (${ph}) ORDER BY id`,
     ids
   );
+  // 修③（2026-12-30 六表单重设计）：表单文件行显示「上传时间 · 文件大小」——
+  // size 不入库，就地对 data/files 副本 stat（单张单据个位数文件；stat 失败 → null，渲染层显示「—」）。
+  const { resolveAttachmentPath } = require('../paths');
+  for (const a of attRows) {
+    try {
+      a.size = fs.statSync(resolveAttachmentPath(a.file_path)).size;
+    } catch {
+      a.size = null;
+    }
+  }
   const attMap = new Map();
   for (const a of attRows) {
     if (!attMap.has(a.source_id)) attMap.set(a.source_id, []);
