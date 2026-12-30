@@ -231,9 +231,9 @@ handler 时**必须同步更新那份文档**（R9）。`webpack.config.js` 导�
   `showToast` 后不加 act 包裹。
 - **模块切换替身**：合同详情页没有页内 Tab 条，场景测试用根目录 `jest-module-nav.jsx`（`<ModuleNav />`）模拟左侧导航切换
   （点击 → `navigate(/contract/<id>?tab=xxx)`，同一路由实例、不重挂载）。
-- **当前基线：159 套件 / 1573 用例**（2026-12-30 六表单文档批复测核实，取代 12-29 的 157 / 1546 旧数：全量串行首跑
-  失败 2 例＝flaky 名单内 ipc-excel-export（5000ms 纯超时）+ project-files-tab（渲染时序竞态），串行复跑 52/52 全过——纯超时复跑能过、
-  且该批为纯文档改动不落在改动路径，按发版闸门口径放行，「全绿」取复跑后口径；
+- **当前基线：160 套件 / 1584 用例**（2026-12-30 六表单＋全局 token＋文档三路串行合并进 main 后全量复跑核实，取代文档分支
+  写的 159 / 1573 预估数与 12-29 的 157 / 1546 旧数：串行首跑 160/160 套件、1584/1584 用例全绿、0 失败、无需 flaky 放行（227.7 s；
+  推送发版前若再有改动须复跑刷新此数）；
   工作树里跑用 `npx jest --testPathIgnorePatterns "/node_modules/" "/dist/" --runInBand`；
   ⚠️ 已知 flaky 名单 6 个：ipc-excel-export / scenario-11.3 / scenario-6.1 / project-files-tab /
   outsource-auto-images.tab / record-list-view——全量闸门仅「纯超时 + 串行复跑能过 + 不在本轮改动路径」可放行）
