@@ -384,6 +384,16 @@ function runMigrations() {
             WHERE COALESCE(TRIM(o.outsourcer), '') != ''`);
     db.run('INSERT INTO db_version (version) VALUES (17)');
   }
+
+  if (currentVersion < 18) {
+    // 新增项目弹窗批注（2026-12-30 用户拍板）：contracts 加「甲方负责人」列 client_rep。
+    // ⚠️ contracts 表已发布（v3 建表），加列必须走 ALTER TABLE ADD COLUMN + columnExists 幂等判定；
+    //    新库走 init.sql（已带该列）→ 判到列存在就跳过，保证两边一致。
+    if (!columnExists('contracts', 'client_rep')) {
+      db.run('ALTER TABLE contracts ADD COLUMN client_rep TEXT');
+    }
+    db.run('INSERT INTO db_version (version) VALUES (18)');
+  }
 }
 
 function saveDb() {

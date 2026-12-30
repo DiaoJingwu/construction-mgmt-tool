@@ -47,7 +47,7 @@ describe('Migration v16 — 项目文件大小列', () => {
     simulateV15();
     runMigrations();
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(17);
+    expect(versions[0].max_ver).toBe(18);
   });
 
   test('project_files 多出 file_size 与 is_favorite 列', () => {
@@ -106,6 +106,6 @@ describe('Migration v16 — 项目文件大小列', () => {
     expect(cols).toContain('file_size');
     expect(cols).toContain('is_favorite');
     const versions = query('SELECT MAX(version) as max_ver FROM db_version');
-    expect(versions[0].max_ver).toBe(17);
+    expect(versions[0].max_ver).toBe(18);
   });
 });
