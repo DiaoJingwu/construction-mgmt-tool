@@ -1,9 +1,9 @@
 /**
  * @jest-environment jsdom
  *
- * ImageViewer —— 全站统一大图查看器（2026-12-29 交互定稿）
- *  · 滚轮缩放 + 缩小/放大按钮，缩放比例常显，0.2x ~ 8x 钳制
- *  · 拖动平移（超过阈值算拖动）；双击复位；旋转 90° 步进；
+ * ImageViewer —— 全站统一大图查看器（2026-12-29 交互定稿；2026-12-30 工具条图标化 + 单张下载）
+ *  · 滚轮缩放 + 缩小/放大图标按钮，缩放比例常显，0.2x ~ 8x 钳制
+ *  · 拖动平移（超过阈值算拖动）；双击复位；旋转拆「向左转 / 向右转」90° 步进；
  *  · 关闭手势：只有「未发生拖动且点在图片外背景」才关闭，拖动后松手的点击不关闭
  *  · 上一张 / 下一张翻看同一批图；换图后变换复位
  */
@@ -93,12 +93,12 @@ describe('ImageViewer · 缩放 / 旋转 / 复位', () => {
     expect(zoomOut.disabled).toBe(true);
   });
 
-  test('旋转按钮 90° 步进；双击图片复位全部变换', async () => {
+  test('向右转 +90°、向左转 +270° 步进；双击图片复位全部变换', async () => {
     renderViewer();
     const canvas = await getCanvas();
 
     fireEvent.click(screen.getByRole('button', { name: '放大' }));
-    fireEvent.click(screen.getByRole('button', { name: '旋转' }));
+    fireEvent.click(screen.getByRole('button', { name: '向右转' }));
     await waitFor(() => {
       expect(canvas.style.transform).toContain('rotate(90deg)');
     });
@@ -110,6 +110,61 @@ describe('ImageViewer · 缩放 / 旋转 / 复位', () => {
     });
     expect(canvas.style.transform).toContain('rotate(0deg)');
     expect(screen.getByText('100%')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '向左转' }));
+    await waitFor(() => {
+      expect(canvas.style.transform).toContain('rotate(270deg)');
+    });
+  });
+});
+
+describe('ImageViewer · 工具条图标化与单张下载（2026-12-30）', () => {
+  test('缩放/旋转/复位/下载全图标化：按钮无文字、含内联 svg，aria-label 与 title 中文一致', async () => {
+    renderViewer();
+    await getCanvas();
+
+    ['缩小', '放大', '向左转', '向右转', '复位', '下载'].forEach((label) => {
+      const btn = screen.getByRole('button', { name: label });
+      expect(btn).toHaveAttribute('title', label);
+      expect(btn.querySelector('svg')).toBeTruthy();
+      expect(btn.textContent).toBe('');
+    });
+  });
+
+  test('工具条顺序：缩小｜比例｜放大｜左转｜右转｜复位｜下载', async () => {
+    renderViewer();
+    await getCanvas();
+    const toolbar = document.querySelector('.image-viewer-toolbar');
+    const order = Array.from(toolbar.querySelectorAll('button, .image-viewer-zoom')).map(
+      (el) => el.getAttribute('aria-label') || el.textContent
+    );
+    expect(order).toEqual(['缩小', '100%', '放大', '向左转', '向右转', '复位', '下载']);
+  });
+
+  test('单张下载 → file:downloadAttachment（默认文件名 = 原图名），原件不动', async () => {
+    const path = 'files/viewer-dl.png';
+    window.api.file.downloadAttachment.mockResolvedValue('D:\\save\\现场照片.png');
+    renderViewer({ images: [{ path, name: '现场照片.png' }] });
+    await getCanvas();
+
+    fireEvent.click(screen.getByRole('button', { name: '下载' }));
+    await waitFor(() => {
+      expect(window.api.file.downloadAttachment).toHaveBeenCalledWith({
+        filePath: path,
+        defaultName: '现场照片.png',
+      });
+    });
+  });
+
+  test('下载抛错 → 悬浮提醒，不弹窗不卡死', async () => {
+    window.api.file.downloadAttachment.mockRejectedValueOnce(new Error('附件不存在'));
+    renderViewer();
+    await getCanvas();
+
+    fireEvent.click(screen.getByRole('button', { name: '下载' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('下载失败');
+    });
   });
 });
 

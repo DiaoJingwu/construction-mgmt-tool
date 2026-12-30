@@ -1507,7 +1507,8 @@ tbody tr:last-child td {
   user-select: none;
   -webkit-user-drag: none;
 }
-/* 底部工具条：动作按钮只留文字（CLAUDE.md 口径）+ 缩放比例常显 */
+/* 底部工具条（2026-12-30 图标化定稿）：细线描边图标 + title 中文 tooltip + 缩放比例常显。
+   「不新增图标」的明文豁免仅限本工具条（CLAUDE.md 的「动作按钮只留文字」管的是弹窗/列表动作按钮）。 */
 .image-viewer-toolbar {
   position: absolute;
   bottom: var(--space-6);
@@ -1525,9 +1526,12 @@ tbody tr:last-child td {
   background: transparent;
   border: none;
   color: var(--color-on-primary);
-  font-size: var(--text-sm);
-  line-height: 1;
-  padding: var(--space-1) var(--space-2);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease);
@@ -1542,6 +1546,14 @@ tbody tr:last-child td {
 .image-viewer-toolbar button:focus-visible {
   outline: 2px solid var(--color-on-primary);
   outline-offset: 1px;
+}
+/* 分组分隔细线：缩放组（缩小｜比例｜放大）‖ 旋转组（左转｜右转）‖ 输出组（复位｜下载） */
+.image-viewer-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--color-overlay-light-hover);
+  margin: 0 var(--space-1);
+  flex: none;
 }
 .image-viewer-zoom {
   color: var(--color-on-primary);
