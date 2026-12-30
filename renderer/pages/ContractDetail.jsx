@@ -18,7 +18,9 @@ import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { IconClose, IconGauge, IconListView, IconChevronRight } from '../components/Icons';
 import { useNotice } from '../components/Toast';
+import { TruncatedText } from '../components/DataTable';
 import useFloatingPosition from '../hooks/useFloatingPosition';
+import useColumnWidths from '../hooks/useColumnWidths';
 import { formatCurrency } from '../utils/recordAmounts';
 import {
   ITEMS_SEGMENT_ALL, ITEMS_SEGMENT_PENDING,
@@ -34,6 +36,30 @@ const MK_OPTIONS = [
 
 /** 序号格 ghost 触发器的短标签（普通 / 外 / 补）。 */
 const MK_SHORT_LABEL = { 0: '普通', 1: '外', 2: '补' };
+
+/**
+ * items-grid 列宽（2026-12-30 定稿，推翻「13 列 px 写死合计 1562px」）：
+ * 现状 px ÷ 1562 等比换算为百分比，合计 100%，各列相对比例不变；
+ * 复选框列与操作列固定不可拖，其余可拖拽并按 datatable.columns.contract-items
+ * 持久化百分比（机制同 DataTable/useColumnWidths）。对齐口径：复选框居中，
+ * 文字列（序号/系统分类/设备名称/规格型号/单位/备注/操作）左，数量与金额列右。
+ */
+const ITEMS_GRID_COLUMNS = [
+  { key: 'chk', title: '复选框', width: 3, resizable: false },
+  { key: 'no', title: '序号', width: 4.2 },
+  { key: 'cat', title: '系统分类', width: 7 },
+  { key: 'name', title: '设备名称', width: 16.7 },
+  { key: 'spec', title: '规格型号', width: 11.5 },
+  { key: 'unit', title: '单位', width: 3.8 },
+  { key: 'qty', title: '合同数量', width: 6.2 },
+  { key: 'price', title: '单价', width: 6.4 },
+  { key: 'total', title: '总价', width: 7 },
+  { key: 'ship', title: '已发货', width: 5 },
+  { key: 'inst', title: '已安装', width: 5 },
+  { key: 'remark', title: '备注', width: 14.7 },
+  { key: 'ops', title: '操作', width: 9.5, resizable: false },
+];
+const IG = Object.fromEntries(ITEMS_GRID_COLUMNS.map((c) => [c.key, c]));
 
 /** 行内录入的草稿初值（新增行）。 */
 const EMPTY_DRAFT = {
@@ -146,6 +172,34 @@ export default function ContractDetail() {
 
   // 清单表格容器（吸顶工具栏 + 定位高亮用）
   const itemTableRef = useRef(null);
+  // items-grid 百分比列宽（2026-12-30 定稿）：拖拽换算需要 table 元素自身宽度
+  const gridTableRef = useRef(null);
+  const {
+    widths: gridWidths,
+    resizingKey: gridResizingKey,
+    startResize: startGridResize,
+  } = useColumnWidths({
+    tableId: 'contract-items',
+    columns: ITEMS_GRID_COLUMNS,
+    tableRef: gridTableRef,
+    // 本表默认列最窄 3.8%（单位）——下限取 3.5，避免「默认低于全局 min → 一拖就跳宽」；
+    // 其余表格沿用默认 6%（见 hooks/useColumnWidths.js）
+    minPercent: 3.5,
+  });
+  /** 列的当前宽度百分比：固定列直接用定义值，可拖列优先取存储/拖拽值 */
+  const gridColWidth = (col) => (col.resizable === false
+    ? col.width
+    : (typeof gridWidths[col.key] === 'number' ? gridWidths[col.key] : col.width));
+  /** 表头拖拽手柄（形态同 DataTable，样式沿用 .datatable-resize-handle） */
+  const gridResizeHandle = (col) => (
+    <span
+      className={`datatable-resize-handle${gridResizingKey === col.key ? ' is-resizing' : ''}`}
+      data-testid={`resize-${col.key}`}
+      role="separator"
+      aria-label={`调整 ${col.title} 列宽`}
+      onMouseDown={(event) => startGridResize(col.key, event)}
+    />
+  );
   // 保存后需要滚动定位并短暂高亮的清单项 id
   const [flashItemId, setFlashItemId] = useState(null);
 
@@ -770,11 +824,17 @@ export default function ContractDetail() {
           <EmptyState title="全部清单项已发完且已装完" description="「未完成」分段下暂无需要跟进的设备" />
         ) : (
           <div className="table-wrap table-wrap-scroll" ref={itemTableRef}>
-            <table className="item-table items-grid">
+            <table className="item-table items-grid" ref={gridTableRef}>
+              {/* 列宽 = colgroup 百分比合计 100% + table-layout:fixed（global.css）——
+                  宽屏摊满免横滚、窄屏按比例缩；复选框/操作列固定，其余可拖持久化 */}
               <colgroup>
-                <col className="g-chk" /><col className="g-no" /><col className="g-cat" /><col className="g-name" /><col className="g-spec" /><col className="g-unit" /><col className="g-qty" /><col className="g-price" /><col className="g-total" /><col className="g-ship" /><col className="g-inst" /><col className="g-remark" /><col className="g-ops" />
+                {ITEMS_GRID_COLUMNS.map((col) => (
+                  <col key={col.key} style={{ width: gridColWidth(col) + '%' }} />
+                ))}
               </colgroup>
               <thead>
+                {/* 对齐（2026-12-30 11:52 定稿）：复选框居中；序号/单位由居中改左；
+                    数量与金额列右；表头随单元格同向；超宽 … 截断 + 悬停全文（TruncatedText） */}
                 <tr>
                   <th className="col-check">
                     <Checkbox
@@ -786,18 +846,18 @@ export default function ContractDetail() {
                       onChange={handleToggleSelectAll}
                     />
                   </th>
-                  <th className="col-check">序号</th>
-                  <th>系统分类</th>
-                  <th>设备名称</th>
-                  <th>规格型号</th>
-                  <th className="col-check">单位</th>
-                  <th className="col-right">合同数量</th>
-                  <th className="col-right">单价</th>
-                  <th className="col-right">总价</th>
-                  <th className="col-right">已发货</th>
-                  <th className="col-right">已安装</th>
-                  <th>备注</th>
-                  <th className="col-actions">操作</th>
+                  <th><TruncatedText text="序号" />{gridResizeHandle(IG.no)}</th>
+                  <th><TruncatedText text="系统分类" />{gridResizeHandle(IG.cat)}</th>
+                  <th><TruncatedText text="设备名称" />{gridResizeHandle(IG.name)}</th>
+                  <th><TruncatedText text="规格型号" />{gridResizeHandle(IG.spec)}</th>
+                  <th><TruncatedText text="单位" />{gridResizeHandle(IG.unit)}</th>
+                  <th className="col-right"><TruncatedText text="合同数量" />{gridResizeHandle(IG.qty)}</th>
+                  <th className="col-right"><TruncatedText text="单价" />{gridResizeHandle(IG.price)}</th>
+                  <th className="col-right"><TruncatedText text="总价" />{gridResizeHandle(IG.total)}</th>
+                  <th className="col-right"><TruncatedText text="已发货" />{gridResizeHandle(IG.ship)}</th>
+                  <th className="col-right"><TruncatedText text="已安装" />{gridResizeHandle(IG.inst)}</th>
+                  <th><TruncatedText text="备注" />{gridResizeHandle(IG.remark)}</th>
+                  <th className="col-actions"><TruncatedText text="操作" /></th>
                 </tr>
               </thead>
               <tbody>
@@ -834,22 +894,22 @@ export default function ContractDetail() {
                           )}
                         </div>
                       </td>
-                      <td className="col-check"><div className="cell c">{idx + 1}</div></td>
+                      <td><div className="cell"><TruncatedText text={String(idx + 1)} /></div></td>
                       <td>
                         <div className="cell">
                           {markerInfo.prefix && <span style={{ color: markerInfo.textColor }}>{markerInfo.prefix}</span>}
-                          {item.category}
+                          <TruncatedText text={item.category || ''} placeholder="" />
                         </div>
                       </td>
-                      <td><div className="cell cell-strong">{item.name}</div></td>
-                      <td><div className="cell cell-muted" title={item.spec || ''}>{item.spec}</div></td>
-                      <td className="col-check"><div className="cell c">{item.unit}</div></td>
-                      <td className="col-right"><div className="cell r">{item.quantity}</div></td>
-                      <td className="col-right"><div className="cell r">{formatCurrency(item.unit_price)}</div></td>
-                      <td className="col-right"><div className="cell r">{formatCurrency(item.total_price)}</div></td>
-                      <td className="col-right"><div className="cell r">{shipped || '-'}</div></td>
-                      <td className="col-right"><div className="cell r">{installed || '-'}</div></td>
-                      <td><div className="cell cell-muted" title={item.remark || ''}>{item.remark || ''}</div></td>
+                      <td><div className="cell"><TruncatedText text={item.name || ''} className="cell-strong" placeholder="" /></div></td>
+                      <td><div className="cell"><TruncatedText text={item.spec || ''} className="cell-muted" placeholder="" /></div></td>
+                      <td><div className="cell"><TruncatedText text={item.unit || ''} placeholder="" /></div></td>
+                      <td className="col-right"><div className="cell r"><TruncatedText text={String(item.quantity == null ? '' : item.quantity)} /></div></td>
+                      <td className="col-right"><div className="cell r"><TruncatedText text={formatCurrency(item.unit_price)} /></div></td>
+                      <td className="col-right"><div className="cell r"><TruncatedText text={formatCurrency(item.total_price)} /></div></td>
+                      <td className="col-right"><div className="cell r"><TruncatedText text={shipped || '-'} /></div></td>
+                      <td className="col-right"><div className="cell r"><TruncatedText text={installed || '-'} /></div></td>
+                      <td><div className="cell"><TruncatedText text={item.remark || ''} className="cell-muted" placeholder="" /></div></td>
                       <td>
                         {/* ⑦：行内只留「编辑」；「删除」收进工具栏「批量删除」（已发货行复选框禁用天然过滤） */}
                         {!readOnly && (
@@ -916,7 +976,8 @@ export default function ContractDetail() {
   /**
    * ⑦ 行内编辑行（新增 / 编辑同一形态）：逐格点击输入，格线上无常驻输入框边框；
    * 整行填完点行尾【保存】才落库，中途【取消】即放弃；Enter/Tab 逐格前进，失焦不保存。
-   * src=null 表示表尾新增行。列宽/行高由 .items-grid 样式写死，行高不因提示跳动。
+   * src=null 表示表尾新增行。列宽为百分比自适应（colgroup + useColumnWidths 持久化），
+   * 行高由 .items-grid 写死，不因提示跳动。
    */
   function renderEditingRow(src, seqIdx) {
     const d = rowDraft;
@@ -977,9 +1038,10 @@ export default function ContractDetail() {
             )}
           </div>
         </td>
-        {/* 标记类型收进序号格 ghost 下拉（非原生 select；有发货/安装记录的已有行改标记走应用内确认） */}
-        <td className="col-check">
-          <div className="cell c">
+        {/* 标记类型收进序号格 ghost 下拉（非原生 select；有发货/安装记录的已有行改标记走应用内确认）；
+            序号格随读态改左对齐（2026-12-30 对齐口径） */}
+        <td>
+          <div className="cell">
             <button
               type="button"
               className="marker-ghost"
@@ -995,7 +1057,7 @@ export default function ContractDetail() {
         <td className={tdCls('category', 'editable')}>{textInput('category', '', { label: '系统分类', focus: false })}</td>
         <td className={tdCls('name', 'editable')}>{textInput('name', '', { label: '设备名称', focus: true })}</td>
         <td className={tdCls('spec', 'editable')}>{textInput('spec', '', { label: '规格型号', focus: false })}</td>
-        <td className={tdCls('unit', 'col-check')}>{textInput('unit', '', { label: '单位', focus: false })}</td>
+        <td className={tdCls('unit')}>{textInput('unit', '', { label: '单位', focus: false })}</td>
         <td className={tdCls('quantity', 'col-right')}>{numInput('quantity', '0.0001', '合同数量')}</td>
         <td className={tdCls('unit_price', 'col-right')}>{numInput('unit_price', '0.01', '单价')}</td>
         {/* 总价灰底只读：数量 × 单价 自动联动 */}

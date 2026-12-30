@@ -80,8 +80,10 @@ export function writeStoredWidths(tableId, widths) {
 /**
  * 拖拽计算：本列 +delta，右侧相邻可拖拽列 −delta，总宽守恒。
  * 最后一个可拖拽列没有右侧伙伴，只能自己长，且不许顶破总宽。
+ * minPercent：单列最小宽度（默认全局 6%；合同清单 items-grid 默认列最窄 3.8%，
+ * 由调用方传更小值，避免「默认值低于下限 → 一拖就跳宽」）。
  */
-export function applyResize(current, keys, key, deltaPercent, fixedTotal = 0) {
+export function applyResize(current, keys, key, deltaPercent, fixedTotal = 0, minPercent = MIN_COLUMN_PERCENT) {
   const index = keys.indexOf(key);
   if (index < 0) return current;
   const next = { ...current };
@@ -90,13 +92,13 @@ export function applyResize(current, keys, key, deltaPercent, fixedTotal = 0) {
   if (partnerKey) {
     const total = current[key] + current[partnerKey];
     let a = current[key] + deltaPercent;
-    if (a < MIN_COLUMN_PERCENT) a = MIN_COLUMN_PERCENT;
+    if (a < minPercent) a = minPercent;
     let b = total - a;
-    if (b < MIN_COLUMN_PERCENT) {
-      b = MIN_COLUMN_PERCENT;
-      a = total - MIN_COLUMN_PERCENT;
+    if (b < minPercent) {
+      b = minPercent;
+      a = total - minPercent;
     }
-    if (a < MIN_COLUMN_PERCENT) a = MIN_COLUMN_PERCENT;
+    if (a < minPercent) a = minPercent;
     next[key] = Math.round(a * 100) / 100;
     // 伙伴列不取整，保证两列之和严格等于 total（否则存储快照会因合计 >100 被判非法）
     next[partnerKey] = total - next[key];
@@ -106,13 +108,13 @@ export function applyResize(current, keys, key, deltaPercent, fixedTotal = 0) {
   const others = keys.filter((k) => k !== key).reduce((sum, k) => sum + current[k], 0);
   const max = 100 - fixedTotal - others;
   let a = current[key] + deltaPercent;
-  if (a < MIN_COLUMN_PERCENT) a = MIN_COLUMN_PERCENT;
+  if (a < minPercent) a = minPercent;
   if (a > max) a = max;
   next[key] = Math.round(a * 100) / 100;
   return next;
 }
 
-export default function useColumnWidths({ tableId, columns, tableRef }) {
+export default function useColumnWidths({ tableId, columns, tableRef, minPercent = MIN_COLUMN_PERCENT }) {
   const [widths, setWidths] = useState(() => defaultWidths(columns));
   const [resizingKey, setResizingKey] = useState(null);
   const widthsRef = useRef(widths);
@@ -160,7 +162,7 @@ export default function useColumnWidths({ tableId, columns, tableRef }) {
       if (!drag) return;
       const deltaPercent = ((event.clientX - drag.startX) / drag.tableWidth) * 100;
       // 每次都从拖拽起点的基准重算，避免增量叠加导致越拖越偏
-      const next = applyResize(drag.base, drag.keys, drag.key, deltaPercent, drag.fixed);
+      const next = applyResize(drag.base, drag.keys, drag.key, deltaPercent, drag.fixed, minPercent);
       widthsRef.current = next;
       setWidths(next);
     };
@@ -175,7 +177,7 @@ export default function useColumnWidths({ tableId, columns, tableRef }) {
       document.removeEventListener('mousemove', handleMove);
       document.removeEventListener('mouseup', handleUp);
     };
-  }, [resizingKey, tableId]);
+  }, [resizingKey, tableId, minPercent]);
 
   return { widths, resizingKey, startResize };
 }
