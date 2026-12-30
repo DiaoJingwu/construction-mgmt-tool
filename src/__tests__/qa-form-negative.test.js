@@ -291,13 +291,13 @@ describe('B · service 业务规则（负向）', () => {
     )).resolves.toBeTruthy();
   });
 
-  test('B11 安装明细数量为负 → service 层拒绝；超已发货量按既定设计不阻断', async () => {
+  test('B11 安装明细数量为负 → service 层拒绝；service 层超已发货量不拦截（表单层保存另有硬拦截）', async () => {
     const cid = await seedContract();
     await shipments.create(cid, { recordDate: '2026-12-08', remark: '' }, [{ item_id: 1, quantity: 3 }]);
     await expect(installations.create(
       cid, { recordDate: '2026-12-09', remark: '' }, [{ item_id: 1, quantity: -2 }]
     )).rejects.toThrow(/不能为负数/);
-    // 超已发货量：CLAUDE.md 明确「只标红提示，不阻止保存（设计如此，非 bug）」
+    // 超已发货量：service 层不拦截（本用例钉住）；整页表单层保存早已硬拦截——CLAUDE.md 2026-12-30 已修正「不阻止保存」旧误述
     await expect(installations.create(
       cid, { recordDate: '2026-12-09', remark: '' }, [{ item_id: 1, quantity: 99 }]
     )).resolves.toBeTruthy();
