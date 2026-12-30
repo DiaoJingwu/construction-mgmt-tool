@@ -259,3 +259,67 @@ export function IconChart({ size }) {
     </Svg>
   );
 }
+
+/* ---- 图片查看器工具条图标（2026-12-30 新增）----
+ * 「不新增图标」的明文豁免仅限查看器工具栏（用户 2026-12-30 拍板）；
+ * 造型参考用户截图（放大+/缩小-/左转/右转/复位/下载↓带底托），
+ * 按本文件统一口径重绘：1.5px 细线描边、24 视窗、currentColor，不用灰圆底实心。 */
+
+/** 缩放-放大（查看器工具条） */
+export function IconPlus({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}
+
+/** 缩放-缩小（查看器工具条） */
+export function IconMinus({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M5 12h14" />
+    </Svg>
+  );
+}
+
+/** 向左转（查看器：+270°） */
+export function IconRotateLeft({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M8.5 14.5 4 10l4.5-4.5" />
+      <path d="M4 10h9.5a5.5 5.5 0 0 1 0 11H11" />
+    </Svg>
+  );
+}
+
+/** 向右转（查看器：+90°） */
+export function IconRotateRight({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M15.5 14.5 20 10l-4.5-4.5" />
+      <path d="M20 10h-9.5a5.5 5.5 0 0 0 0 11H13" />
+    </Svg>
+  );
+}
+
+/** 复位（环形 ↻ · 方案A） */
+export function IconResetRing({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M20.5 12a8.5 8.5 0 1 1-2.49-6" />
+      <path d="M20.5 3.5v6h-6" />
+    </Svg>
+  );
+}
+
+/** 下载（↓ + 底托） */
+export function IconDownload({ size }) {
+  return (
+    <Svg size={size}>
+      <path d="M21 15v3.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5V15" />
+      <path d="M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M12 15V3.5" />
+    </Svg>
+  );
+}

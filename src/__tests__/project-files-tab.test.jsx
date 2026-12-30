@@ -166,8 +166,9 @@ describe('项目文件管理 · 列表列形', () => {
     });
     expect(viewer.tagName).toBe('DIALOG');
     expect(window.api.shell.openPath).not.toHaveBeenCalled();
-    // 查看器带统一工具条（缩小 / 放大 / 旋转 / 复位 + 缩放比例）
-    expect(within(viewer).getByRole('button', { name: '旋转' })).toBeInTheDocument();
+    // 查看器带统一图标工具条（2026-12-30：缩小 / 放大 / 向左转 / 向右转 / 复位 / 下载 + 缩放比例）
+    expect(within(viewer).getByRole('button', { name: '向右转' })).toBeInTheDocument();
+    expect(within(viewer).getByRole('button', { name: '下载' })).toBeInTheDocument();
     expect(within(viewer).getByText('100%')).toBeInTheDocument();
   });
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useReducer } from 'react';
-import { IconChevronLeft, IconChevronRight, IconClose } from './Icons';
+import { IconChevronLeft, IconChevronRight, IconClose, IconPlus, IconMinus, IconRotateLeft, IconRotateRight, IconResetRing, IconDownload } from './Icons';
 import { getCachedImage, cacheImage } from '../utils/imageCache';
+import { useNotice } from './Toast';
 
 const PRELOAD_ADJACENT = 1; // preload this many images ahead/behind
 const ZOOM_MIN = 0.2;
@@ -14,9 +15,10 @@ const FIT = { scale: 1, tx: 0, ty: 0, rot: 0 };
 /**
  * ImageViewer —— 全站唯一的大图查看器
  *
- * 交互（2026-12-29 定稿）：
- *  · 滚轮缩放（0.2x ~ 8x，按钮「缩小 / 放大」等效）+ 当前缩放比例常显；
- *  · 按住拖动平移；双击复位到适应窗口；「旋转」按钮 90° 步进；
+ * 交互（2026-12-29 定稿；2026-12-30 工具条图标化 + 单张下载）：
+ *  · 滚轮缩放（0.2x ~ 8x，工具条「缩小 / 放大」图标按钮等效）+ 当前缩放比例常显；
+ *  · 按住拖动平移；双击复位到适应窗口；旋转拆「向左转 / 向右转」90° 步进（左转 = +270°）；
+ *  · 单张下载：「下载」图标 → 系统保存框另存一份（file:downloadAttachment，原件不动）；
  *  · 上一张 / 下一张翻看同一批图（按钮 + 左右方向键）；
  *  · 关闭手势：只认「未发生拖动，且点在图片以外的背景上」——
  *    拖图片时松手绝不关闭；键盘 Esc / 右上角 ✕ 始终可关。
@@ -31,6 +33,7 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
   const [loading, setLoading] = useState(false);
   const [t, setT] = useState(FIT);               // 当前图片的缩放 / 平移 / 旋转
   const [, bump] = useReducer((x) => x + 1, 0);  // 缓存写入后触发重绘
+  const [, setNotice] = useNotice();              // 下载失败等非阻塞反馈（Toast 统一入口）
   const inFlight = useRef(new Set());
   const dialogRef = useRef(null);
   const overlayRef = useRef(null);   // 挂非被动 wheel 监听
@@ -134,11 +137,30 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
     });
   }, []);
 
-  const rotate = useCallback(() => {
+  // 旋转拆两按钮（2026-12-30 定稿）：右转 = +90°，左转 = +270°（等效 -90°）
+  const rotateRight = useCallback(() => {
     setT(prev => ({ ...prev, rot: (prev.rot + 90) % 360 }));
+  }, []);
+  const rotateLeft = useCallback(() => {
+    setT(prev => ({ ...prev, rot: (prev.rot + 270) % 360 }));
   }, []);
 
   const resetTransform = useCallback(() => setT(FIT), []);
+
+  // 单张下载：复用 file:downloadAttachment 通道（主进程弹系统保存框，默认文件名 =
+  // 原图名，data 目录原件不动）。取消返回 null → 静默；失败 → 悬浮提醒，不弹窗不卡死。
+  const handleDownload = useCallback(async () => {
+    const cur = images[currentIndex];
+    if (!cur || !cur.path) return;
+    try {
+      await window.api.file.downloadAttachment({
+        filePath: cur.path,
+        defaultName: cur.name || undefined,
+      });
+    } catch (e) {
+      setNotice({ type: 'danger', text: '下载失败: ' + (e.message || e) });
+    }
+  }, [images, currentIndex]);
 
   // 滚轮缩放：非被动监听（React onWheel 在 document 层是 passive 的，
   //  preventDefault 不生效会连页面一起滚）—— 手动挂到查看器元素上。
@@ -286,16 +308,22 @@ export default function ImageViewer({ images, startIndex = 0, visible, onClose }
         ) : null}
       </div>
 
-      {/* 查看器工具条：动作按钮只留文字（CLAUDE.md 口径），缩放比例常显 */}
+      {/* 查看器工具条（2026-12-30 图标化定稿）：细线描边图标 + aria-label + title 中文 tooltip。
+          顺序：缩小｜比例｜放大 ‖ 左转｜右转 ‖ 复位｜下载（下载紧贴旋转旁）。
+          「不新增图标」的明文豁免仅限本工具条；每钮带 tooltip 供键盘/读屏与悬停识别。 */}
       <div
         className="image-viewer-toolbar"
         onClick={(e) => e.stopPropagation()}
       >
-        <button type="button" onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={t.scale <= ZOOM_MIN} aria-label="缩小">缩小</button>
+        <button type="button" onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={t.scale <= ZOOM_MIN} aria-label="缩小" title="缩小"><IconMinus size={18} /></button>
         <span className="image-viewer-zoom" aria-live="polite">{Math.round(t.scale * 100)}%</span>
-        <button type="button" onClick={() => zoomBy(ZOOM_STEP)} disabled={t.scale >= ZOOM_MAX} aria-label="放大">放大</button>
-        <button type="button" onClick={rotate} aria-label="旋转">旋转</button>
-        <button type="button" onClick={resetTransform} disabled={isFit} aria-label="复位">复位</button>
+        <button type="button" onClick={() => zoomBy(ZOOM_STEP)} disabled={t.scale >= ZOOM_MAX} aria-label="放大" title="放大"><IconPlus size={18} /></button>
+        <span className="image-viewer-sep" aria-hidden="true" />
+        <button type="button" onClick={rotateLeft} aria-label="向左转" title="向左转"><IconRotateLeft size={18} /></button>
+        <button type="button" onClick={rotateRight} aria-label="向右转" title="向右转"><IconRotateRight size={18} /></button>
+        <span className="image-viewer-sep" aria-hidden="true" />
+        <button type="button" onClick={resetTransform} disabled={isFit} aria-label="复位" title="复位"><IconResetRing size={18} /></button>
+        <button type="button" onClick={handleDownload} disabled={!currentPath || hasError} aria-label="下载" title="下载"><IconDownload size={18} /></button>
       </div>
     </dialog>
   );
