@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import OutsourceTab from '../../renderer/components/OutsourceTab';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 const fs = require('fs');
 const path = require('path');
@@ -16,9 +16,9 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const CSS = fs.readFileSync(path.join(ROOT, 'renderer', 'styles', 'global.css'), 'utf-8');
 
+/** 打开外协录入整页表单（需求③：弹窗改整页） */
 function openModal() {
-  render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(screen.getByText(/^新增$/));
+  render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
   screen.getByText(/外协录入/);
 }
 
@@ -37,13 +37,13 @@ describe('外协明细表 · 合计行与弹窗定宽', () => {
     expect(footCells[2].getAttribute('colspan')).toBe('3');
   });
 
-  test('弹窗总宽 795px、内容区左右 16px（样式契约）', () => {
-    expect(CSS).toContain('.outsource-modal');
-    // 总宽 795px
-    expect(CSS).toMatch(/\.outsource-modal\s*\{[^}]*max-width:\s*795px/);
-    // 左右 16px（--space-4）
-    expect(CSS).toMatch(/\.outsource-modal\s*>[^{]*\{[^}]*margin-left:\s*var\(--space-4\)/);
-    expect(CSS).toMatch(/\.outsource-modal\s*>[^{]*\{[^}]*margin-right:\s*var\(--space-4\)/);
+  test('整页表单：网格容器表头吸顶、合计吸底（样式契约），页面内不再挂弹窗', () => {
+    // 主区内滚 + 表头 sticky + tfoot sticky
+    expect(CSS).toMatch(/\.pageform-gridwrap\s*\{[^}]*overflow:\s*auto/);
+    expect(CSS).toMatch(/\.pageform-gridwrap\s+thead\s+th\s*\{[^}]*position:\s*sticky/);
+    expect(CSS).toMatch(/\.pageform-gridwrap\s+tfoot\s+td\s*\{[^}]*position:\s*sticky/);
+    // 录入承载已换成整页：页面里没有 .modal-content
+    expect(document.querySelector('.modal-content')).toBeNull();
   });
 
   test('工具条顺序：下载模板 / 导入 / 添加一行 / 批量删除 / 解析', () => {
@@ -54,10 +54,10 @@ describe('外协明细表 · 合计行与弹窗定宽', () => {
     expect(labels).toEqual(['下载模板', '导入', '添加一行', '批量删除', '解析']);
   });
 
-  test('弹窗里只有【保存】是实色主按钮', () => {
+  test('页头只有【保存】是实色主按钮', () => {
     openModal();
-    const modal = document.querySelector('.modal-content');
-    const primary = modal.querySelectorAll('.btn-primary');
+    const head = document.querySelector('.pageform-head');
+    const primary = head.querySelectorAll('.btn-primary');
     expect(primary).toHaveLength(1);
     expect(primary[0].textContent.trim()).toBe('保存');
   });

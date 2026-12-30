@@ -10,13 +10,14 @@
  *
  * 场景 5.2：清单选择器 - 仅显示已发货
  *   - 前置条件：清单有 A、B 两项，仅 A 发货 30
- *   - 操作：点「记录安装」→「从合同清单选择」
+ *   - 操作：进安装整页表单 → 点「从合同清单选择」（需求③：弹窗改整页表单）
  *   - 预期：选择器只列出 A，B 不可见
  *   - 成功判据：未发货项不出现
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
+import InstallationFormPage from '../../renderer/pages/forms/InstallationFormPage';
 
 // 清单 A、B 两项
 const mockItems = [
@@ -160,21 +161,18 @@ describe('场景 5.2 - 清单选择器仅显示已发货项', () => {
     });
   });
 
-  test('点「记录安装」→「从合同清单选择」后只列出 A，不列出 B', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+  test('整页表单点「从合同清单选择」后只列出 A，不列出 B', async () => {
+    // 需求③（2026-12-30）：录入弹窗已改整页表单，直接挂表单主体
+    render(<InstallationFormPage contractId={1} recordId={null} items={mockItems} onExit={() => {}} />);
 
-    // 1) 进入 Tab 后，看到空状态
-    await screen.findByText(/暂无安装记录/);
+    // 1) 表单页头出现
+    await screen.findByText('安装录入');
 
-    // 2) 点「记录安装」打开录入弹窗
-    const recordBtn = screen.getByText('新增');
-    fireEvent.click(recordBtn);
-
-    // 3) 弹窗打开：等待「从合同清单选择」按钮出现
-    const selectBtn = await screen.findByText(/从合同清单选择/);
+    // 2) 点「从合同清单选择」打开选择器
+    const selectBtn = await screen.findByRole('button', { name: '从合同清单选择' });
     fireEvent.click(selectBtn);
 
-    // 4) 选择器打开后，标题应为「选择合同清单项（仅显示已发货设备）」
+    // 3) 选择器打开后，标题应为「选择合同清单项（仅显示已发货设备）」
     await screen.findByText(/选择合同清单项/);
 
     // 5) 等待 shipment_items 聚合查询被触发，并让 React 完成状态更新
@@ -185,9 +183,8 @@ describe('场景 5.2 - 清单选择器仅显示已发货项', () => {
       expect(shipmentCalls.length).toBeGreaterThan(0);
     });
 
-    // 6) 定位选择器内的 table（第二个 modal-content，表头含"设备名称"+"已发货"+"已安装"）
+    // 6) 定位选择器内的 table（页面上唯一的 modal-content，表头含"设备名称"+"已发货"+"已安装"）
     const tables = document.querySelectorAll('.modal-content table');
-    // 第一个 modal 是录入弹窗（无 list），第二个是选择器
     let selectorTbody = null;
     for (const t of tables) {
       const ths = Array.from(t.querySelectorAll('thead th')).map((th) => th.textContent.trim());

@@ -27,7 +27,6 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import ContractMetadataModal from '../../renderer/components/ContractMetadataModal';
-import AcceptanceUploadModal from '../../renderer/components/AcceptanceUploadModal';
 import RecordPickerModal from '../../renderer/components/RecordPickerModal';
 
 const fs = require('fs');
@@ -160,26 +159,8 @@ describe('弹窗底部操作条 · DOM 结构', () => {
     expect(screen.getByText('保存')).toBeInTheDocument();
   });
 
-  test('新增验收上传单弹窗：操作条挂在 .modal-content 下', async () => {
-    window.api.acceptanceUpload.candidates.mockResolvedValue([]);
-    render(
-      <AcceptanceUploadModal
-        mode="create"
-        initial={null}
-        contractId={1}
-        sourceType="shipment"
-        onClose={() => {}}
-        onSaved={() => {}}
-      />
-    );
-    const bar = document.querySelector('.form-actions');
-    expect(bar).toBeTruthy();
-    expect(bar.parentElement.classList.contains('modal-content')).toBe(true);
-
-    // 等候选记录异步加载落定，避免 act() 警告
-    await waitFor(() => expect(screen.getByText('尚未选择关联记录')).toBeInTheDocument());
-  });
-
+  // 新增验收上传单已从弹窗改为整页表单（需求③ 2026-12-30，AcceptanceUploadModal 下线），
+  // 原「操作条挂在 .modal-content 下」用例随弹窗一并移除；picker 仍走弹窗，契约保留如下。
   test('选择相关记录弹窗：操作条挂在 .modal-content 下', () => {
     render(
       <RecordPickerModal

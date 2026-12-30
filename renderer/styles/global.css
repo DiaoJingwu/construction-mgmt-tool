@@ -3746,3 +3746,171 @@ tr:hover .file-row-star,
 
 /* 单位库页：停用行置灰（状态列另有「停用」标签，行内文字只降饱和不改语义色） */
 .datatable tbody tr.row-disabled td { color: var(--color-text-muted); }
+
+
+/* ==========================================================================
+   整页表单（需求③ 2026-12-30）：六处新增/编辑由固定尺寸弹窗改为独立页面路由。
+   骨架 = 页头（← 返回 + 标题 + 取消/保存）→ 紧凑头部字段横排 → 主区吃满剩余整屏
+   （明细网格表头吸顶、合计吸底）。整页表单不是弹窗：无遮罩、尺寸随窗口。
+   ========================================================================== */
+.pageform {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-bg);
+}
+.pageform-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px var(--space-5);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+.pageform-back { display: inline-flex; align-items: center; gap: 6px; }
+.pageform-title { font-size: 15px; font-weight: 600; color: var(--color-text); }
+.pageform-title .mode { font-size: 12px; font-weight: 400; color: var(--color-text-muted); margin-left: 8px; }
+.pageform-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+.pageform-fields {
+  flex: 0 0 auto;
+  background: var(--color-surface);
+  padding: 12px var(--space-5) 6px;
+  border-bottom: 1px solid var(--color-divider);
+}
+/* 头部字段横排：短字段自适应多列铺开，宽屏一行吃完、窄屏自动折行 */
+.pageform-fields .ff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  column-gap: var(--space-4);
+}
+.pageform-fields .form-group textarea { resize: vertical; }
+.pageform-subhead { flex: 0 0 auto; padding-top: 10px; }
+/* 主区网格：吃满剩余整屏高度，内部滚动 */
+.pageform-gridwrap {
+  flex: 1;
+  min-height: 0;
+  margin: 0 var(--space-5) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: auto;
+  position: relative;
+}
+.pageform-gridwrap table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.pageform-gridwrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 30px;
+  padding: 0 var(--space-2);
+  background: var(--color-surface-muted);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-align: left;
+}
+.pageform-gridwrap thead th.th-num { text-align: right; }
+.pageform-gridwrap tbody td {
+  height: 42px;
+  padding: 0 var(--space-2);
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--color-divider);
+  vertical-align: middle;
+}
+.pageform-gridwrap tbody td.num,
+.pageform-gridwrap tbody td.th-num { text-align: right; font-variant-numeric: tabular-nums; }
+.pageform-gridwrap tbody tr:hover { background: var(--color-primary-soft); }
+/* 合计吸底（发货 / 安装 / 外协明细共用） */
+.pageform-gridwrap tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  height: 36px;
+  padding: 0 var(--space-2);
+  background: var(--color-warning-soft);
+  border-top: 1px solid var(--color-border);
+  font-weight: 600;
+}
+.pageform-gridwrap tfoot td.sum { text-align: right; color: var(--color-accent-orange-text); }
+/* 明细网格内的输入单元（数量 / 文本） */
+.pageform-gridwrap .cell-input { width: 100%; box-sizing: border-box; }
+.pageform-gridwrap .cell-input.num { text-align: right; }
+/* 纯文本单元格（点击进入编辑，沿用外协网格口径） */
+.pageform-gridwrap .cell { cursor: text; min-height: 20px; padding: 2px 4px; border-radius: var(--radius-sm); }
+.pageform-gridwrap .cell.cell-num { text-align: right; font-variant-numeric: tabular-nums; }
+.pageform-gridwrap .cell.cell-wrap { white-space: pre-wrap; word-break: break-all; }
+/* 图片区（发货 / 安装整页表单：DropZone + 缩略图一行） */
+.pageform-images { flex: 0 0 auto; padding: 2px var(--space-5) var(--space-3); }
+.pageform-images-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); }
+.pageform-images-head .lbl { font-size: 12.5px; font-weight: 500; color: var(--color-text-secondary); }
+.pageform-images-head .btn { margin-left: auto; }
+/* 外协「现场图片」展开条（收进明细子标题行右侧） */
+.pageform-imgbar {
+  flex: 0 0 auto;
+  display: none;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 0 var(--space-5) var(--space-3);
+}
+.pageform-imgbar.open { display: flex; }
+.pageform-imgbar .hint { font-size: 12px; color: var(--color-text-muted); align-self: center; }
+/* 验收上传整页主区：关联记录区 + 确认单文件区（左右两栏吃满剩余整屏） */
+.pageform-accept {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(320px, 5fr) minmax(360px, 6fr);
+  gap: var(--space-4);
+  padding: 14px var(--space-5) var(--space-5);
+}
+.pageform-accept-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.pageform-accept-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.pageform-accept-head .btn { margin-left: auto; }
+.pageform-accept-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); }
+.pageform-accept-body .file-chip { margin-bottom: var(--space-1); }
+/* 窄屏（Electron 窗口缩到最小时仍可用）：两栏验收区改纵向 */
+@media (max-width: 900px) {
+  .pageform-accept { grid-template-columns: 1fr; }
+}
+
+/* 整页表单明细网格内的「数量+超出」单行容器（与 .modal-picker-list .qty-inline 同规则，
+   需求③整页形态不再被弹窗作用域覆盖，这里补一份） */
+.pageform-gridwrap .qty-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.pageform-gridwrap .qty-inline > input,
+.pageform-gridwrap .qty-inline > span {
+  flex-shrink: 0;
+}

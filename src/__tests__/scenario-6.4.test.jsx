@@ -8,21 +8,19 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 describe('场景 6.4 - 类别下拉固定值', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
-    // 返回空数组以显示空状态, 然后由点击「记录外协」打开模态框
+    // 返回空数组（需求③：外协录入已改整页表单，直接挂表单页组件）
     window.api.db.query.mockReturnValue([]);
   });
 
-  test('打开外协录入弹窗后, 类别下拉包含「设备安装费」「安装辅材费」「其他费用」', () => {
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
+  test('打开外协录入整页表单后, 类别下拉包含「设备安装费」「安装辅材费」「其他费用」', () => {
+    render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
 
-    // 1) 点击「记录外协」打开弹窗
-    fireEvent.click(screen.getByText(/^新增$/));
-
-    // 2) 弹窗标题可见
+    // 页头标题可见
     expect(screen.getByText(/外协录入/)).toBeInTheDocument();
 
     // 3) 找到表格内每行类别列中的下拉触发器
@@ -42,10 +40,8 @@ describe('场景 6.4 - 类别下拉固定值', () => {
     });
   });
 
-  test('添加多行后, 每行的类别下拉选项仍然是三个', () => {
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-
-    fireEvent.click(screen.getByText(/^新增$/));
+  test('整页表单添加多行后, 每行的类别下拉选项仍然是三个', () => {
+    render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
 
     // 添加两行, 共有三行明细
     fireEvent.click(screen.getByText('添加一行'));
@@ -69,8 +65,7 @@ describe('场景 6.4 - 类别下拉固定值', () => {
   test('渲染层的类别枚举与主进程解析器的枚举一致', () => {
     const { CATEGORIES: MAIN_CATEGORIES } = require('../main/services/outsourceTextParser');
 
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText(/^新增$/));
+    render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
 
     const sel = screen.getAllByRole('combobox')[0];
     fireEvent.click(sel);

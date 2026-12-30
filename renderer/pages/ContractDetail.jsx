@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { MARKER, getItemMarkerInfo } from '../utils/marker';
 import { SHIPMENT_ALARM_THRESHOLD } from '../utils/threshold';
 import ShipmentsTab from '../components/ShipmentsTab';
@@ -128,6 +128,11 @@ export default function ContractDetail() {
   // Tab 与 URL 双向同步：?tab= 指向当前 Tab。
   // 左侧菜单可直接深链到某个 Tab（如 /contract/12?tab=shipment-accept）。
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  // 需求③：六处新增/编辑走整页表单路由（?record= 缺省 = 新增）
+  const openForm = (kind, recordId) => navigate(
+    `/contract/${contractId}/form/${kind}${recordId ? `?record=${recordId}` : ''}`
+  );
   const tabParam = searchParams.get('tab');
   const [contract, setContract] = useState(null);
   const [items, setItems] = useState([]);
@@ -676,13 +681,13 @@ export default function ContractDetail() {
       )}
       {activeTab === 'items' && renderItemsTab()}
       {activeTab === 'shipments' && (
-        <ShipmentsTab contractId={contractId} items={items} onDataChange={loadData} readOnly={readOnly} />
+        <ShipmentsTab onOpenForm={(rid) => openForm('shipment', rid)} contractId={contractId} items={items} onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'installations' && (
-        <InstallationsTab contractId={contractId} items={items} onDataChange={loadData} readOnly={readOnly} />
+        <InstallationsTab onOpenForm={(rid) => openForm('installation', rid)} contractId={contractId} items={items} onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'outsource' && (
-        <OutsourceTab contractId={contractId} onDataChange={loadData} readOnly={readOnly} />
+        <OutsourceTab onOpenForm={(rid) => openForm('outsource', rid)} contractId={contractId} onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'credentials' && (
         <CredentialsTab contractId={contractId} onDataChange={loadData} readOnly={readOnly} />
@@ -697,13 +702,13 @@ export default function ContractDetail() {
         <InstallReport contractId={contractId} items={items} />
       )}
       {activeTab === 'shipment-accept' && (
-        <AcceptanceWorkbench contractId={contractId} sourceType="shipment" onDataChange={loadData} readOnly={readOnly} />
+        <AcceptanceWorkbench onOpenForm={(rid) => openForm('accept-shipment', rid)} contractId={contractId} sourceType="shipment" onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'installation-accept' && (
-        <AcceptanceWorkbench contractId={contractId} sourceType="installation" onDataChange={loadData} readOnly={readOnly} />
+        <AcceptanceWorkbench onOpenForm={(rid) => openForm('accept-installation', rid)} contractId={contractId} sourceType="installation" onDataChange={loadData} readOnly={readOnly} />
       )}
       {activeTab === 'outsource-accept' && (
-        <AcceptanceWorkbench contractId={contractId} sourceType="outsource" onDataChange={loadData} readOnly={readOnly} />
+        <AcceptanceWorkbench onOpenForm={(rid) => openForm('accept-outsource', rid)} contractId={contractId} sourceType="outsource" onDataChange={loadData} readOnly={readOnly} />
       )}
       {!TABS.some(t => t.key === activeTab) && (
         <div className="card empty-state">

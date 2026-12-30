@@ -25,6 +25,8 @@
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
+import InstallationFormPage from '../../renderer/pages/forms/InstallationFormPage';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
 
@@ -136,9 +138,8 @@ describe('选择器弹窗 · 搜索条结构', () => {
   });
 
   test('发货·选择合同清单项：工具条直接挂在弹窗下，搜索框无内联样式，带计数', async () => {
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('新增'));
-    fireEvent.click(await screen.findByText('从合同清单选择'));
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '从合同清单选择' }));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('选择合同清单项');
@@ -171,9 +172,8 @@ describe('选择器弹窗 · 搜索条结构', () => {
   });
 
   test('搜索框统一形态：有输入时出现清空钮（与共用 SearchInput 同类名），点击清空', async () => {
-    render(<ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('新增'));
-    fireEvent.click(await screen.findByText('从合同清单选择'));
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '从合同清单选择' }));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('选择合同清单项');
@@ -205,9 +205,8 @@ describe('选择器弹窗 · 搜索条结构', () => {
       return [];
     });
 
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('新增'));
-    fireEvent.click(await screen.findByText('从合同清单选择'));
+    render(<InstallationFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '从合同清单选择' }));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('选择合同清单项');
@@ -290,9 +289,8 @@ describe('选择器弹窗 · 计数、提示区与空态', () => {
       return [];
     });
 
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    fireEvent.click(screen.getByText('新增'));
-    fireEvent.click(await screen.findByText('引用发货记录'));
+    render(<InstallationFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: '引用发货记录' }));
 
     const modal = await waitFor(() => {
       const m = modalByHeader('引用发货记录');

@@ -1,12 +1,12 @@
 /**
  * @jest-environment jsdom
  *
- * 验收上传单弹窗：施工金额 / 采购金额 / 只读实际结算金额、内部滚动区、关联记录金额；
+ * 验收上传单整页表单：施工金额 / 采购金额 / 只读实际结算金额、两栏内滚区、关联记录金额；
  * 选择记录弹窗（RecordPickerModal）：新增「外协单位」列、备注列不再混用外协单位。
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import AcceptanceUploadModal from '../../renderer/components/AcceptanceUploadModal';
+import AcceptanceUploadFormPage from '../../renderer/pages/forms/AcceptanceUploadFormPage';
 import RecordPickerModal from '../../renderer/components/RecordPickerModal';
 
 const CANDIDATE = {
@@ -38,22 +38,23 @@ beforeEach(() => {
   window.api.acceptanceUpload.create.mockResolvedValue({ id: 9 });
 });
 
-/** 渲染编辑态弹窗（已有关联记录 + 已有文件 → 「确定」可点）。 */
+/** 渲染编辑态整页表单（已有关联记录 + 已有文件 → 「保存」可点）；回填源 = acceptanceUpload.list。 */
 function renderEdit(props = {}) {
-  return render(
-    <AcceptanceUploadModal
-      mode="edit"
-      initial={EDIT_INITIAL}
+  const onExit = jest.fn();
+  window.api.acceptanceUpload.list.mockResolvedValue([{ ...EDIT_INITIAL }]);
+  render(
+    <AcceptanceUploadFormPage
       contractId={1}
+      recordId={EDIT_INITIAL.id}
       sourceType="outsource"
-      onClose={() => {}}
-      onSaved={() => {}}
+      onExit={onExit}
       {...props}
     />
   );
+  return onExit;
 }
 
-describe('上传单弹窗 · 金额字段', () => {
+describe('上传单整页表单 · 金额字段', () => {
   test('有施工金额、采购金额两个手填输入框，实际结算金额只读', async () => {
     renderEdit();
     const construction = await screen.findByLabelText('施工金额');
@@ -85,8 +86,8 @@ describe('上传单弹窗 · 金额字段', () => {
     expect(settled).toHaveValue('300');
   });
 
-  test('保存时只提交两个金额字段，不提交实际结算金额', async () => {
-    renderEdit();
+  test('保存时只提交两个金额字段，不提交实际结算金额；成功后退出页面', async () => {
+    const onExit = renderEdit();
     await screen.findByLabelText('施工金额');
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
 
@@ -96,9 +97,11 @@ describe('上传单弹窗 · 金额字段', () => {
     expect(arg.purchaseAmount).toBe(50);
     expect(Object.keys(arg)).not.toContain('settledAmount');
     expect(Object.keys(arg)).not.toContain('actualAmount');
+    // 保存成功 → onExit（工作台重挂载自动刷新）
+    await waitFor(() => expect(onExit).toHaveBeenCalled());
   });
 
-  test('金额非法（负数 / 超过两位小数）时给出提示并禁用「确定」', async () => {
+  test('金额非法（负数 / 超过两位小数）时给出提示并禁用「保存」', async () => {
     renderEdit();
     const construction = await screen.findByLabelText('施工金额');
     const confirm = screen.getByRole('button', { name: '保存' });
@@ -125,7 +128,7 @@ describe('上传单弹窗 · 金额字段', () => {
   });
 });
 
-describe('上传单弹窗 · 金额范围收口（只在外协结算来源出现）', () => {
+describe('上传单整页表单 · 金额范围收口（只在外协结算来源出现）', () => {
   const expectNoAmountInputs = () => {
     expect(screen.queryByLabelText('施工金额')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('采购金额')).not.toBeInTheDocument();
@@ -134,7 +137,7 @@ describe('上传单弹窗 · 金额范围收口（只在外协结算来源出现
   };
 
   test('发货来源：三个金额框与非法值提示都不渲染，保存按钮不被金额校验挡住', async () => {
-    renderEdit({ sourceType: 'shipment' });
+    renderEdit({ sourceType: 'shipment' });
     const confirm = await screen.findByRole('button', { name: '保存' });
     expectNoAmountInputs();
     expect(confirm).not.toBeDisabled();
@@ -178,19 +181,20 @@ describe('上传单弹窗 · 金额范围收口（只在外协结算来源出现
   });
 });
 
-describe('上传单弹窗 · 高度可控', () => {
+describe('上传单整页表单 · 高度可控', () => {
   test('「关联记录」与「上传确认单文件」两块各自是内部滚动区', async () => {
     renderEdit();
     await screen.findByLabelText('施工金额');
-    const scrollAreas = document.querySelectorAll('.modal-scroll-list');
-    expect(scrollAreas.length).toBeGreaterThanOrEqual(2);
+    // 两栏卡片主体各自 overflow: auto（global.css .pageform-accept-body）
+    const bodies = document.querySelectorAll('.pageform-accept-body');
+    expect(bodies.length).toBeGreaterThanOrEqual(2);
     // 关联记录区 + 文件区
-    expect(scrollAreas[0].querySelector('.file-chip')).toBeTruthy();
-    expect(scrollAreas[1].querySelector('.file-chip')).toBeTruthy();
+    expect(bodies[0].querySelector('.file-chip')).toBeTruthy();
+    expect(bodies[1].querySelector('.file-chip')).toBeTruthy();
   });
 });
 
-describe('上传单弹窗 · 关联记录显示金额', () => {
+describe('上传单整页表单 · 关联记录显示金额', () => {
   test('每条关联记录后面显示该记录金额', async () => {
     renderEdit();
     await screen.findByLabelText('施工金额');

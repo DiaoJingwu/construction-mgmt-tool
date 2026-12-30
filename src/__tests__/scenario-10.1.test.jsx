@@ -246,11 +246,13 @@ describe('场景 10.2：必填字段汇总', () => {
     expect(saveBtn).toBeDisabled();
   });
 
-  test('10.2.5 外协弹窗：单位填了但所有明细行项目名称为空/数量为0时保存仍 disabled', async () => {
+  test('10.2.5 外协整页表单：单位填了但所有明细行项目名称为空/数量为0时保存仍 disabled', async () => {
     renderContractDetail();
     await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('外协记录'));
     fireEvent.click(await screen.findByText(/^新增$/));
+    // 需求③：新增改走整页表单路由，RecordFormPage 先异步取合同/清单 → 等表单就绪再操作
+    await screen.findByRole('button', { name: '保存' });
     // v17：单位只能 picker 库选（禁手输）——选了单位明细仍空 → 保存仍 disabled
     window.api.outsourceUnit.list.mockResolvedValue([
       { id: 9, name: '某工程公司', contact: '', phone: '', is_active: 1, referenced: false },

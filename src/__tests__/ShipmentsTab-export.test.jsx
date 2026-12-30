@@ -6,6 +6,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
 
 const mockItems = [
   { id: 1, contract_id: 1, sort_order: 1, category: '监控', name: '枪机', spec: 'DS-2CD', unit: '台', quantity: 10, unit_price: 325, total_price: 3250, is_supplement: 0, remark: '' },
@@ -117,17 +118,26 @@ describe('ShipmentsTab — 勾选导出到货确认单', () => {
     expect(within(table).queryByText('查看')).toBeNull();
   });
 
-  test('图片上传入口在新增/编辑弹窗里（附件入口已下线），列表与抽屉内都没有上传区', async () => {
-    renderTab();
+  test('图片上传入口在发货录入整页表单里（附件入口已下线），列表内没有上传区', async () => {
+    // 需求③（2026-12-30）：新增/编辑改走整页表单路由，上传区随表单搬到 ShipmentFormPage
+    const onOpenForm = jest.fn();
+    const view = render(
+      <ShipmentsTab contractId={1} items={mockItems} onDataChange={() => {}} onOpenForm={onOpenForm} />
+    );
     const table = await screen.findByTestId('shipment-table');
 
     // 列表里没有上传区
     expect(within(table).queryByTestId('shipment-image-drop-zone')).toBeNull();
     expect(within(table).queryByTestId('shipment-file-drop-zone')).toBeNull();
 
-    // 打开新增弹窗 → 图片上传区在弹窗内；附件上传区第 5 轮下线
+    // 点「新增」不再就地渲染表单，而是交给路由导航（onOpenForm 由 ContractDetail 注入）
     fireEvent.click(screen.getByText(/^新增$/));
-    await screen.findByText(/发货录入/);
+    expect(onOpenForm).toHaveBeenCalled();
+    view.unmount();
+
+    // 整页表单里：图片上传区在；附件上传区第 5 轮已下线
+    render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
+    await screen.findByText('发货录入');
     expect(screen.getByTestId('shipment-image-drop-zone')).toBeInTheDocument();
     expect(screen.queryByTestId('shipment-file-drop-zone')).toBeNull();
   });

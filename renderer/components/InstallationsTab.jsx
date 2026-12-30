@@ -1,25 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import DataTable, { TruncatedText } from './DataTable';
 import RecordDrawer from './RecordDrawer';
-import DropZone from './DropZone';
-import { IMAGE_EXTS } from '../hooks/useDropImport';
 import RecordThumbnails from './RecordThumbnails';
-import PendingImageGrid from './PendingImageGrid';
 import ImageViewer from './ImageViewer';
 import { MARKER, getItemMarkerInfo, getMarkerGroupOrder } from '../utils/marker';
 import { sumRecordValue, formatCurrency } from '../utils/recordAmounts';
 import DeviceDetailCell from './DeviceDetailCell';
-import { IconAlert, IconClose, IconInfo, IconSearch, IconTrash } from './Icons';
+import { IconAlert, IconInfo } from './Icons';
 import Modal from './ui/Modal';
 import Button from './ui/Button';
-import Checkbox from './ui/Checkbox';
 import ConfirmDialog from './ui/ConfirmDialog';
 import { useNotice } from './Toast';
+import { downloadImagesToDirectory } from '../utils/batchDownload';
 
 import { useRecordFlash } from '../hooks/useRecordFlash';
 import { formatDeviceLine } from '../utils/formatDeviceLine';
-
-export default function InstallationsTab({ contractId, items, onDataChange, readOnly = false }) {
+/**
+ * 安装记录列表页。
+ * 需求③（2026-12-30）：新增 / 编辑安装都改走整页表单路由（onOpenForm 由 ContractDetail 注入），
+ * 本页只保留列表、只读抽屉与导入导出；录入表单见 pages/forms/InstallationFormPage。
+ */
+export default function InstallationsTab({ contractId, items, onDataChange, readOnly = false, onOpenForm }) {
   const [records, setRecords] = useState([]);
   const [recordItems, setRecordItems] = useState({});
   const [attachmentsMap, setAttachments] = useState({});
@@ -27,25 +28,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   const [drawerId, setDrawerId] = useState(null);
   // 列表勾选：驱动批量导出
   const [selectedIds, setSelectedIds] = useState(() => new Set());
-  // 新增/编辑弹窗里待上传的图片（保存后挂到这条记录上）
-  // ⚠️ 附件（PDF / Word）上传入口已下线：发货 / 安装 / 外协三个模块只保留图片。
-  const [pendingImages, setPendingImages] = useState([]);
-  const [showModal, setShowModal] = useState(false);
-  const [showSelectItems, setShowSelectItems] = useState(false);
-  const [availableItems, setAvailableItems] = useState([]);
-  const [selectedMap, setSelectedMap] = useState({});
-  const [itemSearchTerm, setItemSearchTerm] = useState('');
-
-  // Form state
-  const [formDate, setFormDate] = useState(new Date().toISOString().slice(0, 10));
-  const [formRemark, setFormRemark] = useState('');
-  const [formLines, setFormLines] = useState([]);
-  const [editingId, setEditingId] = useState(null);
-
-  // Shipment reference state
-  const [showShipmentSelector, setShowShipmentSelector] = useState(false);
-  const [availableShipments, setAvailableShipments] = useState([]);
-  const [selectedShipmentIds, setSelectedShipmentIds] = useState({});
 
   // Batch import state
   const [showImportPreview, setShowImportPreview] = useState(false);
@@ -55,7 +37,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
 
   // 删除确认弹窗的目标（应用内确认弹窗，替代浏览器原生确认框）
-  // kind: 'record' | 'attachment'
+  // kind: 'record'（图片删除已随整页表单迁走）
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   // 非阻塞悬浮提醒（替代会冻结 <dialog> 焦点的 window.alert）：{ type: 'info' | 'danger', text: string }
@@ -91,26 +73,18 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   const drawerItems = drawerRecord ? (recordItems[drawerRecord.id] || []) : [];
   const drawerAttachments = drawerRecord ? (attachmentsMap[drawerRecord.id] || []) : [];
   const drawerImages = drawerAttachments.filter((a) => a.file_type === 'image');
-  // 这条记录的合计金额（与弹窗合计、列表金额列同一个取值函数）
+  // 这条记录的合计金额（与整页表单合计、列表金额列同一个取值函数）
   const drawerAmount = sumRecordValue(drawerRecord ? (recordItems[drawerRecord.id] || []) : []);
 
 
-  // 保存后需要滚动定位并短暂高亮的安装记录 id + 列表容器（三页共用实现，见 hooks/useRecordFlash.js）
-  const { listRef, flashId: flashRecordId, queueFlash, flashNow } = useRecordFlash('installation', records);
+  // 保存后需要滚动定位并短暂高亮的安装记录 id + 列表容器（整页表单 queueFlashId 备份，
+  // 返回列表重挂载时从这里取回定位目标；三页共用实现，见 hooks/useRecordFlash.js）
+  const { listRef, flashId: flashRecordId } = useRecordFlash('installation', records);
 
   const handleImageClick = (imageAttachments, startIndex) => {
     setImageViewer({
       visible: true,
       images: (imageAttachments || []).map(a => ({ path: a.file_path, name: a.original_name })),
-      startIndex: startIndex || 0,
-    });
-  };
-
-  // 弹窗里待上传图片的大图预览（点缩略图本体）
-  const handlePendingImageClick = (images, startIndex) => {
-    setImageViewer({
-      visible: true,
-      images: (images || []).map(f => ({ path: f.filePath, name: f.name })),
       startIndex: startIndex || 0,
     });
   };
@@ -154,170 +128,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
 
   useEffect(() => { loadData(); }, [contractId]);
 
-  const handleSave = async () => {
-    if (!formDate) return;
-    const validLines = formLines.filter(l => l.item_id && l.quantity > 0);
-    if (validLines.length === 0) return;
-
-    // Blocking validation: installed qty must not exceed shipped qty
-    const uniqueItemIds = [...new Set(validLines.map(l => l.item_id))];
-    const placeholders = uniqueItemIds.map(() => '?').join(',');
-    const excludeClause = editingId ? 'AND i2.id != ?' : '';
-    const params = editingId
-      ? [contractId, ...uniqueItemIds, editingId]
-      : [contractId, ...uniqueItemIds];
-
-    const shippedMap = {};
-    const installedMap = {};
-    if (uniqueItemIds.length > 0) {
-      const shipRows = await window.api.db.query(
-        `SELECT si.item_id, COALESCE(SUM(si.quantity), 0) as total
-         FROM shipment_items si
-         JOIN shipments s ON si.shipment_id = s.id
-         WHERE s.contract_id = ? AND si.item_id IN (${placeholders})
-         GROUP BY si.item_id`,
-        [contractId, ...uniqueItemIds]
-      );
-      shipRows.forEach(r => { shippedMap[r.item_id] = r.total; });
-
-      const instRows = await window.api.db.query(
-        `SELECT ii2.item_id, COALESCE(SUM(ii2.quantity), 0) as total
-         FROM installation_items ii2
-         JOIN installations i2 ON ii2.installation_id = i2.id
-         WHERE i2.contract_id = ? AND ii2.item_id IN (${placeholders})
-         ${excludeClause}
-         GROUP BY ii2.item_id`,
-        params
-      );
-      instRows.forEach(r => { installedMap[r.item_id] = r.total; });
-    }
-
-    const overflowItems = [];
-    for (const line of validLines) {
-      const alreadyInstalled = installedMap[line.item_id] || 0;
-      const totalShipped = shippedMap[line.item_id] || 0;
-      if (alreadyInstalled + line.quantity > totalShipped) {
-        overflowItems.push({
-          name: line.name,
-          installed: alreadyInstalled,
-          adding: line.quantity,
-          shipped: totalShipped,
-          overflow: alreadyInstalled + line.quantity - totalShipped,
-        });
-      }
-    }
-
-    if (overflowItems.length > 0) {
-      const msg = overflowItems.map(it =>
-        `${it.name}：已发货 ${it.shipped}，已安装 ${it.installed}，本次 ${it.adding}，超出 ${it.overflow}`
-      ).join('\n');
-      setNotice({ type: 'danger', text: `以下设备安装量超出已发货量，请修改数量后重试：\n\n${msg}` });
-      return; // BLOCK save
-    }
-
-    // 主表 + 明细在主进程同一事务内落库（替换明细不再有中间态）
-    // ⚠️ header 不带 customerConfirmed —— 确认状态只由验收上传单驱动
-    const header = {
-      recordDate: formDate,
-      remark: formRemark,
-    };
-    const lines = validLines.map(l => ({
-      item_id: l.item_id,
-      quantity: l.quantity,
-      position: l.position || '',
-    }));
-
-    // 保存后要定位到这条记录 —— 先记住它的 id（编辑时就是被编辑的那条）
-    let targetRecordId = null;
-    if (editingId) {
-      await window.api.installation.update({ recordId: editingId, header, items: lines });
-      targetRecordId = editingId;
-    } else {
-      const created = await window.api.installation.create({ contractId, header, items: lines });
-      targetRecordId = created && created.id ? created.id : null;
-    }
-    // 保存成功后，把弹窗里待上传的图片 / 附件挂到这条记录上
-    if (targetRecordId) {
-      await uploadPendingFiles(targetRecordId, pendingImages);
-    }
-
-    // 模块级先备份一份：父组件随后刷新会把本组件卸载重挂，组件 state 会丢
-    queueFlash(targetRecordId);
-
-    setShowModal(false);
-    resetForm();
-
-    try {
-      await Promise.all([loadData(), onDataChange?.()]);
-    } catch (e) {
-      setNotice({ type: 'danger', text: '刷新数据失败，请手动刷新页面: ' + (e.message || e) });
-    }
-    // 等列表刷新完再定位（否则新卡片还没渲染，滚不到）
-    flashNow(targetRecordId);
-  };
-
-  const resetForm = () => {
-    setFormDate(new Date().toISOString().slice(0, 10));
-    setFormRemark('');
-    setFormLines([]);
-    setEditingId(null);
-    setPendingImages([]);
-  };
-
-  const handleEdit = async (recordId) => {
-    const record = records.find(r => r.id === recordId);
-    if (!record) return;
-
-    const rItems = recordItems[recordId] || [];
-
-    // Pre-fill form state
-    setFormDate(record.record_date);
-    setFormRemark(record.remark || '');
-
-    // Build formLines with shipped & cumulative installed excluding current record
-    const lines = [];
-    for (const ri of rItems) {
-      const [contractItem] = await window.api.db.query(
-        'SELECT * FROM contract_items WHERE id = ?', [ri.item_id]
-      );
-      if (!contractItem) continue;
-
-      // Shipped quantity
-      const [shipResult] = await window.api.db.query(
-        `SELECT COALESCE(SUM(si2.quantity), 0) as total FROM shipment_items si2
-         JOIN shipments s2 ON si2.shipment_id = s2.id
-         WHERE s2.contract_id = ? AND si2.item_id = ?`,
-        [contractId, ri.item_id]
-      );
-
-      // Cumulative installed EXCLUDING current record
-      const [instResult] = await window.api.db.query(
-        `SELECT COALESCE(SUM(ii2.quantity), 0) as total FROM installation_items ii2
-         JOIN installations i2 ON ii2.installation_id = i2.id
-         WHERE i2.contract_id = ? AND ii2.item_id = ? AND i2.id != ?`,
-        [contractId, ri.item_id, recordId]
-      );
-
-      lines.push({
-        item_id: ri.item_id,
-        name: contractItem.name,
-        spec: contractItem.spec || '',
-        unit: contractItem.unit || '',
-        shipped: shipResult?.total || 0,
-        installed: instResult?.total || 0,
-        unit_price: contractItem.unit_price || 0,
-        quantity: ri.quantity,
-        position: ri.remark || '',
-        is_supplement: contractItem.is_supplement,
-      });
-    }
-
-    setFormLines(lines);
-    setEditingId(recordId);
-    setDrawerId(null);
-    setShowModal(true);
-  };
-
   /** 删除安装记录（真正的删除动作）：二次确认由应用内确认弹窗完成。 */
   const handleDelete = async (recordId) => {
     const atts = await window.api.db.query(
@@ -342,35 +152,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   /** 点「删除」→ 弹应用内确认弹窗（取消 / 关闭 / 遮罩 / Esc 一律不删）。 */
   const requestDeleteRecord = (recordId) => {
     setDeleteTarget({ kind: 'record', id: recordId });
-  };
-
-  /** 真正删掉一条已保存的图片：物理文件 + 附件行照旧真删。 */
-  const doDeleteAttachment = async (attachment) => {
-    try {
-      await window.api.file.deleteFile(attachment.file_path);
-    } catch {}
-
-    await window.api.attachment.remove({ id: attachment.id });
-
-    setAttachments(prev => ({
-      ...prev,
-      [attachment.source_id]: (prev[attachment.source_id] || []).filter(a => a.id !== attachment.id),
-    }));
-  };
-
-  /**
-   * 删掉一条**已保存的图片**附件（编辑弹窗「已有图片」区右上角那个叉叉）。
-   *
-   * ⚠️ **默认不做二次确认** —— 用户口径是「点图片右上角直接取消，不需要再去确认」。
-   *    只有调用方显式传 confirm: true 时才走应用内确认弹窗。
-   *    ⚠️ 整条记录删除的确认弹窗与此无关，不要一起拿掉。
-   */
-  const handleDeleteAttachment = async (attachment, { confirm = false } = {}) => {
-    if (!confirm) {
-      await doDeleteAttachment(attachment);
-      return;
-    }
-    setDeleteTarget({ kind: 'attachment', attachment });
   };
 
   const handleExportAcceptance = async () => {
@@ -562,130 +343,12 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
   };
 
 
-  /**
-   * 把弹窗里待上传的图片挂到刚保存的记录上。
-   * filePath 已经是 data/files 下的相对路径（file.importFiles 一次异步完成
-   * 「授权 + 复制」），这里直接建附件记录，不再走 file.saveFile 二次复制。
-   * ⚠️ 只挂图片：附件（PDF / Word）上传入口已下线。
-   */
-  const uploadPendingFiles = async (recordId, images) => {
-    const pending = (images || []).map((f) => ({ ...f, fileType: 'image' }));
-    for (const file of pending) {
-      try {
-        await window.api.attachment.create({
-          sourceType: 'installation',
-          sourceId: recordId,
-          fileType: file.fileType,
-          filePath: file.filePath,
-          originalName: file.name,
-        });
-      } catch (e) {
-        setNotice({ type: 'danger', text: '上传 ' + file.name + ' 失败: ' + (e.message || e) });
-      }
-    }
-  };
-
-
-  const openSelectItems = async () => {
-    const shippedMap = {};
-    (await window.api.db.query(
-      `SELECT si.item_id, SUM(si.quantity) as total FROM shipment_items si
-       JOIN shipments s ON si.shipment_id = s.id WHERE s.contract_id = ? GROUP BY si.item_id`,
-      [contractId]
-    )).forEach(r => { shippedMap[r.item_id] = r.total; });
-
-    const installedMap = {};
-    (await window.api.db.query(
-      `SELECT ii.item_id, SUM(ii.quantity) as total FROM installation_items ii
-       JOIN installations i ON ii.installation_id = i.id WHERE i.contract_id = ? GROUP BY ii.item_id`,
-      [contractId]
-    )).forEach(r => { installedMap[r.item_id] = r.total; });
-
-    const available = items
-      .filter(item => (shippedMap[item.id] || 0) > 0)
-      .map(item => ({
-        item_id: item.id,
-        name: item.name,
-        spec: item.spec,
-        unit: item.unit,
-        shipped: shippedMap[item.id] || 0,
-        installed: installedMap[item.id] || 0,
-        unit_price: item.unit_price,
-        is_supplement: item.is_supplement,
-      }));
-
-    setAvailableItems(available);
-    setSelectedMap({});
-    setShowSelectItems(true);
-  };
-
-  const openShipmentSelector = async () => {
-    const shipments = await window.api.db.query(
-      `SELECT s.*, (SELECT COUNT(*) FROM shipment_items si WHERE si.shipment_id = s.id) as item_count
-       FROM shipments s WHERE s.contract_id = ? ORDER BY s.record_date DESC, s.created_at DESC`,
-      [contractId]
-    );
-    setAvailableShipments(shipments);
-    setSelectedShipmentIds({});
-    setShowShipmentSelector(true);
-  };
-
-  const handleConfirmShipmentSelect = async () => {
-    const selectedIds = Object.keys(selectedShipmentIds).filter(k => selectedShipmentIds[k]);
-    if (selectedIds.length === 0) return;
-
-    const placeholders = selectedIds.map(() => '?').join(',');
-
-    // Get all shipment_items for selected shipments, grouped by item_id
-    const rows = await window.api.db.query(
-      `SELECT si.item_id, SUM(si.quantity) as total_shipped,
-              ci.name, ci.spec, ci.unit, ci.is_supplement
-       FROM shipment_items si
-       JOIN contract_items ci ON si.item_id = ci.id
-       WHERE si.shipment_id IN (${placeholders})
-       GROUP BY si.item_id`,
-      selectedIds
-    );
-
-    // Query already-installed quantities for this contract
-    const installedMap = {};
-    (await window.api.db.query(
-      `SELECT ii.item_id, SUM(ii.quantity) as total FROM installation_items ii
-       JOIN installations i ON ii.installation_id = i.id WHERE i.contract_id = ? GROUP BY ii.item_id`,
-      [contractId]
-    )).forEach(r => { installedMap[r.item_id] = r.total; });
-
-    // Query total shipped quantities for this contract (for display)
-    const shippedMap = {};
-    (await window.api.db.query(
-      `SELECT si.item_id, SUM(si.quantity) as total FROM shipment_items si
-       JOIN shipments s ON si.shipment_id = s.id WHERE s.contract_id = ? GROUP BY si.item_id`,
-      [contractId]
-    )).forEach(r => { shippedMap[r.item_id] = r.total; });
-
-    const newLines = rows.map(r => ({
-      item_id: r.item_id,
-      name: r.name,
-      spec: r.spec || '',
-      unit: r.unit || '',
-      shipped: shippedMap[r.item_id] || 0,
-      installed: installedMap[r.item_id] || 0,
-      quantity: r.total_shipped,
-      position: '',
-      is_supplement: r.is_supplement,
-    }));
-
-    setFormLines(newLines);
-    setSelectedShipmentIds({});
-    setShowShipmentSelector(false);
-  };
-
-  if (records.length === 0 && !showModal && !showImportPreview) {
+  if (records.length === 0 && !showImportPreview) {
     return (
       <div>
         <div className="toolbar toolbar-sticky">
           <div className="toolbar-left">
-            {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
+            {!readOnly && <Button variant="primary" onClick={() => onOpenForm && onOpenForm()}>新增</Button>}
             <Button onClick={handleDownloadTemplate}>下载模板</Button>
             {!readOnly && <Button onClick={handleImportExcel}>导入</Button>}
           </div>
@@ -753,7 +416,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       resizable: false,
       render: (r) => (
         <div className="row-actions" onClick={(e) => e.stopPropagation()}>
-          {!readOnly && <Button size="sm" onClick={() => handleEdit(r.id)}>编辑</Button>}
+          {!readOnly && <Button size="sm" onClick={() => onOpenForm && onOpenForm(r.id)}>编辑</Button>}
           {!readOnly && <Button size="sm" variant="danger" onClick={() => requestDeleteRecord(r.id)}>删除</Button>}
         </div>
       ),
@@ -765,7 +428,7 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
     <div ref={listRef}>
       <div className="toolbar toolbar-sticky">
         <div className="toolbar-left">
-          {!readOnly && <Button variant="primary" onClick={() => { resetForm(); setShowModal(true); }}>新增</Button>}
+          {!readOnly && <Button variant="primary" onClick={() => onOpenForm && onOpenForm()}>新增</Button>}
           <Button onClick={handleExportAcceptance} disabled={selectedIds.size === 0}>
             导出项目验收单
           </Button>
@@ -787,32 +450,20 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
         testId="installation-table"
       />
 
-      {showModal && renderModal()}
-      {showSelectItems && renderItemSelector()}
-      {showShipmentSelector && renderShipmentSelector()}
       {showImportPreview && renderImportPreviewModal()}
 
-      {/* 删除确认弹窗：安装记录 / 已保存图片 共用一套（取消 / 关闭 / 遮罩 / Esc 都只是取消） */}
+      {/* 删除确认弹窗：整条安装记录（取消 / 关闭 / 遮罩 / Esc 都只是取消） */}
       {deleteTarget && (
         <ConfirmDialog
           open
-          title={deleteTarget.kind === 'attachment' ? '删除图片' : '删除安装记录'}
-          message={
-            deleteTarget.kind === 'attachment'
-              ? <>确定删除 <strong>{deleteTarget.attachment.original_name}</strong> 吗？</>
-              : <>确定删除 <strong>此安装记录</strong> 吗？</>
-          }
-          detail={
-            deleteTarget.kind === 'record'
-              ? '所有附件（PDF 和图片）将一并删除，此操作不可恢复。'
-              : '文件会一并从本地数据目录删除，此操作不可恢复。'
-          }
+          title="删除安装记录"
+          message={<>确定删除 <strong>此安装记录</strong> 吗？</>}
+          detail="所有附件（PDF 和图片）将一并删除，此操作不可恢复。"
           confirmText="确认删除"
           onConfirm={() => {
             const target = deleteTarget;
             setDeleteTarget(null);
-            if (target.kind === 'record') handleDelete(target.id);
-            else doDeleteAttachment(target.attachment);
+            handleDelete(target.id);
           }}
           onClose={() => setDeleteTarget(null)}
         />
@@ -869,7 +520,21 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
           </section>
 
           <section className="record-drawer-section">
-            <h4 className="record-drawer-section-title">图片</h4>
+            <div className="record-drawer-section-head">
+              <h4 className="record-drawer-section-title">图片</h4>
+              {/* 批量下载：文字按钮、无图置灰；走 file:downloadToDirectory 原文件直落所选文件夹 */}
+              <Button
+                size="sm"
+                disabled={drawerImages.length === 0}
+                onClick={() => downloadImagesToDirectory(
+                  drawerImages,
+                  (n) => setNotice({ type: 'info', text: `已下载 ${n} 张图片到所选文件夹` }),
+                  (e) => setNotice({ type: 'danger', text: '批量下载失败: ' + (e.message || e) })
+                )}
+              >
+                批量下载
+              </Button>
+            </div>
             <RecordThumbnails images={drawerImages} onImageClick={handleImageClick} max={6} />
           </section>
 
@@ -886,343 +551,6 @@ export default function InstallationsTab({ contractId, items, onDataChange, read
       )}
     </div>
   );
-
-  function renderModal() {
-    return (
-      <Modal
-        variant="picker"
-        size="lg"
-        title={editingId ? '编辑安装' : '安装录入'}
-        onClose={() => setShowModal(false)}
-        footer={
-            <div className="form-actions">
-            <Button onClick={() => setShowModal(false)}>取消</Button>
-            <Button variant="primary" onClick={handleSave} disabled={!formDate || formLines.filter(l => l.item_id && l.quantity > 0).length === 0}>
-              保存
-            </Button>
-            </div>
-        }
-      >
-
-          <div className="form-row">
-            <div className="form-group">
-              <label>安装日期 *</label>
-              <input type="date" value={formDate} onChange={e => setFormDate(e.target.value)} />
-            </div>
-            <div className="form-group">
-              <label>备注</label>
-              <input value={formRemark} onChange={e => setFormRemark(e.target.value)} placeholder="可选" />
-            </div>
-          </div>
-
-          <div className="picker-inline-actions">
-            {!editingId && (
-              <Button size="sm" onClick={openShipmentSelector}>引用发货记录</Button>
-            )}
-            <Button size="sm" onClick={openSelectItems}>从合同清单选择</Button>
-          </div>
-
-          {formLines.filter(l => l.item_id).length > 0 && (
-            <div className="modal-picker-list">
-              <table>
-                <thead>
-                  <tr>
-                    <th>设备名称</th>
-                    <th>规格</th>
-                    <th>单位</th>
-                    <th style={{ textAlign: 'right' }}>已发货</th>
-                    <th style={{ textAlign: 'right' }}>已安装</th>
-                    <th style={{ textAlign: 'right' }}>本次安装</th>
-                    <th>安装位置</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {formLines.filter(l => l.item_id).map((line, i) => {
-                    const exceed = line.quantity + line.installed > line.shipped;
-                    const marker = getItemMarkerInfo(line.is_supplement || 0);
-                    return (
-                      <tr key={line.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
-                        <td>
-                          {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
-                          {line.name}
-                        </td>
-                        <td style={{ color: 'var(--color-text-muted)' }}>{line.spec}</td>
-                        <td>{line.unit}</td>
-                        <td style={{ textAlign: 'right' }}>{line.shipped}</td>
-                        <td style={{ textAlign: 'right' }}>{line.installed}</td>
-                        <td>
-                          {/* 同 ShipmentsTab：输入 + 「超出!」锁进单行容器，避免标记出现撑高行（global.css .qty-inline） */}
-                          <div className="qty-inline">
-                            <input type="number" style={{ width: 70, textAlign: 'right' }}
-                              value={line.quantity || ''}
-                              onChange={e => {
-                                const qty = Number(e.target.value);
-                                setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: qty } : l));
-                              }}
-                              min={0} />
-                            {exceed && <span style={{ color: '#c62828', marginLeft: 4 }}>超出!</span>}
-                          </div>
-                        </td>
-                        <td>
-                          <input type="text" style={{ width: 80 }}
-                            value={line.position || ''}
-                            onChange={e => setFormLines(prev => prev.map((l, idx) => idx === i ? { ...l, position: e.target.value } : l))}
-                            placeholder="安装位置" />
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            aria-label="移除该行"
-                            onClick={() => setFormLines(prev => prev.filter((_, idx) => idx !== i))}
-                          >
-                            <IconTrash size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <div className="record-amount-total">
-                合计金额：<strong>{formatCurrency(sumRecordValue(formLines.filter((l) => l.item_id)))}</strong>
-              </div>
-            </div>
-          )}
-
-
-          {/* 上传入口：新增/编辑弹窗是唯一的图片上传入口（抽屉只读）
-              ⚠️ 附件（PDF / Word）上传入口已下线 —— 发货 / 安装 / 外协只保留图片。 */}
-          <div className="form-group">
-            <label>现场图片</label>
-            <DropZone
-              testId="installation-image-drop-zone"
-              label="拖拽图片到此处或点击上传"
-              accept={IMAGE_EXTS}
-              acceptLabel="图片文件"
-              invalidLabel="图片文件"
-              pickType="image"
-              onFiles={(files) => setPendingImages((prev) => [...prev, ...files])}
-              onError={(msg) => setNotice({ type: 'danger', text: msg })}
-            />
-            {/* 拖进来的图片直接以缩略图方块显示：右上角小叉一点即移除（无二次确认），
-                点缩略图本体放大预览 */}
-            <PendingImageGrid
-              images={pendingImages}
-              onRemove={(idx) => setPendingImages((prev) => prev.filter((_, i) => i !== idx))}
-              onPreview={handlePendingImageClick}
-            />
-          </div>
-
-          {/* 已有图片：只列图片。附件区已下线，但库里的历史附件数据仍保留不动。 */}
-          {editingId && (attachmentsMap[editingId] || []).some((att) => att.file_type === 'image') && (
-            <div className="form-group">
-              <label>已有图片</label>
-              <PendingImageGrid
-                images={(attachmentsMap[editingId] || [])
-                  .filter((att) => att.file_type === 'image')
-                  .map((att) => ({ filePath: att.file_path, name: att.original_name }))}
-                onRemove={(idx) => {
-                  const images = (attachmentsMap[editingId] || []).filter((att) => att.file_type === 'image');
-                  handleDeleteAttachment(images[idx]);
-                }}
-                onPreview={(imgs, idx) => handleImageClick(
-                  imgs.map((f) => ({ file_path: f.filePath, original_name: f.name })),
-                  idx
-                )}
-              />
-            </div>
-          )}
-      </Modal>
-    );
-  }
-
-  function renderShipmentSelector() {
-    const handleCheck = (shipmentId, checked) => {
-      setSelectedShipmentIds(prev => ({ ...prev, [shipmentId]: checked }));
-    };
-
-    const selectedCount = Object.values(selectedShipmentIds).filter(Boolean).length;
-    const allSelected = availableShipments.length > 0 && availableShipments.every(s => selectedShipmentIds[s.id]);
-    const someSelected = availableShipments.some(s => selectedShipmentIds[s.id]);
-
-    const handleToggleAll = () => {
-      const next = { ...selectedShipmentIds };
-      const target = !allSelected;
-      availableShipments.forEach(s => { next[s.id] = target; });
-      setSelectedShipmentIds(next);
-    };
-
-    return (
-      <Modal
-        variant="picker"
-        size="md"
-        title="引用发货记录"
-        onClose={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}
-        footer={
-            <div className="form-actions">
-            <Button onClick={() => { setSelectedShipmentIds({}); setShowShipmentSelector(false); }}>取消</Button>
-            <Button variant="primary" onClick={handleConfirmShipmentSelect} disabled={selectedCount === 0}>确认</Button>
-            </div>
-        }
-      >
-          {availableShipments.length > 0 ? (
-            <div className="modal-picker-list">
-              <table>
-                <thead>
-                  <tr>
-                    <th style={{ width: 40, textAlign: 'center' }}>
-                      <Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={handleToggleAll} label="选择该行" />
-                    </th>
-                    <th>发货日期</th>
-                    <th>备注</th>
-                    <th style={{ textAlign: 'right' }}>货物项数</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {availableShipments.map(s => (
-                    <tr key={s.id}>
-                      <td style={{ textAlign: 'center' }}>
-                        <Checkbox checked={!!selectedShipmentIds[s.id]} onChange={e => handleCheck(s.id, e.target.checked)} label="选择该行" />
-                      </td>
-                      <td>{s.record_date}</td>
-                      <td>{s.remark || '-'}</td>
-                      <td style={{ textAlign: 'right' }}>{s.item_count}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="picker-empty">暂无发货记录</p>
-          )}
-      </Modal>
-    );
-  }
-
-  function renderItemSelector() {
-    const handleCheck = (itemId, checked) => {
-      setSelectedMap(prev => ({ ...prev, [itemId]: checked }));
-    };
-
-    const handleConfirm = () => {
-      const newLines = availableItems
-        .filter(a => selectedMap[a.item_id])
-        .map(a => ({
-          item_id: a.item_id,
-          name: a.name,
-          spec: a.spec,
-          unit: a.unit,
-          shipped: a.shipped,
-          installed: a.installed,
-          unit_price: a.unit_price,
-          quantity: 0,
-          position: '',
-          is_supplement: a.is_supplement,
-        }));
-      setFormLines(prev => {
-        const existingIds = new Set(prev.map(l => l.item_id));
-        const merged = [...prev];
-        newLines.forEach(line => {
-          if (!existingIds.has(line.item_id)) merged.push(line);
-        });
-        return merged;
-      });
-      setSelectedMap({});
-      setShowSelectItems(false);
-    };
-
-    const filteredItems = availableItems.filter(item => {
-      if (!itemSearchTerm.trim()) return true;
-      const kw = itemSearchTerm.trim().toLowerCase();
-      return item.name.toLowerCase().includes(kw) || (item.spec || '').toLowerCase().includes(kw);
-    });
-
-    const allSelected = filteredItems.length > 0 && filteredItems.every(item => selectedMap[item.item_id]);
-    const someSelected = filteredItems.some(item => selectedMap[item.item_id]);
-
-    const handleToggleAll = () => {
-      const next = { ...selectedMap };
-      const target = !allSelected;
-      filteredItems.forEach(item => { next[item.item_id] = target; });
-      setSelectedMap(next);
-    };
-
-    return (
-      <Modal
-        variant="picker"
-        size="md"
-        title="选择合同清单项（仅显示已发货设备）"
-        onClose={() => { setSelectedMap({}); setItemSearchTerm(''); setShowSelectItems(false); }}
-        footer={
-            <div className="form-actions">
-            <Button variant="primary" onClick={handleConfirm}>确认</Button>
-            </div>
-        }
-      >
-          <div className="picker-toolbar">
-            <div className="modal-search">
-              <span className="icon"><IconSearch /></span>
-              <input
-                type="text"
-                placeholder="搜索设备名称或规格..."
-                aria-label="搜索设备名称或规格"
-                value={itemSearchTerm}
-                onChange={e => setItemSearchTerm(e.target.value)}
-              />
-              {itemSearchTerm ? (
-                <button
-                  type="button"
-                  className="search-input-clear"
-                  aria-label="清空搜索"
-                  onClick={() => setItemSearchTerm('')}
-                >
-                  <IconClose size={12} />
-                </button>
-              ) : null}
-            </div>
-            <span className="picker-toolbar-meta">共 {filteredItems.length} 项</span>
-          </div>
-          <div className="modal-picker-list">
-            <table>
-              <thead>
-                <tr>
-                  <th style={{ width: 40, textAlign: 'center' }}>
-                    <Checkbox checked={allSelected} indeterminate={someSelected && !allSelected} onChange={handleToggleAll} label="选择该行" />
-                  </th>
-                  <th>设备名称</th>
-                  <th>规格</th>
-                  <th>单位</th>
-                  <th style={{ textAlign: 'right' }}>已发货</th>
-                  <th style={{ textAlign: 'right' }}>已安装</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.map(item => {
-                  const marker = getItemMarkerInfo(item.is_supplement);
-                  return (
-                  <tr key={item.item_id} style={marker.bgColor ? { background: marker.bgColor } : undefined}>
-                    <td style={{ textAlign: 'center' }}>
-                      <Checkbox checked={!!selectedMap[item.item_id]} onChange={e => handleCheck(item.item_id, e.target.checked)} label="选择该行" />
-                    </td>
-                    <td>
-                      {marker.prefix && <span style={{ color: marker.textColor }}>{marker.prefix}</span>}
-                      {item.name}
-                    </td>
-                    <td style={{ color: 'var(--color-text-muted)' }}>{item.spec}</td>
-                    <td>{item.unit}</td>
-                    <td style={{ textAlign: 'right' }}>{item.shipped}</td>
-                    <td style={{ textAlign: 'right' }}>{item.installed}</td>
-                  </tr>
-                );
-                })}
-              </tbody>
-            </table>
-          </div>
-      </Modal>
-    );
-  }
 
   function renderImportPreviewModal() {
     if (!importPreview) return null;

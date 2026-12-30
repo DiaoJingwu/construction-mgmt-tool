@@ -1,9 +1,14 @@
 /**
  * @jest-environment jsdom
+ *
+ * 需求③（2026-12-30）：安装录入/编辑改走整页表单路由。
+ * 本文件只测列表侧（表格/抽屉/导出/新增编辑按钮接线）；表单行为直接挂
+ * InstallationFormPage（纯 props 组件，不碰路由）。
  */
 import React from 'react';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import InstallationsTab from '../../renderer/components/InstallationsTab';
+import InstallationFormPage from '../../renderer/pages/forms/InstallationFormPage';
 
 const mockItems = [
   { id: 1, name: '枪机', spec: 'DS-2CD', unit: '台', quantity: 10, unit_price: 325, total_price: 3250 },
@@ -75,7 +80,7 @@ describe('InstallationsTab - with records', () => {
   });
 });
 
-describe('InstallationsTab — 上传入口', () => {
+describe('InstallationsTab — 录入入口改整页表单', () => {
   const mockInstallations = [
     { id: 1, contract_id: 1, record_date: '2026-02-20', customer_confirmed: 1, remark: '一期', created_at: '2026-02-20 10:00' },
   ];
@@ -99,33 +104,43 @@ describe('InstallationsTab — 上传入口', () => {
     });
   });
 
-  test('上传入口只在新增/编辑弹窗里，且只保留图片（附件入口已下线）', async () => {
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
+  test('列表页不再渲染录入弹窗：新增/编辑只触发路由回调', async () => {
+    const onOpenForm = jest.fn();
+    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} onOpenForm={onOpenForm} />);
     const table = await screen.findByTestId('installation-table');
 
     expect(within(table).queryByTestId('installation-image-drop-zone')).toBeNull();
     expect(within(table).queryByTestId('installation-file-drop-zone')).toBeNull();
 
+    // 新增 → 只回调 onOpenForm()，不弹表单
     fireEvent.click(screen.getByText(/^新增$/));
-    await screen.findByText(/安装录入/);
+    expect(onOpenForm).toHaveBeenLastCalledWith();
+    expect(screen.queryByText('安装录入')).toBeNull();
+
+    // 行内编辑 → 回调 onOpenForm(recordId)，不弹表单
+    fireEvent.click(within(table.querySelectorAll('tbody tr')[0]).getByText('编辑'));
+    expect(onOpenForm).toHaveBeenLastCalledWith(1);
+    expect(screen.queryByText('编辑安装')).toBeNull();
+  });
+
+  test('上传入口只在整页表单里，且只保留图片（附件入口已下线）', async () => {
+    render(<InstallationFormPage contractId={1} recordId={null} items={mockItems} onExit={() => {}} />);
+    await screen.findByText('安装录入');
     // 图片上传保留
     expect(screen.getByTestId('installation-image-drop-zone')).toBeInTheDocument();
     // 附件（PDF / Word）上传区下线
     expect(screen.queryByTestId('installation-file-drop-zone')).toBeNull();
   });
 
-  test('弹窗里选好图片后先进入待上传队列，保存时才落库', async () => {
+  test('表单里选好图片后先进入待上传队列，保存时才落库', async () => {
     window.api.file.selectFiles.mockResolvedValueOnce(['C:\\fake\\img1.png']);
     window.api.file.importFiles.mockResolvedValueOnce({
       files: [{ name: 'img1.png', filePath: 'files/aaa.png', fileType: 'image' }],
       failed: [],
     });
 
-    render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
-    await screen.findByTestId('installation-table');
-
-    fireEvent.click(screen.getByText(/^新增$/));
-    await screen.findByText(/安装录入/);
+    render(<InstallationFormPage contractId={1} recordId={null} items={mockItems} onExit={() => {}} />);
+    await screen.findByText('安装录入');
 
     fireEvent.click(screen.getByTestId('installation-image-drop-zone'));
     // 图片以缩略图方块显示（alt 文本即文件名）
@@ -190,7 +205,6 @@ describe('InstallationsTab — 导出项目验收单', () => {
   test('勾选后直接导出，不再弹多选窗口', async () => {
     render(<InstallationsTab contractId={1} items={mockItems} onDataChange={() => {}} />);
     const table = await screen.findByTestId('installation-table');
-    const exportBtn = screen.getByRole('button', { name: /导出项目验收单/ });
 
     fireEvent.click(table.querySelectorAll('tbody input[type="checkbox"]')[0]);
     await waitFor(() => expect(screen.getByRole('button', { name: /导出项目验收单/ })).not.toBeDisabled());

@@ -357,16 +357,17 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
       expect.arrayContaining([100, '安装辅材费', '线材', '', '批', 1, 300, 300])
     );
 
-    // 12) 弹窗关闭，外协卡片显示总额 1,300
+    // 12) 保存成功自动返回列表，总额 / 单位 / 日期都在（列表重挂载后异步刷新）
     await waitFor(() => {
       expect(screen.queryByText(/外协录入/)).not.toBeInTheDocument();
     });
-    // 顶部「外协总成本」标签 = 1300
-    expect(screen.getByText('1,300')).toBeInTheDocument();
-    // 卡片显示「XX 安装公司」
-    expect(screen.getByText('XX 安装公司')).toBeInTheDocument();
-    // 卡片显示日期
-    expect(screen.getByText('2026-06-18')).toBeInTheDocument();
+    await waitFor(() => {
+      // 顶部「外协总提出成本」标签 = 1300
+      expect(screen.getByText('1,300')).toBeInTheDocument();
+      // 列表行显示「XX 安装公司」与日期
+      expect(screen.getByText('XX 安装公司')).toBeInTheDocument();
+      expect(screen.getByText('2026-06-18')).toBeInTheDocument();
+    });
   });
 
   test('保存后刷新页面，外协总成本仍 = 1300（来自数据库 total_amount 求和）', async () => {
@@ -405,27 +406,28 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     expect(screen.getByText('安装辅材费')).toBeInTheDocument();
   });
 
-  test('M-2：点击外协弹窗的关闭按钮可关闭弹窗', async () => {
+  // 需求③：外协录入改整页表单——「✕ 关闭弹窗」语义被页头「取消/返回」取代；
+  // 无未保存内容时点「取消」直接回列表，且不提交任何 INSERT。
+  test('M-2：外协整页表单点「取消」直接返回列表（无未保存拦截，不提交）', async () => {
     renderContractDetail();
     await screen.findByText('新增清单项');
 
     fireEvent.click(screen.getByText('外协记录'));
     await screen.findByText(/暂无外协记录/);
 
-    // 打开弹窗
     fireEvent.click(screen.getByText(/^新增$/));
-    const modalOverlay = await screen.findByText(/外协录入/);
-    expect(modalOverlay).toBeInTheDocument();
+    await screen.findByText(/外协录入/);
 
-    // 数据录入弹窗不再支持点击遮罩关闭，改为点击头部 ✕ 按钮
-    const closeBtn = document.querySelector('.modal-header button');
-    expect(closeBtn).toBeTruthy();
-    fireEvent.click(closeBtn);
+    // 整页表单不是弹窗：录入页自身不在 .modal-overlay / .modal-content 里
+    expect(document.querySelector('.modal-overlay')).toBeNull();
+    expect(document.querySelector('.pageform .modal-content')).toBeNull();
 
-    // 弹窗应被关闭
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     await waitFor(() => {
-      expect(document.querySelector('.modal-overlay')).not.toBeInTheDocument();
+      expect(screen.queryByText(/外协录入/)).not.toBeInTheDocument();
     });
+    // 回到列表空态
+    await screen.findByText(/暂无外协记录/);
     // 未提交任何 INSERT
     expect(window.api.db.run).not.toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO outsource_orders'),
@@ -433,18 +435,41 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     );
   });
 
-  test('M-2 补充：点击弹窗内容（modal-content）不会关闭弹窗（stopPropagation）', async () => {
+  // M-2 补充（整页口径）：有未保存内容时点「返回」必须弹应用内确认框——
+  // 「继续编辑」留在表单页；「确定离开」才放弃并回列表。两种路径都不许写库。
+  test('M-2 补充：未保存点返回弹应用内确认框，继续编辑留下 / 确定离开返回', async () => {
     renderContractDetail();
     await screen.findByText('新增清单项');
-
     fireEvent.click(screen.getByText('外协记录'));
     await screen.findByText(/暂无外协记录/);
     fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText(/外协录入/);
 
-    // 点击 modal-content 不应关闭弹窗
-    const content = document.querySelector('.modal-content');
-    fireEvent.click(content);
-    expect(document.querySelector('.modal-overlay')).toBeInTheDocument();
+    // 改施工日期 → 制造未保存状态
+    const dateInput = document.querySelector('input[type="date"]');
+    fireEvent.change(dateInput, { target: { value: '2026-06-18' } });
+
+    // 点「← 返回外协记录」→ 弹「尚未保存」确认框
+    fireEvent.click(screen.getByRole('button', { name: /返回外协记录/ }));
+    await screen.findByText('尚未保存');
+
+    // 选「继续编辑」→ 留在表单页
+    fireEvent.click(screen.getByRole('button', { name: '继续编辑' }));
+    await waitFor(() => expect(screen.queryByText('尚未保存')).not.toBeInTheDocument());
+    expect(screen.getByText(/外协录入/)).toBeInTheDocument();
+    expect(window.api.db.run).not.toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO outsource_orders'),
+      expect.anything()
+    );
+
+    // 再点返回并「确定离开」→ 回列表，仍不写库
+    fireEvent.click(screen.getByRole('button', { name: /返回外协记录/ }));
+    await screen.findByText('尚未保存');
+    fireEvent.click(screen.getByRole('button', { name: '确定离开' }));
+    await waitFor(() => expect(screen.getByText(/暂无外协记录/)).toBeInTheDocument());
+    expect(window.api.db.run).not.toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO outsource_orders'),
+      expect.anything()
+    );
   });
 });

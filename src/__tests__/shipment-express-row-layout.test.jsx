@@ -2,7 +2,10 @@
  * @jest-environment jsdom
  */
 /**
- * 渲染层 · 发货编辑弹窗的运单行布局（回归）
+ * 渲染层 · 发货编辑整页表单的运单行布局（回归）
+ *
+ * 需求③（2026-12-30）：编辑发货由弹窗改整页表单，运单区随表单迁到
+ * pages/forms/ShipmentFormPage，本文件直挂表单页断言运单行结构。
  *
  * 背景：1.4.0 加「备注」字段时，global.css 里新增了
  *   .pending-upload-item { display:flex; flex-direction:column; gap }
@@ -18,7 +21,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import ShipmentsTab from '../../renderer/components/ShipmentsTab';
+import ShipmentFormPage from '../../renderer/pages/forms/ShipmentFormPage';
 
 const fs = require('fs');
 const path = require('path');
@@ -51,7 +54,7 @@ function rule(selector) {
   return hit ? hit.decls : {};
 }
 
-describe('渲染层 · 发货编辑弹窗的运单行（一行一条）', () => {
+describe('渲染层 · 发货编辑整页表单的运单行（一行一条）', () => {
   const contractId = 1;
   const contractItems = [{ id: 1, name: '塔式起重机', spec: 'QTZ80', quantity: 10, is_supplement: 0 }];
 
@@ -81,20 +84,20 @@ describe('渲染层 · 发货编辑弹窗的运单行（一行一条）', () => 
     window.api.express.openTracking.mockResolvedValue({ url: 'https://www.kuaidi100.com/chaxun?nu=SF1234567890' });
   };
 
-  const openEditModal = async () => {
-    render(<ShipmentsTab contractId={contractId} items={contractItems} onDataChange={jest.fn()} />);
-    await screen.findByTestId('shipment-table');
-    const table = screen.getByTestId('shipment-table');
-    fireEvent.click(within(table).getAllByRole('button', { name: '编辑' })[0]);
+  /** 需求③：编辑发货不再走弹窗，直挂整页表单（编辑态回填运单区）。 */
+  const openEditForm = async () => {
+    setup();
+    render(<ShipmentFormPage contractId={1} recordId={1} items={contractItems} onExit={jest.fn()} />);
     await screen.findByText('编辑发货');
-    return screen.getByText('编辑发货').closest('.modal-content');
+    // 运单区在编辑态且有运单时渲染：等两条运单号回填
+    await screen.findByText('SF1234567890');
+    return screen.getByText('编辑发货').closest('.pageform');
   };
 
   it('每个运单一行：单号 + 货物摘要 + 编辑/查物流/删除 三个按钮横排同一行', async () => {
-    setup();
-    const modal = await openEditModal();
+    const page = await openEditForm();
 
-    const rows = modal.querySelectorAll('.express-row');
+    const rows = page.querySelectorAll('.express-row');
     expect(rows.length).toBe(2);
 
     const first = rows[0];
@@ -119,17 +122,15 @@ describe('渲染层 · 发货编辑弹窗的运单行（一行一条）', () => 
   });
 
   it('运单区不再用 pending-upload-* 竖排容器（不会再退化回竖排）', async () => {
-    setup();
-    const modal = await openEditModal();
-    expect(modal.querySelector('.pending-upload-list')).toBeNull();
-    expect(modal.querySelector('.pending-upload-item')).toBeNull();
-    expect(modal.querySelectorAll('.express-row-list').length).toBe(1);
+    const page = await openEditForm();
+    expect(page.querySelector('.pending-upload-list')).toBeNull();
+    expect(page.querySelector('.pending-upload-item')).toBeNull();
+    expect(page.querySelectorAll('.express-row-list').length).toBe(1);
   });
 
   it('运单行里的「查物流」仍然走 express:openTracking', async () => {
-    setup();
-    const modal = await openEditModal();
-    const actions = modal.querySelector('.express-row .express-actions');
+    const page = await openEditForm();
+    const actions = page.querySelector('.express-row .express-actions');
     fireEvent.click(within(actions).getByRole('button', { name: '查物流' }));
     await waitFor(() => {
       expect(window.api.express.openTracking).toHaveBeenCalledWith({ id: 10 });

@@ -4,6 +4,7 @@
 import React from 'react';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 describe('OutsourceTab - empty state', () => {
   beforeEach(() => {
@@ -54,10 +55,13 @@ describe('OutsourceTab - with records', () => {
     expect(screen.getByText(/^新增$/)).toBeInTheDocument();
   });
 
-  test('opens modal on record button click', () => {
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
+  test('点新增走整页表单路由（Tab 内不再有外协录入弹窗）', async () => {
+    const onOpenForm = jest.fn();
+    render(<OutsourceTab contractId={1} onDataChange={() => {}} onOpenForm={onOpenForm} />);
+    await screen.findByText('华润安装');
     fireEvent.click(screen.getByText(/^新增$/));
-    expect(screen.getByText(/外协录入/)).toBeInTheDocument();
+    expect(onOpenForm).toHaveBeenCalled();
+    expect(screen.queryByText(/外协录入/)).toBeNull();
   });
 
   test('shows batch export button when records exist', async () => {
@@ -66,8 +70,9 @@ describe('OutsourceTab - with records', () => {
     expect(screen.getByText(/导出外协明细表/)).toBeInTheDocument();
   });
 
-  test('点行打开只读抽屉，操作列只有 编辑 / 删除', async () => {
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
+  test('点行打开只读抽屉，操作列只有 编辑 / 删除（编辑带 id 跳整页表单）', async () => {
+    const onOpenForm = jest.fn();
+    render(<OutsourceTab contractId={1} onDataChange={() => {}} onOpenForm={onOpenForm} />);
     const table = await screen.findByTestId('outsource-table');
 
     const row = table.querySelectorAll('tbody tr')[0];
@@ -82,6 +87,9 @@ describe('OutsourceTab - with records', () => {
     expect(panel).toBeTruthy();
     expect(within(panel).queryByText('删除外协记录')).toBeNull();
     expect(within(panel).queryByText('编辑')).toBeNull();
+
+    fireEvent.click(within(row).getByText('编辑'));
+    expect(onOpenForm).toHaveBeenCalledWith(1);
   });
 });
 
@@ -151,36 +159,26 @@ describe('OutsourceTab — 导出外协明细表', () => {
   });
 });
 
-describe('OutsourceTab — 上传入口', () => {
-  const mockOrders = [
-    { id: 1, contract_id: 1, outsourcer: '华润安装', order_date: '2026-03-01', remark: '', total_amount: 8500, is_settled: 0, created_at: '' },
-  ];
-  const mockItems = { 1: [] };
-
+describe('外协整页表单 — 上传入口', () => {
   beforeEach(() => {
     window.api.db.query.mockReset();
-    window.api.db.query.mockImplementation((sql, params) => {
-      if (sql.includes('FROM outsource_orders')) return mockOrders;
-      if (sql.includes('outsource_items WHERE')) return mockItems[params?.[0]] || [];
-      if (sql.includes('attachments')) return [];
-      return [];
-    });
+    window.api.db.query.mockReturnValue([]);
   });
 
-  test('上传入口只在新增/编辑弹窗里，且只保留图片（附件入口已下线）', async () => {
-    render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-    const table = await screen.findByTestId('outsource-table');
+  test('上传入口只在整页表单里，且只保留图片（附件入口已下线）', async () => {
+    render(<OutsourceTab contractId={1} onDataChange={() => {}} onOpenForm={() => {}} />);
+    await screen.findByText(/暂无外协记录/);
+    // 列表页自身没有任何上传控件
+    expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
+    expect(screen.queryByTestId('outsource-file-drop-zone')).toBeNull();
 
-    expect(within(table).queryByTestId('outsource-image-drop-zone')).toBeNull();
-    expect(within(table).queryByTestId('outsource-file-drop-zone')).toBeNull();
-
-    fireEvent.click(screen.getByText(/^新增$/));
+    render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
     await screen.findByText(/外协录入/);
-    // ⚠️ v15 改造：弹窗内的图片上传控件已下线 —— 图片改为从关联记录自动拉取
+    // ⚠️ v15 改造：表单内的图片上传控件已下线 —— 图片改为从关联记录自动拉取
     expect(screen.queryByTestId('outsource-image-drop-zone')).toBeNull();
     // 附件（PDF / Word）上传区下线
     expect(screen.queryByTestId('outsource-file-drop-zone')).toBeNull();
-    // 图片区仍在原位（自动取自关联记录）
-    expect(screen.getByText('现场图片')).toBeInTheDocument();
+    // 「现场图片」收进明细子标题行右侧展开条（带张数计数）
+    expect(screen.getByRole('button', { name: /^现场图片（/ })).toBeInTheDocument();
   });
 });

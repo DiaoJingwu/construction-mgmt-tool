@@ -21,6 +21,14 @@ const FLASH_DURATION = 1800;
 /** 待定位的记录 id：按页面 scope 分槽，互不串台（等价于原来每模块一份变量）。 */
 const pendingFlashIds = new Map();
 
+/**
+ * 跨页备份「待定位记录 id」：整页表单保存成功后调用（此时列表页还没挂载），
+ * 返回列表重新挂载时，useRecordFlash 从模块级备份取回定位目标（初值同源）。
+ */
+export function queueFlashId(scope, id) {
+  if (id != null) pendingFlashIds.set(scope, id);
+}
+
 /** 找到目标元素最近的纵向滚动容器（AppShell 的 .workspace）。 */
 function findScrollContainer(el) {
   let node = el.parentElement;

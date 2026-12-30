@@ -8,11 +8,11 @@
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import OutsourceTab from '../../renderer/components/OutsourceTab';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
+/** 打开外协录入整页表单（需求③：弹窗改整页） */
 function openModal() {
-  render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(screen.getByText(/^新增$/));
+  render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
   screen.getByText(/外协录入/);
 }
 
@@ -24,21 +24,22 @@ describe('外协录入弹窗 · 旧粘贴区已下线', () => {
     window.api.ai.parseWorkload.mockResolvedValue({ rows: [], hints: [], dateCandidate: null });
   });
 
-  test('弹窗里没有解析长文本框', () => {
+  test('整页表单里没有解析长文本框', () => {
     openModal();
     expect(screen.queryByPlaceholderText('把外协单位发来的工作量粘贴到这里')).toBeNull();
-    // ⚠️ 弹窗里唯一合法的 textarea 是既有的「备注」字段（计划模板没算到它）
-    const textareas = Array.from(document.querySelectorAll('.modal-content textarea'));
+    expect(document.querySelector('.outsource-parse-textarea')).toBeNull();
+    // ⚠️ 页面里唯一合法的 textarea 是既有的「备注」字段
+    const textareas = Array.from(document.querySelectorAll('.pageform-fields textarea'));
     expect(textareas).toHaveLength(1);
   });
 
-  test('弹窗里没有任何说明 / 提示 / 统计文字', () => {
+  test('页面里没有任何说明 / 提示 / 统计文字', () => {
     openModal();
-    const modal = document.querySelector('.modal-content');
-    expect(modal.textContent).not.toContain('解析只读这段文字');
-    expect(modal.textContent).not.toContain('解析完成');
-    expect(modal.textContent).not.toContain('没有读懂');
-    expect(modal.textContent).not.toContain('已把');
+    const page = document.querySelector('.pageform');
+    expect(page.textContent).not.toContain('解析只读这段文字');
+    expect(page.textContent).not.toContain('解析完成');
+    expect(page.textContent).not.toContain('没有读懂');
+    expect(page.textContent).not.toContain('已把');
   });
 
   test('没有【清空】/【重新解析】按钮', () => {
@@ -47,7 +48,7 @@ describe('外协录入弹窗 · 旧粘贴区已下线', () => {
     expect(screen.queryByRole('button', { name: '重新解析' })).toBeNull();
   });
 
-  test('工具条里有【解析】（开独立小弹窗）', () => {
+  test('工具条里有【解析】（仍开独立小弹窗）', () => {
     openModal();
     expect(screen.getByRole('button', { name: '解析' })).toBeTruthy();
   });

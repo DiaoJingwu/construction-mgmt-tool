@@ -5,6 +5,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import OutsourceTab from '../../renderer/components/OutsourceTab';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 describe('Scenario: 外协记录tab页', () => {
   const contractId = 1;
@@ -52,22 +53,20 @@ describe('Scenario: 外协记录tab页', () => {
     window.api.excel.parseWorkbook.mockResolvedValue([]);
   });
 
-  // === Entry Modal Tests ===
+  // === Entry Fullpage Form Tests（需求③：录入弹窗改整页表单） ===
 
-  it('点击记录外协打开录入弹窗', async () => {
-    render(<OutsourceTab contractId={contractId} />);
+  it('点新增走整页表单路由（Tab 内不再挂录入弹窗）', async () => {
+    const onOpenForm = jest.fn();
+    render(<OutsourceTab contractId={contractId} onOpenForm={onOpenForm} />);
     await waitFor(() => screen.getByText('新增'));
     fireEvent.click(screen.getByText('新增'));
-    await waitFor(() => {
-      expect(screen.getByText('外协录入')).toBeInTheDocument();
-    });
+    expect(onOpenForm).toHaveBeenCalled();
+    expect(screen.queryByText('外协录入')).not.toBeInTheDocument();
   });
 
-  it('录入弹窗包含 reordered 列（8列 + 删除）和备注字段', async () => {
-    render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('新增'));
-    fireEvent.click(screen.getByText('新增'));
-    await waitFor(() => screen.getByText('外协录入'));
+  it('整页表单包含 reordered 列（10列网格）和备注字段', async () => {
+    render(<OutsourceFormPage contractId={contractId} recordId={null} onExit={() => {}} />);
+    await screen.findByText('外协录入');
 
     // Column headers in the new order
     expect(screen.getByText('类别')).toBeInTheDocument();
@@ -80,20 +79,16 @@ describe('Scenario: 外协记录tab页', () => {
     expect(screen.getAllByText('备注')[0]).toBeInTheDocument();
   });
 
-  it('录入弹窗包含下载模板和导入按钮', async () => {
-    render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('新增'));
-    fireEvent.click(screen.getByText('新增'));
-    await waitFor(() => screen.getByText('外协录入'));
+  it('整页表单包含下载模板和导入按钮', async () => {
+    render(<OutsourceFormPage contractId={contractId} recordId={null} onExit={() => {}} />);
+    await screen.findByText('外协录入');
     expect(screen.getByText('下载模板')).toBeInTheDocument();
     expect(screen.getByText('导入')).toBeInTheDocument();
   });
 
   it('点击下载模板调用generateWorkbook', async () => {
-    render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('新增'));
-    fireEvent.click(screen.getByText('新增'));
-    await waitFor(() => screen.getByText('外协录入'));
+    render(<OutsourceFormPage contractId={contractId} recordId={null} onExit={() => {}} />);
+    await screen.findByText('外协录入');
 
     fireEvent.click(screen.getByText('下载模板'));
     await waitFor(() => {
@@ -115,26 +110,21 @@ describe('Scenario: 外协记录tab页', () => {
     });
   });
 
-  it('点击添加一行增加空行', async () => {
-    render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('新增'));
-    fireEvent.click(screen.getByText('新增'));
-    await waitFor(() => screen.getByText('外协录入'));
+  it('整页表单点击添加一行增加空行', async () => {
+    render(<OutsourceFormPage contractId={contractId} recordId={null} onExit={() => {}} />);
+    await screen.findByText('外协录入');
     fireEvent.click(screen.getByText('添加一行'));
     // 网格默认渲染纯文本，没有输入框；行数看 tbody 行节点
     const rows = document.querySelectorAll('.outsource-grid tbody tr');
     expect(rows.length).toBe(2);
   });
 
-  it('取消按钮关闭弹窗', async () => {
-    render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('新增'));
-    fireEvent.click(screen.getByText('新增'));
-    await waitFor(() => screen.getByText('外协录入'));
+  it('页头点「取消」直接返回列表（无未保存内容不弹确认）', async () => {
+    const onExit = jest.fn();
+    render(<OutsourceFormPage contractId={contractId} recordId={null} onExit={onExit} />);
+    await screen.findByText('外协录入');
     fireEvent.click(screen.getByText('取消'));
-    await waitFor(() => {
-      expect(screen.queryByText('外协录入')).not.toBeInTheDocument();
-    });
+    expect(onExit).toHaveBeenCalled();
   });
 
   // === OutsourceCard Tests ===
@@ -465,10 +455,8 @@ describe('Scenario: 外协记录tab页', () => {
       ['类别', '项目名称', '规格型号', '单位', '数量', '单价', '金额', '备注'],
       ['设备安装费', '新设备', '型号A', '台', 10, 50, 500, '测试备注'],
     ]);
-    render(<OutsourceTab contractId={contractId} />);
-    await waitFor(() => screen.getByText('新增'));
-    fireEvent.click(screen.getByText('新增'));
-    await waitFor(() => screen.getByText('外协录入'));
+    render(<OutsourceFormPage contractId={contractId} recordId={null} onExit={() => {}} />);
+    await screen.findByText('外协录入');
 
     fireEvent.click(screen.getByText('导入'));
     await waitFor(() => {

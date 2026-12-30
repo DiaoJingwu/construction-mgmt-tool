@@ -9,7 +9,7 @@
  */
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import OutsourceTab from '../../renderer/components/OutsourceTab';
+import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 const fs = require('fs');
 const path = require('path');
@@ -17,10 +17,9 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const CSS = fs.readFileSync(path.join(ROOT, 'renderer', 'styles', 'global.css'), 'utf-8');
 
-/** 打开外协录入弹窗 */
+/** 打开外协录入整页表单（需求③：弹窗改整页） */
 function openModal() {
-  render(<OutsourceTab contractId={1} onDataChange={() => {}} />);
-  fireEvent.click(screen.getByText(/^新增$/));
+  render(<OutsourceFormPage contractId={1} recordId={null} onExit={() => {}} />);
   screen.getByText(/外协录入/);
 }
 

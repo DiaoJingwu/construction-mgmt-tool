@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  *
- * 验收上传工作台：通用表格列表、只读抽屉、弹窗流程
+ * 验收上传工作台：通用表格列表、只读抽屉、onOpenForm 交接（新增/编辑改整页表单）
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -160,24 +160,23 @@ test('抽屉里的附件可点击查看：图片进大图预览，非图片用�
   await waitFor(() => expect(screen.getByLabelText('图片预览')).toBeInTheDocument());
 });
 
-test('新建弹窗默认上传日期为当天', async () => {
-  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
+test('工具栏「新增验收上传单」→ 调用 onOpenForm（不带 id = 新增，工作台不再自持弹窗）', async () => {
+  const onOpenForm = jest.fn();
+  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" onOpenForm={onOpenForm} />);
   await waitFor(() => expect(screen.getByRole('button', { name: /新增验收上传单/ })).toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: /新增验收上传单/ }));
-  const today = new Date().toISOString().slice(0, 10);
-  await waitFor(() => expect(screen.getByDisplayValue(today)).toBeInTheDocument());
+  expect(onOpenForm).toHaveBeenCalledTimes(1);
+  expect(onOpenForm.mock.calls[0][0]).toBeUndefined();
+  // 工作台自身不再渲染表单（无「选择记录」入口）
+  expect(screen.queryByRole('button', { name: /选择记录/ })).toBeNull();
 });
 
-test('新建弹窗里能通过引用弹窗选关联记录', async () => {
-  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" />);
-  await waitFor(() => expect(screen.getByRole('button', { name: /新增验收上传单/ })).toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button', { name: /新增验收上传单/ }));
-
-  await waitFor(() => expect(screen.getByRole('button', { name: /选择记录/ })).toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button', { name: /选择记录/ }));
-
-  await waitFor(() => expect(screen.getByText('选择要关联的记录')).toBeInTheDocument());
-  expect(screen.getByText('SH-001')).toBeInTheDocument();
+test('行「编辑」→ 调用 onOpenForm 并带上单据 id', async () => {
+  const onOpenForm = jest.fn();
+  render(<AcceptanceWorkbench contractId={1} sourceType="shipment" onOpenForm={onOpenForm} />);
+  await waitFor(() => expect(screen.getByText('2026-12-08')).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: '编辑' }));
+  expect(onOpenForm).toHaveBeenCalledWith(1);
 });
 
 test('空列表显示空状态', async () => {
