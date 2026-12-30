@@ -4,8 +4,9 @@
  * 场景 A：应用外壳（通栏顶栏 + 深色侧栏 + 自适应工作区）
  *  - 顶栏：品牌名 + 全局项目切换器（原生 select，空库时不渲染 select）
  *  - 侧栏：业务模块树（9 个一级项 + 3 个可折叠二级分组）、激活态、合同相关项禁用态
- *  - 侧栏收起（需求⑤）：顶部开关、localStorage sidebar.collapsed 持久化与非法值回落、
- *    收起态一级只显图标（aria-label 兜名）、二级子项悬停浮出文字标签
+ *  - 侧栏收起（需求⑤，2026-12-30 改版）：开关固定底端（菜单区 .sidebar-scroll 自滚、
+ *    开关在 .sidebar-foot 内不随滚动消失）、localStorage sidebar.collapsed 持久化与
+ *    非法值回落、收起态一级只显图标（aria-label 兜名）、二级子项悬停浮出文字标签
  */
 import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
@@ -127,14 +128,20 @@ describe('场景 A · 应用外壳', () => {
 
   /* ---- 需求⑤：侧栏收起 ---- */
 
-  test('收起开关在侧栏顶部：点收起落 localStorage=1、点展开回落 0，DOM 同步切类', async () => {
+  test('收起开关固定侧栏底端：菜单区自滚、开关在 .sidebar-foot 内恒可见；点收起落 localStorage=1、点展开回落 0，DOM 同步切类', async () => {
     renderShell('/');
     await screen.findByRole('combobox');
 
     const sidebar = document.querySelector('.sidebar');
     const toggle = screen.getByRole('button', { name: '收起侧栏' });
-    // 开关位于侧栏顶部（侧栏内第一个按钮）
-    expect(sidebar.querySelector('button')).toBe(toggle);
+    // 2026-12-30 改版：开关不在顶部，而是固定在底端 .sidebar-foot（推翻旧「侧栏内第一个按钮」）
+    expect(sidebar.querySelector('.sidebar-foot')).toContainElement(toggle);
+    expect(sidebar.querySelector('button')).not.toBe(toggle);
+    // 菜单项全部在独立滚动区里，不随开关一起被钉住
+    const scroll = sidebar.querySelector('.sidebar-scroll');
+    expect(scroll).not.toBeNull();
+    expect(scroll).toContainElement(screen.getByText('总览'));
+    expect(scroll).not.toContainElement(toggle);
 
     fireEvent.click(toggle);
     expect(document.querySelector('.sidebar.collapsed')).not.toBeNull();

@@ -32,7 +32,10 @@ import { FLOATING_GAP, FLOATING_VIEWPORT_PADDING } from '../hooks/useFloatingPos
  * 合同相关的菜单项需要「当前合同」：取路由路径 /contract/:id，其次取上下文选中合同；
  * 都没有时渲染为禁用态（aria-disabled），提示先在顶栏选择项目。
  *
- * 可收起（需求⑤，2026-12-29 定稿）：开关按钮在栏顶部，收起为约 56px 窄图标栏——
+ * 可收起（需求⑤，2026-12-29 定稿；开关位置 2026-12-30 改版）：开关固定在栏**底端**
+ *   （推翻旧「开关放顶部」口径）——菜单区 .sidebar-scroll 自身滚动，底端 .sidebar-foot
+ *   常驻，任何滚动位置开关都可见；底端分隔线由 .sidebar-foot 的 border-top 承担。
+ *   收起为约 56px 窄图标栏——
  *   一级项只显图标（文字由 CSS 隐藏，可访问名走 aria-label / title 兜底）；二级子项
  *   （无图标）渲染为小圆点，悬停 / 键盘聚焦时浮出文字标签（`.sidebar-flyout` portal 到
  *   body + fixed，与 .marker-menu 同形态，绕开 .sidebar overflow 裁切）。收起状态记
@@ -243,29 +246,31 @@ export default function Sidebar() {
   return (
     <>
       <nav className={`sidebar${collapsed ? ' collapsed' : ''}`} aria-label="主导航">
-        <button
-          type="button"
-          className="sidebar-item sidebar-collapse-toggle"
-          aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
-          aria-expanded={!collapsed}
-          title={collapsed ? '展开侧栏' : '收起侧栏'}
-          onClick={() => applyCollapsed(!collapsed)}
-        >
-          <span className="sidebar-icon icon icon-sm">
-            {collapsed ? <IconChevronRight /> : <IconChevronLeft />}
-          </span>
-          <span className="sidebar-label">收起侧栏</span>
-        </button>
-        <div className="sidebar-sep" role="separator" />
+        <div className="sidebar-scroll">
+          {NAV.map(item => (
+            <React.Fragment key={item.key}>
+              {item.sep ? <div className="sidebar-sep" role="separator" /> : null}
+              {item.group ? renderGroup(item) : renderItem(item, false)}
+            </React.Fragment>
+          ))}
 
-        {NAV.map(item => (
-          <React.Fragment key={item.key}>
-            {item.sep ? <div className="sidebar-sep" role="separator" /> : null}
-            {item.group ? renderGroup(item) : renderItem(item, false)}
-          </React.Fragment>
-        ))}
-
-        {!cid ? <p className="sidebar-hint">请先在顶栏选择项目</p> : null}
+          {!cid ? <p className="sidebar-hint">请先在顶栏选择项目</p> : null}
+        </div>
+        <div className="sidebar-foot">
+          <button
+            type="button"
+            className="sidebar-item sidebar-collapse-toggle"
+            aria-label={collapsed ? '展开侧栏' : '收起侧栏'}
+            aria-expanded={!collapsed}
+            title={collapsed ? '展开侧栏' : '收起侧栏'}
+            onClick={() => applyCollapsed(!collapsed)}
+          >
+            <span className="sidebar-icon icon icon-sm">
+              {collapsed ? <IconChevronRight /> : <IconChevronLeft />}
+            </span>
+            <span className="sidebar-label">收起侧栏</span>
+          </button>
+        </div>
       </nav>
       {collapsed && flyout
         ? createPortal(
