@@ -98,7 +98,7 @@ describe('选择器弹窗 · 视觉契约（样式表）', () => {
     expect(rule.decls['border-radius']).toBeUndefined();
   });
 
-  test('满幅块（工具条 / 提示区 / 空态）不吃 20px 左右外边距，改由自身 padding 控内缩', () => {
+  test('满幅块（工具条 / 提示区 / 空态）不吃通用左右外边距（--space-5，现值 16px），改由自身 padding 控内缩', () => {
     expect(CSS).toContain(
       '.modal-content.modal-picker > *:not(.modal-header):not(.form-actions)' +
       ':not(.modal-picker-list):not(.picker-toolbar):not(.modal-picker-notice):not(.picker-empty)'

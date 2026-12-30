@@ -3,7 +3,7 @@
  *
  * 外协录入弹窗 · 【解析】独立小弹窗（定稿第七版）
  *
- * 覆盖：工具条【解析】只开弹窗不解析；弹窗宽度固定 460px、文本框 432×170；
+ * 覆盖：工具条【解析】只开弹窗不解析；弹窗宽度固定 460px、文本框 428×170（token 重调后）；
  *       点弹窗内【解析】才执行；覆盖已有明细前弹确认；关闭后不留任何提示。
  */
 import React from 'react';
@@ -50,9 +50,9 @@ describe('外协录入弹窗 · 解析独立小弹窗', () => {
     expect(window.api.ai.parseWorkload).not.toHaveBeenCalled();
   });
 
-  test('解析弹窗宽度固定 460px、文本框 432×170（样式契约）', () => {
+  test('解析弹窗宽度固定 460px、文本框 428×170（样式契约）', () => {
     expect(CSS).toMatch(/\.modal-sm\s*\{\s*max-width:\s*460px/);
-    expect(CSS).toMatch(/\.outsource-parse-textarea\s*\{[^}]*width:\s*432px/);
+    expect(CSS).toMatch(/\.outsource-parse-textarea\s*\{[^}]*width:\s*428px/);
     expect(CSS).toMatch(/\.outsource-parse-textarea\s*\{[^}]*height:\s*170px/);
   });
 

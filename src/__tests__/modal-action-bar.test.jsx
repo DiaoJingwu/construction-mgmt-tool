@@ -15,7 +15,7 @@
  *
  * 修复后的契约：
  *   A. 满幅形态（.modal-content > .form-actions 与 .modal-footer）
- *      左右 --space-5、底部 --space-4，与 .modal-body 内容栏对齐；
+ *      左右 --space-5、底部 --space-4（2026-12-30 token 重调后两者同为 16px，--space-5 为兼容别名），与 .modal-body 内容栏对齐；
  *   B. 内嵌形态（.modal-body > .form-actions）左右由 .modal-body 内边距提供。
  *
  * 本文件锁两件事：
