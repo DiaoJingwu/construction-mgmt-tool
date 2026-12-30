@@ -111,20 +111,24 @@ function assertItemRowHas(itemName, qtyText) {
  */
 
 /**
- * 在整页表单明细网格（需求③，原「发货录入弹窗」表格）的 tbody 中
- * 查找删除行按钮（aria-label 为「移除该行」，图标用 IconTrash）。
+ * 六表单重设计口径⑨（2026-12-30）：行尾垃圾桶已撤——
+ * 删行 = 行前复选框 + 子标题行「批量删除」+ 应用内确认。
+ * 下面两个辅助按 1-based 行号勾选并确认删除；行级删除按钮存在性作回归哨兵。
  */
-function getRowDeleteButtons() {
-  const tbodies = document.querySelectorAll('tbody');
-  const buttons = [];
-  tbodies.forEach((tb) => {
-    tb.querySelectorAll('button').forEach((btn) => {
-      if (btn.getAttribute('aria-label') === '移除该行') {
-        buttons.push(btn);
-      }
-    });
+function gridRowCount() {
+  return document.querySelectorAll('.pageform-gridwrap tbody td.cell-check').length;
+}
+function hasRowTrash() {
+  return Array.from(document.querySelectorAll('.pageform-gridwrap tbody button'))
+    .some((b) => b.getAttribute('aria-label') === '移除该行');
+}
+function deleteRowsViaBatchDelete(rowNos) {
+  rowNos.forEach((n) => {
+    fireEvent.click(screen.getByRole('checkbox', { name: `选择第 ${n} 行` }));
   });
-  return buttons;
+  fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
+  const dlg = screen.getByText('删除明细行');
+  fireEvent.click(within(dlg.closest('.modal-content')).getByRole('button', { name: '删除' }));
 }
 
 // ============= 场景 4.5 =============
@@ -462,7 +466,7 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
     render(<ShipmentFormPage contractId={1} items={mockItems} onExit={onExitSpy} />);
     await screen.findByText('发货录入');
     // 点「从合同清单选择」 -> 触发 async openSelectItems
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     // 等待 picker 弹窗「选择合同清单项」
     await screen.findByText(/选择合同清单项/);
     // 默认未勾选：仅勾选 tbody 内的行复选框（跳过 thead 中的全选/全不选复选框，避免反复切换导致全不选）
@@ -486,23 +490,24 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
     expect(screen.getByText('200万POE枪机')).toBeInTheDocument();
     expect(screen.getByText('枪机支架')).toBeInTheDocument();
 
-    // 表格内每行有 1 个 ✕ 按钮，共 2 个（仅 tbody 内的删除行 ✕）
-    const deleteRowBtns = getRowDeleteButtons();
-    expect(deleteRowBtns.length).toBe(2);
+    // 口径⑨：行尾垃圾桶已撤（回归哨兵），行前复选框 + 序号 + 子标题行「批量删除」为唯一删除入口
+    expect(hasRowTrash()).toBe(false);
+    expect(gridRowCount()).toBe(2);
+    expect(screen.getByRole('button', { name: '批量删除' })).toBeDisabled();
   });
 
-  test('4.6.2 点 ✕ 删除行：2 行 -> 1 行', async () => {
+  test('4.6.2 勾选第 2 行批量删除（应用内确认）：2 行 -> 1 行，序号自动重排', async () => {
     await openModalWithItems();
 
-    let deleteRowBtns = getRowDeleteButtons();
-    expect(deleteRowBtns.length).toBe(2);
+    expect(gridRowCount()).toBe(2);
     // 删掉第二行（枪机支架）
-    fireEvent.click(deleteRowBtns[1]);
+    deleteRowsViaBatchDelete([2]);
 
     await waitFor(() => {
-      const remainingBtns = getRowDeleteButtons();
-      expect(remainingBtns.length).toBe(1);
+      expect(gridRowCount()).toBe(1);
     });
+    // 口径⑥：删除后序号重排（剩余行序号 = 1）
+    expect(document.querySelector('.pageform-gridwrap tbody .cell-rownum').textContent).toBe('1');
 
     expect(screen.getByText('200万POE枪机')).toBeInTheDocument();
     expect(screen.queryByText('枪机支架')).not.toBeInTheDocument();
@@ -511,21 +516,20 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
   test('4.6.3 反复删除行：可删至 0 行（实现无最小行限制）', async () => {
     await openModalWithItems();
 
-    // 连点两次删除
-    let rowBtns = getRowDeleteButtons();
-    expect(rowBtns.length).toBe(2);
-    fireEvent.click(rowBtns[0]);
+    // 第一轮：勾第 1 行 → 批量删除 → 应用内「删除」
+    deleteRowsViaBatchDelete([1]);
     await waitFor(() => {
-      expect(getRowDeleteButtons().length).toBe(1);
+      expect(gridRowCount()).toBe(1);
     });
 
-    rowBtns = getRowDeleteButtons();
-    fireEvent.click(rowBtns[0]);
+    // 第二轮：剩 1 行序号已重排为 1，同样删除
+    deleteRowsViaBatchDelete([1]);
 
-    // 此时 formLines 为空，表格不渲染（formLines.filter(l => l.item_id).length === 0）
+    // formLines 清空 → 空态行（无 .cell-check）；「批量删除」置灰
     await waitFor(() => {
-      expect(getRowDeleteButtons().length).toBe(0);
+      expect(gridRowCount()).toBe(0);
     });
+    expect(screen.getByRole('button', { name: '批量删除' })).toBeDisabled();
   });
 
   test('4.6.4 数量输入支持小数（REAL）：输入 3.5 应能保存', async () => {
@@ -584,13 +588,12 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
   test('4.6.6 删除一行后保存：只保留最后 1 行的数据写入', async () => {
     await openModalWithItems();
 
-    // 删掉第二行
-    let deleteRowBtns = getRowDeleteButtons();
-    expect(deleteRowBtns.length).toBe(2);
-    fireEvent.click(deleteRowBtns[1]);
+    // 删掉第二行（口径⑨：复选框 + 批量删除 + 应用内确认）
+    expect(gridRowCount()).toBe(2);
+    deleteRowsViaBatchDelete([2]);
 
     await waitFor(() => {
-      expect(getRowDeleteButtons().length).toBe(1);
+      expect(gridRowCount()).toBe(1);
     });
 
     // 给第一行输入数量 5
@@ -615,10 +618,9 @@ describe('场景 4.6 子表 - 添加/删除行', () => {
 
     await openModalWithItems();
 
-    const deleteRowBtns = getRowDeleteButtons();
-    fireEvent.click(deleteRowBtns[0]);
+    deleteRowsViaBatchDelete([1]);
     await waitFor(() => {
-      expect(getRowDeleteButtons().length).toBe(1);
+      expect(gridRowCount()).toBe(1);
     });
 
     // 需求③等价语义：整页表单无 ✕；已有未保存编辑（勾过明细/删过行）→ 点「取消」先弹「尚未保存」

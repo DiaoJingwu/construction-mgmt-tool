@@ -2,8 +2,9 @@
  * AcceptanceUploadFormPage —— 新增 / 编辑验收上传单 整页表单（需求③ 2026-12-30）
  *
  * 从 AcceptanceUploadModal 整体迁移：校验逻辑、保存链路、service 调用一字不变，
- * 只换承载形态——页头（← 返回 + 取消/保存）→ 头部字段横排（外协来源另加金额三项）→
- * 主区两栏卡片（关联记录区｜上传确认单文件区，各自内滚）。
+ * 只换承载形态——页头（标题 + 取消/保存，口径①④：返回钮与模式副标题已撤）→ 头部字段横排（外协来源另加金额三项）→
+ * 主区两栏卡片（关联记录区｜上传确认单文件区，各自内滚；新①②/三批②：区题白底标题带，
+ * 文件区 region 化=整区拖拽靶区＋子标题行「上传」钮；修③：文件行元信息=上传时间·文件大小）。
  * 选择关联记录 picker（RecordPickerModal）维持弹窗不变。
  *
  * 新建与编辑共用一个页面（recordId 为空 = 新增）：
@@ -19,10 +20,11 @@
  *    页面里拿到的已经是 data/files 下的相对路径（filePath），保存时直接引用，
  *    不再二次复制 —— 旧的同步授权通道（sendSync）会卡死渲染进程。
  *
- * 「上传确认单文件」区（实机反馈口径，随迁移原样保留）：
- *   · 每个文件一行、左边一个复选框；
- *   · 区头右侧一个红色「批量删除」按钮：没勾选时置灰禁用，勾选后可点；
- *   · 批量删除**真删**（附件行 + data/files 里的物理文件），不是「前端消失」；
+ * 「上传确认单文件」区（2026-12-30 六表单重设计后口径）：
+ *   · 每个文件一行、左边一个复选框，行尾元信息为「上传时间 · 文件大小」（修③，B 取整、KB 及以上 1 位小数）；
+ *   · 区头右侧「上传」+ 红色「批量删除」：没勾选时置灰禁用，勾选后可点；
+ *   · 批量删除先过应用内确认（口径⑨同源），确认后**真删**（附件行 + data/files 里的物理文件），不是「前端消失」；
+ *   · 整个文件区域即拖拽靶区（口径⑤），空态一行文字引导；
  *   · ⚠️ **行末的「×」移除按钮已下线**，区头也没有「N 个文件」计数 ——
  *     删「刚拖进来还没保存」的文件统一走「勾选 + 批量删除」，
  *     该路径会调 `file:deleteFile` 删掉 data/files 里的物理文件并从待上传列表移除；
@@ -33,12 +35,25 @@ import FullPageFormShell from './FullPageFormShell';
 import RecordPickerModal from '../../components/RecordPickerModal';
 import Button from '../../components/ui/Button';
 import Checkbox from '../../components/ui/Checkbox';
+import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import DropZone, { DOCUMENT_EXTS } from '../../components/DropZone';
 import { useNotice } from '../../components/Toast';
 import { formatCurrency } from '../../utils/recordAmounts';
+import { formatFileSize } from '../../utils/formatFileSize';
 
-/** 附件类型小字（attachments.file_type 枚举 → 中文标签）。 */
-const TYPE_LABEL = { image: '图片', pdf: 'PDF', word: 'Word' };
+/**
+ * 文件行元信息（修③，2026-12-30）：不再显示文件类型，改「上传时间 · 文件大小」。
+ * 大小口径沿用项目文件管理既有：B 取整、KB 及以上 1 位小数（formatFileSize）。
+ */
+function fmtDateTime(d) {
+  const z = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+function fileMetaOf(att) {
+  const time = String(att.created_at || '').slice(0, 16) || '—';
+  const size = att.size != null && att.size !== '' ? formatFileSize(Number(att.size)) : '—';
+  return `${time} · ${size}`;
+}
 
 /**
  * 金额输入的解析：空串 → 0；非数字 / 负数 / 超过两位小数 → null（非法）。
@@ -61,7 +76,6 @@ export default function AcceptanceUploadFormPage({
   sourceType,
   readOnly = false,
   onExit,
-  backLabel = '返回',
 }) {
   const isEdit = !!recordId;
   // 金额三项只属于外协结算来源（与 AcceptanceWorkbench 的列 / 抽屉分支同一判定）
@@ -81,6 +95,9 @@ export default function AcceptanceUploadFormPage({
   const [selectedKeys, setSelectedKeys] = useState(() => new Set());
   const [candidates, setCandidates] = useState([]);
   const [showPicker, setShowPicker] = useState(false);
+  // 口径⑨（2026-12-30）：文件批量删除先过应用内确认；修①/⑤：「上传」钮复用 DropZone 选择入口
+  const [confirmDelFiles, setConfirmDelFiles] = useState(false);
+  const docPickRef = useRef(null);
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   // 页内操作反馈走全局悬浮 Toast
@@ -161,9 +178,11 @@ export default function AcceptanceUploadFormPage({
   // 拖拽 / 点击选中的文件已由主进程导入 data/files，这里只登记待上传列表。
   const addImported = (files) => {
     if (!files || files.length === 0) return;
+    // 修③：登记字节数与导入时刻（file:importFiles 已随件返回 size）
+    const now = Date.now();
     setNewFiles(prev => [
       ...prev,
-      ...files.map(f => ({ filePath: f.filePath, name: f.name, fileType: f.fileType })),
+      ...files.map(f => ({ filePath: f.filePath, name: f.name, fileType: f.fileType, size: f.size, addedAt: now })),
     ]);
   };
 
@@ -285,7 +304,6 @@ export default function AcceptanceUploadFormPage({
   return (
     <FullPageFormShell
       title={isEdit ? '编辑验收上传单' : '新增验收上传单'}
-      backLabel={backLabel}
       dirty={dirty}
       onExit={onExit}
       onSave={handleSave}
@@ -353,14 +371,15 @@ export default function AcceptanceUploadFormPage({
           形态（豁免口径同导入预览校验块，见 CLAUDE.md / ADR-0007；操作反馈一律走悬浮 Toast）。
           整页表单无 .alert-block 的水平留白样式，临时行内 padding 对齐字段区栏宽。 */}
       {isOutsource && !amountsValid && (
-        <div style={{ padding: '0 var(--space-5)' }}>
+        <div style={{ padding: '0 var(--space-6)' }}>
           <div className="alert-block alert-block-danger" role="alert">
             <span className="alert-block-text">金额必须是不小于 0 的数字，最多两位小数</span>
           </div>
         </div>
       )}
 
-      {/* 主区两栏：关联记录（引用记录走 picker 弹窗，形态不变）｜确认单文件（拖拽 + 勾选批量删除） */}
+      {/* 主区两栏（新①②/三批②）：关联记录区｜上传确认单文件区——区题白底标题带，
+          文件区整区即拖拽靶区（口径⑤），修①：子标题行只留「上传」+「批量删除」 */}
       <div className="pageform-accept">
         <section className="pageform-accept-section">
           <div className="pageform-accept-head">
@@ -392,62 +411,88 @@ export default function AcceptanceUploadFormPage({
         </section>
 
         <section className="pageform-accept-section">
-          {/* 区头：左边标题，右边红色「批量删除」按钮（不显示文件计数） */}
+          {/* 区头（三批①标题带）：左区题（不加文件计数，沿用既有下线口径）；右「上传」+ 红色「批量删除」 */}
           <div className="pageform-accept-head">
             <span>上传确认单文件</span>
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={selectedKeys.size === 0}
-              onClick={handleBatchDelete}
-            >
-              批量删除
-            </Button>
-          </div>
-          <div className="pageform-accept-body">
-            {totalFiles > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
-                {existingFiles.map(a => (
-                  <div key={a.id} className="file-chip">
-                    <Checkbox
-                      checked={selectedKeys.has('a' + a.id)}
-                      onChange={() => toggleSelected('a' + a.id)}
-                      label={`选择删除 ${a.original_name}`}
-                    />
-                    <span className="pending-upload-name">{a.original_name}</span>
-                    <span className="cell-muted">{TYPE_LABEL[a.file_type] || '文件'}</span>
-                  </div>
-                ))}
-                {newFiles.map((f, i) => (
-                  <div key={`${f.filePath}-${i}`} className="file-chip">
-                    <Checkbox
-                      checked={selectedKeys.has('n' + i)}
-                      onChange={() => toggleSelected('n' + i)}
-                      label={`选择删除 ${f.name}`}
-                    />
-                    <span className="pending-upload-name">{f.name}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
+            {!readOnly && <Button size="sm" onClick={() => docPickRef.current?.()}>上传</Button>}
             {!readOnly && (
-              <div style={{ marginTop: totalFiles > 0 ? 'var(--space-2)' : 0 }}>
-                <DropZone
-                  testId="acc-drop-zone"
-                  label="拖拽文件到此处，或点击选择"
-                  accept={DOCUMENT_EXTS}
-                  acceptLabel="PDF / Word / Excel / 图片"
-                  invalidLabel="文件"
-                  pickType="document"
-                  onFiles={addImported}
-                  onError={(msg) => setNotice({ type: 'danger', text: msg })}
-                />
-              </div>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={selectedKeys.size === 0}
+                onClick={() => setConfirmDelFiles(true)}
+              >
+                批量删除
+              </Button>
             )}
           </div>
+          {!readOnly ? (
+            <DropZone
+              testId="acc-drop-zone"
+              variant="region"
+              className="pageform-accept-body pf-region pf-rows"
+              pickRef={docPickRef}
+              label="拖拽文件到本区域即可上传，或点「上传」选择（PDF / Word / Excel / 图片）"
+              accept={DOCUMENT_EXTS}
+              acceptLabel="PDF / Word / Excel / 图片"
+              invalidLabel="文件"
+              pickType="document"
+              onFiles={addImported}
+              onError={(msg) => setNotice({ type: 'danger', text: msg })}
+            >
+              {existingFiles.length + newFiles.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
+                  {existingFiles.map(a => (
+                    <div key={a.id} className="file-chip">
+                      <Checkbox
+                        checked={selectedKeys.has('a' + a.id)}
+                        onChange={() => toggleSelected('a' + a.id)}
+                        label={`选择删除 ${a.original_name}`}
+                      />
+                      <span className="pending-upload-name">{a.original_name}</span>
+                      <span className="cell-muted">{fileMetaOf(a)}</span>
+                    </div>
+                  ))}
+                  {newFiles.map((f, i) => (
+                    <div key={`${f.filePath}-${i}`} className="file-chip">
+                      <Checkbox
+                        checked={selectedKeys.has('n' + i)}
+                        onChange={() => toggleSelected('n' + i)}
+                        label={`选择删除 ${f.name}`}
+                      />
+                      <span className="pending-upload-name">{f.name}</span>
+                      <span className="cell-muted">{fmtDateTime(new Date(f.addedAt))} · {f.size != null ? formatFileSize(Number(f.size)) : '—'}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </DropZone>
+          ) : (
+            <div className="pageform-accept-body">
+              {existingFiles.map(a => (
+                <div key={a.id} className="file-chip">
+                  <span className="pending-upload-name">{a.original_name}</span>
+                  <span className="cell-muted">{fileMetaOf(a)}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
+
+      {/* 口径⑨：文件批量删除 → 应用内确认（取消 / ✕ / Esc 不删） */}
+      {confirmDelFiles && (
+        <ConfirmDialog
+          open
+          title="删除文件"
+          message={<>确定删除选中的 <strong>{selectedKeys.size}</strong> 个文件吗？</>}
+          detail="已保存单据的文件会同时删除磁盘文件与附件行；刚拖入未保存的一并清理，不留孤儿。"
+          confirmText="删除"
+          cancelText="取消"
+          onConfirm={() => { setConfirmDelFiles(false); handleBatchDelete(); }}
+          onClose={() => setConfirmDelFiles(false)}
+        />
+      )}
 
       {showPicker && (
         <RecordPickerModal

@@ -67,7 +67,7 @@ describe('发货表单 · 备注字段', () => {
     fireEvent.change(screen.getByPlaceholderText('可选'), { target: { value: '首批到货说明' } });
 
     // 从合同清单选一项（picker 仍是弹窗）
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/选择合同清单项/);
     const picker = screen.getByText('选择合同清单项').closest('.modal-content');
     const cbs = Array.from(picker.querySelectorAll('tbody input[type="checkbox"]'));

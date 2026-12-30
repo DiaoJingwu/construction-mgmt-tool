@@ -435,7 +435,8 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     );
   });
 
-  // M-2 补充（整页口径）：有未保存内容时点「返回」必须弹应用内确认框——
+  // M-2 补充（整页口径①：页头返回钮已撤，「取消」为唯一显式退出）：
+  // 有未保存内容时点「取消」必须弹应用内确认框——
   // 「继续编辑」留在表单页；「确定离开」才放弃并回列表。两种路径都不许写库。
   test('M-2 补充：未保存点返回弹应用内确认框，继续编辑留下 / 确定离开返回', async () => {
     renderContractDetail();
@@ -449,8 +450,8 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
     const dateInput = document.querySelector('input[type="date"]');
     fireEvent.change(dateInput, { target: { value: '2026-06-18' } });
 
-    // 点「← 返回外协记录」→ 弹「尚未保存」确认框
-    fireEvent.click(screen.getByRole('button', { name: /返回外协记录/ }));
+    // 点「取消」→ 弹「尚未保存」确认框（口径①）
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     await screen.findByText('尚未保存');
 
     // 选「继续编辑」→ 留在表单页
@@ -462,8 +463,8 @@ describe('场景 6.3 - 记录外协 - 正常流程', () => {
       expect.anything()
     );
 
-    // 再点返回并「确定离开」→ 回列表，仍不写库
-    fireEvent.click(screen.getByRole('button', { name: /返回外协记录/ }));
+    // 再点「取消」并「确定离开」→ 回列表，仍不写库
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     await screen.findByText('尚未保存');
     fireEvent.click(screen.getByRole('button', { name: '确定离开' }));
     await waitFor(() => expect(screen.getByText(/暂无外协记录/)).toBeInTheDocument());

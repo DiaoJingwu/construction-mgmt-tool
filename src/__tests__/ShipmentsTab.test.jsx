@@ -487,8 +487,9 @@ describe('发货列表 · 设备摘要与点击行打开抽屉', () => {
   });
 });
 
-// 需求③配套：图片区「批量下载」（抽屉 + 整页表单），走 file:downloadToDirectory 原文件直落
-describe('发货图片区 · 批量下载', () => {
+// 需求③配套：抽屉图片区「批量下载」保留（file:downloadToDirectory 原文件直落）；
+// 修①（2026-12-30 六表单重设计）：整页表单图片区「批量下载」已撤，子标题行只留「上传」。
+describe('发货图片区 · 批量下载（修①后口径）', () => {
   const drawerAttachments = [
     { id: 7, source_type: 'shipment', source_id: 1, file_type: 'image', file_path: 'files/a.png', original_name: '现场a.png' },
     { id: 8, source_type: 'shipment', source_id: 1, file_type: 'pdf', file_path: 'files/b.pdf', original_name: '确认单.pdf' },
@@ -525,7 +526,7 @@ describe('发货图片区 · 批量下载', () => {
     });
   });
 
-  test('整页表单图片区「批量下载」包含本次待上传的图片', async () => {
+  test('整页表单图片区无「批量下载」（修①），子标题行只剩「上传」；单张下载走查看器', async () => {
     window.api.db.query.mockReset();
     window.api.db.query.mockImplementation(() => []);
     window.api.file.selectFiles.mockResolvedValueOnce(['C:\\fake\\pending1.png']);
@@ -537,15 +538,16 @@ describe('发货图片区 · 批量下载', () => {
     render(<ShipmentFormPage contractId={1} items={mockItems} onExit={() => {}} />);
     await screen.findByText('发货录入');
 
-    // 拖拽区点击导进一张待上传图片（未保存态即可下载：文件已在 data/files）
+    // 修①：表单区「批量下载」按钮不存在
+    expect(screen.queryByRole('button', { name: '批量下载' })).toBeNull();
+    // 口径⑤/修①：子标题行右侧只剩「上传」文字按钮
+    expect(screen.getByRole('button', { name: '上传' })).toBeInTheDocument();
+
+    // 区即拖拽靶区：点击空区导进一张待上传图片（选择器仍走同一入口）
+    const dlCallsBefore = window.api.file.downloadToDirectory.mock.calls.length;
     fireEvent.click(screen.getByTestId('shipment-image-drop-zone'));
     await waitFor(() => expect(screen.getByAltText('pending1.png')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole('button', { name: '批量下载' }));
-    await waitFor(() => {
-      expect(window.api.file.downloadToDirectory).toHaveBeenCalledWith({
-        entries: [{ filePath: 'files/pending1.png', name: 'pending1.png' }],
-      });
-    });
+    // 表单交互全程不再触发批量下载（基线计数比较，防同文件前序用例残留）
+    expect(window.api.file.downloadToDirectory.mock.calls.length).toBe(dlCallsBefore);
   });
 });

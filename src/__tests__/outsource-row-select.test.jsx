@@ -3,11 +3,11 @@
  *
  * 外协明细表 · 行选择与批量删除（定稿第七版）
  *
- * 覆盖：行首复选框 + 表头全选 + 行号列；【批量删除】未勾选时置灰；
- *       勾选后只删被勾选的行；行尾不再有逐行删除的 ✕。
+ * 覆盖：行首复选框 + 表头全选 + 序号列（Q2：原「行号」统一改名「序号」）；
+ *       【批量删除】未勾选时置灰；勾选后删除先过应用内确认（口径⑨）；行尾不再有逐行删除的 ✕。
  */
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import OutsourceFormPage from '../../renderer/pages/forms/OutsourceFormPage';
 
 /** 打开外协录入整页表单（需求③：弹窗改整页） */
@@ -26,11 +26,13 @@ describe('外协明细表 · 行选择与批量删除', () => {
     window.api.db.query.mockReturnValue([]);
   });
 
-  test('表头有全选框，每行有复选框与行号', () => {
+  test('表头有全选框，序号列表头文案为「序号」，每行有复选框与自增序号', () => {
     openModal();
     // astryx CheckboxInput 渲染原生 input[type=checkbox] + 隐藏 label → 用 role + name 取
     expect(screen.getByRole('checkbox', { name: '选择全部行' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '选择第 1 行' })).toBeInTheDocument();
+    // Q2（2026-12-30）：原「行号」表头统一改名「序号」
+    expect(document.querySelector('.outsource-grid thead .th-rownum').textContent).toBe('序号');
     expect(document.querySelector('.outsource-grid tbody .cell-rownum').textContent).toBe('1');
   });
 
@@ -39,7 +41,7 @@ describe('外协明细表 · 行选择与批量删除', () => {
     expect(screen.getByRole('button', { name: '批量删除' })).toBeDisabled();
   });
 
-  test('勾选一行后【批量删除】可点，点了只删勾选的行', () => {
+  test('勾选一行后【批量删除】可点；删除先过应用内确认，确认才删（取消不删）', () => {
     openModal();
     fireEvent.click(screen.getByText('添加一行'));
     fireEvent.click(screen.getByText('添加一行'));
@@ -49,7 +51,18 @@ describe('外协明细表 · 行选择与批量删除', () => {
     expect(screen.getByRole('button', { name: '批量删除' })).not.toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
+    // 应用内确认出现，此时不删（页头也有「取消」，限定在确认框内）
+    let dlg = screen.getByText('删除明细行');
+    fireEvent.click(within(dlg.closest('.modal-content')).getByRole('button', { name: '取消' }));
+    expect(rowCount()).toBe(3);
+
+    // 再来一次（勾选状态仍在），点「删除」才执行；序号列自动重排
+    fireEvent.click(screen.getByRole('button', { name: '批量删除' }));
+    dlg = screen.getByText('删除明细行');
+    fireEvent.click(within(dlg.closest('.modal-content')).getByRole('button', { name: '删除' }));
     expect(rowCount()).toBe(2);
+    const seqs = Array.from(document.querySelectorAll('.outsource-grid tbody .cell-rownum')).map((td) => td.textContent);
+    expect(seqs).toEqual(['1', '2']);
   });
 
   test('表头全选一次勾上所有行', () => {

@@ -2,14 +2,14 @@
  * OutsourceFormPage —— 外协录入 / 编辑外协 整页表单（需求③ 2026-12-30）
  *
  * 从 OutsourceTab 的 795px 三段式弹窗整体迁移：校验逻辑、保存链路、service 调用一字不变，
- * 只换承载形态——页头（← 返回 + 取消/保存）→ 头部字段两行横排（单位放大镜 / 关联记录 chips）
+ * 只换承载形态——页头（标题 + 取消/保存）→ 头部字段两行横排（单位放大镜 / 关联记录 chips）
  * → 费用明细 10 列网格吃满剩余整屏（表头吸顶、合计吸底；复选框36/行号32/类别100/
  * 数量·单价·金额 65 右对齐，名称/规格/单位/备注不设宽吸收剩余）。
  * 「现场图片」由独立两段 form-group 收进子标题行右侧展开条（条内含只读合并图 +
- * 编辑态历史手动图，批量下载走 file:downloadToDirectory）。
+ * 编辑态历史手动图）。修①（2026-12-30）：表单区「批量下载」已撤，单张下载走查看器。
  * 单位 picker、关联记录选择器、解析 460px 小弹窗、覆盖确认 维持弹窗形态不变。
  *
- * 纯 props 组件（不碰路由）：contractId / recordId(null=新增) / readOnly / onExit / backLabel。
+ * 纯 props 组件（不碰路由）：contractId / recordId(null=新增) / readOnly / onExit。
  * 保存成功 queueFlashId('outsource', id) 后 onExit()，列表重挂载时自动滚动定位并高亮。
  */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -27,7 +27,6 @@ import { IconClose, IconSearch } from '../../components/Icons';
 import { lineTotal, parseRowsToLines } from '../../utils/outsourceLines';
 import { formatCurrency } from '../../utils/recordAmounts';
 import { queueFlashId } from '../../hooks/useRecordFlash';
-import { downloadImagesToDirectory } from '../../utils/batchDownload';
 
 /**
  * 费用类别枚举。
@@ -46,7 +45,6 @@ export default function OutsourceFormPage({
   recordId = null,
   readOnly = false,
   onExit,
-  backLabel = '返回外协记录',
 }) {
   const editingId = recordId || null;
 
@@ -65,8 +63,9 @@ export default function OutsourceFormPage({
   const [parsing, setParsing] = useState(false);
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
 
-  // 行首复选框选中的行下标（驱动【批量删除】）
+  // 行首复选框选中的行下标（驱动【批量删除】）；口径⑨：删除前应用内确认
   const [selectedRows, setSelectedRows] = useState([]);
+  const [confirmDelRows, setConfirmDelRows] = useState(false);
 
   // Excel 式网格：当前编辑中的单元格 { rowIndex, field }；null = 没有单元格在编辑
   const [activeCell, setActiveCell] = useState(null);
@@ -108,12 +107,6 @@ export default function OutsourceFormPage({
       .map((att) => ({ ...att, filePath: att.file_path, name: att.original_name }));
   })();
 
-  // 展开条按钮计数 + 批量下载目标：linkedImages + legacy 手动图总数
-  const allSiteImages = [
-    ...linkedImages,
-    ...legacySavedImages.map((att) => ({ file_path: att.file_path, original_name: att.original_name })),
-  ];
-
   // 未保存拦截基线：数据装载完成后记一次快照，内容变化即 dirty（同 ShipmentFormPage 口径）
   const baselineRef = useRef(null);
 
@@ -149,15 +142,6 @@ export default function OutsourceFormPage({
       images: (images || []).map((f) => ({ path: f.filePath, name: f.name })),
       startIndex: startIndex || 0,
     });
-  };
-
-  // 现场图片批量下载：关联记录合并图 + 历史手动图一并直落所选目录（复用 file:downloadToDirectory）
-  const handleBatchDownload = () => {
-    downloadImagesToDirectory(
-      [...linkedImages, ...legacySavedImages],
-      (n) => setNotice({ type: 'info', text: `已下载 ${n} 张图片到所选文件夹` }),
-      (e) => setNotice({ type: 'danger', text: '批量下载失败: ' + (e.message || e) })
-    );
   };
 
   /** 删掉一条**已保存的历史图片**：物理文件 + 附件行照旧真删（原口径无二次确认）。 */
@@ -443,7 +427,7 @@ export default function OutsourceFormPage({
     setSelectedRows((prev) => (prev.length === formLines.length ? [] : formLines.map((_, i) => i)));
   };
 
-  /** 批量删除：只删被勾选的行，删完清空选择 */
+  /** 批量删除（口径⑨：由确认弹窗触发）：只删被勾选的行，删完清空选择 */
   const removeSelectedRows = () => {
     if (selectedRows.length === 0) return;
     setFormLines((prev) => prev.filter((_, i) => !selectedRows.includes(i)));
@@ -679,8 +663,6 @@ export default function OutsourceFormPage({
   return (
     <FullPageFormShell
       title={editingId ? '编辑外协' : '外协录入'}
-      modeHint={editingId ? '编辑现有外协记录' : '新建 · 录入后即建一条外协记录'}
-      backLabel={backLabel}
       dirty={dirty}
       onExit={onExit}
       onSave={handleSave}
@@ -756,25 +738,23 @@ export default function OutsourceFormPage({
         </div>
       </div>
 
-      {/* 费用明细子标题行：右侧 = 现场图片展开条按钮 + 批量下载（文字按钮，无图置灰） */}
+      {/* 费用明细子标题行（三批①：标题带样式统一）：工具钮组 + 现场图片展开条按钮 */}
       <div className="picker-subhead pageform-subhead">
         <h3 className="picker-subhead-title">费用明细</h3>
         <div className="picker-subhead-actions">
           <Button size="sm" onClick={handleDownloadTemplate}>下载模板</Button>
           {!readOnly && <Button size="sm" onClick={handleImportExcel}>导入</Button>}
           <Button size="sm" onClick={addLine}>添加一行</Button>
-          <Button size="sm" onClick={removeSelectedRows} disabled={selectedRows.length === 0}>批量删除</Button>
+          <Button size="sm" onClick={() => setConfirmDelRows(true)} disabled={selectedRows.length === 0}>批量删除</Button>
           <Button size="sm" onClick={openParseDialog}>解析</Button>
         </div>
+        {/* 修①：展开条右侧「批量下载」已撤；Bunny 自定：按钮文案去掉 ▾ 符号 */}
         <div
           className="pageform-subhead-right"
-          style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}
+          style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}
         >
           <Button size="sm" onClick={() => setImagesOpen((open) => !open)}>
-            {`现场图片（${linkedImages.length + legacySavedImages.length}）▾`}
-          </Button>
-          <Button size="sm" disabled={readOnly || allSiteImages.length === 0} onClick={handleBatchDownload}>
-            批量下载
+            {`现场图片（${linkedImages.length + legacySavedImages.length}）`}
           </Button>
         </div>
       </div>
@@ -812,18 +792,17 @@ export default function OutsourceFormPage({
       <div className="pageform-gridwrap">
         <table className="outsource-grid">
           <colgroup>
+            {/* 口径⑧（2026-12-30）：复选框 36 / 序号 44 / 类别 96px 定宽，其余百分比自适应，备注列吸收剩余；不拖拽调宽 */}
             <col className="g-check" />
             <col className="g-rowno" />
             <col className="g-category" />
-            {/* 项目名称不设宽：吸收剩余宽度 */}
-            <col />
-            <col className="g-num" />
-            <col className="g-num" />
-            <col className="g-num" />
-            {/* 规格 / 单位 / 备注不设宽：与名称一起吸收剩余宽度 */}
-            <col />
-            <col />
-            <col />
+            <col className="g-name" style={{ width: '18%' }} />
+            <col className="g-num" style={{ width: '8%' }} />
+            <col className="g-num" style={{ width: '9%' }} />
+            <col className="g-num" style={{ width: '11%' }} />
+            <col className="g-spec" style={{ width: '11%' }} />
+            <col className="g-unit" style={{ width: '6%' }} />
+            <col className="g-remark" />
           </colgroup>
           <thead>
             <tr>
@@ -835,7 +814,7 @@ export default function OutsourceFormPage({
                   label="选择全部行"
                 />
               </th>
-              <th className="th-rownum">行号</th>
+              <th className="th-rownum">序号</th>
               <th>类别</th>
               <th>项目名称</th>
               <th className="th-num">数量</th>
@@ -897,6 +876,20 @@ export default function OutsourceFormPage({
           </tfoot>
         </table>
       </div>
+
+      {/* 口径⑨：批量删除明细行 → 应用内确认（取消 / ✕ / Esc 不删） */}
+      {confirmDelRows && (
+        <ConfirmDialog
+          open
+          title="删除明细行"
+          message={<>确定删除选中的 <strong>{selectedRows.length}</strong> 行费用明细吗？</>}
+          detail="删除后序号自动重新编号，保存后才写入数据库。"
+          confirmText="删除"
+          cancelText="取消"
+          onConfirm={() => { setConfirmDelRows(false); removeSelectedRows(); }}
+          onClose={() => setConfirmDelRows(false)}
+        />
+      )}
 
       {/* 解析结果覆盖明细表前的确认（点蒙版 / Esc = 取消，不覆盖） */}
       {confirmOverwrite && (

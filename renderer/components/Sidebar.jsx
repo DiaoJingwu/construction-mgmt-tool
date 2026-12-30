@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { requestNavigate } from '../utils/navGuard';
 import {
   IconChart,
   IconChevronLeft,
@@ -175,7 +176,8 @@ export default function Sidebar() {
         title={disabled ? '请先在顶栏选择项目' : collapsed && !isSub ? item.label : undefined}
         onClick={() => {
           if (disabled) return;
-          navigate(targetOf(item, cid));
+          // 口径②：dirty 整页表单侧栏切走被路由守卫拦下（弹同款「尚未保存」确认）
+          requestNavigate(() => navigate(targetOf(item, cid)));
         }}
         {...flyoutProps}
       >

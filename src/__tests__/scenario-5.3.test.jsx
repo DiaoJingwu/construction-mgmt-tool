@@ -14,7 +14,7 @@
  * 场景 5.4：超额校验（阻止保存）
  *   - A 已发货 30，已安装 25
  *   - 再录一笔安装数量 10 → 25+10=35 > 30
- *   - 预期：该行显示红色「超出!」标签；保存按钮仍可点；点击保存后被阻止并弹出 Toast
+ *   - 预期：「说明」列红字「超出已发货量 N」（口径⑦：行内红字已撤）；保存按钮仍可点；点击保存后被阻止并弹出 Toast
  *
  * 场景 5.5：客户确认
  *   - 确认状态只由验收上传单驱动，列表/抽屉不再有确认入口
@@ -154,9 +154,10 @@ describe('场景 5.3 - 记录安装 - 正常流程', () => {
     fireEvent.click(screen.getByText('取消'));
     expect(onExit).toHaveBeenCalledTimes(1);
 
-    // 改一下日期 → dirty；点「← 返回安装记录」先弹「尚未保存」确认，确认才离开
+    // 口径①/②（2026-12-30）：页头返回钮已撤——「取消」为唯一显式退出；
+    // 改一下日期 → dirty；点「取消」先弹「尚未保存」确认，确认才离开
     fireEvent.change(document.querySelector('input[type="date"]'), { target: { value: '2026-06-19' } });
-    fireEvent.click(screen.getByText(/返回安装记录/));
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     // 壳组件的「尚未保存」确认框按钮文案不是「确认删除」，直接按文本定位
     const box = await screen.findByText('尚未保存');
     expect(box.closest('.modal-content')).toBeTruthy();
@@ -195,7 +196,7 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     window.alert = jest.fn(() => {});
   });
 
-  test('再录一笔安装数量 10 → 行显示红色「超出!」标签 + 保存按钮仍可点 + 保存被阻止', async () => {
+  test('再录一笔安装数量 10 → 「说明」列显示「超出已发货量 5」+ 保存按钮仍可点 + 保存被阻止', async () => {
     const onExit = jest.fn();
     render(
       <InstallationFormPage contractId={1} recordId={null} items={mockItems} onExit={onExit} />
@@ -238,11 +239,9 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     expect(qtyInput).toBeTruthy();
     fireEvent.change(qtyInput, { target: { value: '10' } });
 
-    // Verify red "超出!" label appears (25+10=35 > 30)
-    const exceedTag = await screen.findByText('超出!');
-    expect(exceedTag).toBeInTheDocument();
-    // The tag should be styled in red
-    expect(exceedTag.style.color).toBe('rgb(198, 40, 40)');
+    // 口径③⑦（2026-12-30）：行内红字「超出!」已撤（裸 hex 一并消除）→「说明」列 .cell-note 红字
+    const exceedTag = await screen.findByText('超出已发货量 5');
+    expect(exceedTag).toHaveClass('cell-note');
 
     // Save button should still be enabled (not disabled by exceed)
     const saveBtn = screen.getByText('保存');
@@ -253,7 +252,8 @@ describe('场景 5.4 - 超额校验（不阻止保存）', () => {
     await waitFor(() => {
       const err = screen.getByRole('alert');
       expect(err).toHaveClass('toast', 'toast-danger');
-      expect(err.textContent).toMatch(/以下设备安装量超出已发货量/);
+      expect(err.textContent).toMatch(/1 行超出，已阻止保存：#1 /);
+      expect(err.textContent).toContain('超出已发货量 5');
       expect(err.closest('.modal-alert-slot')).toBeNull();
     });
     expect(window.alert).not.toHaveBeenCalled();

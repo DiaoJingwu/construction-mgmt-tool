@@ -350,7 +350,7 @@ describe('场景 12.5 - 单号含 `/` 与特殊分隔符', () => {
     fireEvent.change(docNoInput, { target: { value: SPECIAL_DOC_NO } });
 
     // 从合同清单选一项（否则无法保存）
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     // 等待选择器弹窗出现（含「选择合同清单项」标题）
     await screen.findByText(/选择合同清单项/);
     // 默认未勾选：手动勾选第一项

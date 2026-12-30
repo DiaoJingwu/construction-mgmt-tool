@@ -17,7 +17,7 @@
  *     - Dashboard 发货产值同步更新
  *   成功判据：
  *     - 所有联动正确
- *     - 整页表单（需求③）：无未保存内容时点「← 返回」直接回列表
+ *     - 整页表单（需求③）：无未保存内容时点页头「取消」直接回列表（口径①：返回钮已撤）
  *     - 「从合同清单选择」picker 弹窗打开时，点其 ✕ 仅关内层，表单页不消失（M-11 嵌套语义等价）
  *
  * 场景 4.4 客户确认按钮（📋）
@@ -214,13 +214,14 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     expect(docNoInput).toBeTruthy();
     fireEvent.change(docNoInput, { target: { value: 'FH-001' } });
 
-    // 3.5) 录入表单里没有「客户已确认到货」勾选框了 —— 确认状态只由验收上传单驱动
-    //     （断言限定在整页表单内：列表表格现在有复选框列，但表单页不在列表 DOM 里也要防呆）
+    // 3.5) 录入表单字段区里没有「客户已确认到货」勾选框了 —— 确认状态只由验收上传单驱动
+    //     （口径⑨起明细网格自带行前复选框，断言收窄到字段区，防呆口径不变）
     const formPage = screen.getByText(/发货录入/).closest('.pageform');
-    expect(formPage.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(formPage.querySelector('.pageform-fields input[type="checkbox"]')).toBeNull();
+    expect(formPage.querySelector('thead .th-check input[type="checkbox"]')).toBeTruthy();
 
     // 4) 点「从合同清单选择」打开内层弹窗
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
 
     // 内层弹窗标题
     await screen.findByText(/选择合同清单项/);
@@ -299,7 +300,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     expect(quantities).toEqual(expect.arrayContaining([10, 10]));
   });
 
-  test('整页表单：无未保存内容时点「← 返回」直接回列表（等价旧「✕ 关闭弹窗」）', async () => {
+  test('整页表单：页头无「返回」钮（口径①）；无未保存内容点「取消」直接回列表（等价旧「✕ 关闭弹窗」）', async () => {
     renderContractDetail();
     await screen.findByText('新增清单项');
     fireEvent.click(screen.getByText('发货记录'));
@@ -309,12 +310,12 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     fireEvent.click(screen.getByText(/^新增$/));
     await screen.findByText('发货录入');
 
-    // 需求③：整页表单无头部 ✕；无未保存内容时页头「← 返回发货记录」
-    // 就是旧「点 ✕ 关闭弹窗」的等价入口
-    const backBtn = Array.from(document.querySelectorAll('.pageform-head button'))
-      .find((b) => b.textContent.includes('返回'));
-    expect(backBtn).toBeTruthy();
-    fireEvent.click(backBtn);
+    // 口径①（2026-12-30 六表单重设计）：页头「← 返回」按钮已撤，只剩 标题 + 取消 + 保存
+    const headBtns = Array.from(document.querySelectorAll('.pageform-head button'));
+    expect(headBtns.some((b) => b.textContent.includes('返回'))).toBe(false);
+
+    // 无未保存内容时「取消」= 旧「点 ✕ 关闭弹窗」的等价退出入口
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
 
     // 表单页直接消失、不弹「尚未保存」确认框，回到发货列表
     await waitFor(() => {
@@ -335,7 +336,7 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     await screen.findByText('发货录入');
 
     // 点「从合同清单选择」打开内层弹窗
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/选择合同清单项/);
 
     // 需求③：外层「发货录入」改整页表单后不再贡献 overlay，
@@ -379,13 +380,13 @@ describe('场景 4.3 记录发货 - 正常流程', () => {
     const docNoInput = document.querySelector('input[placeholder="可选"]');
     fireEvent.change(docNoInput, { target: { value: 'FH-001' } });
 
-    // 录入表单里已无「客户已确认到货」勾选框（状态由验收上传单驱动）
-    // （断言限定在整页表单内）
+    // 录入表单字段区已无「客户已确认到货」勾选框（状态由验收上传单驱动）
+    // （口径⑨：网格行前复选框是删除选择用，与此无关；断言收窄到字段区）
     const formPage2 = screen.getByText(/发货录入/).closest('.pageform');
-    expect(formPage2.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(formPage2.querySelector('.pageform-fields input[type="checkbox"]')).toBeNull();
 
     // 从合同清单选择
-    fireEvent.click(screen.getByText(/从合同清单选择/));
+    fireEvent.click(screen.getByRole('button', { name: '从合同清单选择' }));
     await screen.findByText(/选择合同清单项/);
     // 默认未勾选，需手动勾选所有项
     const selectorModal = screen.getByText('选择合同清单项').closest('.modal-content');

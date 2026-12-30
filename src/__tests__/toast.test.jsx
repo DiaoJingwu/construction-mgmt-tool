@@ -262,8 +262,9 @@ describe('回归 · 原 alert 场景现在走悬浮 Toast', () => {
 
     const err = await screen.findByRole('alert');
     expect(err).toHaveClass('toast', 'toast-danger');
-    expect(err.textContent).toContain('以下设备发货量超出合同量，请修改数量后重试：');
-    expect(err.textContent).toContain('合同量 10，已发 0，本次 12，超出 2');
+    // 口径③（2026-12-30）：保存硬拦截保留，Toast 文案改「#行号 名称（超出合同量 N）」行号式
+    expect(err.textContent).toContain('有 1 行超出，已阻止保存：');
+    expect(err.textContent).toContain('#1 塔式起重机（超出合同量 2）');
     // 形态钉死：悬浮层挂在弹窗内容之外，旧顶部框 .modal-alert-slot 全库不存在
     expect(err.closest('.modal-content')).toBeNull();
     expect(document.querySelector('.modal-alert-slot')).toBeNull();

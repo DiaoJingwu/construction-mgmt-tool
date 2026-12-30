@@ -2,13 +2,13 @@
  * InstallationFormPage —— 安装录入 / 编辑安装 整页表单（需求③ 2026-12-30）
  *
  * 从 InstallationsTab 的安装弹窗整体迁移：校验逻辑、保存链路、service 调用一字不变，
- * 只换承载形态——页头（← 返回 + 取消/保存）→ 头部字段横排（含「引用发货记录」仅新增态）
- * → 现场图片一条（DropZone + 缩略图 + 批量下载）→ 安装明细 8 列网格吃满剩余整屏
- * （表头吸顶、合计吸底，设备名称列吸收剩余宽度）。
+ * 只换承载形态——页头（标题 + 取消/保存，口径①④：返回钮与模式副标题已撤）→ 头部字段横排（含「引用发货记录」仅新增态）
+ * → 现场图片区（口径⑤：区即拖拽靶区，子标题行只留「上传」，修①撤批量下载）
+ * → 安装明细 10 列网格吃满剩余整屏（复选框/序号/说明列，表头吸顶、合计吸底，列宽百分比自适应）。
  * 引用发货记录 picker、从合同清单选择 picker 维持弹窗形态不变。
  *
  * 纯 props 组件（不碰路由）：contractId / recordId(null=新增) / items / readOnly /
- * onExit / backLabel。保存成功 queueFlashId('installation', id) 后 onExit()，
+ * onExit。保存成功 queueFlashId('installation', id) 后 onExit()，
  * 列表重挂载时自动滚动定位并高亮这条记录。
  */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
@@ -24,8 +24,7 @@ import { useNotice } from '../../components/Toast';
 import { getItemMarkerInfo } from '../../utils/marker';
 import { sumRecordValue, formatCurrency } from '../../utils/recordAmounts';
 import { queueFlashId } from '../../hooks/useRecordFlash';
-import { downloadImagesToDirectory } from '../../utils/batchDownload';
-import { IconClose, IconSearch, IconTrash } from '../../components/Icons';
+import { IconClose, IconSearch } from '../../components/Icons';
 
 export default function InstallationFormPage({
   contractId,
@@ -33,7 +32,6 @@ export default function InstallationFormPage({
   items = [],
   readOnly = false,
   onExit,
-  backLabel = '返回安装记录',
 }) {
   const editingId = recordId || null;
 
@@ -61,6 +59,11 @@ export default function InstallationFormPage({
   const [selectedShipmentIds, setSelectedShipmentIds] = useState({});
 
   const [imageViewer, setImageViewer] = useState({ visible: false, images: [], startIndex: 0 });
+  // 口径⑨（2026-12-30）：行前复选框 + 子标题行「批量删除」+ 应用内确认（对齐外协先例）
+  const [selectedItemIds, setSelectedItemIds] = useState([]);
+  const [confirmDelRows, setConfirmDelRows] = useState(false);
+  // 口径⑤/修①：图片区即拖拽靶区，「上传」钮复用 DropZone 的选择入口
+  const imgPickRef = useRef(null);
   const [, setNotice] = useNotice();
 
   // 未保存拦截基线：数据装载完成后记一次快照，内容变化即 dirty（法与 ShipmentFormPage 相同）
@@ -156,19 +159,6 @@ export default function InstallationFormPage({
       images: (images || []).map((f) => ({ path: f.filePath, name: f.name })),
       startIndex: startIndex || 0,
     });
-  };
-
-  // 图片区批量下载：本次待上传 + 已保存的图片一并直落所选目录（复用 file:downloadToDirectory）
-  const allImages = [
-    ...pendingImages.map((f) => ({ file_path: f.filePath, original_name: f.name })),
-    ...savedImages,
-  ];
-  const handleBatchDownload = () => {
-    downloadImagesToDirectory(
-      allImages,
-      (n) => setNotice({ type: 'info', text: `已下载 ${n} 张图片到所选文件夹` }),
-      (e) => setNotice({ type: 'danger', text: '批量下载失败: ' + (e.message || e) })
-    );
   };
 
   // 从合同清单选择：仅显示已发货设备（SQL 与原 openSelectItems 一致）
@@ -335,26 +325,22 @@ export default function InstallationFormPage({
       instRows.forEach((r) => { installedMap[r.item_id] = r.total; });
     }
 
+    // 口径③（2026-12-30）：超量保存仍硬拦截；提示文案改「#行号 名称（超出已发货量 N）」，
+    //    行号与明细网格「序号」列一致（detailLines 下标 +1）
+    const displayLines = formLines.filter((l) => l.item_id);
     const overflowItems = [];
-    for (const line of validLines) {
+    displayLines.forEach((line, idx) => {
+      if (!(line.quantity > 0)) return;
       const alreadyInstalled = installedMap[line.item_id] || 0;
       const totalShipped = shippedMap[line.item_id] || 0;
       if (alreadyInstalled + line.quantity > totalShipped) {
-        overflowItems.push({
-          name: line.name,
-          installed: alreadyInstalled,
-          adding: line.quantity,
-          shipped: totalShipped,
-          overflow: alreadyInstalled + line.quantity - totalShipped,
-        });
+        overflowItems.push({ seq: idx + 1, name: line.name, overflow: alreadyInstalled + line.quantity - totalShipped });
       }
-    }
+    });
 
     if (overflowItems.length > 0) {
-      const msg = overflowItems.map((it) =>
-        `${it.name}：已发货 ${it.shipped}，已安装 ${it.installed}，本次 ${it.adding}，超出 ${it.overflow}`
-      ).join('\n');
-      setNotice({ type: 'danger', text: `以下设备安装量超出已发货量，请修改数量后重试：\n\n${msg}` });
+      const msg = overflowItems.map((it) => `#${it.seq} ${it.name}（超出已发货量 ${it.overflow}）`).join('；');
+      setNotice({ type: 'danger', text: `有 ${overflowItems.length} 行超出，已阻止保存：${msg}` });
       return; // BLOCK save
     }
 
@@ -395,6 +381,18 @@ export default function InstallationFormPage({
   const saveDisabled = !formDate || formLines.filter((l) => l.item_id && l.quantity > 0).length === 0;
   const detailLines = formLines.filter((l) => l.item_id);
 
+  /** 口径⑨：行前复选框（勾选态驱动「批量删除」）*/
+  const toggleRow = (itemId) => {
+    setSelectedItemIds((prev) => (prev.includes(itemId) ? prev.filter((x) => x !== itemId) : prev.concat(itemId)));
+  };
+  const toggleAllRows = () => {
+    setSelectedItemIds((prev) => (prev.length === detailLines.length && detailLines.length > 0 ? [] : detailLines.map((l) => l.item_id)));
+  };
+  const removeSelectedRows = () => {
+    setFormLines((prev) => prev.filter((l) => !selectedItemIds.includes(l.item_id)));
+    setSelectedItemIds([]);
+  };
+
   if (loading) {
     return (
       <div className="page-content"><div className="card loading-state">加载中...</div></div>
@@ -404,8 +402,6 @@ export default function InstallationFormPage({
   return (
     <FullPageFormShell
       title={editingId ? '编辑安装' : '安装录入'}
-      modeHint={editingId ? '编辑现有安装记录' : '新建 · 保存后即建一条安装记录'}
-      backLabel={backLabel}
       dirty={dirty}
       onExit={onExit}
       onSave={handleSave}
@@ -434,80 +430,132 @@ export default function InstallationFormPage({
         </div>
       </div>
 
-      {/* 现场图片：待上传 + 已保存图片共用一条区，右侧「批量下载」文字按钮（无图 disabled）
+      {/* 现场图片（口径⑤：区即拖拽靶区，无通栏虚线框；修①：子标题行只留「上传」）
           ⚠️ 附件（PDF / Word）上传入口已下线 —— 只保留图片。 */}
-      <div className="pageform-images">
-        <div className="pageform-images-head">
+      <div className="pageform-zone">
+        <div className="pageform-zone-head">
           <span className="lbl">现场图片</span>
-          <Button size="sm" disabled={allImages.length === 0} onClick={handleBatchDownload}>批量下载</Button>
+          {!readOnly && (
+            <div className="za">
+              <Button size="sm" onClick={() => imgPickRef.current?.()}>上传</Button>
+            </div>
+          )}
         </div>
-        {!readOnly && (
+        {!readOnly ? (
           <DropZone
             testId="installation-image-drop-zone"
-            label="拖拽图片到此处或点击上传"
+            variant="region"
+            className="pf-region"
+            pickRef={imgPickRef}
+            label="拖拽图片到本区域即可上传，或点「上传」选择文件"
             accept={IMAGE_EXTS}
             acceptLabel="图片文件"
             invalidLabel="图片文件"
             pickType="image"
             onFiles={(files) => setPendingImages((prev) => [...prev, ...files])}
             onError={(msg) => setNotice({ type: 'danger', text: msg })}
-          />
-        )}
-        <PendingImageGrid
-          images={pendingImages}
-          onRemove={(idx) => setPendingImages((prev) => prev.filter((_, i) => i !== idx))}
-          onPreview={handlePendingImageClick}
-        />
-        {editingId && savedImages.length > 0 && (
-          <PendingImageGrid
-            images={savedImages.map((att) => ({ filePath: att.file_path, name: att.original_name }))}
-            onRemove={(idx) => handleDeleteSavedImage(savedImages[idx])}
-            onPreview={(imgs, idx) => handleImageClick(
-              imgs.map((f) => ({ file_path: f.filePath, original_name: f.name })),
-              idx
+          >
+            {pendingImages.length + savedImages.length > 0 ? (
+              <>
+                <PendingImageGrid
+                  images={pendingImages}
+                  onRemove={(idx) => setPendingImages((prev) => prev.filter((_, i) => i !== idx))}
+                  onPreview={handlePendingImageClick}
+                />
+                {editingId && savedImages.length > 0 && (
+                  <PendingImageGrid
+                    images={savedImages.map((att) => ({ filePath: att.file_path, name: att.original_name }))}
+                    onRemove={(idx) => handleDeleteSavedImage(savedImages[idx])}
+                    onPreview={(imgs, idx) => handleImageClick(
+                      imgs.map((f) => ({ file_path: f.filePath, original_name: f.name })),
+                      idx
+                    )}
+                    readOnly={readOnly}
+                  />
+                )}
+              </>
+            ) : null}
+          </DropZone>
+        ) : (
+          <div className="pf-region pf-region-static">
+            {editingId && savedImages.length > 0 && (
+              <PendingImageGrid
+                images={savedImages.map((att) => ({ filePath: att.file_path, name: att.original_name }))}
+                onPreview={(imgs, idx) => handleImageClick(
+                  imgs.map((f) => ({ file_path: f.filePath, original_name: f.name })),
+                  idx
+                )}
+                readOnly
+              />
             )}
-            readOnly={readOnly}
-          />
+          </div>
         )}
       </div>
 
       <div className="picker-subhead pageform-subhead">
         <h3 className="picker-subhead-title">安装明细 ({detailLines.length} 项)</h3>
+        {!readOnly && (
+          <div className="picker-subhead-actions">
+            <Button size="sm" onClick={() => setConfirmDelRows(true)} disabled={selectedItemIds.length === 0}>
+              批量删除
+            </Button>
+          </div>
+        )}
       </div>
       <div className="pageform-gridwrap">
         <table data-testid="installation-form-grid">
           <colgroup>
-            {/* 设备名称不设宽：吸收剩余宽度摊满整屏；其余列固定 */}
-            <col />
-            <col style={{ width: 140 }} />
-            <col style={{ width: 64 }} />
-            <col style={{ width: 84 }} className="th-num" />
-            <col style={{ width: 84 }} className="th-num" />
-            <col style={{ width: 110 }} className="th-num" />
-            <col style={{ width: 110 }} />
+            {/* 口径⑧：复选框/序号定宽，其余百分比自适应（设备名称 17%，宽屏摊满免横滚），不做拖拽调宽 */}
+            <col style={{ width: 36 }} />
             <col style={{ width: 44 }} />
+            <col style={{ width: '17%' }} />
+            <col style={{ width: '11%' }} />
+            <col style={{ width: '5%' }} />
+            <col style={{ width: '7%' }} />
+            <col style={{ width: '7%' }} />
+            <col style={{ width: '10%' }} />
+            <col style={{ width: '11%' }} />
+            <col />
           </colgroup>
           <thead>
             <tr>
+              <th className="th-check">
+                <Checkbox
+                  checked={detailLines.length > 0 && selectedItemIds.length === detailLines.length}
+                  indeterminate={selectedItemIds.length > 0 && selectedItemIds.length < detailLines.length}
+                  onChange={toggleAllRows}
+                  label="选择全部行"
+                />
+              </th>
+              <th>序号</th>
               <th>设备名称</th>
               <th>规格</th>
               <th>单位</th>
-              <th className="th-num">已发货</th>
-              <th className="th-num">已安装</th>
-              <th className="th-num">本次安装</th>
+              <th>已发货</th>
+              <th>已安装</th>
+              <th>本次安装</th>
               <th>安装位置</th>
-              <th></th>
+              <th>说明</th>
             </tr>
           </thead>
           <tbody>
-            {detailLines.map((line) => {
-              const exceed = line.quantity + line.installed > line.shipped;
+            {detailLines.map((line, i) => {
+              const over = (line.installed || 0) + (line.quantity || 0) - (line.shipped || 0);
               const markerInfo = getItemMarkerInfo(line.is_supplement || 0);
               return (
                 <tr
                   key={line.item_id}
+                  className={over > 0 ? 'row-exceed' : undefined}
                   style={markerInfo.bgColor ? { background: markerInfo.bgColor } : undefined}
                 >
+                  <td className="cell-check">
+                    <Checkbox
+                      checked={selectedItemIds.includes(line.item_id)}
+                      onChange={() => toggleRow(line.item_id)}
+                      label={`选择第 ${i + 1} 行`}
+                    />
+                  </td>
+                  <td className="cell-rownum">{i + 1}</td>
                   <td>
                     {markerInfo.prefix && <span style={{ color: markerInfo.textColor }}>{markerInfo.prefix}</span>}
                     <span title={line.name}>{line.name}</span>
@@ -517,52 +565,36 @@ export default function InstallationFormPage({
                   <td className="num">{line.shipped}</td>
                   <td className="num">{line.installed}</td>
                   <td>
-                    {/* 数量输入 + 「超出!」标记锁进单行容器（照原弹窗，global.css .qty-inline） */}
-                    <div className="qty-inline">
-                      <input
-                        type="number"
-                        className="cell-input num"
-                        style={{ width: 70 }}
-                        value={line.quantity || ''}
-                        disabled={readOnly}
-                        onChange={(e) => {
-                          const qty = Number(e.target.value);
-                          setFormLines((prev) => prev.map((l) => (l.item_id === line.item_id ? { ...l, quantity: qty } : l)));
-                        }}
-                        min={0}
-                      />
-                      {exceed && <span style={{ color: '#c62828', marginLeft: 4 }}>超出!</span>}
-                    </div>
+                    {/* 口径⑦：行内红字「超出!」已撤（裸 hex 一并消除，见测试 T4），提示移入「说明」列 */}
+                    <input
+                      type="number"
+                      className="cell-input num"
+                      value={line.quantity || ''}
+                      disabled={readOnly}
+                      onChange={(e) => {
+                        const qty = Number(e.target.value);
+                        setFormLines((prev) => prev.map((l) => (l.item_id === line.item_id ? { ...l, quantity: qty } : l)));
+                      }}
+                      min={0}
+                    />
                   </td>
                   <td>
                     <input
                       type="text"
                       className="cell-input"
-                      style={{ width: 100 }}
                       value={line.position || ''}
                       disabled={readOnly}
                       onChange={(e) => setFormLines((prev) => prev.map((l) => (l.item_id === line.item_id ? { ...l, position: e.target.value } : l)))}
                       placeholder="安装位置"
                     />
                   </td>
-                  <td>
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        aria-label="移除该行"
-                        onClick={() => setFormLines((prev) => prev.filter((l) => l.item_id !== line.item_id))}
-                      >
-                        <IconTrash size={14} />
-                      </button>
-                    )}
-                  </td>
+                  <td>{over > 0 && <span className="cell-note">超出已发货量 {over}</span>}</td>
                 </tr>
               );
             })}
             {detailLines.length === 0 && (
               <tr>
-                <td colSpan={8} style={{ color: 'var(--color-text-muted)', textAlign: 'center', height: 80 }}>
+                <td colSpan={10} style={{ color: 'var(--color-text-muted)', textAlign: 'center', height: 80 }}>
                   尚未选择设备，点上方「从合同清单选择」或「引用发货记录」添加明细
                 </td>
               </tr>
@@ -571,7 +603,7 @@ export default function InstallationFormPage({
           {detailLines.length > 0 && (
             <tfoot>
               <tr>
-                <td colSpan={5}>合计金额</td>
+                <td colSpan={7}>合计金额</td>
                 <td className="sum">{formatCurrency(sumRecordValue(detailLines))}</td>
                 <td></td>
                 <td></td>
@@ -580,6 +612,20 @@ export default function InstallationFormPage({
           )}
         </table>
       </div>
+
+      {/* 口径⑨：批量删除走应用内确认（取消 / ✕ / Esc 不删） */}
+      {confirmDelRows && (
+        <ConfirmDialog
+          open
+          title="删除明细行"
+          message={<>确定删除选中的 <strong>{selectedItemIds.length}</strong> 行明细吗？</>}
+          detail="删除后序号自动重新编号，保存后才写入数据库。"
+          confirmText="删除"
+          cancelText="取消"
+          onConfirm={() => { setConfirmDelRows(false); removeSelectedRows(); }}
+          onClose={() => setConfirmDelRows(false)}
+        />
+      )}
 
       {showSelectItems && renderItemSelector()}
       {showShipmentSelector && renderShipmentSelector()}
