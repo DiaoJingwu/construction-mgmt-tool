@@ -122,18 +122,29 @@ describe('场景 B · 项目管理页', () => {
     });
   });
 
-  test('编辑项目 → 弹窗含 7 个元数据字段、回填既有值，保存只发 contract.update', async () => {
+  test('编辑项目 → 弹窗含 10 个元数据字段（四行并排/长文本独占）、回填既有值，保存只发 contract.update', async () => {
     renderPage();
     await waitFor(() => {
       expect(table().getByText('海怡英济项目')).toBeInTheDocument();
     });
     fireEvent.click(table().getAllByText('编辑')[0]);
 
-    // 7 个元数据字段（编辑入口已收敛到项目管理页行内）
+    // 10 个元数据字段（2026-12-30 批注：签约单位→乙方单位名称、收货联系人→收货人姓名、
+    // 联系电话→收货人联系方式，新增甲方负责人；编辑入口已收敛到项目管理页行内）
     expect(await screen.findByPlaceholderText('合同编号')).toBeInTheDocument();
-    ['甲方单位名称', '签约单位', '配送地址', '收货联系人', '乙方负责人', '项目概况'].forEach(ph => {
+    ['甲方单位名称', '乙方单位名称', '收货人姓名', '收货人联系方式', '甲方负责人', '乙方负责人', '配送地址', '项目概况'].forEach(ph => {
       expect(screen.getByPlaceholderText(ph)).toBeInTheDocument();
     });
+
+    // 并排规则：4 个 .form-row 各含 2 字段（甲方负责人与乙方负责人同行）；两个长文本独占一行
+    const rows = document.querySelectorAll('.modal-content .form-row');
+    expect(rows).toHaveLength(4);
+    rows.forEach(r => expect(r.querySelectorAll('.form-group')).toHaveLength(2));
+    expect(screen.getByPlaceholderText('甲方负责人').closest('.form-row')).toContainElement(
+      screen.getByPlaceholderText('乙方负责人')
+    );
+    expect(screen.getByPlaceholderText('配送地址').closest('.form-row')).toBeNull();
+    expect(screen.getByPlaceholderText('项目概况').closest('.form-row')).toBeNull();
 
     // 既有值回填
     const noInput = screen.getByPlaceholderText('合同编号');
@@ -212,12 +223,16 @@ describe('场景 B · 项目管理页', () => {
     });
   });
 
-  test('空列表 → 空状态 + 新建入口', async () => {
+  test('空列表 → 工具条常驻唯一「新增项目」入口，空态不再重复放按钮', async () => {
     setupMocks([]);
     renderPage();
     await waitFor(() => {
-      expect(screen.getAllByText('暂无项目，点击新增').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('暂无项目').length).toBeGreaterThan(0);
     });
+    // 收敛后全页只有工具条一个「新增项目」入口（空态仅文字引导，不放重复按钮）
+    const btns = screen.getAllByRole('button', { name: '新增项目' });
+    expect(btns).toHaveLength(1);
+    expect(btns[0].closest('.toolbar')).toBeTruthy();
   });
 });
 

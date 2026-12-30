@@ -127,10 +127,11 @@ export default function ContractsPage() {
         />
       )}
 
-      {contracts.length > 0 && (
-        <div className="toolbar toolbar-sticky">
-          <div className="toolbar-left">
-            <Button variant="primary" onClick={() => setShowCreateModal(true)}>新增项目</Button>
+      {/* 「新增项目」入口统一收敛在工具条（常驻），空态不再重复放按钮（2026-12-30） */}
+      <div className="toolbar toolbar-sticky">
+        <div className="toolbar-left">
+          <Button variant="primary" onClick={() => setShowCreateModal(true)}>新增项目</Button>
+          {contracts.length > 0 && (
             <div className="segmented" role="group" aria-label="状态筛选">
               {STATUS_FILTERS.map(f => (
                 <button
@@ -144,14 +145,14 @@ export default function ContractsPage() {
                 </button>
               ))}
             </div>
-          </div>
+          )}
         </div>
-      )}
+      </div>
 
       {contracts.length === 0 ? (
         <EmptyState
-          title="暂无项目，点击新增"
-          actions={<Button variant="primary" onClick={() => setShowCreateModal(true)}>新增项目</Button>}
+          title="暂无项目"
+          description="点上方「新增项目」创建第一个项目"
         />
       ) : (
         <div className="table-wrap table-wrap-scroll" ref={contractsTableRef}>

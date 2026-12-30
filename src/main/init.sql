@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS contracts (
   delivery_address TEXT,
   contact_person TEXT,
   contact_phone TEXT,
+  client_rep TEXT,
   our_rep TEXT,
   project_overview TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))

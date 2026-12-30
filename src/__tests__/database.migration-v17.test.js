@@ -44,7 +44,7 @@ describe('Migration v17 — 外协单位库', () => {
   test('v16 → v17：版本号升到 17', () => {
     simulateV16();
     runMigrations();
-    expect(query('SELECT MAX(version) AS v FROM db_version')[0].v).toBe(17);
+    expect(query('SELECT MAX(version) AS v FROM db_version')[0].v).toBe(18);
   });
 
   test('历史自由文本单位名一次性 TRIM 去重导入；老记录原文不改写', () => {

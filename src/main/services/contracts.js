@@ -31,6 +31,7 @@ const CONTRACT_METADATA_FIELDS = [
   'delivery_address',
   'contact_person',
   'contact_phone',
+  'client_rep',
   'our_rep',
   'project_overview',
 ];

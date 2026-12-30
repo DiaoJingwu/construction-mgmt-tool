@@ -10,7 +10,7 @@
  *     - required=false（默认）时不渲染 .required-mark，不带 aria-required
  *     - required=true 且 hideLabel=true 时不渲染 .required-mark / 英文 Required，但保留 aria-required="true"
  *  2. ContractMetadataModal（mode="create" & mode="edit"）：
- *     - 仅「项目名称」渲染 .required-mark（共 1 处）并带 aria-required="true"，其余 8 个选填字段无星号
+ *     - 仅「项目名称」渲染 .required-mark（共 1 处）并带 aria-required="true"，其余 9 个选填字段无星号
  *     - 空项目名称提交 → 顶部悬浮 Toast .toast-danger（role="alert"）提示「请输入项目名称」，不调用 window.alert；
  *       输入内容后错误清除，再次提交可成功保存
  *     - 后端保存异常 → 顶部悬浮 Toast .toast-danger 提示「保存失败: ...」，不调用 window.alert，弹窗保持打开
@@ -92,6 +92,7 @@ describe('ContractMetadataModal 必填标识与内联校验', () => {
     delivery_address: '',
     contact_person: '',
     contact_phone: '',
+    client_rep: '',
     our_rep: '',
     project_overview: '',
   };
@@ -131,17 +132,18 @@ describe('ContractMetadataModal 必填标识与内联校验', () => {
     expect(nameLabel).toBeTruthy();
     expect(nameLabel.textContent).toContain('项目名称');
 
-    // 仅项目名称输入框有 aria-required="true"，其余 8 个字段都没有
+    // 仅项目名称输入框有 aria-required="true"，其余 9 个字段都没有
     const nameInput = screen.getByPlaceholderText('项目名称');
     expect(nameInput).toHaveAttribute('aria-required', 'true');
 
     const optionalPlaceholders = [
       '合同编号',
       '甲方单位名称',
-      '签约单位',
+      '乙方单位名称',
       '配送地址',
-      '收货联系人',
-      '联系电话',
+      '收货人姓名',
+      '收货人联系方式',
+      '甲方负责人',
       '乙方负责人',
       '项目概况',
     ];
